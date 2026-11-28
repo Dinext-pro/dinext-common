@@ -7,6 +7,23 @@
 	white-space: pre-wrap;
 }
 
+.dinext-workflow-help {
+	display: inline-flex;
+	align-items: center;
+	vertical-align: middle;
+	padding: 2px;
+	margin-inline-end: 6px;
+	border: 0;
+	border-radius: var(--border-radius-sm);
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+
+.dinext-workflow-help:focus-visible {
+	outline: 2px solid currentColor;
+}
+
 .dinext-rebuild-summary {
 	display: flex;
 	align-items: center;

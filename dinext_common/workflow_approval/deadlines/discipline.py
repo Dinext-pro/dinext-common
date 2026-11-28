@@ -14,14 +14,39 @@ def _datetime(value, site_timezone="UTC"):
 	)
 
 
+def _deadline_measurement(row, current, site_timezone):
+	due = _datetime(row.get("deadline_due_at"), site_timezone)
+	completed = _datetime(row.get("completed_at"), site_timezone)
+	if row.get("deadline_error"):
+		status = "Error"
+	elif not due:
+		status = "Unknown"
+	elif row.get("status") == "Completed" and completed:
+		status = "On Time" if completed <= due else "Completed Late"
+	elif row.get("status") == "Working" and due < current:
+		status = "Overdue"
+	else:
+		status = "Pending"
+	return due, completed, status
+
+
+def _deadline_applies(row):
+	return row.get("status") != "Cancelled" and not (
+		row.get("status") == "Completed"
+		and str(row.get("completion_source") or "").startswith(("Automatic", "Carried"))
+	)
+
+
+def task_deadline_status(row, *, now, site_timezone="UTC"):
+	if not _deadline_applies(row):
+		return "Not Applicable"
+	return _deadline_measurement(row, _datetime(now, site_timezone), site_timezone)[2]
+
+
 def observations(rows, *, now, site_timezone="UTC"):
 	grouped = defaultdict(list)
 	for row in rows:
-		if not row.get("deadline_assignment_id") or row.get("status") == "Cancelled":
-			continue
-		if row.get("status") == "Completed" and str(row.get("completion_source") or "").startswith(
-			("Automatic", "Carried")
-		):
+		if not row.get("deadline_assignment_id") or not _deadline_applies(row):
 			continue
 		grouped[row["deadline_assignment_id"]].append(row)
 	result = []
@@ -37,21 +62,7 @@ def observations(rows, *, now, site_timezone="UTC"):
 				),
 			)
 		)
-		due = _datetime(row.get("deadline_due_at"), site_timezone)
-		completed = _datetime(row.get("completed_at"), site_timezone)
-		status = (
-			"Error"
-			if row.get("deadline_error")
-			else "Unknown"
-			if not due
-			else "On Time"
-			if row.get("status") == "Completed" and completed and completed <= due
-			else "Completed Late"
-			if row.get("status") == "Completed" and completed
-			else "Overdue"
-			if row.get("status") == "Working" and due < current
-			else "Pending"
-		)
+		due, completed, status = _deadline_measurement(row, current, site_timezone)
 		row["discipline_status"] = status
 		row["delay_hours"] = max(0, ((completed or current) - due).total_seconds() / 3600) if due else None
 		row["due_date"] = (

@@ -439,6 +439,64 @@
 		return [...byUser.values()].sort((left, right) => left.localeCompare(right));
 	};
 
+	const workflowDiagramAvailable = (frm) => {
+		if (!enabled() || !frm?.doc?.name || frm.is_new?.()) return false;
+		const aggregate = frm.doc.__onload?.dinext_workflow_diagram_available;
+		if (typeof aggregate === "boolean") return aggregate;
+		const context = frappe.dinext.getWorkflowContext?.(frm.doc);
+		return Boolean(context?.process_id && ["Prepared", "Running"].includes(context.process_status));
+	};
+
+	const diagramAssets = new Map();
+	const loadDiagramAsset = (path, stylesheet) => {
+		if (!diagramAssets.has(path)) {
+			const asset = document.createElement(stylesheet ? "link" : "script");
+			const url = new URL(path, window.location.origin);
+			url.searchParams.set("v", frappe.boot?.developer_mode ? Date.now() : (window._version_number || "1"));
+			const loaded = new Promise((resolve, reject) => {
+				asset.onload = resolve;
+				asset.onerror = () => {
+					diagramAssets.delete(path);
+					asset.remove();
+					reject(new Error(path));
+				};
+			});
+			diagramAssets.set(path, loaded);
+			if (stylesheet) {
+				asset.rel = "stylesheet";
+				asset.href = url.href;
+			} else {
+				asset.src = url.href;
+			}
+			document.head.append(asset);
+		}
+		return diagramAssets.get(path);
+	};
+
+	const openWorkflowDiagram = async (frm) => {
+		if (!workflowDiagramAvailable(frm)) return;
+		const target = captureWorkflowForm(frm);
+		try {
+			await Promise.all([
+				loadDiagramAsset("/assets/dinext_common/js/workflow_diagram.js"),
+				loadDiagramAsset("/assets/dinext_common/css/workflow_diagram.css", true),
+			]);
+			if (target.isCurrent()) frappe.dinext.showWorkflowDiagram(frm, target);
+		} catch {
+			if (target.isCurrent()) {
+				frappe.show_alert({ message: __("Could not load the workflow diagram"), indicator: "red" });
+			}
+		}
+	};
+
+	const addWorkflowDiagramHelp = (frm) => {
+		const aggregate = frm?.doc?.__onload?.dinext_workflow_diagram_available;
+		if (typeof aggregate === "boolean" || !workflowDiagramAvailable(frm)) return false;
+		const target = captureWorkflowForm(frm);
+		frm.page.add_action_item(__("Help"), () => target.isCurrent() && openWorkflowDiagram(frm), true);
+		return true;
+	};
+
 	const paintPendingApprovers = (frm, rows) => {
 		const messages = frm.layout?.message;
 		if (!messages?.length) return;
@@ -454,7 +512,19 @@
 			"blue",
 			true
 		);
-		return messages.children(".form-message").last().addClass("dinext-pending-approvers");
+		const banner = messages.children(".form-message").last().addClass("dinext-pending-approvers");
+		if (workflowDiagramAvailable(frm)) {
+			const help = __("Help");
+			$("<button>", {
+				type: "button",
+				class: "dinext-workflow-help",
+				title: help,
+				"aria-label": help,
+			}).html(frappe.utils.icon("help", "sm"))
+				.on("click", () => openWorkflowDiagram(frm))
+				.prependTo(banner);
+		}
+		return banner;
 	};
 	const paintWorkflowRoundErrors = (frm, errors) => {
 		const messages = frm.layout?.message;
@@ -524,6 +594,9 @@
 		paintWorkflowRoundErrors,
 		getPendingApproverNames,
 		paintPendingApprovers,
+		workflowDiagramAvailable,
+		openWorkflowDiagram,
+		addWorkflowDiagramHelp,
 		paintWorkflowComments,
 		refreshWorkflowComments,
 	});
@@ -732,15 +805,17 @@
 		frappe.ui.form.States.prototype.show_actions = function () {
 			if (!enabled()) return showStandardActions.call(this);
 			if (this.frm.doc.__unsaved === 1) return;
-			const target = captureWorkflowForm(this.frm);
+			const frm = this.frm;
+			const target = captureWorkflowForm(frm);
 			const generation = this._dinext_actions_generation = (this._dinext_actions_generation || 0) + 1;
-			const context = frappe.dinext.getWorkflowContext?.(this.frm.doc);
+			const context = frappe.dinext.getWorkflowContext?.(frm.doc);
 			const processId = context?.process_id;
-			frappe.workflow.get_transitions(this.frm.doc).then((transitions) => {
-				if (!target.isCurrent() || generation !== this._dinext_actions_generation ||
-					processId !== frappe.dinext.getWorkflowContext?.(this.frm.doc)?.process_id) return;
-				this.frm.page.clear_actions_menu();
-				this.frm.page.actions_btn_group
+			const isMenuCurrent = () => target.isCurrent() && generation === this._dinext_actions_generation &&
+				processId === frappe.dinext.getWorkflowContext?.(frm.doc)?.process_id;
+			frm.page.clear_actions_menu();
+			frappe.workflow.get_transitions(frm.doc).then((transitions) => {
+				if (!isMenuCurrent()) return;
+				frm.page.actions_btn_group
 					.toggleClass("dinext-workflow-actions", transitions.length > 0)
 					.find("button[data-toggle=dropdown]")
 					.attr("aria-label", __("Actions"));
@@ -748,14 +823,14 @@
 					if (context?.workflow) transition = { ...transition,
 						workflow: transition.workflow || context.workflow,
 						process_id: transition.process_id || context.process_id };
-					this.frm.page.add_action_item(transitionLabel(transition, transitions), () => {
-						const target = captureWorkflowForm(this.frm);
-						return withWorkflowComment(transition, (comment) =>
-							applyAction(this.frm, transition, comment, target)
-						);
-					});
+					frm.page.add_action_item(transitionLabel(transition, transitions), () =>
+						isMenuCurrent() && withWorkflowComment(transition, (comment) =>
+							isMenuCurrent() && applyAction(frm, transition, comment, target),
+						),
+					);
 				});
 				this.setup_btn(transitions.length > 0);
+				if (!transitions.length && workflowDiagramAvailable(frm)) this.setup_help();
 			});
 		};
 		frappe.ui.form.States.__dinext_approval_patched = true;
@@ -1063,7 +1138,10 @@
 			if (activeListMenu) clearListWorkflowMenu(activeListMenu);
 			registerPendingApprovers();
 		});
-		$(document).on("form-refresh.dinextApproval", registerPendingApprovers);
+		$(document).on("form-refresh.dinextApproval", (_event, frm) => {
+			registerPendingApprovers();
+			addWorkflowDiagramHelp(frm);
+		});
 	};
 	if (window.frappe?.router) {
 		start();

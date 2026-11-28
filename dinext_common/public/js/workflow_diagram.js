@@ -1,0 +1,389 @@
+(() => {
+	const methods = "dinext_common.workflow_approval.diagram";
+	const segments = [
+		["on_time", "Completed on time"],
+		["late", "Completed after deadline"],
+		["completed", "Completed without deadline assessment"],
+		["overdue", "Waiting past deadline"],
+		["waiting", "Waiting"],
+	];
+	const nodeRadius = 32;
+	const svgNamespace = "http://www.w3.org/2000/svg";
+	let activeDialog;
+	let nextDiagram = 0;
+
+	function element(tag, className, text) {
+		const node = document.createElement(tag);
+		if (className) node.className = className;
+		if (text != null) node.textContent = text;
+		return node;
+	}
+
+	function svg(tag, attributes) {
+		const node = document.createElementNS(svgNamespace, tag);
+		for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+		return node;
+	}
+
+	function button(text, className, handler) {
+		const node = element("button", className, text);
+		node.type = "button";
+		node.addEventListener("click", handler);
+		return node;
+	}
+
+	function notice(text, action) {
+		const node = element("div", "dinext-diagram-notice", text);
+		node.setAttribute("role", "status");
+		if (action) node.append(button(__("Retry"), "btn btn-default btn-sm", action));
+		return node;
+	}
+
+	function date(value) {
+		return value ? frappe.datetime.str_to_user(value) : "—";
+	}
+
+	function ringStyle(values) {
+		const total = segments.reduce((sum, [key]) => sum + values[key], 0);
+		if (!total) return "";
+		let offset = 0;
+		return `conic-gradient(${segments.filter(([key]) => values[key]).map(([key]) => {
+			const start = offset * 100 / total;
+			offset += values[key];
+			return `var(--diagram-${key}) ${start}% ${offset * 100 / total}%`;
+		}).join(", ")})`;
+	}
+
+	function stageButton(stage, position, select) {
+		const counts = stage.segments;
+		const done = counts.on_time + counts.late + counts.completed;
+		const total = done + counts.waiting + counts.overdue;
+		const label = __(stage.state);
+		const totals = total ? __("{0} of {1} tasks completed", [done, total]) : __("No tasks in this status");
+		const caption = [
+			label,
+			stage.current ? __("Current status") : "",
+			totals,
+			...segments.filter(([key]) => counts[key]).map(([key, text]) => `${__(text)} (${counts[key]})`),
+		].filter(Boolean).join(" · ");
+
+		const node = button(null, "dinext-diagram-node", () => select(stage.state));
+		node.dataset.state = stage.state;
+		node.dataset.current = String(Boolean(stage.current));
+		node.dataset.visited = String(Boolean(stage.visited));
+		node.setAttribute("aria-pressed", "false");
+		node.setAttribute("aria-label", caption);
+		node.title = caption;
+		node.style.left = `${position.x}px`;
+		node.style.top = `${position.y - nodeRadius}px`;
+
+		const ring = element("span", "dinext-diagram-ring");
+		const background = ringStyle(counts);
+		if (background) ring.style.backgroundImage = background;
+		const center = element("span", "dinext-diagram-center");
+		const icon = stage.icon && /^[a-z0-9_-]+$/i.test(stage.icon) && document.getElementById(`icon-${stage.icon}`)
+			? stage.icon : "file";
+		center.innerHTML = frappe.utils.icon(icon, "md");
+		center.setAttribute("aria-hidden", "true");
+		ring.append(center);
+		node.append(ring, element("span", "dinext-diagram-node-label", label));
+		if (stage.current) node.append(element("span", "dinext-diagram-current", __("Current status")));
+		return node;
+	}
+
+	function connectors(routes, positions, width, height, bottom, diagramId) {
+		const drawing = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true" });
+		drawing.classList.add("dinext-diagram-edges");
+		const arrowId = `dinext-diagram-arrow-${diagramId}`;
+		const arrow = svg("marker", {
+			id: arrowId, viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 6, markerHeight: 6, orient: "auto",
+		});
+		arrow.append(svg("path", { d: "M 0 0 L 8 4 L 0 8 z" }));
+		const defs = svg("defs", {});
+		defs.append(arrow);
+		drawing.append(defs);
+
+		let returnLane = 0;
+		const gap = nodeRadius + 6;
+		for (const edge of routes) {
+			const from = positions.get(edge.from);
+			const to = positions.get(edge.to);
+			let path;
+			if (from.x < to.x) {
+				const middle = (from.x + to.x) / 2;
+				path = `M ${from.x + gap} ${from.y} C ${middle} ${from.y}, ${middle} ${to.y}, ${to.x - gap} ${to.y}`;
+			} else if (edge.from === edge.to) {
+				path = `M ${from.x + 20} ${from.y - 27} C ${from.x + 60} ${from.y - 76}, ${from.x + 74} ${from.y - 4}, ${from.x + gap} ${from.y - 1}`;
+			} else if (from.x === to.x) {
+				const side = from.x + (from.y < to.y ? 85 : 65);
+				path = `M ${from.x + gap} ${from.y} C ${side} ${from.y}, ${side} ${to.y}, ${to.x + gap} ${to.y}`;
+			} else {
+				const rail = bottom + 13 * returnLane++;
+				path = `M ${from.x + gap} ${from.y} H ${from.x + 60} V ${rail} H ${to.x - 60} V ${to.y} H ${to.x - gap}`;
+			}
+			const line = svg("path", { d: path, "marker-end": `url(#${arrowId})` });
+			line.classList.add("dinext-diagram-edge");
+			if (edge.indirect) line.classList.add("dinext-diagram-edge-indirect");
+			if (from.x >= to.x) line.classList.add("dinext-diagram-edge-return");
+			const title = svg("title", {});
+			title.textContent = edge.indirect ? __("Via a hidden status") : `${__(edge.from)} → ${__(edge.to)}`;
+			line.append(title);
+			drawing.append(line);
+		}
+		return drawing;
+	}
+
+	function graph(route, select) {
+		const columns = new Map();
+		for (const stage of route.nodes) {
+			if (!columns.has(stage.column)) columns.set(stage.column, []);
+			columns.get(stage.column).push(stage);
+		}
+		const rowHeight = 130;
+		const rows = Math.max(...Array.from(columns.values(), column => column.length));
+		const positions = new Map();
+		const diagram = element("div", "dinext-diagram-canvas");
+		const width = 206 + (columns.size - 1) * 176;
+		const bottom = 142 + (rows - 1) * rowHeight;
+		const returns = route.edges.filter(edge =>
+			route.nodes.find(stage => stage.state === edge.from).column >
+			route.nodes.find(stage => stage.state === edge.to).column,
+		).length;
+		const height = bottom + 24 + Math.max(0, returns - 1) * 13;
+		diagram.style.width = `${width}px`;
+		diagram.style.height = `${height}px`;
+		for (const [column, stages] of columns) {
+			for (const [index, stage] of stages.entries()) {
+				const position = {
+					x: 103 + column * 176,
+					y: 48 + (index + (rows - stages.length) / 2) * rowHeight,
+				};
+				positions.set(stage.state, position);
+				diagram.append(stageButton(stage, position, select));
+			}
+		}
+		diagram.prepend(connectors(route.edges, positions, width, height, bottom, ++nextDiagram));
+		const scroll = element("div", "dinext-diagram-scroll");
+		scroll.setAttribute("aria-label", __("Workflow diagram"));
+		scroll.append(diagram);
+		return scroll;
+	}
+
+	function legend(route) {
+		const node = element("ul", "dinext-diagram-legend");
+		for (const [key, text] of segments) {
+			const item = element("li", null, __(text));
+			item.dataset.segment = key;
+			node.append(item);
+		}
+		if (route.edges.some(edge => edge.indirect)) {
+			node.append(element("li", "dinext-diagram-indirect-legend", __("Via a hidden status")));
+		}
+		return node;
+	}
+
+	function deadline(row) {
+		if (row.deadline_status === "Not Applicable") return "—";
+		if (row.deadline_status === "Error") return __("Deadline could not be calculated");
+		if (!row.deadline) return "—";
+		const suffix = {
+			"On Time": __("Completed on time"),
+			"Completed Late": __("Completed after deadline"),
+			"Overdue": __("Waiting past deadline"),
+		}[row.deadline_status];
+		return [date(row.deadline), suffix].filter(Boolean).join(" · ");
+	}
+
+	function decision(row) {
+		const label = row.status === "Cancelled" ? __("Cancelled") : (__(row.decision || row.status, null, "Workflow"));
+		const actor = row.performed_by;
+		const onBehalfOf = actor && row.performed_as ? __("On behalf of {0}", [row.performed_as]) : "";
+		const automatic = ["Automatic Unchanged", "Carried"].includes(row.completion_source)
+			? __(row.completion_source) : "";
+		return [label, actor, onBehalfOf, automatic].filter(Boolean).join(" · ");
+	}
+
+	function taskTable(rows, history = false) {
+		const columns = [];
+		if (rows.some(row => row.reference)) columns.push(["Position", row => row.reference || "—"]);
+		columns.push(["Responsible", row => row.assignee || "—"]);
+		if (history) {
+			columns.push(["Decision", decision], ["Decision date", row => date(row.at)], ["Deadline", deadline]);
+			if (rows.some(row => row.comment)) columns.push(["Comment", row => row.comment || "—"]);
+		} else {
+			columns.push(["Round status", row => __(row.round_status)], ["Deadline", deadline]);
+		}
+
+		const table = element("table", "table table-bordered dinext-diagram-table");
+		const header = table.createTHead().insertRow();
+		const body = table.createTBody();
+		for (const [label] of columns) {
+			const cell = element("th", null, __(label));
+			cell.scope = "col";
+			header.append(cell);
+		}
+		for (const row of rows) {
+			const line = body.insertRow();
+			for (const [, value] of columns) line.insertCell().textContent = value(row);
+		}
+		return table;
+	}
+
+	function renderRounds(container, rounds) {
+		for (const round of rounds) {
+			const title = [date(round.opened_at), __(round.status), round.reference].filter(Boolean).join(" · ");
+			const group = element("section", "dinext-diagram-round");
+			group.append(
+				element("h5", "dinext-diagram-round-title", title),
+				round.votes.length ? taskTable(round.votes, true) : notice(__("No decisions in this round")),
+			);
+			container.append(group);
+		}
+	}
+
+	function showWorkflowDiagram(frm, target) {
+		if (activeDialog?.target.isCurrent()) return;
+		activeDialog?.dialog.hide();
+		const trigger = document.activeElement;
+		const dialog = new frappe.ui.Dialog({
+			title: __("Workflow diagram"),
+			size: "extra-large",
+			fields: [{ fieldtype: "HTML", fieldname: "diagram" }],
+		});
+		const instance = { dialog, target };
+		activeDialog = instance;
+		dialog.$wrapper.addClass("dinext-workflow-diagram-dialog");
+		dialog.$wrapper.one("hidden.bs.modal", () => {
+			dialog.$wrapper.remove();
+			if (activeDialog === instance) activeDialog = null;
+			if (!activeDialog && target.isCurrent() && trigger?.isConnected) trigger.focus();
+		});
+		const root = dialog.fields_dict.diagram.$wrapper[0];
+		const identity = { doctype: frm.doc.doctype, name: target.name };
+		const alive = () => activeDialog === instance && target.isCurrent();
+		let selection = 0;
+		let routes = [];
+
+		async function request(method, args) {
+			const response = await frappe.call({
+				method: `${methods}.${method}`, args: { ...identity, ...args }, type: "GET", silent: true,
+			});
+			return response.message;
+		}
+
+		async function load(refreshed = false) {
+			selection += 1;
+			const generation = selection;
+			root.replaceChildren(notice(__("Loading workflow diagram…")));
+			try {
+				const data = await request("get_workflow_diagram");
+				if (!alive() || generation !== selection) return;
+				routes = data.routes;
+				if (!routes.length) {
+					root.replaceChildren(notice(__("No active workflow process")));
+					return;
+				}
+				render(0, refreshed);
+			} catch {
+				if (alive() && generation === selection) {
+					root.replaceChildren(notice(__("Could not load the workflow diagram"), () => load(refreshed)));
+				}
+			}
+		}
+
+		function render(index, refreshed = false) {
+			selection += 1;
+			const route = routes[index];
+			const details = element("section", "dinext-diagram-details");
+			root.replaceChildren();
+			const header = element("div", "dinext-diagram-header");
+			if (routes.length > 1) {
+				const select = element("select", "form-control input-sm dinext-diagram-route");
+				select.setAttribute("aria-label", __("Workflow route"));
+				routes.forEach((item, number) => {
+					const option = element("option", null, item.settings?.name || __("Route {0}", [number + 1]));
+					option.value = number;
+					option.selected = number === index;
+					select.append(option);
+				});
+				select.addEventListener("change", () => render(Number(select.value)));
+				header.append(select);
+			}
+			if (route.settings) {
+				const name = route.settings.name;
+				const link = element("a", "dinext-diagram-settings", name);
+				link.href = frappe.utils.get_form_link("Workflow", name);
+				link.title = __("Open workflow settings");
+				link.target = "_blank";
+				link.rel = "noopener";
+				header.append(link);
+			}
+			if (header.childElementCount) root.append(header);
+			if (refreshed) root.append(notice(__("The workflow process changed. Select a status again.")));
+			if (route.hidden_current.length) {
+				root.append(notice(__("Current status: {0}", [route.hidden_current.map(state => __(state)).join(", ")])));
+			}
+			if (!route.nodes.length) {
+				root.append(notice(__("No visible workflow statuses")));
+				return;
+			}
+			const drawing = graph(route, selectStatus);
+			root.append(drawing, legend(route), details);
+
+			function selectStatus(state) {
+				const generation = ++selection;
+				for (const node of drawing.querySelectorAll(".dinext-diagram-node")) {
+					node.setAttribute("aria-pressed", String(node.dataset.state === state));
+				}
+				const history = element("div", "dinext-diagram-history");
+				loadDetails(null);
+
+				async function loadDetails(cursor, pageButton) {
+					if (!cursor) details.replaceChildren(notice(__("Loading approval history…")));
+					if (pageButton) pageButton.disabled = true;
+					try {
+						const data = await request("get_workflow_state_details", { route_key: route.key, state, cursor });
+						if (!alive() || generation !== selection) return;
+						if (data.stale) {
+							await load(true);
+							return;
+						}
+						if (!cursor) {
+							details.replaceChildren(
+								element("h4", "dinext-diagram-detail-title", __(state)),
+								element("h5", null, __("Current approval tasks")),
+								data.tasks.length ? taskTable(data.tasks) : notice(__("No current approval tasks")),
+								element("h5", null, __("Approval rounds")),
+								history,
+							);
+						}
+						pageButton?.remove();
+						renderRounds(history, data.rounds);
+						if (!cursor && !data.rounds.length) history.append(notice(__("No approval rounds")));
+						if (data.cursor) {
+							const older = button(__("Show older rounds"), "btn btn-default btn-sm",
+								() => loadDetails(data.cursor, older));
+							history.append(older);
+						}
+					} catch {
+						if (!alive() || generation !== selection) return;
+						if (pageButton) {
+							pageButton.disabled = false;
+							frappe.show_alert({ message: __("Could not load approval history"), indicator: "red" });
+						} else {
+							details.replaceChildren(notice(__("Could not load approval history"), () => loadDetails(null)));
+						}
+					}
+				}
+			}
+		}
+
+		dialog.show();
+		load();
+	}
+
+	frappe.router.on("change", () => {
+		if (activeDialog && !activeDialog.target.isCurrent()) activeDialog.dialog.hide();
+	});
+	frappe.dinext.showWorkflowDiagram = showWorkflowDiagram;
+})();

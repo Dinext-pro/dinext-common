@@ -27,6 +27,62 @@ context("multiple active workflow scenarios", () => {
 		cy.window().should(win => expect(win.cur_frm?.doc?.name).to.equal(fixture().documents.a_form));
 	});
 
+	it("opens the process diagram from Workflow Help and loads the selected status", () => {
+		const data = fixture();
+		const dialog = ".dinext-workflow-diagram-dialog:visible";
+		cy.login(data.diagram_reader, data.password);
+		cy.openDesk(`/app/cypress-scenario-source/${data.documents.a_form}`);
+		cy.window().should(win => expect(win.cur_frm?.doc?.name).to.equal(data.documents.a_form));
+		cy.window().then(win => win.frappe.workflow.get_transitions(win.cur_frm.doc)).should("deep.equal", []);
+		cy.get(".actions-btn-group:visible > button").first().click();
+		cy.contains(".actions-btn-group:visible .dropdown-item", /Help|Помощь/).click();
+		cy.get(dialog).should("be.visible").within(() => {
+			cy.get(".dinext-diagram-edge").should("have.length", 1);
+			cy.get(".dinext-diagram-settings").should("not.exist");
+			cy.get(".dinext-diagram-node[data-state='Scenario Waiting A']").should("be.visible").click();
+			cy.get(".dinext-diagram-node[aria-pressed='true']").should("contain", "Scenario Waiting A");
+			cy.get(".dinext-diagram-details").should("contain", "Scenario Reviewer");
+			cy.get(".dinext-diagram-round").should("have.length", 1);
+		});
+		cy.window().then(win => win.cur_dialog.hide());
+		cy.window().then(win => win.cur_frm.dirty());
+		cy.window().should(win => expect(win.cur_frm.page.btn_primary.is(":visible")).to.equal(true));
+	});
+
+	it("links the pinned Workflow settings for an authorized user", () => {
+		const data = fixture();
+		cy.login();
+		cy.openDesk(`/app/cypress-scenario-source/${data.documents.a_form}`);
+		cy.get(".actions-btn-group:visible > button").first().click();
+		cy.contains(".actions-btn-group:visible .dropdown-item", /Help|Помощь/).click();
+		cy.get(".dinext-workflow-diagram-dialog:visible .dinext-diagram-settings").should("contain", data.workflows[0]);
+		cy.get(".dinext-workflow-diagram-dialog:visible .dinext-diagram-settings").then(link => {
+			expect(decodeURIComponent(link[0].pathname)).to.equal(`/app/workflow/${data.workflows[0]}`);
+		});
+	});
+
+	it("opens the same diagram from the expected-action widget", () => {
+		cy.get(".dinext-pending-approvers .dinext-workflow-help").should("be.visible").click();
+		cy.get(".dinext-workflow-diagram-dialog:visible .dinext-diagram-node")
+			.should("have.length", 2).first().should("have.attr", "data-current", "true");
+	});
+
+	it("keeps the diagram keyboard-operable in Russian and both themes", () => {
+		const data = fixture();
+		cy.login(data.russian_user, data.password);
+		cy.viewport(540, 832);
+		cy.openDesk(`/app/cypress-scenario-source/${data.documents.a_form}`);
+		cy.get(".dinext-workflow-help").should("be.visible").click();
+		const dialog = ".dinext-workflow-diagram-dialog:visible";
+		cy.get(dialog).should("contain", "Схема процесса");
+		for (const theme of ["dark", "light"]) {
+			cy.window().then(win => win.frappe.ui.set_theme(theme));
+			cy.document().its("documentElement").invoke("attr", "data-theme").should("eq", theme);
+			cy.get(`${dialog} .dinext-diagram-node`).first().focus().type("{enter}");
+			cy.get(`${dialog} .dinext-diagram-details`).should("contain", "Текущие задачи согласования");
+		}
+	});
+
 	it("uses the correct field and edit role on first render and same-type navigation", () => {
 		const data = fixture();
 		openSource(data.documents.a_form);
@@ -91,9 +147,10 @@ context("multiple active workflow scenarios", () => {
 		openSource(name);
 		cy.intercept("POST", "**/api/method/frappe.model.workflow.apply_workflow").as("repeatVote");
 		cy.contains(".actions-btn-group .dropdown-item", "Approve").click({ force: true });
-		cy.wait("@repeatVote").then(({ request }) => {
-			const body = typeof request.body === "string" ? decodeURIComponent(request.body) : JSON.stringify(request.body);
-			expect(body).to.include(initial.process_id);
+		cy.wait("@repeatVote").then(({ request, response }) => {
+			const body = typeof request.body === "string" ? Object.fromEntries(new URLSearchParams(request.body)) : request.body;
+			expect(body.process_id).to.equal(initial.process_id);
+			expect(response.body.message.transitioned).to.equal(true);
 		});
 		cy.call(contextMethod, { doctype: data.doctype, name }).then(response => {
 			const next = response.body.message.context;

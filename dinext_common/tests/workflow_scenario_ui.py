@@ -19,6 +19,7 @@ PREFIX = "_Cypress Scenario"
 SOURCE = "Cypress Scenario Source"
 USER = "cy.workflow.scenarios@example.com"
 RUSSIAN_USER = "cy.workflow.scenarios.ru@example.com"
+DIAGRAM_READER = "cy.workflow.scenarios.diagram@example.com"
 DESIGNER_USER = "cy.workflow.scenarios.designer@example.com"
 PROGRESS_USER = "cy.workflow.scenarios.progress@example.com"
 ROLE = PREFIX + " Approver"
@@ -55,7 +56,7 @@ def cleanup():
 		if frappe.db.exists("Workflow", name):
 			frappe.db.set_value("Workflow", name, "is_active", 1, update_modified=False)
 	frappe.cache.delete_value(CACHE)
-	for user in (USER, RUSSIAN_USER, DESIGNER_USER):
+	for user in (USER, RUSSIAN_USER, DESIGNER_USER, DIAGRAM_READER):
 		if frappe.db.exists("User", user):
 			frappe.delete_doc("User", user, force=True, ignore_permissions=True)
 	for role in (ROLE, EDITOR, OTHER_EDITOR, DESIGNER, EMPTY_ROLE):
@@ -80,6 +81,7 @@ def seed():
 		_ensure_role(role)
 	_ensure_user(USER, "Scenario Reviewer", [ROLE, EDITOR, "Desk User"])
 	_ensure_user(RUSSIAN_USER, "Scenario Reviewer RU", [ROLE, EDITOR, "Desk User"])
+	_ensure_user(DIAGRAM_READER, "Scenario Diagram Reader", [EDITOR, "Desk User"])
 	frappe.db.set_value("User", RUSSIAN_USER, "language", "ru", update_modified=False)
 	_ensure_user(DESIGNER_USER, "Scenario Designer", [DESIGNER, "System Manager", "Desk User"])
 	frappe.get_doc({"doctype": "Custom DocPerm", "parent": "Workflow", "parenttype": "DocType",
@@ -123,7 +125,7 @@ def seed():
 		doc = frappe.get_doc({"doctype": SOURCE, "title": f"{PREFIX} {suffix} {purpose}", "status": "Open"})
 		doc.insert(ignore_permissions=True)
 		docs[suffix.lower() + "_" + purpose.lower()] = doc.name
-	return {"user": USER, "russian_user": RUSSIAN_USER, "designer": DESIGNER_USER,
+	return {"user": USER, "russian_user": RUSSIAN_USER, "designer": DESIGNER_USER, "diagram_reader": DIAGRAM_READER,
 		"password": PASSWORD, "doctype": SOURCE, "documents": docs, "state_fields": FIELDS,
 		"workflows": [PREFIX + " A", PREFIX + " B"], "uuids": ["cypress-scenario-a", "cypress-scenario-b"]}
 

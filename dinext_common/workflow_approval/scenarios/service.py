@@ -571,6 +571,15 @@ def pin_process(doc: Any, process_id: str | None = None) -> None:
 		)
 
 
+def read_entered_states(value: object) -> list[str]:
+	if isinstance(value, str):
+		try:
+			value = json.loads(value)
+		except ValueError:
+			return []
+	return [state for state in value if isinstance(state, str) and state] if isinstance(value, list) else []
+
+
 def finish_transition(doc: Any, workflow_name: str | None = None, process_id: str | None = None) -> bool:
 	"""Release only after a successful terminal entry. Preparing repeats is separate."""
 	if not is_ready():
@@ -580,9 +589,16 @@ def finish_transition(doc: Any, workflow_name: str | None = None, process_id: st
 		return False
 	workflow = frappe.get_doc("Workflow", process.workflow)
 	state = str(doc.get(workflow.workflow_state_field) or "")
-	frappe.db.set_value(PROCESS, process.name, {"current_state": state}, update_modified=False)
 	if workflow_name and workflow_name != process.workflow:
 		raise WorkflowScenarioError(_("Workflow process identity changed during completion"))
+	entered = read_entered_states(process.get("entered_states"))
+	if state and state not in entered:
+		entered.append(state)
+	frappe.db.set_value(
+		PROCESS, process.name,
+		{"current_state": state, "entered_states": json.dumps(entered, ensure_ascii=False)},
+		update_modified=False,
+	)
 	if not is_terminal(workflow, state):
 		return False
 	frappe.db.set_value(

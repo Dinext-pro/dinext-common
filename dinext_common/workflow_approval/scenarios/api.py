@@ -248,7 +248,14 @@ def onload(doc, method=None) -> None:
 	"""Preload context before Desk performs its first synchronous readonly calculation."""
 	from dinext_common.workflow_approval.lifecycle import is_engine_enabled
 
-	if not is_engine_enabled() or not service.supports_doctype(_value(doc, "doctype")):
+	if not is_engine_enabled():
+		return
+	doctype = _value(doc, "doctype")
+	if service.is_ready() and frappe.get_hooks("workflow_approval_form_references", default={}).get(doctype):
+		from dinext_common.workflow_approval.diagram import aggregate_available
+
+		doc.set_onload("dinext_workflow_diagram_available", aggregate_available(doc))
+	if not service.supports_doctype(doctype):
 		return
 	envelope = describe_document(doc)
 	doc.set_onload("dinext_workflow_context", envelope["context"])

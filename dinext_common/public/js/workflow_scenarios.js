@@ -214,6 +214,7 @@
 			const help = States.prototype.setup_help;
 			States.prototype.setup_help = function (...args) {
 				const doc = this.frm.doc;
+				if (frappe.dinext.addWorkflowDiagramHelp?.(this.frm)) return;
 				if (contextFor(doc) === undefined) return help.apply(this, args);
 				const definition = definitionFor(doc);
 				if (!definition) return;
