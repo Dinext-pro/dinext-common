@@ -88,6 +88,8 @@ def seed():
 		"parentfield": "permissions", "role": DESIGNER, "permlevel": 0, "read": 1, "write": 1, "create": 1}).insert(ignore_permissions=True)
 	for doctype in ("Report", "Kanban Board", "Workflow Task"):
 		_ensure_read_perm(doctype, ROLE)
+	for doctype in ("Report", "Kanban Board"):
+		_ensure_read_perm(doctype, EDITOR)
 	frappe.get_doc({"doctype": "DocType", "name": SOURCE, "module": "Dinext Common", "custom": 1,
 		"autoname": "hash", "title_field": "title", "track_changes": 0,
 		"fields": [{"fieldname": "title", "label": "Title", "fieldtype": "Data", "reqd": 1, "in_list_view": 1},
