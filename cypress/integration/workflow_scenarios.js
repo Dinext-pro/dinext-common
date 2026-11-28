@@ -62,7 +62,10 @@ context("multiple active workflow scenarios", () => {
 	});
 
 	it("opens the same diagram from the expected-action widget", () => {
-		cy.get(".dinext-pending-approvers .dinext-workflow-help").should("be.visible").click();
+		cy.get(".dinext-pending-approvers .dinext-workflow-help").should("be.visible").should(button => {
+			const label = button[0].ownerDocument.defaultView.__("Action expected from: {0}", [""]).trim();
+			expect(button[0].nextSibling?.textContent?.trim()).to.contain(label);
+		}).click();
 		cy.get(".dinext-workflow-diagram-dialog:visible .dinext-diagram-node")
 			.should("have.length", 2).first().should("have.attr", "data-current", "true");
 	});

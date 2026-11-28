@@ -515,6 +515,7 @@
 		const banner = messages.children(".form-message").last().addClass("dinext-pending-approvers");
 		if (workflowDiagramAvailable(frm)) {
 			const help = __("Help");
+			const message = banner.children("div").not(".close-message").first();
 			$("<button>", {
 				type: "button",
 				class: "dinext-workflow-help",
@@ -522,7 +523,7 @@
 				"aria-label": help,
 			}).html(frappe.utils.icon("help", "sm"))
 				.on("click", () => openWorkflowDiagram(frm))
-				.prependTo(banner);
+				.prependTo(message.length ? message : banner);
 		}
 		return banner;
 	};
