@@ -105,6 +105,7 @@
 
 		let returnLane = 0;
 		const gap = nodeRadius + 6;
+		const returnGutter = 84;
 		for (const edge of routes) {
 			const from = positions.get(edge.from);
 			const to = positions.get(edge.to);
@@ -119,7 +120,7 @@
 				path = `M ${from.x + gap} ${from.y} C ${side} ${from.y}, ${side} ${to.y}, ${to.x + gap} ${to.y}`;
 			} else {
 				const rail = bottom + 13 * returnLane++;
-				path = `M ${from.x + gap} ${from.y} H ${from.x + 60} V ${rail} H ${to.x - 60} V ${to.y} H ${to.x - gap}`;
+				path = `M ${from.x + gap} ${from.y} H ${from.x + returnGutter} V ${rail} H ${to.x - returnGutter} V ${to.y} H ${to.x - gap}`;
 			}
 			const line = svg("path", { d: path, "marker-end": `url(#${arrowId})` });
 			line.classList.add("dinext-diagram-edge");
