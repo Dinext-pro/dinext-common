@@ -44,7 +44,8 @@ context("multiple active workflow scenarios", () => {
 			cy.get(".dinext-diagram-details").should("contain", "Scenario Reviewer");
 			cy.get(".dinext-diagram-round").should("have.length", 1);
 		});
-		cy.window().then(win => win.cur_dialog.hide());
+		cy.get(`${dialog} .btn-modal-close`).click();
+		cy.get(dialog).should("not.exist");
 		cy.window().then(win => win.cur_frm.dirty());
 		cy.window().should(win => expect(win.cur_frm.page.btn_primary.is(":visible")).to.equal(true));
 	});
