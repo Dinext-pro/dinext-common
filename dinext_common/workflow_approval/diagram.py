@@ -14,7 +14,6 @@ import frappe
 from frappe import _
 from frappe.query_builder.functions import Cast, Min
 from frappe.utils import cint, get_datetime, get_system_timezone, now_datetime
-from pypika.analytics import Min as WindowMin
 
 from dinext_common.workflow_approval import localization, permissions
 from dinext_common.workflow_approval.api import _form_references
@@ -36,7 +35,7 @@ ROUND_TASK_FIELDS = (
 )
 TASK_FIELDS = (*ROUND_TASK_FIELDS, "workflow", "source_created_at", "workflow_state")
 ASSIGNMENT_FIELDS = (
-	*ROUND_TASK_FIELDS, "approver", "performed_by", "performed_as", "action", "vote_comment", "cancelled_at",
+	*ROUND_TASK_FIELDS, "approver", "performed_by", "performed_as", "action", "next_state", "vote_comment", "cancelled_at",
 )
 
 
@@ -106,6 +105,7 @@ class WorkflowStateTask(TypedDict):
 	deadline: datetime | None
 	deadline_status: str
 	decision: str | None
+	next_state: str | None
 	at: datetime | None
 	performed_by: str | None
 	performed_as: str | None
@@ -113,16 +113,26 @@ class WorkflowStateTask(TypedDict):
 	comment: str | None
 
 
-class WorkflowStateRound(TypedDict):
+class WorkflowStateRoundMetadata(TypedDict):
 	id: str
 	opened_at: datetime
 	status: str | None
 	reference: str | None
+	reference_key: str | None
+	current: bool
+
+
+class WorkflowStateRound(WorkflowStateRoundMetadata):
 	votes: list[WorkflowStateTask]
+
+
+class WorkflowStateCurrentRound(WorkflowStateRoundMetadata):
+	tasks: list[WorkflowStateTask]
 
 
 class WorkflowStateDetailsResponse(TypedDict):
 	tasks: list[WorkflowStateTask]
+	current_rounds: list[WorkflowStateCurrentRound]
 	rounds: list[WorkflowStateRound]
 	cursor: str | None
 
@@ -477,12 +487,16 @@ def _state_task_query(processes: list[frappe._dict], state_names: list[str]):
 	)
 
 
-def _assignment_rows(task, query) -> list[frappe._dict]:
-	return (
+def _round_task_rows(task, query) -> dict[tuple[str, str], list[frappe._dict]]:
+	rows = (
 		query.select(*(task[field] for field in ASSIGNMENT_FIELDS))
 		.orderby(task.creation, task.name)
 		.run(as_dict=True)
 	)
+	groups = defaultdict(list)
+	for row in rows:
+		groups[(row.approval_round_id, row.workflow_process)].append(row)
+	return groups
 
 
 def _history_page(task, query, cursor: tuple[datetime, str, str] | None) -> tuple[list[list[frappe._dict]], str | None]:
@@ -514,32 +528,24 @@ def _history_page(task, query, cursor: tuple[datetime, str, str] | None) -> tupl
 			get_datetime(last.opened_at).isoformat(timespec="microseconds"), last.approval_round_id, last.workflow_process,
 		])
 	selected = [(key.approval_round_id, key.workflow_process) for key in page]
-	rows = defaultdict(list)
-	for row in _assignment_rows(task, query.where(frappe.qb.terms.Tuple(round_id, process_id).isin(selected))):
-		rows[(row.approval_round_id, row.workflow_process)].append(row)
-	return [rows[key] for key in selected if rows[key]], next_cursor
+	rows = _round_task_rows(task, query.where(frappe.qb.terms.Tuple(round_id, process_id).isin(selected)))
+	return [rows[key] for key in selected if key in rows], next_cursor
 
 
-def _current_assignments(task, query, processes, state: str) -> list[frappe._dict]:
-	current = [row.name for row in processes if localization.state_name(row.workflow, row.current_state) == state]
-	if not current:
+def _current_round_rows(task, query, current_processes: set[str]) -> list[list[frappe._dict]]:
+	if not current_processes:
 		return []
-	assignments = (
-		query.select(
-			*(task[field] for field in ASSIGNMENT_FIELDS),
-			WindowMin(task.creation).over(task.approval_round_id, task.workflow_process).as_("opened_at"),
-		)
-		.where(task.workflow_process.isin(current))
+	scope = query.where(task.workflow_process.isin(sorted(current_processes)))
+	round_id, process_id = task.approval_round_id, task.workflow_process
+	active = (
+		scope.select(round_id, process_id)
 		.where(task.round_status.isin(ACTIVE_ROUND_STATUSES))
-		.as_("assignments")
 	)
-	return (
-		frappe.qb.from_(assignments)
-		.select(*(assignments[field] for field in ASSIGNMENT_FIELDS))
-		.where(assignments.status == "Working")
-		.orderby(assignments.opened_at, assignments.approval_round_id, assignments.workflow_process, order=frappe.qb.desc)
-		.orderby(assignments.creation, assignments.name)
-		.run(as_dict=True)
+	groups = _round_task_rows(task, scope.where(frappe.qb.terms.Tuple(round_id, process_id).isin(active)))
+	return sorted(
+		(rows for rows in groups.values() if rows[0].round_status in ACTIVE_ROUND_STATUSES),
+		key=lambda rows: (get_datetime(rows[0].creation), rows[0].approval_round_id, rows[0].workflow_process),
+		reverse=True,
 	)
 
 
@@ -557,7 +563,7 @@ def _user_names(rows: list[frappe._dict]) -> dict[str, str]:
 def get_workflow_state_details(
 	doctype: str, name: str, route_key: str, state: str, cursor: str | None = None,
 ) -> WorkflowStateDetailsResponse | WorkflowStateDetailsStaleResponse:
-	"""Return current assignments and a page of rounds for an authorized Workflow state."""
+	"""Return complete current rounds and a page of history for an authorized Workflow state."""
 	form_input: WorkflowStateDetailsFormInput = dict(doctype=doctype, name=name, route_key=route_key, state=state, cursor=cursor)
 	source = _source(form_input["doctype"], form_input["name"])
 	if not _enabled():
@@ -581,10 +587,16 @@ def get_workflow_state_details(
 
 	before = _history_cursor(form_input.get("cursor"))
 	if not state_names:
-		return {"tasks": [], "rounds": [], "cursor": None}
+		return {"tasks": [], "current_rounds": [], "rounds": [], "cursor": None}
+	current_processes = {
+		row.name for row in processes if localization.state_name(row.workflow, row.current_state) == state
+	}
 	page, next_cursor = _history_page(task, query, before)
-	current = _current_assignments(task, query, processes, state) if before is None else []
-	names = _user_names([*current, *(row for rows in page for row in rows if row.status != "Working")])
+	current = _current_round_rows(task, query, current_processes) if before is None else []
+	names = _user_names([
+		*(row for rows in current for row in rows),
+		*(row for rows in page for row in rows if row.status != "Working"),
+	])
 	labels = _reference_labels(source, references)
 	now, timezone = now_datetime(), get_system_timezone()
 
@@ -600,6 +612,7 @@ def get_workflow_state_details(
 			"deadline": row.deadline_due_at,
 			"deadline_status": task_deadline_status(row, now=now, site_timezone=timezone),
 			"decision": localization.action_name(workflow.name, row.action),
+			"next_state": localization.state_name(workflow.name, row.next_state),
 			"at": row.completed_at or row.cancelled_at,
 			"performed_by": person(row.performed_by) if row.performed_by != row.approver else None,
 			"performed_as": person(row.performed_as) if row.performed_as != row.performed_by else None,
@@ -607,18 +620,37 @@ def get_workflow_state_details(
 			"comment": row.vote_comment,
 		}
 
-	rounds: list[WorkflowStateRound] = []
-	for rows in page:
-		first = rows[0]
-		rounds.append({
+	def round_metadata(first) -> WorkflowStateRoundMetadata:
+		reference = (first.reference_doctype, first.reference_name)
+		return {
 			"id": first.approval_round_id,
 			"opened_at": get_datetime(first.creation),
 			"status": first.round_status,
-			"reference": labels.get((first.reference_doctype, first.reference_name)),
-			"votes": [project_row(row, first.round_status) for row in rows if row.status != "Working"],
-		})
+			"reference": labels.get(reference),
+			"reference_key": first.reference_name if reference in labels else None,
+			"current": first.workflow_process in current_processes and first.round_status in ACTIVE_ROUND_STATUSES,
+		}
+
+	current_rounds: list[WorkflowStateCurrentRound] = [
+		{
+			**round_metadata(rows[0]),
+			"tasks": [project_row(row, row.round_status) for row in rows],
+		}
+		for rows in current
+	]
+	rounds: list[WorkflowStateRound] = [
+		{
+			**round_metadata(rows[0]),
+			"votes": [project_row(row, rows[0].round_status) for row in rows if row.status != "Working"],
+		}
+		for rows in page
+	]
 	return {
-		"tasks": [project_row(row, row.round_status) for row in current],
+		"tasks": [
+			row for item in current_rounds for row in item["tasks"]
+			if row["status"] == "Working" and row["round_status"] in ACTIVE_ROUND_STATUSES
+		],
+		"current_rounds": current_rounds,
 		"rounds": rounds,
 		"cursor": next_cursor,
 	}

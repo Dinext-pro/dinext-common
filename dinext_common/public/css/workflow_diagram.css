@@ -222,23 +222,14 @@ button.dinext-diagram-node {
 	border-block-start: 1px solid var(--border-color);
 }
 
-.dinext-diagram-details h5 {
-	margin-block: 12px 7px;
-}
-
-.dinext-diagram-round {
-	margin-block-end: 12px;
-}
-
-.dinext-diagram-round .dinext-diagram-round-title {
-	color: var(--text-muted);
-	font-weight: 500;
-}
-
 .dinext-diagram-table {
 	width: 100%;
 	table-layout: fixed;
 	margin-block-end: 10px;
+}
+
+.dinext-diagram-table-compact th[scope="col"]:nth-child(2) {
+	width: 44%;
 }
 
 .dinext-diagram-table th,
@@ -247,6 +238,38 @@ button.dinext-diagram-node {
 	white-space: pre-wrap;
 	vertical-align: top;
 	text-align: center;
+}
+
+.dinext-diagram-table-compact th,
+.dinext-diagram-table-compact td {
+	padding: 5px 8px;
+}
+
+.dinext-diagram-position-title {
+	background-color: var(--subtle-fg);
+}
+
+.dinext-diagram-round-title {
+	font-weight: 500;
+}
+
+.dinext-diagram-past-round {
+	color: var(--text-muted);
+}
+
+.dinext-diagram-past-round .dinext-workflow-transition {
+	--dinext-workflow-action-color: color-mix(
+		in srgb, var(--dinext-workflow-state-color, var(--text-muted)) 65%, var(--text-muted)
+	);
+}
+
+.dinext-diagram-task-comment {
+	margin-block-start: 2px;
+}
+
+.dinext-diagram-task-date {
+	color: var(--text-muted);
+	font-size: var(--text-xs);
 }
 
 .dinext-diagram-notice {

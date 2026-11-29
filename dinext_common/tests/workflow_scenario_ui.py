@@ -173,22 +173,28 @@ def seed_diagram_history():
 	doc = frappe.get_doc(doctype=SOURCE, title=f"{PREFIX} A History").insert(ignore_permissions=True)
 	context = get_context(doc)
 	active_task = frappe.db.get_value(
-		"Workflow Task", {"workflow_process": context["process_id"], "status": "Working"}, "creation",
-		order_by="creation asc",
+		"Workflow Task", {
+			"workflow_process": context["process_id"], "status": "Working", "approver": RUSSIAN_USER,
+		}, ["name", "creation"], as_dict=True,
 	)
 	assert active_task, "The synthetic workflow needs a current approval round"
+	current_comment = "Current decision <b>stay in review</b>\nSecond line"
+	frappe.db.set_value("Workflow Task", active_task.name, {
+		"status": "Completed", "action": "Approve", "next_state": STATES[1],
+		"completed_at": active_task.creation, "vote_comment": current_comment,
+	})
 	for index in range(1, 28):
-		opened = add_to_date(active_task, seconds=-index, as_datetime=True)
+		opened = add_to_date(active_task.creation, seconds=-index, as_datetime=True)
 		task = frappe.get_doc(
 			doctype="Workflow Task", doc=SOURCE, wt_docname=doc.name,
 			reference_doctype=SOURCE, reference_name=doc.name, source_created_at=doc.creation,
 			workflow=context["workflow"], workflow_process=context["process_id"], workflow_state=context["state"],
-			approval_round_id=frappe.generate_hash(length=24), approver=USER, action="Approve",
+			approval_round_id=frappe.generate_hash(length=24), approver=USER, action="Approve", next_state=STATES[1],
 			status="Completed", round_status="Transitioned", completed_at=opened,
 			vote_comment=f"Diagram history vote {index}",
 		).insert(ignore_permissions=True, set_name=frappe.generate_hash(length=24))
 		frappe.db.set_value("Workflow Task", task.name, "creation", opened, update_modified=False)
-	return {"name": doc.name}
+	return {"name": doc.name, "current_comment": current_comment}
 
 
 @whitelist_for_tests(methods=["POST"])

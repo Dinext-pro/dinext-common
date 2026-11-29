@@ -279,7 +279,10 @@ class TestWorkflowDiagramHistory(FrappeTestCase):
 		frappe.get_doc({"doctype": "Workflow Task", **row}).db_insert()
 
 	def details(self, state="Review", cursor=None):
-		with patch.object(frappe, "get_cached_doc", return_value=self.definition):
+		with (
+			patch.object(frappe, "get_cached_doc", return_value=self.definition),
+			patch.object(diagram, "_workflow_graph", side_effect=AssertionError("Details must not build the graph")),
+		):
 			return diagram.get_workflow_state_details(self.source.doctype, self.source.name, self.route_key, state, cursor)
 
 	@contextmanager
@@ -298,6 +301,11 @@ class TestWorkflowDiagramHistory(FrappeTestCase):
 
 	def test_page_reads_only_selected_rounds_and_first_page_reads_current_assignments(self):
 		first, second = self.processes
+		self.aliases.return_value = {"Legacy Approved": "Approved"}
+		display_label = "Shared description"
+		labels = {(p.reference_doctype, p.reference_name): display_label for p in self.processes}
+		self.enterContext(patch.object(diagram, "_reference_labels", return_value=labels))
+		frappe.db.set_value(service.PROCESS, second.name, "current_state", "Correction")
 		opened_at = get_datetime("2026-11-26 11:00:00.123456")
 		for number in range(1, 25):
 			round_id = f"round-{number:02}"
@@ -307,8 +315,13 @@ class TestWorkflowDiagramHistory(FrappeTestCase):
 			round_status="Transitioned", creation=NOW)
 		for target in self.processes:
 			self.store_task(target, f"tie-{target.name}", approval_round_id="round-00",
-				status="Completed", round_status="Transitioned", creation=opened_at)
-		self.store_task(first, "current", approval_round_id="current", creation=CREATION)
+				status="Completed", round_status="Open" if target is second else "Transitioned", creation=opened_at)
+		comment = "Approved <with a note>\nReady for delivery"
+		self.store_task(first, "current-vote", approval_round_id="current", creation=CREATION,
+			status="Completed", completed_at=NOW, action="Approve", next_state="Legacy Approved", vote_comment=comment)
+		self.store_task(first, "current-assignment", approval_round_id="current", creation=NOW)
+		self.store_task(first, "current-cancelled", approval_round_id="current", status="Cancelled",
+			creation="2026-11-29 12:00:00")
 		unreadable = self.store_process(source(f"{self.prefix}-hidden", "Note"))
 		self.store_task(unreadable, "unreadable", approval_round_id="unreadable")
 		self.store_task(first, "other-workflow", approval_round_id="other-workflow", workflow="Another Workflow")
@@ -319,26 +332,72 @@ class TestWorkflowDiagramHistory(FrappeTestCase):
 
 		with self.task_reads() as reads:
 			page = self.details()
-		self.assertCountEqual(reads, [26, 26, 1])
+		self.assertIn("current_rounds", page)
+		self.assertCountEqual(reads, [26, 26, 3])
 		self.assertEqual(len(page["tasks"]), 1)
-		self.assertEqual(page["tasks"][0]["reference"], first.reference_name)
+		self.assertEqual(page["tasks"][0]["status"], "Working")
+		self.assertEqual(page["tasks"][0]["reference"], display_label)
+		current, = page["current_rounds"]
+		self.assertEqual({key: value for key, value in current.items() if key != "tasks"}, {
+			"id": "current", "opened_at": CREATION, "status": "Open", "reference": display_label,
+			"reference_key": first.reference_name, "current": True,
+		})
+		self.assertEqual([row["status"] for row in current["tasks"]], ["Completed", "Working", "Cancelled"])
+		vote = current["tasks"][0]
+		self.assertEqual((vote["decision"], vote["next_state"], vote["comment"], vote["at"]),
+			("Approve", "Approved", comment, NOW))
 		self.assertEqual(page["rounds"][0]["opened_at"], opened_at)
 		self.assertEqual(len(page["rounds"][0]["votes"]), 2)
 		self.assertEqual([round["id"] for round in page["rounds"]], [f"round-{n:02}" for n in range(24, -1, -1)])
-		self.assertEqual(page["rounds"][-1]["reference"], second.reference_name)
+		self.assertEqual(page["rounds"][-1]["reference"], display_label)
+		self.assertEqual(page["rounds"][-1]["reference_key"], second.reference_name)
+		self.assertEqual(page["rounds"][-1]["status"], "Open")
+		self.assertTrue(all(row["current"] is False for row in page["rounds"]))
 
 		with self.task_reads() as reads:
 			older = self.details(cursor=page["cursor"])
-		self.assertCountEqual(reads, [2, 2])
+		self.assertCountEqual(reads, [2, 4])
 		self.assertEqual(older["tasks"], [])
-		self.assertEqual([(round["id"], round["reference"]) for round in older["rounds"]],
-			[("round-00", first.reference_name), ("current", first.reference_name)])
+		self.assertEqual(older["current_rounds"], [])
+		self.assertEqual([(row["id"], row["reference_key"], row["current"]) for row in older["rounds"]],
+			[("round-00", first.reference_name, False), ("current", first.reference_name, True)])
+		self.assertEqual([row["status"] for row in older["rounds"][-1]["votes"]], ["Completed", "Cancelled"])
+		self.assertEqual(older["rounds"][-1]["votes"][0], vote)
 		self.assertIsNone(older["cursor"])
+
+		with (
+			self.task_reads() as reads,
+			patch.object(diagram, "_source", side_effect=frappe.PermissionError),
+			self.assertRaises(frappe.PermissionError),
+		):
+			self.details(cursor=page["cursor"])
+		self.assertEqual(reads, [])
 
 		self.monitorable.return_value = []
 		with self.task_reads() as reads, self.assertRaises(frappe.PermissionError):
 			self.details(cursor=page["cursor"])
 		self.assertEqual(reads, [])
+
+	def test_direct_document_current_round_has_no_reference_key(self):
+		target = self.processes[0]
+		document = self.references[0]
+		self.store_task(target, "all-voted", status="Completed", round_status="Finalizing")
+		self.source = document
+		self.route_key = next(iter(diagram._group_routes(document, [document])))
+		with (
+			patch.object(diagram, "_source", return_value=document),
+			patch.object(diagram, "_source_scope", return_value=[document]),
+		):
+			page = self.details()
+		self.assertIn("current_rounds", page)
+		current, = page["current_rounds"]
+		past, = page["rounds"]
+		for round in (current, past):
+			self.assertIsNone(round["reference"])
+			self.assertIsNone(round["reference_key"])
+			self.assertTrue(round["current"])
+		self.assertEqual(current["tasks"], past["votes"])
+		self.assertEqual(page["tasks"], [])
 
 	def test_retained_legacy_alias_requires_a_task_from_the_same_source_incarnation(self):
 		target = self.processes[0]

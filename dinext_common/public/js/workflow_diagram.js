@@ -261,51 +261,95 @@
 		return [date(row.deadline), suffix].filter(Boolean).join(" · ");
 	}
 
-	function decision(row) {
-		const label = row.status === "Cancelled" ? __("Cancelled") : (__(row.decision || row.status, null, "Workflow"));
-		const actor = row.performed_by;
-		const onBehalfOf = actor && row.performed_as ? __("On behalf of {0}", [row.performed_as]) : "";
+	function renderTaskStatus(cell, row, compact) {
+		cell.className = "dinext-diagram-task-status";
+		if (row.status === "Completed" && row.decision) {
+			cell.innerHTML = frappe.dinext.workflowTransitionLabel(
+				{ action: row.decision, next_state: row.next_state }, __(row.decision, null, "Workflow"),
+			);
+		} else {
+			const status = row.status === "Working" ? "Waiting" : row.status;
+			cell.textContent = status ? __(status) : "—";
+		}
+		const onBehalfOf = row.performed_by && row.performed_as ? __("On behalf of {0}", [row.performed_as]) : "";
 		const automatic = ["Automatic Unchanged", "Carried"].includes(row.completion_source)
 			? __(row.completion_source) : "";
-		return [label, actor, onBehalfOf, automatic].filter(Boolean).join(" · ");
+		const actor = [row.performed_by, onBehalfOf, automatic].filter(Boolean).join(" · ");
+		if (actor) cell.append(element("div", null, actor));
+		if (row.comment) cell.append(element("div", "dinext-diagram-task-comment", row.comment));
+		if (compact && row.at) cell.append(element("div", "dinext-diagram-task-date", date(row.at)));
 	}
 
-	function taskTable(rows, history = false) {
-		const columns = [];
-		if (rows.some(row => row.reference)) columns.push(["Position", row => row.reference || "—"]);
-		columns.push(["Responsible", row => row.assignee || "—"]);
-		if (history) {
-			columns.push(["Decision", decision], ["Decision date", row => date(row.at)], ["Deadline", deadline]);
-			if (rows.some(row => row.comment)) columns.push(["Comment", row => row.comment || "—"]);
-		} else {
-			columns.push(["Round status", row => __(row.round_status)], ["Deadline", deadline]);
-		}
-
+	function approvalHistory(compact) {
+		const columns = ["Responsible", "Status"];
+		if (!compact) columns.push("Decision date");
+		columns.push("Deadline");
 		const table = element("table", "table table-bordered dinext-diagram-table");
+		table.classList.toggle("dinext-diagram-table-compact", compact);
+		table.setAttribute("aria-label", __("Approval rounds"));
 		const header = table.createTHead().insertRow();
-		const body = table.createTBody();
-		for (const [label] of columns) {
+		const groups = new Map();
+		const rendered = new Set();
+		for (const label of columns) {
 			const cell = element("th", null, __(label));
 			cell.scope = "col";
 			header.append(cell);
 		}
-		for (const row of rows) {
-			const line = body.insertRow();
-			for (const [, value] of columns) line.insertCell().textContent = value(row);
-		}
-		return table;
-	}
 
-	function renderRounds(container, rounds) {
-		for (const round of rounds) {
-			const title = [date(round.opened_at), __(round.status), round.reference].filter(Boolean).join(" · ");
-			const group = element("section", "dinext-diagram-round");
-			group.append(
-				element("h5", "dinext-diagram-round-title", title),
-				round.votes.length ? taskTable(round.votes, true) : notice(__("No decisions in this round")),
-			);
-			container.append(group);
+		function appendHeading(body, label, className) {
+			const line = body.insertRow();
+			const cell = element("th", className, label);
+			cell.colSpan = columns.length;
+			line.append(cell);
+			return line;
 		}
+
+		function appendRounds(rounds) {
+			for (const round of rounds) {
+				const key = JSON.stringify([round.reference_key, round.id]);
+				if (rendered.has(key)) continue;
+				rendered.add(key);
+				const position = round.reference_key;
+				if (!groups.has(position)) {
+					const body = table.createTBody();
+					if (position) {
+						body.className = "dinext-diagram-position";
+						body.dataset.reference = position;
+						const heading = appendHeading(body, round.reference, "dinext-diagram-position-title");
+						heading.cells[0].scope = "rowgroup";
+					}
+					groups.set(position, body);
+				}
+				const body = groups.get(position);
+				const past = !round.current;
+				const title = [round.current ? __("Current round") : "", date(round.opened_at),
+					round.status ? __(round.status) : ""].filter(Boolean).join(" · ");
+				const heading = appendHeading(body, title, "dinext-diagram-round-title");
+				heading.className = "dinext-diagram-round";
+				heading.dataset.current = String(round.current);
+				heading.classList.toggle("dinext-diagram-past-round", past);
+				const tasks = round.tasks ?? round.votes;
+				if (!tasks.length) {
+					const line = body.insertRow();
+					line.classList.toggle("dinext-diagram-past-round", past);
+					const cell = line.insertCell();
+					cell.colSpan = columns.length;
+					cell.textContent = __("No decisions in this round");
+				}
+				for (const row of tasks) {
+					const line = body.insertRow();
+					line.className = "dinext-diagram-task";
+					line.dataset.status = row.status || "";
+					line.classList.toggle("dinext-diagram-past-round", past);
+					line.insertCell().textContent = row.assignee || "—";
+					renderTaskStatus(line.insertCell(), row, compact);
+					if (!compact) line.insertCell().textContent = date(row.at);
+					line.insertCell().textContent = deadline(row);
+				}
+			}
+		}
+
+		return { table, appendRounds };
 	}
 
 	function showWorkflowDiagram(frm, target) {
@@ -412,6 +456,7 @@
 					node.setAttribute("aria-pressed", String(node.dataset.state === state));
 				}
 				const history = element("div", "dinext-diagram-history");
+				let approvalTable;
 				loadDetails(null);
 
 				async function loadDetails(cursor, pageButton) {
@@ -424,18 +469,20 @@
 							await load(true);
 							return;
 						}
+						const pastRounds = data.rounds.filter(round => !round.current);
 						if (!cursor) {
+							const compact = [...data.current_rounds, ...data.rounds].some(round => round.reference_key);
+							approvalTable = approvalHistory(compact);
+							approvalTable.appendRounds(data.current_rounds);
+							history.replaceChildren(data.current_rounds.length || pastRounds.length || data.cursor
+								? approvalTable.table : notice(__("No approval rounds")));
 							details.replaceChildren(
 								element("h4", "dinext-diagram-detail-title", __(state)),
-								element("h5", null, __("Current approval tasks")),
-								data.tasks.length ? taskTable(data.tasks) : notice(__("No current approval tasks")),
-								element("h5", null, __("Approval rounds")),
 								history,
 							);
 						}
 						pageButton?.remove();
-						renderRounds(history, data.rounds);
-						if (!cursor && !data.rounds.length) history.append(notice(__("No approval rounds")));
+						approvalTable.appendRounds(pastRounds);
 						if (data.cursor) {
 							const older = button(__("Show older rounds"), "btn btn-default btn-sm",
 								() => loadDetails(data.cursor, older));

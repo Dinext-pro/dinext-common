@@ -167,28 +167,46 @@ context("multiple active workflow scenarios", () => {
 		const status = `${dialog} button.dinext-diagram-node[data-current='true']`;
 		const details = `${dialog} .dinext-diagram-details`;
 		const rounds = `${dialog} .dinext-diagram-round`;
+		const table = `${details} .dinext-diagram-table`;
 		const expectedVotes = Array.from({ length: 27 }, (_, index) => `Diagram history vote ${index + 1}`);
-		const votes = ($rounds) => [...$rounds].flatMap(round => {
-			const comment = round.querySelector("tbody td:last-child");
-			return comment ? [comment.textContent] : [];
-		});
+		const votes = ($comments) => [...$comments].map(comment => comment.textContent);
+		const pastComments = `${table} .dinext-diagram-past-round .dinext-diagram-task-comment`;
 
 		cy.login();
 		cy.openDesk();
-		cy.call(`${helper}.seed_diagram_history`, {}).its("body.message.name").then(name => {
+		cy.call(`${helper}.seed_diagram_history`, {}).its("body.message").then(({ name, current_comment }) => {
 			cy.login(data.user, data.password);
 			cy.openDesk(`/app/cypress-scenario-source/${name}`);
-			cy.get(".dinext-pending-approvers .dinext-workflow-help").should("be.visible").click();
+			cy.get(".actions-btn-group:visible > button").first().should("be.visible").click();
+			cy.contains(".actions-btn-group:visible .dropdown-item", "Help").should("be.visible").click();
 			cy.get(status).click().should("have.attr", "aria-pressed", "true");
-			cy.get(rounds).should("have.length", 25).should($rounds => {
-				expect(votes($rounds)).to.deep.equal(expectedVotes.slice(0, 24));
+			cy.get(table).should("have.length", 1);
+			cy.get(`${rounds}[data-current='true']`).should("have.length", 1).and("contain", "Current round")
+				.nextUntil(".dinext-diagram-round").should($tasks => {
+					expect($tasks.get().map(task => task.dataset.status)).to.have.members(["Working", "Completed"]);
+					expect($tasks.filter("[data-status='Working']").text()).to.contain("Scenario Reviewer");
+					const cell = $tasks.filter("[data-status='Completed']").find(".dinext-diagram-task-status");
+					expect(cell.text()).to.contain("Approve");
+					expect(cell.find("[data-workflow-style='success'] svg use").attr("href")).to.equal("#icon-check");
+					expect(cell.find(".dinext-diagram-task-comment").text()).to.equal(current_comment);
+					expect(cell.find("b")).to.have.length(0);
+				});
+			cy.get(rounds).should("have.length", 25);
+			cy.get(pastComments).should($comments => {
+				expect(votes($comments)).to.deep.equal(expectedVotes.slice(0, 24));
+			});
+			cy.get(rounds).should(([$current, $past]) => {
+				const view = $current.ownerDocument.defaultView;
+				expect($past.classList.contains("dinext-diagram-past-round")).to.equal(true);
+				expect(view.getComputedStyle($past).color).not.to.equal(view.getComputedStyle($current).color);
 			});
 			cy.contains(details + " button", "Show older rounds").click();
-			cy.get(rounds).should("have.length", 28).should($rounds => {
-				expect(votes($rounds)).to.deep.equal(expectedVotes);
+			cy.get(rounds).should("have.length", 28);
+			cy.get(pastComments).should($comments => {
+				expect(votes($comments)).to.deep.equal(expectedVotes);
 			});
 			cy.get(status).should("have.attr", "aria-pressed", "true");
-			cy.get(`${details} > table`).should("contain", "Scenario Reviewer");
+			cy.get(`${rounds}[data-current='true']`).should("have.length", 1);
 			cy.contains(details + " button", "Show older rounds").should("not.exist");
 		});
 	});
@@ -288,7 +306,7 @@ context("multiple active workflow scenarios", () => {
 			cy.window().then(win => win.frappe.ui.set_theme(theme));
 			cy.document().its("documentElement").invoke("attr", "data-theme").should("eq", theme);
 			cy.get(`${dialog} .dinext-diagram-node`).first().focus().type("{enter}");
-			cy.get(`${dialog} .dinext-diagram-details`).should("contain", "Текущие задачи согласования");
+			cy.get(`${dialog} .dinext-diagram-details`).should("contain", "Текущий раунд");
 		}
 	});
 
