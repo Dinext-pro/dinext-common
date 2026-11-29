@@ -53,7 +53,10 @@ context("multiple active workflow scenarios", () => {
 				qs: { doctype: data.doctype, name: data.documents.a_form, route_key: route.key, state: "Scenario Waiting A" },
 			});
 		}).its("status").should("equal", 403);
-		cy.get(`${dialog} .btn-modal-close`).click();
+		cy.get(dialog).should(modal => {
+			const animations = modal[0].getAnimations({ subtree: true });
+			expect(animations.some(animation => animation.playState === "running")).to.equal(false);
+		}).find(".btn-modal-close").click();
 		cy.get(dialog).should("not.exist");
 		cy.window().then(win => win.cur_frm.dirty());
 		cy.window().should(win => expect(win.cur_frm.page.btn_primary.is(":visible")).to.equal(true));
