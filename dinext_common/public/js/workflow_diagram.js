@@ -18,7 +18,6 @@
 	let activeDialog;
 	let nextDiagram = 0;
 	let nextIconFilter = 0;
-	let nextTooltip = 0;
 
 	function element(tag, className, text) {
 		const node = document.createElement(tag);
@@ -123,7 +122,6 @@
 
 	function transitionTooltip(host) {
 		const tooltip = element("ul", "dinext-diagram-edge-tooltip");
-		tooltip.id = `dinext-diagram-edge-tooltip-${++nextTooltip}`;
 		tooltip.setAttribute("role", "tooltip");
 		tooltip.hidden = true;
 		host.append(tooltip);
@@ -137,10 +135,10 @@
 			stopTimer();
 			closeTimer = setTimeout(hide, 160);
 		};
-		function show(rules, x, y) {
+		function show(lines, x, y) {
 			if (!desktopArrows.matches) return;
 			stopTimer();
-			tooltip.replaceChildren(...rules.map(rule => element("li", "dinext-diagram-edge-rule", ruleText(rule))));
+			tooltip.replaceChildren(...lines.map(text => element("li", "dinext-diagram-edge-rule", text)));
 			tooltip.hidden = false;
 			const margin = 8;
 			const left = Math.max(margin, Math.min(x + 12, window.innerWidth - tooltip.offsetWidth - margin));
@@ -155,23 +153,28 @@
 		host.addEventListener("scroll", event => {
 			if (event.target !== tooltip) hide();
 		}, true);
-		return { id: tooltip.id, show, hide, leave };
+		return { show, hide, leave };
 	}
 
-	function arrowTarget(edge, path, tooltip, label) {
+	function arrowTarget(edge, path, tooltip, label, descriptionId) {
+		const lines = edge.rules.map(ruleText);
+		const description = svg("desc", { id: descriptionId });
+		description.textContent = lines.join(". ");
 		const target = svg("path", {
-			d: path, tabindex: 0, role: "img", "aria-label": label, "aria-describedby": tooltip.id,
+			d: path, tabindex: 0, role: "img", "aria-label": label, "aria-describedby": descriptionId,
+			"data-from": edge.from, "data-to": edge.to,
 		});
 		target.classList.add("dinext-diagram-edge-target");
+		target.append(description);
 		target.addEventListener("pointerenter", event => {
-			if (event.pointerType === "mouse") tooltip.show(edge.rules, event.clientX, event.clientY);
+			if (event.pointerType === "mouse") tooltip.show(lines, event.clientX, event.clientY);
 		});
 		target.addEventListener("pointerleave", () => {
 			if (document.activeElement !== target) tooltip.leave();
 		});
 		target.addEventListener("focus", () => {
 			const point = target.getPointAtLength(target.getTotalLength() / 2).matrixTransform(target.getScreenCTM());
-			tooltip.show(edge.rules, point.x, point.y);
+			tooltip.show(lines, point.x, point.y);
 		});
 		target.addEventListener("blur", tooltip.hide);
 		return target;
@@ -195,11 +198,20 @@
 		const gap = radius + (compact ? 12 : 16);
 		const returnGutter = compact ? columnWidth / 2 : 84;
 		const cornerRadius = compact ? Math.min(8, returnGutter - gap) : 12;
-		for (const edge of routes) {
+		for (const [index, edge] of routes.entries()) {
 			const from = positions.get(edge.from);
 			const to = positions.get(edge.to);
 			let path;
-			if (from.x < to.x) {
+			if (to.x - from.x > columnWidth) {
+				const start = from.x + gap;
+				const end = to.x - gap;
+				const bend = compact ? 12 : 20;
+				const departure = start + bend;
+				const approach = end - bend;
+				const rail = 10;
+				path = `M ${start} ${from.y} C ${departure} ${from.y}, ${start} ${rail}, ${departure} ${rail}`
+					+ ` H ${approach} C ${end} ${rail}, ${approach} ${to.y}, ${end} ${to.y}`;
+			} else if (from.x < to.x) {
 				const middle = (from.x + to.x) / 2;
 				path = `M ${from.x + gap} ${from.y} C ${middle} ${from.y}, ${middle} ${to.y}, ${to.x - gap} ${to.y}`;
 			} else if (edge.from === edge.to) {
@@ -233,7 +245,9 @@
 			title.textContent = edge.indirect ? __("Via a hidden status") : `${__(edge.from)} → ${__(edge.to)}`;
 			line.append(title);
 			drawing.append(line);
-			if (edge.rules?.length) drawing.append(arrowTarget(edge, path, tooltip, `${__(edge.from)} → ${__(edge.to)}`));
+			if (edge.rules?.length) drawing.append(arrowTarget(
+				edge, path, tooltip, `${__(edge.from)} → ${__(edge.to)}`, `dinext-diagram-edge-rules-${diagramId}-${index}`,
+			));
 		}
 		return drawing;
 	}

@@ -30,6 +30,7 @@ EDITOR = PREFIX + " Editor A"
 OTHER_EDITOR = PREFIX + " Editor B"
 DESIGNER = PREFIX + " Designer"
 ESCALATE = PREFIX + " Escalate"
+EDGE_ROLE_TRANSLATION = PREFIX + " Edge Role Translation"
 CACHE = "workflow_scenario_ui_previous"
 FIELDS = ("scenario_state_a", "scenario_state_b")
 STATES = ("Scenario Waiting A", "Scenario Done A", "Scenario Waiting B", "Scenario Done B")
@@ -57,6 +58,8 @@ def cleanup():
 				frappe.delete_doc("Workflow", PREFIX + suffix, force=True, ignore_permissions=True)
 	if frappe.db.exists("Workflow Action Master", ESCALATE):
 		frappe.delete_doc("Workflow Action Master", ESCALATE, force=True, ignore_permissions=True)
+	if frappe.db.exists("Translation", EDGE_ROLE_TRANSLATION):
+		frappe.delete_doc("Translation", EDGE_ROLE_TRANSLATION, ignore_permissions=True)
 	for name in frappe.cache.get_value(CACHE) or []:
 		if frappe.db.exists("Workflow", name):
 			frappe.db.set_value("Workflow", name, "is_active", 1, update_modified=False)
@@ -228,23 +231,34 @@ def seed_diagram_edge_policies():
 	from dinext_common.workflow_approval.scenarios.metadata import next_selection_order
 
 	name = PREFIX + " Policies"
-	start, approved = STATES[:2]
+	start, review, approved = STATES[:3]
 	roles = {"All": ROLE, "Any": EDITOR, "Minimum": MONITOR}
-	frappe.get_doc({
-		"doctype": "Workflow", "workflow_name": name, "document_type": SOURCE,
-		"workflow_state_field": FIELDS[0], "is_active": 1, "custom_selection_order": next_selection_order(SOURCE),
-		"override_status": 0, "send_email_alert": 0, "custom_activation_condition": f"doc.title == {name!r}",
-		"custom_approval_monitor_roles": [{"role": MONITOR}],
-		"states": [{"state": state, "doc_status": "0", "allow_edit": EDITOR} for state in (start, approved)],
-		"transitions": [
-			{"state": start, "next_state": approved, "action": "Approve", "allowed": role,
-			 "allow_self_approval": 1, "custom_parallel_approval_policy": policy,
-			 "custom_minimum_approvals": 2 if policy == "Minimum" else 0}
-			for policy, role in roles.items()
-		],
-	}).insert(ignore_permissions=True)
+	if not frappe.db.exists("Workflow", name):
+		rules = [(start, review, policy, role) for policy, role in roles.items()]
+		rules.extend([(start, approved, "Any", ROLE), (review, approved, "Any", ROLE)])
+		frappe.get_doc({
+			"doctype": "Workflow", "workflow_name": name, "document_type": SOURCE,
+			"workflow_state_field": FIELDS[0], "is_active": 1, "custom_selection_order": next_selection_order(SOURCE),
+			"override_status": 0, "send_email_alert": 0, "custom_activation_condition": f"doc.title == {name!r}",
+			"custom_approval_monitor_roles": [{"role": MONITOR}],
+			"states": [{"state": state, "doc_status": "0", "allow_edit": EDITOR} for state in (start, review, approved)],
+			"transitions": [
+				{"state": previous, "next_state": next_state, "action": "Approve", "allowed": role,
+				 "allow_self_approval": 1, "custom_parallel_approval_policy": policy,
+				 "custom_minimum_approvals": 2 if policy == "Minimum" else 0}
+				for previous, next_state, policy, role in rules
+			],
+		}).insert(ignore_permissions=True)
+	translated_role = "Проверяющий на схеме"
+	if not frappe.db.exists("Translation", EDGE_ROLE_TRANSLATION):
+		frappe.get_doc(doctype="Translation", language="ru", source_text=MONITOR, translated_text=translated_role).insert(
+			ignore_permissions=True, set_name=EDGE_ROLE_TRANSLATION,
+		)
 	doc = frappe.get_doc(doctype=SOURCE, title=name).insert(ignore_permissions=True)
-	return {"name": doc.name, "roles": roles}
+	return {
+		"name": doc.name, "roles": roles, "translated_role": translated_role,
+		"start": start, "review": review, "approved": approved,
+	}
 
 
 @whitelist_for_tests(methods=["POST"])

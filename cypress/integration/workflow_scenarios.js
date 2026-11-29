@@ -9,13 +9,16 @@ const movePointerTo = ([element]) => {
 	const frame = view.frameElement || view.parent.document.querySelector("iframe.aut-iframe");
 	const viewport = frame.getBoundingClientRect();
 	const bounds = element.getBoundingClientRect();
+	const { x, y } = element instanceof view.SVGGeometryElement
+		? element.getPointAtLength(element.getTotalLength() / 2).matrixTransform(element.getScreenCTM())
+		: { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
 	const scale = viewport.width / frame.offsetWidth;
 	return Cypress.automation("remote:debugger:protocol", {
 		command: "Input.dispatchMouseEvent",
 		params: {
 			type: "mouseMoved", pointerType: "mouse",
-			x: viewport.left + (bounds.left + bounds.width / 2) * scale,
-			y: viewport.top + (bounds.top + bounds.height / 2) * scale,
+			x: viewport.left + x * scale,
+			y: viewport.top + y * scale,
 		},
 	});
 };
@@ -26,6 +29,26 @@ const openSource = (name) => {
 		expect(win.cur_frm?.doc?.name).to.equal(name);
 		expect(win.frappe.get_route().slice(2).join("/")).to.equal(name);
 	});
+};
+
+const diagramDialog = ".dinext-workflow-diagram-dialog:visible";
+const edgeTooltip = `${diagramDialog} .dinext-diagram-edge-tooltip`;
+const arrow = (from, to) => `${diagramDialog} .dinext-diagram-edge-target[data-from="${from}"][data-to="${to}"]`;
+
+const openDiagramFromActions = (name, help) => {
+	const actions = ".actions-btn-group:visible";
+	cy.openDesk(`/app/cypress-scenario-source/${name}`);
+	cy.get(`${actions} > button`).first().click();
+	cy.contains(`${actions} .dropdown-item`, help).click();
+	cy.get(diagramDialog).should(([$dialog]) => {
+		expect($dialog.getAnimations({ subtree: true }).some(animation => animation.playState === "running"))
+			.to.equal(false);
+	});
+};
+
+const hoverArrow = (selector) => {
+	cy.get(selector).should("have.css", "display", "block");
+	cy.get(selector).then(movePointerTo);
 };
 
 context("multiple active workflow scenarios", () => {
@@ -293,25 +316,8 @@ context("multiple active workflow scenarios", () => {
 	});
 
 	it("shows localized policies and roles on desktop transition arrows", () => {
-		const data = fixture();
-		const actions = ".actions-btn-group:visible";
-		const dialog = ".dinext-workflow-diagram-dialog:visible";
-		const arrow = `${dialog} .dinext-diagram-edge-target`;
-		const tooltip = `${dialog} .dinext-diagram-edge-tooltip`;
-		const openDiagram = (name, help) => {
-			cy.openDesk(`/app/cypress-scenario-source/${name}`);
-			cy.get(`${actions} > button`).first().click();
-			cy.contains(`${actions} .dropdown-item`, help).click();
-			cy.get(dialog).should(([$dialog]) => {
-				expect($dialog.getAnimations({ subtree: true }).some(animation => animation.playState === "running"))
-					.to.equal(false);
-			});
-		};
-		const hoverArrow = () => {
-			cy.get(arrow).should("have.css", "display", "block");
-			cy.get(arrow).then(movePointerTo);
-		};
-		const checkRows = (labels, roles) => cy.get(tooltip).should("be.visible")
+		const users = fixture();
+		const checkRows = (labels, roles) => cy.get(edgeTooltip).should("be.visible")
 			.find(".dinext-diagram-edge-rule").should($rows => {
 				expect($rows.get().map(row => row.textContent)).to.deep.equal(
 					["All", "Any", "Minimum"].map((policy, index) => `${labels[index]} · ${roles[policy]}`),
@@ -319,34 +325,66 @@ context("multiple active workflow scenarios", () => {
 			});
 		cy.login();
 		cy.openDesk();
-		cy.call(`${helper}.seed_diagram_edge_policies`, {}).its("body.message").then(({ name, roles }) => {
+		cy.call(`${helper}.seed_diagram_edge_policies`, {}).its("body.message").then(data => {
+			const { name, roles, translated_role } = data;
+			const transition = arrow(data.start, data.review);
 			cy.viewport(1024, 768);
-			cy.login(data.diagram_reader, data.password);
-			openDiagram(name, "Help");
-			hoverArrow();
+			cy.login(users.diagram_reader, users.password);
+			openDiagramFromActions(name, "Help");
+			hoverArrow(transition);
 			checkRows(["All", "Any", "Minimum 2"], roles);
-			cy.get(`${dialog} .dinext-diagram-details`).should("not.exist");
-			cy.get(`${dialog} .modal-header`).then(movePointerTo);
-			cy.get(tooltip).should("not.be.visible");
-			cy.get(arrow).then(([$arrow]) => $arrow.focus());
+			cy.get(`${diagramDialog} .dinext-diagram-details`).should("not.exist");
+			cy.get(`${diagramDialog} .modal-header`).then(movePointerTo);
+			cy.get(edgeTooltip).should("not.be.visible");
+			cy.get(transition).then(([$arrow]) => $arrow.focus());
 			checkRows(["All", "Any", "Minimum 2"], roles);
-			cy.get(`${dialog} .btn-modal-close`).click();
+			cy.get(`${diagramDialog} .btn-modal-close`).click();
 
-			cy.login(data.russian_user, data.password);
-			openDiagram(name, /Help|Помощь/);
+			cy.login(users.russian_user, users.password);
+			openDiagramFromActions(name, /Help|Помощь/);
 			cy.window().should(win => expect(win.frappe.boot.lang).to.equal("ru"));
 			for (const theme of ["dark", "light"]) {
 				cy.window().then(win => win.frappe.ui.set_theme(theme));
 				cy.get("html").should("have.attr", "data-theme", theme);
-				hoverArrow();
-				checkRows(["Все", "Любой", "Минимум 2"], roles);
+				hoverArrow(transition);
+				checkRows(["Все", "Любой", "Минимум 2"], { ...roles, Minimum: translated_role });
 				cy.screenshot(`workflow-transition-rules-ru-${theme}`, { capture: "viewport" });
-				cy.get(`${dialog} .modal-header`).then(movePointerTo);
-				cy.get(tooltip).should("not.be.visible");
+				cy.get(`${diagramDialog} .modal-header`).then(movePointerTo);
+				cy.get(edgeTooltip).should("not.be.visible");
 			}
 			cy.viewport(320, 720);
-			cy.get(arrow).should("have.css", "display", "none");
-			cy.get(tooltip).should("not.be.visible");
+			cy.get(transition).should("have.css", "display", "none");
+			cy.get(edgeTooltip).should("not.be.visible");
+		});
+	});
+
+	it("keeps the intermediate status selectable beside a shortcut arrow", () => {
+		const data = fixture();
+		cy.login();
+		cy.openDesk();
+		cy.call(`${helper}.seed_diagram_edge_policies`, {}).its("body.message").then(route => {
+			cy.viewport(1024, 768);
+			cy.login(data.user, data.password);
+			openDiagramFromActions(route.name, "Help");
+			const normal = arrow(route.start, route.review);
+			const shortcut = arrow(route.start, route.approved);
+			const description = (selector, text) => cy.get(selector).should(([target]) => {
+				const label = target.ownerDocument.getElementById(target.getAttribute("aria-describedby"));
+				expect(label.textContent).to.equal(text);
+			});
+			const shortcutRule = `Any · ${route.roles.All}`;
+			hoverArrow(shortcut);
+			cy.get(edgeTooltip).should("be.visible").find(".dinext-diagram-edge-rule")
+				.should("have.length", 1).and("have.text", shortcutRule);
+			description(shortcut, shortcutRule);
+			description(normal, [
+				`All · ${route.roles.All}`, `Any · ${route.roles.Any}`, `Minimum 2 · ${route.roles.Minimum}`,
+			].join(". "));
+			cy.get(`${diagramDialog} .modal-header`).then(movePointerTo);
+			cy.get(edgeTooltip).should("not.be.visible");
+			const status = `${diagramDialog} button.dinext-diagram-node[data-state="${route.review}"]`;
+			cy.get(`${status} .dinext-diagram-ring`).click();
+			cy.get(status).should("have.attr", "aria-pressed", "true");
 		});
 	});
 
