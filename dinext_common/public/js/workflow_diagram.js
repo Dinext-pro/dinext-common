@@ -17,6 +17,7 @@
 	const svgNamespace = "http://www.w3.org/2000/svg";
 	let activeDialog;
 	let nextDiagram = 0;
+	let nextIconFilter = 0;
 
 	function element(tag, className, text) {
 		const node = document.createElement(tag);
@@ -60,6 +61,18 @@
 		}).join(", ")})`;
 	}
 
+	function tintIcon(icon) {
+		// Recolor the rendered shape, including sprite icons with fixed fills.
+		const id = `dinext-diagram-icon-${++nextIconFilter}`;
+		const filter = svg("filter", { id, "color-interpolation-filters": "sRGB" });
+		filter.append(
+			svg("feFlood", { "flood-color": "currentColor" }),
+			svg("feComposite", { in2: "SourceGraphic", operator: "in" }),
+		);
+		icon.prepend(filter);
+		icon.style.filter = `url(#${id})`;
+	}
+
 	function stageButton(stage, position, select) {
 		const counts = stage.segments;
 		const completed = counts.on_time + counts.completed;
@@ -88,9 +101,11 @@
 		const background = ringStyle({ ...counts, completed });
 		if (background) ring.style.backgroundImage = background;
 		const center = element("span", "dinext-diagram-center");
+		center.dataset.workflowStyle = String(stage.style || "").trim().toLowerCase();
 		const icon = stage.icon && /^[a-z0-9_-]+$/i.test(stage.icon) && document.getElementById(`icon-${stage.icon}`)
 			? stage.icon : "file";
 		center.innerHTML = frappe.utils.icon(icon, "md");
+		tintIcon(center.firstElementChild);
 		center.setAttribute("aria-hidden", "true");
 		ring.append(center);
 		node.append(ring, element("span", "dinext-diagram-node-label", label));

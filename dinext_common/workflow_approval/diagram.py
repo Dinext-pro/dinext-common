@@ -263,9 +263,12 @@ def _workflow_graph(workflow, processes: list[frappe._dict], rounds: list[Round]
 	for item in chosen.values():
 		tasks_by_state[item.state].extend(item.rows)
 
-	icons = dict(frappe.get_all(
-		"Workflow State", filters={"name": ("in", sorted(visible))}, fields=["name", "icon"], as_list=True,
-	)) if visible else {}
+	state_presentation = {
+		name: {"icon": icon, "style": style}
+		for name, icon, style in frappe.get_all(
+			"Workflow State", filters={"name": ("in", sorted(visible))}, fields=["name", "icon", "style"], as_list=True,
+		)
+	} if visible else {}
 	now, timezone = now_datetime(), get_system_timezone()
 	nodes = [
 		{
@@ -273,7 +276,7 @@ def _workflow_graph(workflow, processes: list[frappe._dict], rounds: list[Round]
 			"column": compressed[columns[state]],
 			"current": current.get(state, 0),
 			"visited": state in tasks_by_state or state in entered,
-			"icon": icons.get(state),
+			**state_presentation.get(state, {"icon": None, "style": None}),
 			"segments": _stage_counts(tasks_by_state[state], now, timezone),
 		}
 		for state in states if state in visible

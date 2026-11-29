@@ -100,6 +100,7 @@
 	place-items: center;
 	border-radius: 50%;
 	background: var(--card-bg, var(--fg-color));
+	color: var(--dinext-workflow-state-color, var(--text-color));
 }
 
 .dinext-diagram-node[data-current="true"],

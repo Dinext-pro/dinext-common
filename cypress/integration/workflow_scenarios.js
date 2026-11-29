@@ -134,6 +134,22 @@ context("multiple active workflow scenarios", () => {
 		}
 	});
 
+	it("colors each diagram icon from its Workflow State style in both themes", () => {
+		cy.get(".dinext-pending-approvers .dinext-workflow-help").should("be.visible").click();
+		const dialog = ".dinext-workflow-diagram-dialog:visible";
+		for (const [theme, warning, success] of [
+			["light", "rgb(189, 62, 12)", "rgb(22, 121, 76)"],
+			["dark", "rgb(247, 214, 189)", "rgb(202, 229, 212)"],
+		]) {
+			cy.window().then(win => win.frappe.ui.set_theme(theme));
+			cy.document().its("documentElement").invoke("attr", "data-theme").should("eq", theme);
+			for (const [state, color] of [["Scenario Waiting A", warning], ["Scenario Done A", success]]) {
+				cy.get(`${dialog} .dinext-diagram-node[data-state='${state}'] feFlood`)
+					.should("have.css", "flood-color", color);
+			}
+		}
+	});
+
 	it("uses the correct field and edit role on first render and same-type navigation", () => {
 		const data = fixture();
 		openSource(data.documents.a_form);

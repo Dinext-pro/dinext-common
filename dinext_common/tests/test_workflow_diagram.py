@@ -57,6 +57,7 @@ class TestWorkflowDiagram(TestCase):
 		self.process = process(self.document)
 		self.definition = definition()
 		self.tasks = []
+		self.state_metadata = {}
 		self.enterContext(patch.object(frappe, "local", frappe._dict(flags=frappe._dict(in_test=False))))
 		self.enterContext(patch.object(frappe, "flags", frappe._dict()))
 		self.enterContext(patch.object(diagram, "_enabled", return_value=True))
@@ -77,6 +78,9 @@ class TestWorkflowDiagram(TestCase):
 			return [self.process]
 		if doctype == "Workflow Task":
 			return self.tasks
+		if doctype == "Workflow State":
+			return [tuple(self.state_metadata[name].get(field) for field in kwargs["fields"])
+				for name in kwargs["filters"]["name"][1] if name in self.state_metadata]
 		if doctype == "User":
 			return [("reviewer@example.com", "Review User")]
 		return []
@@ -94,6 +98,19 @@ class TestWorkflowDiagram(TestCase):
 		self.assertEqual(nodes["Approved"]["column"], nodes["Rejected"]["column"])
 		self.assertEqual(nodes["Review"]["current"], 1)
 		diagram.frappe.get_cached_doc.assert_called_once_with("Workflow", self.process.workflow)
+
+	def test_visible_states_include_configured_icon_styles(self):
+		self.state_metadata = {
+			"Review": {"name": "Review", "icon": "star", "style": "Warning"},
+			"Approved": {"name": "Approved", "icon": "file", "style": "Success"},
+			"Editing": {"name": "Editing", "style": "Info"},
+		}
+		nodes = {node["state"]: node for node in self.diagram()["nodes"]}
+		self.assertEqual(nodes["Review"]["icon"], "star")
+		self.assertEqual(nodes["Review"].get("style"), "Warning")
+		self.assertEqual(nodes["Approved"].get("style"), "Success")
+		self.assertIsNone(nodes["Rejected"].get("style"))
+		self.assertNotIn("Editing", nodes)
 
 	def test_confirmed_branch_survives_return_and_a_losing_vote_does_not_open_it(self):
 		self.tasks.append(task(self.process, "vote", status="Completed", next_state="Correction"))
