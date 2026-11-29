@@ -363,8 +363,9 @@
 				return;
 			}
 			const drawing = graph(route, details ? selectStatus : null);
-			root.append(drawing, legend(route));
-			if (details) root.append(details);
+			root.append(drawing, legend(route), details || notice(__(
+				"You need permission to monitor this Workflow to select a status and view tasks and history."
+			)));
 
 			function selectStatus(state) {
 				const generation = ++selection;

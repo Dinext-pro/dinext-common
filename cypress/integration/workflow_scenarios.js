@@ -2,6 +2,7 @@ const fixture = () => Cypress.env("workflowScenarios");
 const contextMethod = "dinext_common.workflow_approval.scenarios.api.get_workflow_context";
 const helper = "dinext_common.tests.workflow_scenario_ui";
 const diagramApi = "/api/method/dinext_common.workflow_approval.diagram";
+const monitoringHint = "You need permission to monitor this Workflow to select a status and view tasks and history.";
 
 const openSource = (name) => {
 	cy.window().then(win => win.frappe.set_route("Form", fixture().doctype, name));
@@ -44,6 +45,7 @@ context("multiple active workflow scenarios", () => {
 			cy.get(".dinext-diagram-node[role='img'][data-current='true']").should("contain", "Scenario Waiting A").click();
 			cy.get("button.dinext-diagram-node, .dinext-diagram-node[aria-pressed], .dinext-diagram-details")
 				.should("not.exist");
+			cy.contains(".dinext-diagram-notice", monitoringHint).should("be.visible");
 		});
 		cy.wait("@readerDiagram").then(({ response }) => {
 			const [route] = response.body.message.routes;
@@ -70,6 +72,7 @@ context("multiple active workflow scenarios", () => {
 		cy.contains(".actions-btn-group:visible .dropdown-item", /Help|Помощь/).click();
 		cy.get(".dinext-workflow-diagram-dialog:visible .dinext-diagram-settings").should("contain", data.workflows[0]);
 		cy.get(".dinext-workflow-diagram-dialog:visible button.dinext-diagram-node").should("have.length", 2);
+		cy.contains(".dinext-workflow-diagram-dialog:visible .dinext-diagram-notice", monitoringHint).should("not.exist");
 		cy.get(".dinext-workflow-diagram-dialog:visible .dinext-diagram-settings").then(link => {
 			expect(decodeURIComponent(link[0].pathname)).to.equal(`/app/workflow/${data.workflows[0]}`);
 		});
