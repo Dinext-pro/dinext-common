@@ -658,6 +658,9 @@ Current status,Текущий статус,
 {0} of {1} tasks completed,Выполнено задач: {0} из {1},
 No tasks in this status,В этом статусе нет задач,
 Via a hidden status,Через скрытый статус,
+All,Все,Workflow approval policy
+Any,Любой,Workflow approval policy
+Minimum {0},Минимум {0},Workflow approval policy
 Deadline could not be calculated,Не удалось рассчитать срок,
 On behalf of {0},От имени {0},
 Responsible,Ответственный,

@@ -14,9 +14,11 @@
 		["waiting", "Waiting"],
 	];
 	const svgNamespace = "http://www.w3.org/2000/svg";
+	const desktopArrows = window.matchMedia("(min-width: 576px) and (hover: hover) and (pointer: fine)");
 	let activeDialog;
 	let nextDiagram = 0;
 	let nextIconFilter = 0;
+	let nextTooltip = 0;
 
 	function element(tag, className, text) {
 		const node = document.createElement(tag);
@@ -112,8 +114,71 @@
 		return node;
 	}
 
-	function connectors(routes, positions, { width, height, bottom, radius, columnWidth, compact }, diagramId) {
-		const drawing = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true" });
+	function ruleText(rule) {
+		const policy = rule.policy === "Minimum" ? __("Minimum {0}", [rule.minimum], "Workflow approval policy")
+			: rule.policy === "All" ? __("All", null, "Workflow approval policy")
+				: __("Any", null, "Workflow approval policy");
+		return `${policy} · ${__(rule.role)}`;
+	}
+
+	function transitionTooltip(host) {
+		const tooltip = element("ul", "dinext-diagram-edge-tooltip");
+		tooltip.id = `dinext-diagram-edge-tooltip-${++nextTooltip}`;
+		tooltip.setAttribute("role", "tooltip");
+		tooltip.hidden = true;
+		host.append(tooltip);
+		let closeTimer;
+		const stopTimer = () => clearTimeout(closeTimer);
+		const hide = () => {
+			stopTimer();
+			tooltip.hidden = true;
+		};
+		const leave = () => {
+			stopTimer();
+			closeTimer = setTimeout(hide, 160);
+		};
+		function show(rules, x, y) {
+			if (!desktopArrows.matches) return;
+			stopTimer();
+			tooltip.replaceChildren(...rules.map(rule => element("li", "dinext-diagram-edge-rule", ruleText(rule))));
+			tooltip.hidden = false;
+			const margin = 8;
+			const left = Math.max(margin, Math.min(x + 12, window.innerWidth - tooltip.offsetWidth - margin));
+			const below = y + 12;
+			const top = below + tooltip.offsetHeight <= window.innerHeight - margin
+				? below : Math.max(margin, y - tooltip.offsetHeight - margin);
+			tooltip.style.left = `${left}px`;
+			tooltip.style.top = `${top}px`;
+		}
+		tooltip.addEventListener("pointerenter", stopTimer);
+		tooltip.addEventListener("pointerleave", hide);
+		host.addEventListener("scroll", event => {
+			if (event.target !== tooltip) hide();
+		}, true);
+		return { id: tooltip.id, show, hide, leave };
+	}
+
+	function arrowTarget(edge, path, tooltip, label) {
+		const target = svg("path", {
+			d: path, tabindex: 0, role: "img", "aria-label": label, "aria-describedby": tooltip.id,
+		});
+		target.classList.add("dinext-diagram-edge-target");
+		target.addEventListener("pointerenter", event => {
+			if (event.pointerType === "mouse") tooltip.show(edge.rules, event.clientX, event.clientY);
+		});
+		target.addEventListener("pointerleave", () => {
+			if (document.activeElement !== target) tooltip.leave();
+		});
+		target.addEventListener("focus", () => {
+			const point = target.getPointAtLength(target.getTotalLength() / 2).matrixTransform(target.getScreenCTM());
+			tooltip.show(edge.rules, point.x, point.y);
+		});
+		target.addEventListener("blur", tooltip.hide);
+		return target;
+	}
+
+	function connectors(routes, positions, { width, height, bottom, radius, columnWidth, compact }, diagramId, tooltip) {
+		const drawing = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}` });
 		drawing.classList.add("dinext-diagram-edges");
 		const arrowId = `dinext-diagram-arrow-${diagramId}`;
 		const markerSize = compact ? 5 : 7;
@@ -160,7 +225,7 @@
 					`H ${to.x - gap}`,
 				].join(" ");
 			}
-			const line = svg("path", { d: path, "marker-end": `url(#${arrowId})` });
+			const line = svg("path", { d: path, "marker-end": `url(#${arrowId})`, "aria-hidden": "true" });
 			line.classList.add("dinext-diagram-edge");
 			if (edge.indirect) line.classList.add("dinext-diagram-edge-indirect");
 			if (from.x >= to.x) line.classList.add("dinext-diagram-edge-return");
@@ -168,11 +233,12 @@
 			title.textContent = edge.indirect ? __("Via a hidden status") : `${__(edge.from)} → ${__(edge.to)}`;
 			line.append(title);
 			drawing.append(line);
+			if (edge.rules?.length) drawing.append(arrowTarget(edge, path, tooltip, `${__(edge.from)} → ${__(edge.to)}`));
 		}
 		return drawing;
 	}
 
-	function graph(route, select) {
+	function graph(route, select, tooltip) {
 		const scroll = element("div", "dinext-diagram-scroll");
 		scroll.setAttribute("aria-label", __("Workflow diagram"));
 		const diagram = element("div", "dinext-diagram-canvas");
@@ -227,7 +293,10 @@
 					node.style.top = `${y - radius}px`;
 				}
 			}
-			const drawing = connectors(route.edges, positions, { width, height, bottom, radius, columnWidth, compact }, diagramId);
+			const drawing = connectors(
+				route.edges, positions, { width, height, bottom, radius, columnWidth, compact }, diagramId, tooltip,
+			);
+			tooltip.hide();
 			if (edges) edges.replaceWith(drawing);
 			else diagram.prepend(drawing);
 			edges = drawing;
@@ -386,8 +455,10 @@
 		activeDialog = instance;
 		let layoutObserver;
 		dialog.$wrapper.addClass("dinext-workflow-diagram-dialog");
+		const tooltip = transitionTooltip(dialog.$wrapper[0]);
 		dialog.$wrapper.one("hidden.bs.modal", () => {
 			layoutObserver?.disconnect();
+			tooltip.hide();
 			dialog.$wrapper.remove();
 			if (activeDialog === instance) activeDialog = null;
 			if (!activeDialog && target.isCurrent() && trigger?.isConnected) trigger.focus();
@@ -409,6 +480,7 @@
 			selection += 1;
 			const generation = selection;
 			layoutObserver?.disconnect();
+			tooltip.hide();
 			root.replaceChildren(notice(__("Loading workflow diagram…")));
 			try {
 				const data = await request("get_workflow_diagram");
@@ -431,6 +503,7 @@
 			const route = routes[index];
 			const details = route.can_monitor ? element("section", "dinext-diagram-details") : null;
 			layoutObserver?.disconnect();
+			tooltip.hide();
 			root.replaceChildren();
 			const header = element("div", "dinext-diagram-header");
 			if (routes.length > 1) {
@@ -463,7 +536,7 @@
 				root.append(notice(__("No visible workflow statuses")));
 				return;
 			}
-			const { scroll, layout } = graph(route, details ? selectStatus : null);
+			const { scroll, layout } = graph(route, details ? selectStatus : null, tooltip);
 			root.append(scroll, legend(route), details || notice(__(
 				"You need permission to monitor this Workflow to select a status and view tasks and history."
 			)));

@@ -41,6 +41,13 @@ def definition():
 	)
 
 
+def transition(start, end, role, policy=None, minimum=None, **fields):
+	return frappe._dict(
+		state=start, next_state=end, allowed=role,
+		custom_parallel_approval_policy=policy, custom_minimum_approvals=minimum, **fields,
+	)
+
+
 def task(target, name, **updates):
 	row = frappe._dict(
 		name=name, workflow_process=target.name, workflow=target.workflow,
@@ -145,7 +152,7 @@ class TestWorkflowDiagram(TestCase):
 				self.assertTrue(nodes["Editing"]["visited"])
 				self.assertFalse(route["hidden_current"])
 				self.assertNotIn("Correction", nodes)
-				self.assertIn({"from": "Editing", "to": "Review", "indirect": False}, route["edges"])
+				self.assertIn({"from": "Editing", "to": "Review", "indirect": False, "rules": []}, route["edges"])
 
 	def test_converging_approval_follows_the_intermediate_branch(self):
 		self.definition.states.append(frappe._dict(state="Escalated", is_optional_state=1))
@@ -164,8 +171,77 @@ class TestWorkflowDiagram(TestCase):
 		self.assertEqual(columns["Escalated"], columns["Rejected"])
 		self.assertEqual([state for state in columns if columns[state] == columns["Escalated"]],
 			["Escalated", "Rejected"])
-		self.assertIn({"from": "Escalated", "to": "Review", "indirect": False}, route["edges"])
-		self.assertIn({"from": "Escalated", "to": "Escalated", "indirect": False}, route["edges"])
+		self.assertIn({"from": "Escalated", "to": "Review", "indirect": False, "rules": []}, route["edges"])
+		self.assertIn({"from": "Escalated", "to": "Escalated", "indirect": False, "rules": []}, route["edges"])
+
+	def test_diagram_readers_see_distinct_configured_rules_for_direct_transitions(self):
+		self.monitorable.return_value = []
+		self.definition.transitions = [
+			transition("Review", "Approved", "Finance", "All", 9, condition="Private condition"),
+			transition("Correction", "Approved", "Hidden exit", "All"),
+			transition("Review", "Approved", "Managers", "  ", 9, custom_all_users_with_role=1),
+			transition("Review", "Correction", "Hidden entry"),
+			transition("Review", "Approved", "Directors", "Minimum", "12", eligible_approvers=["private@example.com"]),
+			transition("Review", "Approved", "Finance", " All ", action="Another decision"),
+			transition("Review", "Approved", "Directors", "Minimum", 3),
+			transition("Review", "Approved", "Invalid policy", "Unsupported"),
+			transition("Review", "Approved", "Invalid minimum", "Minimum", 0),
+			transition("Review", "Approved", "Fractional minimum", "Minimum", 2.5),
+			transition("Review", "Approved", "   ", "All"),
+			transition("Review", "Rejected", "Invalid rejection rule", "Minimum", -1),
+		]
+
+		route = self.diagram()
+		self.assertFalse(route["can_monitor"])
+		self.assertEqual(route["edges"], [
+			{"from": "Review", "to": "Approved", "indirect": False, "rules": [
+				{"policy": "All", "minimum": None, "role": "Finance"},
+				{"policy": "Any", "minimum": None, "role": "Managers"},
+				{"policy": "Minimum", "minimum": 12, "role": "Directors"},
+				{"policy": "Minimum", "minimum": 3, "role": "Directors"},
+			]},
+			{"from": "Review", "to": "Rejected", "indirect": False, "rules": []},
+		])
+
+	def test_indirect_arrows_include_only_rules_that_can_reach_the_displayed_destination(self):
+		self.definition.states.extend(
+			frappe._dict(state=state, is_optional_state=1)
+			for state in ("Loop", "Another branch", "Dead end", "Alternative")
+		)
+		self.definition.transitions = [
+			transition("Correction", "Approved", "Approval exit", "Minimum", 3),
+			transition("Review", "Correction", "Entry", "All"),
+			transition("Review", "Another branch", "Second branch entry"),
+			transition("Correction", "Loop", "Cycle entry"),
+			transition("Loop", "Rejected", "Rejection exit", "All"),
+			transition("Loop", "Correction", "Cycle return"),
+			transition("Another branch", "Rejected", "Second branch exit", "Minimum", 2),
+			transition("Review", "Dead end", "Unreachable entry"),
+			transition("Dead end", "Dead end", "Unreachable loop"),
+			transition("Review", "Alternative", "Entry", "All"),
+			transition("Alternative", "Approved", "Approval exit", "Minimum", 3),
+			transition("Approved", "Rejected", "After visible approval"),
+		]
+
+		route = self.diagram()
+		edges = {edge["to"]: edge for edge in route["edges"] if edge["from"] == "Review"}
+		self.assertEqual(edges, {
+			"Approved": {"from": "Review", "to": "Approved", "indirect": True, "rules": [
+				{"policy": "Minimum", "minimum": 3, "role": "Approval exit"},
+				{"policy": "All", "minimum": None, "role": "Entry"},
+				{"policy": "Any", "minimum": None, "role": "Cycle entry"},
+				{"policy": "Any", "minimum": None, "role": "Cycle return"},
+			]},
+			"Rejected": {"from": "Review", "to": "Rejected", "indirect": True, "rules": [
+				{"policy": "All", "minimum": None, "role": "Entry"},
+				{"policy": "Any", "minimum": None, "role": "Second branch entry"},
+				{"policy": "Any", "minimum": None, "role": "Cycle entry"},
+				{"policy": "All", "minimum": None, "role": "Rejection exit"},
+				{"policy": "Any", "minimum": None, "role": "Cycle return"},
+				{"policy": "Minimum", "minimum": 2, "role": "Second branch exit"},
+			]},
+		})
+		self.assertEqual({node["state"] for node in route["nodes"]}, {"Editing", "Review", "Approved", "Rejected"})
 
 	def test_current_overview_counts_votes_and_assignments(self):
 		self.tasks.extend([

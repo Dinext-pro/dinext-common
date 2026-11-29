@@ -65,6 +65,56 @@
 	opacity: 0.72;
 }
 
+.dinext-diagram-edge-target,
+.dinext-diagram-edge-tooltip {
+	display: none;
+}
+
+@media (min-width: 576px) and (hover: hover) and (pointer: fine) {
+	.dinext-diagram-edges {
+		z-index: 1;
+		pointer-events: none;
+	}
+
+	.dinext-diagram-edge-target {
+		display: block;
+		fill: none;
+		stroke: transparent;
+		stroke-width: 14;
+		pointer-events: stroke;
+	}
+
+	.dinext-diagram-edge-target:focus-visible {
+		stroke: var(--diagram-arrow);
+		stroke-opacity: 0.3;
+		outline: none;
+	}
+
+	.dinext-diagram-edge-tooltip:not([hidden]) {
+		position: fixed;
+		z-index: 2;
+		display: block;
+		max-width: min(360px, calc(100vw - 16px));
+		max-height: calc(100vh - 16px);
+		overflow: auto;
+		overscroll-behavior: contain;
+		margin: 0;
+		padding: 7px 10px;
+		background: var(--fg-color);
+		border: 1px solid var(--border-color);
+		border-radius: var(--border-radius-md);
+		box-shadow: var(--shadow-md);
+		color: var(--text-color);
+		font-size: var(--text-sm);
+		list-style: none;
+		overflow-wrap: anywhere;
+	}
+
+	.dinext-diagram-edge-rule + .dinext-diagram-edge-rule {
+		margin-block-start: 3px;
+	}
+}
+
 .dinext-diagram-node {
 	position: absolute;
 	display: flex;

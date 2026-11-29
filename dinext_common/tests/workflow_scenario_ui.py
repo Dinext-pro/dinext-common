@@ -52,7 +52,7 @@ def cleanup():
 				frappe.db.delete(doctype, {"reference_doctype": SOURCE, "reference_name": ("in", names)})
 		for name in names:
 			frappe.delete_doc(SOURCE, name, force=True, ignore_permissions=True)
-	for suffix in (" A", " B", " Optional", " Merge"):
+	for suffix in (" A", " B", " Optional", " Merge", " Policies"):
 			if frappe.db.exists("Workflow", PREFIX + suffix):
 				frappe.delete_doc("Workflow", PREFIX + suffix, force=True, ignore_permissions=True)
 	if frappe.db.exists("Workflow Action Master", ESCALATE):
@@ -220,6 +220,31 @@ def seed_converging_diagram():
 	}).insert(ignore_permissions=True)
 	doc = frappe.get_doc(doctype=SOURCE, title=name).insert(ignore_permissions=True)
 	return {"name": doc.name, "start": start, "approved": approved, "escalation": escalation, "alternative": alternative}
+
+
+@whitelist_for_tests(methods=["POST"])
+def seed_diagram_edge_policies():
+	_guard()
+	from dinext_common.workflow_approval.scenarios.metadata import next_selection_order
+
+	name = PREFIX + " Policies"
+	start, approved = STATES[:2]
+	roles = {"All": ROLE, "Any": EDITOR, "Minimum": MONITOR}
+	frappe.get_doc({
+		"doctype": "Workflow", "workflow_name": name, "document_type": SOURCE,
+		"workflow_state_field": FIELDS[0], "is_active": 1, "custom_selection_order": next_selection_order(SOURCE),
+		"override_status": 0, "send_email_alert": 0, "custom_activation_condition": f"doc.title == {name!r}",
+		"custom_approval_monitor_roles": [{"role": MONITOR}],
+		"states": [{"state": state, "doc_status": "0", "allow_edit": EDITOR} for state in (start, approved)],
+		"transitions": [
+			{"state": start, "next_state": approved, "action": "Approve", "allowed": role,
+			 "allow_self_approval": 1, "custom_parallel_approval_policy": policy,
+			 "custom_minimum_approvals": 2 if policy == "Minimum" else 0}
+			for policy, role in roles.items()
+		],
+	}).insert(ignore_permissions=True)
+	doc = frappe.get_doc(doctype=SOURCE, title=name).insert(ignore_permissions=True)
+	return {"name": doc.name, "roles": roles}
 
 
 @whitelist_for_tests(methods=["POST"])

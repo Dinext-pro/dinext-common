@@ -292,6 +292,64 @@ context("multiple active workflow scenarios", () => {
 		});
 	});
 
+	it("shows localized policies and roles on desktop transition arrows", () => {
+		const data = fixture();
+		const actions = ".actions-btn-group:visible";
+		const dialog = ".dinext-workflow-diagram-dialog:visible";
+		const arrow = `${dialog} .dinext-diagram-edge-target`;
+		const tooltip = `${dialog} .dinext-diagram-edge-tooltip`;
+		const openDiagram = (name, help) => {
+			cy.openDesk(`/app/cypress-scenario-source/${name}`);
+			cy.get(`${actions} > button`).first().click();
+			cy.contains(`${actions} .dropdown-item`, help).click();
+			cy.get(dialog).should(([$dialog]) => {
+				expect($dialog.getAnimations({ subtree: true }).some(animation => animation.playState === "running"))
+					.to.equal(false);
+			});
+		};
+		const hoverArrow = () => {
+			cy.get(arrow).should("have.css", "display", "block");
+			cy.get(arrow).then(movePointerTo);
+		};
+		const checkRows = (labels, roles) => cy.get(tooltip).should("be.visible")
+			.find(".dinext-diagram-edge-rule").should($rows => {
+				expect($rows.get().map(row => row.textContent)).to.deep.equal(
+					["All", "Any", "Minimum"].map((policy, index) => `${labels[index]} · ${roles[policy]}`),
+				);
+			});
+		cy.login();
+		cy.openDesk();
+		cy.call(`${helper}.seed_diagram_edge_policies`, {}).its("body.message").then(({ name, roles }) => {
+			cy.viewport(1024, 768);
+			cy.login(data.diagram_reader, data.password);
+			openDiagram(name, "Help");
+			hoverArrow();
+			checkRows(["All", "Any", "Minimum 2"], roles);
+			cy.get(`${dialog} .dinext-diagram-details`).should("not.exist");
+			cy.get(`${dialog} .modal-header`).then(movePointerTo);
+			cy.get(tooltip).should("not.be.visible");
+			cy.get(arrow).then(([$arrow]) => $arrow.focus());
+			checkRows(["All", "Any", "Minimum 2"], roles);
+			cy.get(`${dialog} .btn-modal-close`).click();
+
+			cy.login(data.russian_user, data.password);
+			openDiagram(name, /Help|Помощь/);
+			cy.window().should(win => expect(win.frappe.boot.lang).to.equal("ru"));
+			for (const theme of ["dark", "light"]) {
+				cy.window().then(win => win.frappe.ui.set_theme(theme));
+				cy.get("html").should("have.attr", "data-theme", theme);
+				hoverArrow();
+				checkRows(["Все", "Любой", "Минимум 2"], roles);
+				cy.screenshot(`workflow-transition-rules-ru-${theme}`, { capture: "viewport" });
+				cy.get(`${dialog} .modal-header`).then(movePointerTo);
+				cy.get(tooltip).should("not.be.visible");
+			}
+			cy.viewport(320, 720);
+			cy.get(arrow).should("have.css", "display", "none");
+			cy.get(tooltip).should("not.be.visible");
+		});
+	});
+
 	it("keeps the diagram keyboard-operable in Russian and both themes", () => {
 		const data = fixture();
 		cy.login(data.russian_user, data.password);

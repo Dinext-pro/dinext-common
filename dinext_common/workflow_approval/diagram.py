@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import defaultdict, deque
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from graphlib import TopologicalSorter
@@ -20,6 +21,7 @@ from dinext_common.workflow_approval.api import _form_references
 from dinext_common.workflow_approval.deadlines.discipline import task_deadline_status
 from dinext_common.workflow_approval.engine import ACTIVE_ROUND_STATUSES
 from dinext_common.workflow_approval.lifecycle import is_engine_enabled
+from dinext_common.workflow_approval.policy import ParallelPolicy, normalize_policy
 from dinext_common.workflow_approval.scenarios import service
 from dinext_common.workflow_approval.scenarios.api import _readable_sources, _source
 
@@ -71,7 +73,16 @@ class WorkflowDiagramNode(TypedDict):
 	segments: WorkflowDiagramSegments
 
 
-WorkflowDiagramEdge = TypedDict("WorkflowDiagramEdge", {"from": str, "to": str, "indirect": bool})
+class WorkflowDiagramEdgeRule(TypedDict):
+	policy: ParallelPolicy
+	minimum: int | None
+	role: str
+
+
+WorkflowDiagramEdge = TypedDict(
+	"WorkflowDiagramEdge", {"from": str, "to": str, "indirect": bool, "rules": list[WorkflowDiagramEdgeRule]},
+)
+_OrderedRule = tuple[int, WorkflowDiagramEdgeRule]
 
 
 class WorkflowDiagramGraph(TypedDict):
@@ -322,28 +333,80 @@ def _columns(states: list[str], adjacency: dict[str, list[str]]) -> dict[str, in
 	return columns
 
 
-def _edges(states: list[str], visible: set[str], adjacency: dict[str, list[str]]) -> list[WorkflowDiagramEdge]:
-	result = []
+def _transition_rule(row) -> WorkflowDiagramEdgeRule | None:
+	role = row.get("allowed")
+	if not isinstance(role, str) or not role.strip():
+		return None
+	try:
+		policy = normalize_policy(row.get("custom_parallel_approval_policy"))
+		minimum = int(str(row.get("custom_minimum_approvals"))) if policy == "Minimum" else None
+	except (ValueError, TypeError):
+		return None
+	if minimum is not None and minimum <= 0:
+		return None
+	return {"policy": policy, "minimum": minimum, "role": role}
+
+
+def _reach_through_hidden(
+	starts: Iterable[str], visible: set[str], adjacency: dict[str, list[str]],
+) -> tuple[set[str], set[str]]:
+	hidden, endpoints = set(), set()
+	queue = deque(starts)
+	while queue:
+		state = queue.popleft()
+		if state in visible:
+			endpoints.add(state)
+		elif state not in hidden:
+			hidden.add(state)
+			queue.extend(adjacency.get(state, []))
+	return hidden, endpoints
+
+
+def _edges(
+	states: list[str],
+	visible: set[str],
+	adjacency: dict[str, list[str]],
+	transition_rules: dict[tuple[str, str], list[_OrderedRule]],
+) -> list[WorkflowDiagramEdge]:
+	predecessors = defaultdict(list)
+	for state, targets in adjacency.items():
+		for target in targets:
+			predecessors[target].append(state)
+	hidden_predecessors = {}
+	result: list[WorkflowDiagramEdge] = []
 	for state in states:
 		if state not in visible:
 			continue
-		direct = {target for target in adjacency.get(state, []) if target in visible}
-		via_hidden = set()
-		visited = {state}
-		queue = deque(target for target in adjacency.get(state, []) if target not in visible)
-		while queue:
-			target = queue.popleft()
-			if target in visited:
-				continue
-			visited.add(target)
-			if target in visible:
-				via_hidden.add(target)
-			else:
-				queue.extend(adjacency.get(target, []))
-		result.extend(
-			{"from": state, "to": target, "indirect": target not in direct}
-			for target in states if target in direct or target in via_hidden
+		neighbors = adjacency.get(state, [])
+		direct = {target for target in neighbors if target in visible}
+		reachable, endpoints = _reach_through_hidden(
+			(target for target in neighbors if target not in visible), visible, adjacency,
 		)
+		endpoints.discard(state)
+		for target in states:
+			if target in direct:
+				configured = transition_rules.get((state, target), [])
+			elif target in endpoints:
+				if target not in hidden_predecessors:
+					hidden_predecessors[target], _ = _reach_through_hidden(
+						predecessors.get(target, []), visible, predecessors,
+					)
+				# Each represented transition is reachable from the source and can still reach the target.
+				can_reach_target = hidden_predecessors[target]
+				configured = [
+					indexed_rule
+					for start in (state, *reachable)
+					for end in adjacency.get(start, [])
+					if end == target or end in can_reach_target
+					for indexed_rule in transition_rules.get((start, end), [])
+				]
+			else:
+				continue
+			rules = {
+				(rule["policy"], rule["minimum"], rule["role"]): rule
+				for _, rule in sorted(configured, key=lambda entry: entry[0])
+			}
+			result.append({"from": state, "to": target, "indirect": target not in direct, "rules": list(rules.values())})
 	return result
 
 
@@ -376,9 +439,14 @@ def _workflow_graph(workflow, processes: list[frappe._dict], rounds: list[Round]
 
 	known = set(document_states)
 	adjacency = defaultdict(list)
-	for row in workflow.transitions:
-		if row.state in known and row.next_state in known and row.next_state not in adjacency[row.state]:
+	transition_rules: dict[tuple[str, str], list[_OrderedRule]] = defaultdict(list)
+	for order, row in enumerate(workflow.transitions):
+		if row.state not in known or row.next_state not in known:
+			continue
+		if row.next_state not in adjacency[row.state]:
 			adjacency[row.state].append(row.next_state)
+		if rule := _transition_rule(row):
+			transition_rules[row.state, row.next_state].append((order, rule))
 	states = [*document_states, *sorted(visible - known)]
 	columns = _columns(states, adjacency)
 	compressed = {rank: index for index, rank in enumerate(sorted({columns[state] for state in visible}))}
@@ -411,7 +479,11 @@ def _workflow_graph(workflow, processes: list[frappe._dict], rounds: list[Round]
 		}
 		for state in columns if state in visible
 	]
-	return {"nodes": nodes, "edges": _edges(states, visible, adjacency), "hidden_current": sorted(set(current) - visible)}
+	return {
+		"nodes": nodes,
+		"edges": _edges(states, visible, adjacency, transition_rules),
+		"hidden_current": sorted(set(current) - visible),
+	}
 
 
 @frappe.whitelist(methods=["GET"])
