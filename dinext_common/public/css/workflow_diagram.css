@@ -96,6 +96,12 @@ button.dinext-diagram-node {
 	background-color: var(--border-color);
 }
 
+@media (any-hover: hover) {
+	button.dinext-diagram-node .dinext-diagram-ring:hover {
+		box-shadow: 0 0 0 2px var(--gray-400, #c7c7c7);
+	}
+}
+
 .dinext-diagram-center {
 	display: grid;
 	width: 51px;

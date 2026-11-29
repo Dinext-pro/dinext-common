@@ -4,6 +4,22 @@ const helper = "dinext_common.tests.workflow_scenario_ui";
 const diagramApi = "/api/method/dinext_common.workflow_approval.diagram";
 const monitoringHint = "You need permission to monitor this Workflow to select a status and view tasks and history.";
 
+const movePointerTo = ([element]) => {
+	const view = element.ownerDocument.defaultView;
+	const frame = view.frameElement || view.parent.document.querySelector("iframe.aut-iframe");
+	const viewport = frame.getBoundingClientRect();
+	const bounds = element.getBoundingClientRect();
+	const scale = viewport.width / frame.offsetWidth;
+	return Cypress.automation("remote:debugger:protocol", {
+		command: "Input.dispatchMouseEvent",
+		params: {
+			type: "mouseMoved", pointerType: "mouse",
+			x: viewport.left + (bounds.left + bounds.width / 2) * scale,
+			y: viewport.top + (bounds.top + bounds.height / 2) * scale,
+		},
+	});
+};
+
 const openSource = (name) => {
 	cy.window().then(win => win.frappe.set_route("Form", fixture().doctype, name));
 	cy.window().should(win => {
@@ -58,7 +74,12 @@ context("multiple active workflow scenarios", () => {
 		cy.get(dialog).should(modal => {
 			const animations = modal[0].getAnimations({ subtree: true });
 			expect(animations.some(animation => animation.playState === "running")).to.equal(false);
-		}).find(".btn-modal-close").click();
+		});
+		const ring = `${dialog} .dinext-diagram-node[data-current='true'] .dinext-diagram-ring`;
+		cy.get(ring).then(movePointerTo);
+		cy.get(ring).should(([$ring]) => expect($ring.matches(":hover")).to.equal(true))
+			.and("have.css", "box-shadow", "none");
+		cy.get(dialog).find(".btn-modal-close").click();
 		cy.get(dialog).should("not.exist");
 		cy.window().then(win => win.cur_frm.dirty());
 		cy.window().should(win => expect(win.cur_frm.page.btn_primary.is(":visible")).to.equal(true));
@@ -112,9 +133,12 @@ context("multiple active workflow scenarios", () => {
 			cy.get(current).click().should("have.attr", "aria-pressed", "true");
 			cy.get(".dinext-diagram-details").should("contain", "Scenario Reviewer");
 			cy.get(".dinext-diagram-round").should("have.length", 1);
+			cy.get(current).find(".dinext-diagram-ring").then(movePointerTo);
 			cy.get(current).find(".dinext-diagram-ring").should(rings => {
 				const ring = rings[0];
 				const view = ring.ownerDocument.defaultView;
+				expect(ring.matches(":hover")).to.equal(true);
+				expect(view.getComputedStyle(ring).boxShadow).to.match(/0px 0px 0px 2px$/);
 				expect(view.getComputedStyle(ring).outlineStyle).to.equal("solid");
 				for (const outline of ["::before", "::after"]) {
 					expect(view.getComputedStyle(ring, outline).borderTopStyle).to.equal("dashed");
@@ -123,6 +147,8 @@ context("multiple active workflow scenarios", () => {
 				expect(ring.style.backgroundImage).to.include("var(--diagram-late) 50% 75%");
 				expect(ring.style.backgroundImage).to.include("var(--diagram-overdue) 75% 100%");
 			});
+			cy.get(".modal-header").then(movePointerTo);
+			cy.get(current).find(".dinext-diagram-ring").should("have.css", "box-shadow", "none");
 			for (const [segment, color] of [
 				["completed", "rgb(2, 137, 247)"], ["late", "rgb(104, 70, 227)"], ["overdue", "rgb(224, 54, 54)"],
 			]) {
