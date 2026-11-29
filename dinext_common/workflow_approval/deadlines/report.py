@@ -17,8 +17,6 @@ def execute(filters=None):
 	rows = result["rows"] + [
 		row for row in result["all_rows"] if row["discipline_status"] in ("Error", "Unknown")
 	]
-	if filters.get("result"):
-		rows = [row for row in rows if row["discipline_status"] == filters.result]
 	approvers = {row["approver"] for row in rows if row.get("approver")}
 	groups = {}
 	if approvers:

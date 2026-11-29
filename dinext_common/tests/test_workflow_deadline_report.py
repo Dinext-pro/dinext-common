@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
@@ -59,3 +59,48 @@ class TestWorkflowDeadlineReport(TestCase):
 		self.assertEqual(column_types["workflow"], "Data")
 		self.assertEqual(column_types["user_group"], "Data")
 		self.assertEqual(column_types["reference_name"], "Dynamic Link")
+
+
+class TestWorkflowDeadlineReportResultFilter(TestCase):
+	def test_result_filters_details_weekly_trend_and_cards(self):
+		rows = [
+			dict(
+				name=name,
+				deadline_assignment_id=name,
+				status=status,
+				deadline_due_at=due_at,
+				completed_at=completed_at,
+				deadline_error=error,
+				workflow_state="Review",
+				approver=None,
+			)
+			for name, status, due_at, completed_at, error in (
+				("On Time", "Completed", "2026-11-12", "2026-11-11", None),
+				("Completed Late", "Completed", "2026-11-12", "2026-11-13", None),
+				("Overdue", "Working", "2026-11-19", None, None),
+				("Older overdue", "Working", "2026-10-31", None, None),
+				("Error", "Working", None, None, "Synthetic error"),
+				("Unknown", "Working", None, None, None),
+			)
+		]
+		period = {"from_date": "2026-11-01", "to_date": "2026-11-30"}
+		for selection, weeks, percentages, totals in (
+			("On Time", ["2026-11-09"], [100.0], [100.0, 0, 0, 0]),
+			("Completed Late", ["2026-11-09"], [0.0], [0.0, 0, 1, 0]),
+			("Overdue", ["2026-11-16"], [0.0], [0.0, 2, 0, 0]),
+			("Error", [], [], ["No observations", 0, 0, 1]),
+		):
+			with (
+				self.subTest(selection=selection),
+				patch("dinext_common.workflow_approval.deadlines.discipline.visible_rows", return_value=rows),
+				patch("frappe.utils.now_datetime", return_value=datetime(2026, 11, 25)),
+				patch("frappe.utils.get_system_timezone", return_value="UTC"),
+				patch.object(report, "_", str),
+				patch.object(report, "full_name", str),
+			):
+				_, details, _, chart, summary = report.execute({**period, "result": selection})
+
+				self.assertEqual([row["name"] for row in details], [selection])
+				self.assertEqual(chart["data"]["labels"], weeks)
+				self.assertEqual(chart["data"]["datasets"][0]["values"], percentages)
+				self.assertEqual([item["value"] for item in summary], totals)

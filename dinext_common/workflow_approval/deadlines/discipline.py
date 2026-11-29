@@ -61,10 +61,12 @@ def observations(rows, *, now, site_timezone="UTC"):
 	return result
 
 
-def summarize(rows, *, from_date, to_date, now, site_timezone="UTC"):
+def summarize(rows, *, from_date, to_date, now, site_timezone="UTC", result_filter=None):
 	start = date.fromisoformat(str(from_date)[:10])
 	end = date.fromisoformat(str(to_date)[:10])
 	items = observations(rows, now=now, site_timezone=site_timezone)
+	if result_filter:
+		items = [row for row in items if row["discipline_status"] == result_filter]
 	cohort = [row for row in items if row["due_date"] and start <= row["due_date"] <= end]
 	eligible = [row for row in cohort if row["discipline_status"] in ("On Time", "Completed Late", "Overdue")]
 	on_time = sum(row["discipline_status"] == "On Time" for row in eligible)
@@ -195,6 +197,7 @@ def metrics(filters=None):
 		to_date=filters.get("to_date") or nowdate(),
 		now=now_datetime(),
 		site_timezone=get_system_timezone(),
+		result_filter=filters.get("result"),
 	)
 
 

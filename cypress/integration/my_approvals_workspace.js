@@ -6,7 +6,7 @@ describe("My Approvals workspace", () => {
 	});
 
 	after(() => {
-		cy.task("approvalWorkspaceCleanup");
+		cy.task("approvalWorkspaceCleanup", null, { timeout: 180000 });
 	});
 
 	function card(label, count) {
@@ -53,6 +53,52 @@ describe("My Approvals workspace", () => {
 		cy.contains(".dt-cell", fixture.prefix + "Archived")
 			.find("a")
 			.should("not.exist");
+
+		for (const [field, source, expected] of [
+			["to_date", "Manual", ["Manual"]],
+			["from_date", "Automatic", ["Automatic", "Archived"]],
+		]) {
+			let day;
+			cy.window().then((win) => {
+				const report = win.frappe.query_report;
+				const row = report.raw_data.result.find(({ reference_name }) => reference_name === fixture.prefix + source);
+				day = row.event_at.slice(0, 10);
+				return report.set_filter_value(field, day);
+			});
+			reportSources(expected);
+			cy.window().should((win) => {
+				const { chart } = win.frappe.query_report.raw_data;
+				expect(chart.data.labels).to.deep.eq([day]);
+				expect(chart.data.datasets.reduce((sum, { values }) => sum + values[0], 0)).to.eq(expected.length);
+			});
+			cy.window().then((win) => win.frappe.query_report.set_filter_value(field, ""));
+			reportSources(["Manual", "Automatic", "Archived"]);
+		}
+	});
+
+	it("filters the approval deadline trend and cards by Result", () => {
+		cy.login(fixture.approver, fixture.password);
+		cy.openDesk("/app/query-report/Approval%20Deadline%20Discipline");
+		reportSources(["Manual", "Today"]);
+		cy.window().should((win) => {
+			const { chart } = win.frappe.query_report.raw_data;
+			expect(chart.data.datasets[0].values).to.deep.eq([50]);
+		});
+
+		for (const [selection, source, percentage, overdue] of [
+			["Overdue", "Today", 0, 1],
+			["On Time", "Manual", 100, 0],
+		]) {
+			cy.get('[data-fieldname="result"] select').select(selection);
+			reportSources([source]);
+			cy.window().should((win) => {
+				const { chart, report_summary: summary } = win.frappe.query_report.raw_data;
+				expect(chart.data.datasets[0].values).to.deep.eq([percentage]);
+				expect(summary.map(({ value }) => value)).to.deep.eq([percentage, overdue, 0, 0]);
+			});
+			cy.get(".chart-wrapper:visible svg").should("exist");
+			cy.get(".report-summary:visible").should("exist");
+		}
 	});
 
 	it("renders translated control widgets for a monitor in both themes", () => {
