@@ -1,6 +1,7 @@
 const fixture = () => Cypress.env("workflowScenarios");
 const contextMethod = "dinext_common.workflow_approval.scenarios.api.get_workflow_context";
 const helper = "dinext_common.tests.workflow_scenario_ui";
+const diagramApi = "/api/method/dinext_common.workflow_approval.diagram";
 
 const openSource = (name) => {
 	cy.window().then(win => win.frappe.set_route("Form", fixture().doctype, name));
@@ -27,23 +28,31 @@ context("multiple active workflow scenarios", () => {
 		cy.window().should(win => expect(win.cur_frm?.doc?.name).to.equal(fixture().documents.a_form));
 	});
 
-	it("opens the process diagram from Workflow Help and loads the selected status", () => {
+	it("opens Workflow Help in overview mode for a reader without monitoring permission", () => {
 		const data = fixture();
 		const dialog = ".dinext-workflow-diagram-dialog:visible";
 		cy.login(data.diagram_reader, data.password);
 		cy.openDesk(`/app/cypress-scenario-source/${data.documents.a_form}`);
 		cy.window().should(win => expect(win.cur_frm?.doc?.name).to.equal(data.documents.a_form));
 		cy.window().then(win => win.frappe.workflow.get_transitions(win.cur_frm.doc)).should("deep.equal", []);
+		cy.intercept("GET", `**${diagramApi}.get_workflow_diagram*`).as("readerDiagram");
 		cy.get(".actions-btn-group:visible > button").first().click();
 		cy.contains(".actions-btn-group:visible .dropdown-item", /Help|Помощь/).click();
 		cy.get(dialog).should("be.visible").within(() => {
 			cy.get(".dinext-diagram-edge").should("have.length", 1);
 			cy.get(".dinext-diagram-settings").should("not.exist");
-			cy.get(".dinext-diagram-node[data-state='Scenario Waiting A']").should("be.visible").click();
-			cy.get(".dinext-diagram-node[aria-pressed='true']").should("contain", "Scenario Waiting A");
-			cy.get(".dinext-diagram-details").should("contain", "Scenario Reviewer");
-			cy.get(".dinext-diagram-round").should("have.length", 1);
+			cy.get(".dinext-diagram-node[role='img'][data-current='true']").should("contain", "Scenario Waiting A").click();
+			cy.get("button.dinext-diagram-node, .dinext-diagram-node[aria-pressed], .dinext-diagram-details")
+				.should("not.exist");
 		});
+		cy.wait("@readerDiagram").then(({ response }) => {
+			const [route] = response.body.message.routes;
+			expect(route.can_monitor).to.equal(false);
+			return cy.request({
+				url: `${diagramApi}.get_workflow_state_details`, failOnStatusCode: false,
+				qs: { doctype: data.doctype, name: data.documents.a_form, route_key: route.key, state: "Scenario Waiting A" },
+			});
+		}).its("status").should("equal", 403);
 		cy.get(`${dialog} .btn-modal-close`).click();
 		cy.get(dialog).should("not.exist");
 		cy.window().then(win => win.cur_frm.dirty());
@@ -57,6 +66,7 @@ context("multiple active workflow scenarios", () => {
 		cy.get(".actions-btn-group:visible > button").first().click();
 		cy.contains(".actions-btn-group:visible .dropdown-item", /Help|Помощь/).click();
 		cy.get(".dinext-workflow-diagram-dialog:visible .dinext-diagram-settings").should("contain", data.workflows[0]);
+		cy.get(".dinext-workflow-diagram-dialog:visible button.dinext-diagram-node").should("have.length", 2);
 		cy.get(".dinext-workflow-diagram-dialog:visible .dinext-diagram-settings").then(link => {
 			expect(decodeURIComponent(link[0].pathname)).to.equal(`/app/workflow/${data.workflows[0]}`);
 		});
@@ -94,6 +104,8 @@ context("multiple active workflow scenarios", () => {
 			cy.get(current).find(".dinext-diagram-ring").should("have.css", "outline-style", "solid");
 
 			cy.get(current).click().should("have.attr", "aria-pressed", "true");
+			cy.get(".dinext-diagram-details").should("contain", "Scenario Reviewer");
+			cy.get(".dinext-diagram-round").should("have.length", 1);
 			cy.get(current).find(".dinext-diagram-ring").should(rings => {
 				const ring = rings[0];
 				const view = ring.ownerDocument.defaultView;

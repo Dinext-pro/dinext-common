@@ -73,7 +73,7 @@
 		icon.style.filter = `url(#${id})`;
 	}
 
-	function stageButton(stage, position, select) {
+	function stageNode(stage, position, select) {
 		const counts = stage.segments;
 		const completed = counts.on_time + counts.completed;
 		const done = completed + counts.late;
@@ -87,11 +87,14 @@
 			...taskOutcomes.filter(([key]) => counts[key]).map(([key, text]) => `${__(text)} (${counts[key]})`),
 		].filter(Boolean).join(" · ");
 
-		const node = button(null, "dinext-diagram-node", () => select(stage.state));
+		const node = select
+			? button(null, "dinext-diagram-node", () => select(stage.state))
+			: element("div", "dinext-diagram-node");
 		node.dataset.state = stage.state;
 		node.dataset.current = String(Boolean(stage.current));
 		node.dataset.visited = String(Boolean(stage.visited));
-		node.setAttribute("aria-pressed", "false");
+		if (select) node.setAttribute("aria-pressed", "false");
+		else node.setAttribute("role", "img");
 		node.setAttribute("aria-label", caption);
 		node.title = caption;
 		node.style.left = `${position.x}px`;
@@ -191,7 +194,7 @@
 					y: 56 + (index + (rows - stages.length) / 2) * rowHeight,
 				};
 				positions.set(stage.state, position);
-				diagram.append(stageButton(stage, position, select));
+				diagram.append(stageNode(stage, position, select));
 			}
 		}
 		diagram.prepend(connectors(route.edges, positions, width, height, bottom, ++nextDiagram));
@@ -326,7 +329,7 @@
 		function render(index, refreshed = false) {
 			selection += 1;
 			const route = routes[index];
-			const details = element("section", "dinext-diagram-details");
+			const details = route.can_monitor ? element("section", "dinext-diagram-details") : null;
 			root.replaceChildren();
 			const header = element("div", "dinext-diagram-header");
 			if (routes.length > 1) {
@@ -351,7 +354,7 @@
 				header.append(link);
 			}
 			if (header.childElementCount) root.append(header);
-			if (refreshed) root.append(notice(__("The workflow process changed. Select a status again.")));
+			if (refreshed && route.can_monitor) root.append(notice(__("The workflow process changed. Select a status again.")));
 			if (route.hidden_current.length) {
 				root.append(notice(__("Current status: {0}", [route.hidden_current.map(state => __(state)).join(", ")])));
 			}
@@ -359,8 +362,9 @@
 				root.append(notice(__("No visible workflow statuses")));
 				return;
 			}
-			const drawing = graph(route, selectStatus);
-			root.append(drawing, legend(route), details);
+			const drawing = graph(route, details ? selectStatus : null);
+			root.append(drawing, legend(route));
+			if (details) root.append(details);
 
 			function selectStatus(state) {
 				const generation = ++selection;
@@ -397,8 +401,12 @@
 								() => loadDetails(data.cursor, older));
 							history.append(older);
 						}
-					} catch {
+					} catch (error) {
 						if (!alive() || generation !== selection) return;
+						if (error?.status === 403) {
+							await load();
+							return;
+						}
 						if (pageButton) {
 							pageButton.disabled = false;
 							frappe.show_alert({ message: __("Could not load approval history"), indicator: "red" });

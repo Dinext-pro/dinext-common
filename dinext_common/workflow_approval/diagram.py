@@ -12,12 +12,11 @@ import frappe
 from frappe import _
 from frappe.utils import cint, get_datetime, get_system_timezone, now_datetime
 
-from dinext_common.workflow_approval import localization
+from dinext_common.workflow_approval import localization, permissions
 from dinext_common.workflow_approval.api import _form_references
 from dinext_common.workflow_approval.deadlines.discipline import task_deadline_status
 from dinext_common.workflow_approval.engine import ACTIVE_ROUND_STATUSES
 from dinext_common.workflow_approval.lifecycle import is_engine_enabled
-from dinext_common.workflow_approval.permissions import _quiet_permission_checks
 from dinext_common.workflow_approval.scenarios import service
 from dinext_common.workflow_approval.scenarios.api import _readable_sources, _source
 
@@ -61,7 +60,7 @@ def _enabled() -> bool:
 def _source_scope(source) -> list:
 	if source.doctype in service.SERVICE_DOCTYPES:
 		return []
-	with _quiet_permission_checks():
+	with permissions._quiet_permission_checks():
 		references = _form_references(source)
 		if references is None:
 			return [source]
@@ -289,9 +288,14 @@ def get_workflow_diagram(doctype: str, name: str) -> dict:
 	source = _source(doctype, name)
 	routes = []
 	if _enabled():
-		for key, processes in _group_routes(source, _source_scope(source)).items():
+		by_route = _group_routes(source, _source_scope(source))
+		monitorable = set(permissions.get_monitorable_workflows()) if by_route else set()
+		for key, processes in by_route.items():
 			workflow = frappe.get_cached_doc("Workflow", processes[0].workflow)
-			route = {"key": key, **_workflow_graph(workflow, processes, _rounds(processes))}
+			route = {
+				"key": key, "can_monitor": workflow.name in monitorable,
+				**_workflow_graph(workflow, processes, _rounds(processes)),
+			}
 			if frappe.has_permission("Workflow", "read", doc=workflow):
 				route["settings"] = {"name": workflow.name}
 			routes.append(route)
@@ -306,7 +310,7 @@ def _reference_labels(source, references: list) -> dict:
 	if paths:
 		for doc in references:
 			doc.apply_fieldlevel_read_permissions()
-		with _quiet_permission_checks():
+		with permissions._quiet_permission_checks():
 			configured = frappe.get_attr(paths[-1])(source, references) or {}
 		labels.update({key: configured[key[1]] for key in labels if configured.get(key[1])})
 	return labels
@@ -352,6 +356,8 @@ def get_workflow_state_details(doctype: str, name: str, route_key: str, state: s
 	processes = _group_routes(source, references).get(route_key)
 	if not processes:
 		return {"stale": True}
+	if processes[0].workflow not in permissions.get_monitorable_workflows():
+		raise frappe.PermissionError
 
 	workflow = frappe.get_cached_doc("Workflow", processes[0].workflow)
 	rounds = _rounds(processes)

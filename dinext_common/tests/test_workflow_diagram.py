@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 import frappe
 from frappe.utils import get_datetime
 
-from dinext_common.workflow_approval import diagram
+from dinext_common.workflow_approval import diagram, permissions
 from dinext_common.workflow_approval.scenarios import service
 
 
@@ -65,6 +65,9 @@ class TestWorkflowDiagram(TestCase):
 		self.enterContext(patch.object(diagram.frappe, "get_doc", return_value=self.document))
 		self.enterContext(patch.object(diagram.frappe, "get_cached_doc", return_value=self.definition))
 		self.enterContext(patch.object(diagram.frappe, "has_permission", return_value=False))
+		self.monitorable = self.enterContext(patch.object(
+			permissions, "get_monitorable_workflows", return_value=[self.definition.name],
+		))
 		self.enterContext(patch.object(diagram.frappe, "get_all", side_effect=self.read_table))
 		self.enterContext(patch.object(diagram, "now_datetime", return_value=NOW))
 		self.enterContext(patch.object(diagram, "get_system_timezone", return_value="Europe/Moscow"))
@@ -89,8 +92,10 @@ class TestWorkflowDiagram(TestCase):
 		return diagram.get_workflow_diagram(self.document.doctype, self.document.name)["routes"][0]
 
 	def test_public_preview_uses_the_pinned_workflow_and_stacks_alternatives(self):
+		self.monitorable.return_value = []
 		route = self.diagram()
 		self.document.check_permission.assert_called_once_with("read")
+		self.assertFalse(route.get("can_monitor"))
 		self.assertNotIn("settings", route)
 		self.assertNotIn(self.definition.name, str(route))
 		nodes = {node["state"]: node for node in route["nodes"]}
@@ -158,13 +163,17 @@ class TestWorkflowDiagram(TestCase):
 	def test_details_ignore_another_source_generation(self):
 		self.tasks.append(task(self.process, "other-instance", source_created_at=NOW))
 		route = self.diagram()
+		self.assertTrue(route.get("can_monitor"))
 		details = diagram.get_workflow_state_details("Example Doc", "DOC", route["key"], "Review")
 		self.assertEqual(details["tasks"], [])
 		self.assertEqual(details["rounds"], [])
 
 	def test_settings_permission_and_missing_process(self):
 		diagram.frappe.has_permission.return_value = True
-		self.assertEqual(self.diagram()["settings"], {"name": self.definition.name})
+		self.monitorable.return_value = ["Another Workflow"]
+		route = self.diagram()
+		self.assertEqual(route["settings"], {"name": self.definition.name})
+		self.assertFalse(route.get("can_monitor"))
 		self.process.status = "Completed"
 		self.assertEqual(diagram.get_workflow_diagram("Example Doc", "DOC")["routes"], [])
 
@@ -173,6 +182,15 @@ class TestWorkflowDiagram(TestCase):
 		self.document.check_permission.side_effect = frappe.PermissionError
 		with self.assertRaises(frappe.PermissionError):
 			diagram.get_workflow_state_details("Example Doc", "DOC", "old", "Review")
+
+	def test_details_recheck_monitoring_permission_before_every_round_read(self):
+		route_key = self.diagram()["key"]
+		self.monitorable.return_value = ["Another Workflow"]
+		for cursor in (None, '["2026-11-28T12:00:00", "round", "process"]'):
+			with self.subTest(cursor=cursor), patch.object(diagram, "_rounds", return_value=[]) as rounds:
+				with self.assertRaises(frappe.PermissionError):
+					diagram.get_workflow_state_details("Example Doc", "DOC", route_key, "Review", cursor)
+				rounds.assert_not_called()
 
 	def test_visibility_of_aggregate_starts_at_readable_references(self):
 		diagram._form_references.return_value = ("Review Item", ["HIDDEN", "OPEN"])

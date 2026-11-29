@@ -23,6 +23,7 @@ DIAGRAM_READER = "cy.workflow.scenarios.diagram@example.com"
 DESIGNER_USER = "cy.workflow.scenarios.designer@example.com"
 PROGRESS_USER = "cy.workflow.scenarios.progress@example.com"
 ROLE = PREFIX + " Approver"
+MONITOR = PREFIX + " Monitor"
 EMPTY_ROLE = PREFIX + " Empty Reviewer Role"
 EDITOR = PREFIX + " Editor A"
 OTHER_EDITOR = PREFIX + " Editor B"
@@ -59,7 +60,7 @@ def cleanup():
 	for user in (USER, RUSSIAN_USER, DESIGNER_USER, DIAGRAM_READER):
 		if frappe.db.exists("User", user):
 			frappe.delete_doc("User", user, force=True, ignore_permissions=True)
-	for role in (ROLE, EDITOR, OTHER_EDITOR, DESIGNER, EMPTY_ROLE):
+	for role in (ROLE, MONITOR, EDITOR, OTHER_EDITOR, DESIGNER, EMPTY_ROLE):
 		for doctype in ("Custom DocPerm", "DocType Permission Condition"):
 			frappe.db.delete(doctype, {"role": role})
 		if frappe.db.exists("Role", role):
@@ -77,10 +78,10 @@ def cleanup():
 def seed():
 	_guard()
 	cleanup()
-	for role in (ROLE, EDITOR, OTHER_EDITOR, DESIGNER):
+	for role in (ROLE, MONITOR, EDITOR, OTHER_EDITOR, DESIGNER):
 		_ensure_role(role)
-	_ensure_user(USER, "Scenario Reviewer", [ROLE, EDITOR, "Desk User"])
-	_ensure_user(RUSSIAN_USER, "Scenario Reviewer RU", [ROLE, EDITOR, "Desk User"])
+	_ensure_user(USER, "Scenario Reviewer", [ROLE, EDITOR, MONITOR, "Desk User"])
+	_ensure_user(RUSSIAN_USER, "Scenario Reviewer RU", [ROLE, EDITOR, MONITOR, "Desk User"])
 	_ensure_user(DIAGRAM_READER, "Scenario Diagram Reader", [EDITOR, "Desk User"])
 	frappe.db.set_value("User", RUSSIAN_USER, "language", "ru", update_modified=False)
 	_ensure_user(DESIGNER_USER, "Scenario Designer", [DESIGNER, "System Manager", "Desk User"])
@@ -115,6 +116,7 @@ def seed():
 			"document_type": SOURCE, "workflow_state_field": field, "is_active": 1,
 			"override_status": 0, "send_email_alert": 0, "custom_activation_condition": condition,
 			"custom_selection_order": order,
+			"custom_approval_monitor_roles": [{"role": MONITOR}] if index == 0 else [],
 			"states": [{"state": start, "doc_status": "0", "allow_edit": EDITOR if index == 0 else OTHER_EDITOR},
 				{"state": end, "doc_status": "0", "allow_edit": EDITOR if index == 0 else OTHER_EDITOR}],
 			"transitions": [{"state": start, "action": "Approve", "next_state": end,
