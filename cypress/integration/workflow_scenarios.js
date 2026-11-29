@@ -61,7 +61,8 @@ context("multiple active workflow scenarios", () => {
 			cy.get(".dinext-diagram-node[role='img'][data-current='true']").should("contain", "Scenario Waiting A").click();
 			cy.get("button.dinext-diagram-node, .dinext-diagram-node[aria-pressed], .dinext-diagram-details")
 				.should("not.exist");
-			cy.contains(".dinext-diagram-notice", monitoringHint).should("be.visible");
+			cy.contains(".dinext-diagram-notice", monitoringHint).should("be.visible")
+				.and("have.css", "justify-content", "center").and("have.css", "text-align", "center");
 		});
 		cy.wait("@readerDiagram").then(({ response }) => {
 			const [route] = response.body.message.routes;
@@ -131,8 +132,11 @@ context("multiple active workflow scenarios", () => {
 			cy.get(current).find(".dinext-diagram-ring").should("have.css", "outline-style", "solid");
 
 			cy.get(current).click().should("have.attr", "aria-pressed", "true");
-			cy.get(".dinext-diagram-details").should("contain", "Scenario Reviewer");
+			cy.get(".dinext-diagram-details").should("contain", "Scenario Reviewer").and("have.css", "text-align", "center");
 			cy.get(".dinext-diagram-round").should("have.length", 1);
+			cy.get(".dinext-diagram-round-title").should("have.css", "text-align", "center");
+			cy.get(".dinext-diagram-table th").first().should("have.css", "text-align", "center");
+			cy.get(".dinext-diagram-table td").first().should("have.css", "text-align", "center");
 			cy.get(current).find(".dinext-diagram-ring").then(movePointerTo);
 			cy.get(current).find(".dinext-diagram-ring").should(rings => {
 				const ring = rings[0];
