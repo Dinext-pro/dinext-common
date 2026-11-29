@@ -13,8 +13,12 @@ from dinext_common.workflow_approval.api import get_personal_history
 
 def execute(filters=None):
 	filters = frappe._dict(filters or {})
-	from_date = getdate(filters.from_date or add_days(now_datetime(), -30))
-	to_date = getdate(filters.to_date or now_datetime())
+	from_date = getdate(filters.from_date) if filters.from_date else None
+	to_date = getdate(filters.to_date) if filters.to_date else None
+	if not filters.completed_since:
+		today = now_datetime()
+		from_date = from_date or getdate(add_days(today, -30))
+		to_date = to_date or getdate(today)
 	rows = get_personal_history(filters)
 	rows = [row for row in rows if _matches(row, filters, from_date, to_date)]
 	for row in rows:
@@ -58,7 +62,11 @@ def _matches(row, filters, from_date, to_date):
 			not filters.action or row.action == filters.action,
 			not filters.completion_source
 			or row.completion_source == filters.completion_source,
-			filters.completed_since or not completed_date or from_date <= completed_date <= to_date,
+			completed_date is None
+			or (
+				(from_date is None or from_date <= completed_date)
+				and (to_date is None or completed_date <= to_date)
+			),
 		)
 	)
 

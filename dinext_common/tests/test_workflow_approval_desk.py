@@ -114,6 +114,32 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 		self.assertEqual(query_filters[1]["status"], "Completed")
 		self.assertEqual(query_filters[1]["completion_source"], "Automatic Unchanged")
 
+	def test_history_dates_refine_card_results_in_table_and_chart(self):
+		from dinext_common.dinext_common.report.my_approval_history import my_approval_history
+
+		days = ["2026-01-01", "2026-01-02", "2026-01-03"]
+		rows = [
+			frappe._dict(
+				name=day, completed_at=f"{day} 14:00:00", status="Completed", completion_source="Manual"
+			)
+			for day in days
+		]
+		card_filters = {"completed_since": "2026-01-01 13:15:42.123456", "from_date": "", "to_date": ""}
+		for dates, expected in (
+			({}, days),
+			({"from_date": days[1]}, days[1:]),
+			({"to_date": days[1]}, days[:2]),
+			({"from_date": days[1], "to_date": days[1]}, days[1:2]),
+		):
+			with (
+				self.subTest(dates=dates),
+				patch.object(my_approval_history, "get_personal_history", return_value=rows),
+			):
+				_, details, _, chart = my_approval_history.execute({**card_filters, **dates})
+				self.assertEqual([row.name for row in details], expected)
+				self.assertEqual(chart["data"]["labels"], expected)
+				self.assertEqual(chart["data"]["datasets"][0]["values"], [1] * len(expected))
+
 	def test_monitoring_checks_each_workflow_and_source_once_per_call(self):
 		from dinext_common.workflow_approval import permissions
 
