@@ -468,7 +468,9 @@
 				"You need permission to monitor this Workflow to select a status and view tasks and history."
 			)));
 			layout();
-			layoutObserver = new ResizeObserver(layout);
+			layoutObserver = new ResizeObserver(() => requestAnimationFrame(() => {
+				if (scroll.isConnected) layout();
+			}));
 			layoutObserver.observe(scroll);
 
 			function selectStatus(state) {
