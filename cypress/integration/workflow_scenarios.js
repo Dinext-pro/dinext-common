@@ -109,6 +109,50 @@ context("multiple active workflow scenarios", () => {
 			.should("have.length", 2).first().should("have.attr", "data-current", "true");
 	});
 
+	it("fits the first three status circles on a phone and scrolls to the fourth", () => {
+		const scroll = ".dinext-workflow-diagram-dialog:visible .dinext-diagram-scroll";
+		const fourth = "Scenario Published";
+		cy.viewport(360, 800);
+		cy.intercept("GET", `**${diagramApi}.get_workflow_diagram*`, request => {
+			request.continue(response => {
+				const [route] = response.body.message.routes;
+				let previous = route.nodes.at(-1);
+				for (const state of ["Scenario Reviewed", fourth]) {
+					const next = { ...previous, state, column: previous.column + 1, current: false, visited: false };
+					route.nodes.push(next);
+					route.edges.push({ from: previous.state, to: state, indirect: false });
+					previous = next;
+				}
+			});
+		}).as("longDiagram");
+		cy.get(".dinext-pending-approvers .dinext-workflow-help").should("be.visible").click();
+		cy.wait("@longDiagram");
+
+		for (const width of [360, 320, 390]) {
+			cy.viewport(width, 800);
+			cy.get(scroll).should(([region]) => {
+				const viewport = region.getBoundingClientRect();
+				const rings = [...region.querySelectorAll(".dinext-diagram-ring")];
+				expect(rings).to.have.length(4);
+				const visible = rings.filter(ring => {
+					const bounds = ring.getBoundingClientRect();
+					return bounds.left >= viewport.left && bounds.right <= viewport.right;
+				});
+				expect(visible.map(ring => rings.indexOf(ring)), `whole circles at ${width}px`).to.deep.equal([0, 1, 2]);
+				const tops = new Set(visible.map(ring => ring.getBoundingClientRect().top));
+				expect(tops.size, "one horizontal row").to.equal(1);
+			});
+		}
+
+		cy.get(scroll).scrollTo("right").should(([region]) => {
+			const ring = region.querySelector(`[data-state="${fourth}"] .dinext-diagram-ring`);
+			const viewport = region.getBoundingClientRect();
+			const bounds = ring.getBoundingClientRect();
+			expect(bounds.left).to.be.at.least(viewport.left);
+			expect(bounds.right).to.be.at.most(viewport.right);
+		});
+	});
+
 	it("shows rounded returns, distinct outlines, and the approval deadline colors", () => {
 		const dialog = ".dinext-workflow-diagram-dialog:visible";
 		const current = ".dinext-diagram-node[data-current='true']";

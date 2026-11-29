@@ -13,7 +13,6 @@
 		["overdue", "Waiting past deadline"],
 		["waiting", "Waiting"],
 	];
-	const nodeRadius = 32;
 	const svgNamespace = "http://www.w3.org/2000/svg";
 	let activeDialog;
 	let nextDiagram = 0;
@@ -73,7 +72,7 @@
 		icon.style.filter = `url(#${id})`;
 	}
 
-	function stageNode(stage, position, select) {
+	function stageNode(stage, select) {
 		const counts = stage.segments;
 		const completed = counts.on_time + counts.completed;
 		const done = completed + counts.late;
@@ -97,8 +96,6 @@
 		else node.setAttribute("role", "img");
 		node.setAttribute("aria-label", caption);
 		node.title = caption;
-		node.style.left = `${position.x}px`;
-		node.style.top = `${position.y - nodeRadius}px`;
 
 		const ring = element("span", "dinext-diagram-ring");
 		const background = ringStyle({ ...counts, completed });
@@ -115,12 +112,14 @@
 		return node;
 	}
 
-	function connectors(routes, positions, width, height, bottom, diagramId) {
+	function connectors(routes, positions, { width, height, bottom, radius, columnWidth, compact }, diagramId) {
 		const drawing = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true" });
 		drawing.classList.add("dinext-diagram-edges");
 		const arrowId = `dinext-diagram-arrow-${diagramId}`;
+		const markerSize = compact ? 5 : 7;
 		const arrow = svg("marker", {
-			id: arrowId, viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: "auto",
+			id: arrowId, viewBox: "0 0 8 8", refX: 7, refY: 4,
+			markerWidth: markerSize, markerHeight: markerSize, orient: "auto",
 		});
 		arrow.append(svg("path", { d: "M 1 1 L 7 4 L 1 7" }));
 		const defs = svg("defs", {});
@@ -128,9 +127,9 @@
 		drawing.append(defs);
 
 		let returnLane = 0;
-		const gap = nodeRadius + 16;
-		const returnGutter = 84;
-		const cornerRadius = 12;
+		const gap = radius + (compact ? 12 : 16);
+		const returnGutter = compact ? columnWidth / 2 : 84;
+		const cornerRadius = compact ? Math.min(8, returnGutter - gap) : 12;
 		for (const edge of routes) {
 			const from = positions.get(edge.from);
 			const to = positions.get(edge.to);
@@ -139,9 +138,14 @@
 				const middle = (from.x + to.x) / 2;
 				path = `M ${from.x + gap} ${from.y} C ${middle} ${from.y}, ${middle} ${to.y}, ${to.x - gap} ${to.y}`;
 			} else if (edge.from === edge.to) {
-				path = `M ${from.x + 24} ${from.y - 42} C ${from.x + 70} ${from.y - 64}, ${from.x + 100} ${from.y - 1}, ${from.x + gap} ${from.y - 1}`;
+				const startX = from.x + (compact ? 18 : 24);
+				const startY = from.y - (compact ? 31 : 42);
+				const upperX = from.x + (compact ? 42 : 70);
+				const upperY = from.y - (compact ? 48 : 64);
+				const sideX = from.x + (compact ? 50 : 100);
+				path = `M ${startX} ${startY} C ${upperX} ${upperY}, ${sideX} ${from.y - 1}, ${from.x + gap} ${from.y - 1}`;
 			} else if (from.x === to.x) {
-				const side = from.x + (from.y < to.y ? 112 : 91);
+				const side = from.x + (compact ? returnGutter + 3 : (from.y < to.y ? 112 : 91));
 				path = `M ${from.x + gap} ${from.y} C ${side} ${from.y}, ${side} ${to.y}, ${to.x + gap} ${to.y}`;
 			} else {
 				const rail = bottom + 13 * returnLane++;
@@ -169,39 +173,66 @@
 	}
 
 	function graph(route, select) {
+		const scroll = element("div", "dinext-diagram-scroll");
+		scroll.setAttribute("aria-label", __("Workflow diagram"));
+		const diagram = element("div", "dinext-diagram-canvas");
+		scroll.append(diagram);
 		const columns = new Map();
 		for (const stage of route.nodes) {
 			if (!columns.has(stage.column)) columns.set(stage.column, []);
-			columns.get(stage.column).push(stage);
+			columns.get(stage.column).push(stageNode(stage, select));
 		}
-		const rowHeight = 130;
+		for (const nodes of columns.values()) diagram.append(...nodes);
 		const rows = Math.max(...Array.from(columns.values(), column => column.length));
-		const positions = new Map();
-		const diagram = element("div", "dinext-diagram-canvas");
-		const width = 206 + (columns.size - 1) * 176;
-		const bottom = 150 + (rows - 1) * rowHeight;
-		const returns = route.edges.filter(edge =>
-			route.nodes.find(stage => stage.state === edge.from).column >
-			route.nodes.find(stage => stage.state === edge.to).column,
-		).length;
-		const height = bottom + 24 + Math.max(0, returns - 1) * 13;
-		diagram.style.width = `${width}px`;
-		diagram.style.height = `${height}px`;
-		for (const [column, stages] of columns) {
-			for (const [index, stage] of stages.entries()) {
-				const position = {
-					x: 103 + column * 176,
-					y: 56 + (index + (rows - stages.length) / 2) * rowHeight,
-				};
-				positions.set(stage.state, position);
-				diagram.append(stageNode(stage, position, select));
+		const columnByState = new Map(route.nodes.map(stage => [stage.state, stage.column]));
+		const returns = route.edges.filter(edge => columnByState.get(edge.from) > columnByState.get(edge.to)).length;
+		const diagramId = ++nextDiagram;
+		let lastWidth;
+		let edges;
+
+		function layout() {
+			const availableWidth = scroll.clientWidth;
+			if (!availableWidth || availableWidth === lastWidth) return;
+			lastWidth = availableWidth;
+
+			const wideInset = 103;
+			const wideColumnWidth = 176;
+			const compact = availableWidth < 2 * (wideInset + wideColumnWidth);
+			// Leave three pixels on each side of the outer return paths.
+			const sidePadding = 3;
+			const columnWidth = compact
+				? Math.min(108, Math.max(82, Math.floor((availableWidth - 2 * sidePadding) / 3)))
+				: wideColumnWidth;
+			const inset = compact ? columnWidth / 2 + sidePadding : wideInset;
+			const radius = compact ? 24 : 32;
+			const top = compact ? 45 : 56;
+			const rowHeight = compact ? 104 : 130;
+			const bottom = (compact ? 116 : 150) + (rows - 1) * rowHeight;
+			const width = 2 * inset + (columns.size - 1) * columnWidth;
+			const height = bottom + (compact ? 16 : 24) + Math.max(0, returns - 1) * 13;
+
+			diagram.classList.toggle("dinext-diagram-canvas-compact", compact);
+			diagram.style.setProperty("--diagram-ring-size", `${radius * 2}px`);
+			diagram.style.setProperty("--diagram-node-width", `${compact ? columnWidth - 3 : 154}px`);
+			diagram.style.width = `${width}px`;
+			diagram.style.height = `${height}px`;
+			const positions = new Map();
+			for (const [column, nodes] of columns) {
+				for (const [index, node] of nodes.entries()) {
+					const x = inset + column * columnWidth;
+					const y = top + (index + (rows - nodes.length) / 2) * rowHeight;
+					positions.set(node.dataset.state, { x, y });
+					node.style.left = `${x}px`;
+					node.style.top = `${y - radius}px`;
+				}
 			}
+			const drawing = connectors(route.edges, positions, { width, height, bottom, radius, columnWidth, compact }, diagramId);
+			if (edges) edges.replaceWith(drawing);
+			else diagram.prepend(drawing);
+			edges = drawing;
 		}
-		diagram.prepend(connectors(route.edges, positions, width, height, bottom, ++nextDiagram));
-		const scroll = element("div", "dinext-diagram-scroll");
-		scroll.setAttribute("aria-label", __("Workflow diagram"));
-		scroll.append(diagram);
-		return scroll;
+
+		return { scroll, layout };
 	}
 
 	function legend(route) {
@@ -287,8 +318,10 @@
 		});
 		const instance = { dialog, target };
 		activeDialog = instance;
+		let layoutObserver;
 		dialog.$wrapper.addClass("dinext-workflow-diagram-dialog");
 		dialog.$wrapper.one("hidden.bs.modal", () => {
+			layoutObserver?.disconnect();
 			dialog.$wrapper.remove();
 			if (activeDialog === instance) activeDialog = null;
 			if (!activeDialog && target.isCurrent() && trigger?.isConnected) trigger.focus();
@@ -309,6 +342,7 @@
 		async function load(refreshed = false) {
 			selection += 1;
 			const generation = selection;
+			layoutObserver?.disconnect();
 			root.replaceChildren(notice(__("Loading workflow diagram…")));
 			try {
 				const data = await request("get_workflow_diagram");
@@ -330,6 +364,7 @@
 			selection += 1;
 			const route = routes[index];
 			const details = route.can_monitor ? element("section", "dinext-diagram-details") : null;
+			layoutObserver?.disconnect();
 			root.replaceChildren();
 			const header = element("div", "dinext-diagram-header");
 			if (routes.length > 1) {
@@ -362,14 +397,17 @@
 				root.append(notice(__("No visible workflow statuses")));
 				return;
 			}
-			const drawing = graph(route, details ? selectStatus : null);
-			root.append(drawing, legend(route), details || notice(__(
+			const { scroll, layout } = graph(route, details ? selectStatus : null);
+			root.append(scroll, legend(route), details || notice(__(
 				"You need permission to monitor this Workflow to select a status and view tasks and history."
 			)));
+			layout();
+			layoutObserver = new ResizeObserver(layout);
+			layoutObserver.observe(scroll);
 
 			function selectStatus(state) {
 				const generation = ++selection;
-				for (const node of drawing.querySelectorAll(".dinext-diagram-node")) {
+				for (const node of scroll.querySelectorAll(".dinext-diagram-node")) {
 					node.setAttribute("aria-pressed", String(node.dataset.state === state));
 				}
 				const history = element("div", "dinext-diagram-history");

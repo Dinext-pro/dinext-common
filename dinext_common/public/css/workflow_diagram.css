@@ -68,7 +68,7 @@
 .dinext-diagram-node {
 	position: absolute;
 	display: flex;
-	width: 154px;
+	width: var(--diagram-node-width, 154px);
 	padding: 0 4px;
 	flex-direction: column;
 	align-items: center;
@@ -88,10 +88,10 @@ button.dinext-diagram-node {
 .dinext-diagram-ring {
 	position: relative;
 	display: grid;
-	width: 64px;
-	height: 64px;
+	width: var(--diagram-ring-size, 64px);
+	height: var(--diagram-ring-size, 64px);
 	place-items: center;
-	flex: 0 0 64px;
+	flex: 0 0 var(--diagram-ring-size, 64px);
 	border-radius: 50%;
 	background-color: var(--border-color);
 }
@@ -158,6 +158,22 @@ button.dinext-diagram-node {
 	font-weight: 600;
 	line-height: 1.25;
 	overflow-wrap: anywhere;
+}
+
+.dinext-diagram-canvas-compact .dinext-diagram-node {
+	gap: 8px;
+	padding-inline: 0;
+}
+
+.dinext-diagram-canvas-compact .dinext-diagram-center {
+	width: 38px;
+	height: 38px;
+}
+
+.dinext-diagram-canvas-compact .dinext-diagram-node-label {
+	font-size: clamp(11px, calc(var(--diagram-node-width) / 8.5), var(--text-xs));
+	hyphens: auto;
+	letter-spacing: -0.015em;
 }
 
 .dinext-diagram-legend {
