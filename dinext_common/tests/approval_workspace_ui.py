@@ -127,16 +127,18 @@ def seed():
 	).db_insert()
 
 	now = now_datetime()
+	yesterday = add_days(now, -1)
 	for suffix, status, stamp, completion in (
 		("Today", "Working", now, None),
 		("Earlier", "Working", add_days(now, -2), None),
-		("Manual", "Completed", now, "Manual"),
+		("Manual", "Completed", yesterday, "Manual"),
 		("Automatic", "Completed", now, "Automatic Unchanged"),
 		("Archived", "Completed", now, "Manual"),
 		("Cancelled", "Cancelled", now, None),
 		("Outside", "Completed", add_days(now, -31), "Manual"),
 	):
 		name = PREFIX + suffix
+		deadline = yesterday if suffix in {"Today", "Manual"} else None
 		source_created_at = None
 		process = None
 		if suffix != "Archived":
@@ -169,10 +171,10 @@ def seed():
 				"completed_at": stamp if status == "Completed" else None,
 				"cancelled_at": stamp if status == "Cancelled" else None,
 				"completion_source": completion,
-				"deadline_assignment_id": name if suffix == "Today" else None,
-				"deadline_started_at": add_days(now, -2) if suffix == "Today" else None,
-				"deadline_due_at": add_days(now, -1) if suffix == "Today" else None,
-				"deadline_timezone": frappe.utils.get_system_timezone() if suffix == "Today" else None,
+				"deadline_assignment_id": name if deadline else None,
+				"deadline_started_at": add_days(now, -2) if deadline else None,
+				"deadline_due_at": deadline,
+				"deadline_timezone": frappe.utils.get_system_timezone() if deadline else None,
 			}
 		).db_insert()
 	frappe.clear_cache(user=APPROVER)
