@@ -29,6 +29,7 @@ EMPTY_ROLE = PREFIX + " Empty Reviewer Role"
 EDITOR = PREFIX + " Editor A"
 OTHER_EDITOR = PREFIX + " Editor B"
 DESIGNER = PREFIX + " Designer"
+ESCALATE = PREFIX + " Escalate"
 CACHE = "workflow_scenario_ui_previous"
 FIELDS = ("scenario_state_a", "scenario_state_b")
 STATES = ("Scenario Waiting A", "Scenario Done A", "Scenario Waiting B", "Scenario Done B")
@@ -54,6 +55,8 @@ def cleanup():
 	for suffix in (" A", " B", " Optional", " Merge"):
 			if frappe.db.exists("Workflow", PREFIX + suffix):
 				frappe.delete_doc("Workflow", PREFIX + suffix, force=True, ignore_permissions=True)
+	if frappe.db.exists("Workflow Action Master", ESCALATE):
+		frappe.delete_doc("Workflow Action Master", ESCALATE, force=True, ignore_permissions=True)
 	for name in frappe.cache.get_value(CACHE) or []:
 		if frappe.db.exists("Workflow", name):
 			frappe.db.set_value("Workflow", name, "is_active", 1, update_modified=False)
@@ -183,7 +186,7 @@ def seed_diagram_history():
 			approval_round_id=frappe.generate_hash(length=24), approver=USER, action="Approve",
 			status="Completed", round_status="Transitioned", completed_at=opened,
 			vote_comment=f"Diagram history vote {index}",
-		).insert(ignore_permissions=True)
+		).insert(ignore_permissions=True, set_name=frappe.generate_hash(length=24))
 		frappe.db.set_value("Workflow Task", task.name, "creation", opened, update_modified=False)
 	return {"name": doc.name}
 
@@ -193,7 +196,7 @@ def seed_converging_diagram():
 	_guard()
 	name = PREFIX + " Merge"
 	start, approved, escalation, alternative = STATES
-	for action in ("Escalate", "Reject"):
+	for action in (ESCALATE, "Reject"):
 		_ensure_master("Workflow Action Master", action, {"workflow_action_name": action})
 	frappe.get_doc({
 		"doctype": "Workflow", "workflow_name": name, "document_type": SOURCE,
@@ -204,7 +207,7 @@ def seed_converging_diagram():
 			{"state": previous, "next_state": following, "action": action, "allowed": ROLE,
 			 "allow_self_approval": 1, "custom_parallel_approval_policy": "Any"}
 			for previous, following, action in (
-				(start, approved, "Approve"), (start, escalation, "Escalate"), (start, alternative, "Reject"),
+				(start, approved, "Approve"), (start, escalation, ESCALATE), (start, alternative, "Reject"),
 				(escalation, approved, "Approve"), (approved, start, "Reject"),
 			)
 		],
