@@ -154,20 +154,9 @@ def _rounds(processes: list[frappe._dict]) -> list[Round]:
 
 
 def _entered_states(process, rounds: list[Round]) -> set[str]:
-	def canonical(state):
-		return localization.state_name(process.workflow, state)
-
-	entered = {canonical(state) for state in service.read_entered_states(process.entered_states)}
-	initial = canonical(process.initial_state)
-	current = canonical(process.current_state)
-	left_initial = False
-	for item in reversed(rounds):
-		if item.state != initial:
-			left_initial = True
-		if left_initial:
-			entered.add(item.state)
-	if current and (current != initial or left_initial):
-		entered.add(current)
+	states = [process.initial_state, process.current_state, *service.read_entered_states(process.entered_states)]
+	entered = {localization.state_name(process.workflow, state) for state in states if state}
+	entered.update(item.state for item in rounds)
 	return entered
 
 
@@ -274,7 +263,7 @@ def _workflow_graph(workflow, processes: list[frappe._dict], rounds: list[Round]
 			"state": state,
 			"column": compressed[columns[state]],
 			"current": current.get(state, 0),
-			"visited": state in tasks_by_state or state in entered,
+			"visited": state in entered,
 			**state_presentation.get(state, {"icon": None, "style": None}),
 			"segments": _stage_counts(tasks_by_state[state], now, timezone),
 		}

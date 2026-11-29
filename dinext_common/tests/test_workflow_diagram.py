@@ -99,7 +99,7 @@ class TestWorkflowDiagram(TestCase):
 		self.assertNotIn("settings", route)
 		self.assertNotIn(self.definition.name, str(route))
 		nodes = {node["state"]: node for node in route["nodes"]}
-		self.assertEqual(list(nodes), ["Review", "Approved", "Rejected"])
+		self.assertEqual(list(nodes), ["Editing", "Review", "Approved", "Rejected"])
 		self.assertEqual(nodes["Approved"]["column"], nodes["Rejected"]["column"])
 		self.assertEqual(nodes["Review"]["current"], 1)
 		diagram.frappe.get_cached_doc.assert_called_once_with("Workflow", self.process.workflow)
@@ -115,23 +115,36 @@ class TestWorkflowDiagram(TestCase):
 		self.assertEqual(nodes["Review"].get("style"), "Warning")
 		self.assertEqual(nodes["Approved"].get("style"), "Success")
 		self.assertIsNone(nodes["Rejected"].get("style"))
-		self.assertNotIn("Editing", nodes)
+		self.assertEqual(nodes["Editing"].get("style"), "Info")
 
 	def test_confirmed_branch_survives_return_and_a_losing_vote_does_not_open_it(self):
 		self.tasks.append(task(self.process, "vote", status="Completed", next_state="Correction"))
 		self.assertNotIn("Correction", [node["state"] for node in self.diagram()["nodes"]])
-		self.process.entered_states = '["Correction", "Editing"]'
-		self.assertEqual(
-			{node["state"] for node in self.diagram()["nodes"]},
-			{"Editing", "Review", "Approved", "Rejected", "Correction"},
-		)
+		self.process.current_state = "Correction"
+		nodes = {node["state"]: node for node in self.diagram()["nodes"]}
+		self.assertEqual(nodes["Correction"]["current"], 1)
+		self.process.current_state = "Review"
+		self.process.entered_states = '["Correction"]'
+		nodes = {node["state"]: node for node in self.diagram()["nodes"]}
+		self.assertEqual(nodes["Correction"]["current"], 0)
+		self.assertTrue(nodes["Correction"]["visited"])
+		self.process.entered_states = None
+		self.tasks.append(task(self.process, "older-round", workflow_state="Correction", round_status="Transitioned"))
+		self.assertIn("Correction", [node["state"] for node in self.diagram()["nodes"]])
 
-	def test_old_current_initial_is_visible_once_a_round_confirms_departure(self):
-		self.process.current_state = "Editing"
-		self.assertEqual(self.diagram()["hidden_current"], ["Editing"])
-		self.tasks.append(task(self.process, "previous"))
-		node = next(node for node in self.diagram()["nodes"] if node["state"] == "Editing")
-		self.assertEqual(node["current"], 1)
+	def test_optional_start_remains_visible_without_transition_history(self):
+		for status, current, marker in (("Prepared", "Editing", 1), ("Running", "Review", 0)):
+			with self.subTest(status=status):
+				self.process.status = status
+				self.process.current_state = current
+				route = self.diagram()
+				nodes = {node["state"]: node for node in route["nodes"]}
+				self.assertIn("Editing", nodes)
+				self.assertEqual(nodes["Editing"]["current"], marker)
+				self.assertTrue(nodes["Editing"]["visited"])
+				self.assertFalse(route["hidden_current"])
+				self.assertNotIn("Correction", nodes)
+				self.assertIn({"from": "Editing", "to": "Review", "indirect": False}, route["edges"])
 
 	def test_history_is_newest_first_with_separate_work_and_complete_round_pages(self):
 		self.tasks.extend([
@@ -147,7 +160,7 @@ class TestWorkflowDiagram(TestCase):
 				round_status="Cancelled", creation="2026-11-24 12:00:00",
 			))
 		route = self.diagram()
-		node = route["nodes"][0]
+		node = next(node for node in route["nodes"] if node["state"] == "Review")
 		self.assertEqual(node["segments"], dict(on_time=1, late=1, overdue=1, waiting=0, completed=1))
 		details = diagram.get_workflow_state_details("Example Doc", "DOC", route["key"], "Review")
 		self.assertEqual([item["assignee"] for item in details["tasks"]], ["Review User"])

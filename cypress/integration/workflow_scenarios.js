@@ -329,4 +329,41 @@ context("multiple active workflow scenarios", () => {
 			});
 		}
 	});
+
+	it("shows an optional starting state while current and after the document leaves it", () => {
+		const data = fixture();
+		const dialog = ".dinext-workflow-diagram-dialog:visible";
+		const actions = ".actions-btn-group:visible";
+
+		cy.login();
+		cy.openDesk();
+		cy.call(`${helper}.seed_optional_diagram`, {}).its("body.message").then(({ name, start, review, skipped }) => {
+			const form = `/app/cypress-scenario-source/${name}`;
+			const node = state => `${dialog} .dinext-diagram-node[data-state="${state}"]`;
+			const openDiagram = () => {
+				cy.get(`${actions} > button`).first().click();
+				cy.contains(`${actions} .dropdown-item`, /Help|Помощь/).click();
+			};
+
+			cy.login(data.user, data.password);
+			cy.openDesk(form);
+			openDiagram();
+			cy.get(node(start)).should("have.attr", "data-current", "true")
+				.find(".dinext-diagram-ring").should("have.css", "outline-style", "solid");
+			cy.get(node(skipped)).should("not.exist");
+			cy.get(`${dialog} .modal-content`).screenshot("workflow-optional-current");
+
+			cy.openDesk(form);
+			cy.intercept("POST", "**/api/method/frappe.model.workflow.apply_workflow").as("leaveOptionalStart");
+			cy.get(`${actions} > button`).first().click();
+			cy.contains(`${actions} .dropdown-item`, "Approve").click();
+			cy.wait("@leaveOptionalStart").its("response.body.message.transitioned").should("eq", true);
+			cy.window().should(win => expect(win.cur_frm?.doc?.[data.state_fields[0]]).to.equal(review));
+			openDiagram();
+			cy.get(node(review)).should("have.attr", "data-current", "true");
+			cy.get(node(start)).should("have.attr", "data-current", "false");
+			cy.get(node(skipped)).should("not.exist");
+			cy.get(`${dialog} .modal-content`).screenshot("workflow-optional-visited");
+		});
+	});
 });

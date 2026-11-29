@@ -50,7 +50,7 @@ def cleanup():
 				frappe.db.delete(doctype, {"reference_doctype": SOURCE, "reference_name": ("in", names)})
 		for name in names:
 			frappe.delete_doc(SOURCE, name, force=True, ignore_permissions=True)
-		for suffix in (" A", " B"):
+	for suffix in (" A", " B", " Optional"):
 			if frappe.db.exists("Workflow", PREFIX + suffix):
 				frappe.delete_doc("Workflow", PREFIX + suffix, force=True, ignore_permissions=True)
 	for name in frappe.cache.get_value(CACHE) or []:
@@ -132,6 +132,33 @@ def seed():
 	return {"user": USER, "russian_user": RUSSIAN_USER, "designer": DESIGNER_USER, "diagram_reader": DIAGRAM_READER,
 		"password": PASSWORD, "doctype": SOURCE, "documents": docs, "state_fields": FIELDS,
 		"workflows": [PREFIX + " A", PREFIX + " B"], "uuids": ["cypress-scenario-a", "cypress-scenario-b"]}
+
+
+@whitelist_for_tests(methods=["POST"])
+def seed_optional_diagram():
+	_guard()
+	name = PREFIX + " Optional"
+	start, skipped, review, done = STATES
+	_ensure_master("Workflow Action Master", "Reject", {"workflow_action_name": "Reject"})
+	frappe.get_doc({
+		"doctype": "Workflow", "workflow_name": name, "document_type": SOURCE,
+		"workflow_state_field": FIELDS[0], "is_active": 1, "custom_selection_order": 3,
+		"override_status": 0, "send_email_alert": 0, "custom_activation_condition": f"doc.title == {name!r}",
+		"custom_approval_monitor_roles": [{"role": MONITOR}],
+		"states": [
+			{"state": state, "doc_status": "0", "allow_edit": EDITOR, "is_optional_state": int(state in (start, skipped))}
+			for state in (start, review, done, skipped)
+		],
+		"transitions": [
+			{"state": previous, "next_state": following, "action": action, "allowed": ROLE,
+			 "allow_self_approval": 1, "custom_parallel_approval_policy": "Any"}
+			for previous, following, action in (
+				(start, review, "Approve"), (review, done, "Approve"), (review, skipped, "Reject"),
+			)
+		],
+	}).insert(ignore_permissions=True)
+	doc = frappe.get_doc({"doctype": SOURCE, "title": name}).insert(ignore_permissions=True)
+	return {"name": doc.name, "start": start, "review": review, "skipped": skipped}
 
 
 @whitelist_for_tests(methods=["POST"])
