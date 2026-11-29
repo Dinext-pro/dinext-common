@@ -157,12 +157,14 @@ button.dinext-diagram-node {
 .dinext-diagram-legend {
 	display: flex;
 	flex-wrap: wrap;
+	justify-content: center;
 	gap: 6px 16px;
 	margin: 12px 0 0;
 	padding: 0;
 	color: var(--text-muted);
 	font-size: var(--text-xs);
 	list-style: none;
+	text-align: center;
 }
 
 .dinext-diagram-legend li {

@@ -144,6 +144,8 @@ context("multiple active workflow scenarios", () => {
 		cy.get(".dinext-workflow-help").should("be.visible").click();
 		const dialog = ".dinext-workflow-diagram-dialog:visible";
 		cy.get(dialog).should("contain", "Схема процесса");
+		cy.get(`${dialog} .dinext-diagram-legend`)
+			.should("have.css", "justify-content", "center").and("have.css", "text-align", "center");
 		for (const theme of ["dark", "light"]) {
 			cy.window().then(win => win.frappe.ui.set_theme(theme));
 			cy.document().its("documentElement").invoke("attr", "data-theme").should("eq", theme);
