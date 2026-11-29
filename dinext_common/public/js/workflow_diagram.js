@@ -289,6 +289,7 @@
 		table.setAttribute("aria-label", __("Approval rounds"));
 		const header = table.createTHead().insertRow();
 		const groups = new Map();
+		const pastRoundsByPosition = new Map();
 		const rendered = new Set();
 		for (const label of columns) {
 			const cell = element("th", null, __(label));
@@ -304,30 +305,50 @@
 			return line;
 		}
 
+		function appendRoundHeading(body, title, current) {
+			const heading = appendHeading(body, title, "dinext-diagram-round-title");
+			heading.className = "dinext-diagram-round";
+			heading.dataset.current = String(current);
+			heading.classList.toggle("dinext-diagram-past-round", !current);
+			heading.cells[0].scope = "rowgroup";
+		}
+
+		function bodyFor(round) {
+			const details = [date(round.opened_at), round.status ? __(round.status) : ""].filter(Boolean).join(" · ");
+			if (!compact) {
+				const body = table.createTBody();
+				const title = round.current ? `${__("Current round")} · ${details}` : details;
+				appendRoundHeading(body, title, round.current);
+				return body;
+			}
+			const position = round.reference_key;
+			const number = round.current ? 0 : (pastRoundsByPosition.get(position) ?? 0) + 1;
+			if (!round.current) pastRoundsByPosition.set(position, number);
+			if (!groups.has(number)) {
+				const body = table.createTBody();
+				body.className = "dinext-diagram-round-group";
+				body.dataset.round = number;
+				const title = round.current ? __("Current round")
+					: number === 1 ? __("Previous round") : __("Earlier round {0}", [number]);
+				appendRoundHeading(body, title, round.current);
+				groups.set(number, body);
+			}
+			const body = groups.get(number);
+			const heading = appendHeading(body, round.reference, "dinext-diagram-position-title");
+			heading.className = "dinext-diagram-position";
+			heading.dataset.reference = position;
+			heading.classList.toggle("dinext-diagram-past-round", !round.current);
+			heading.cells[0].append(element("small", "dinext-diagram-position-round", details));
+			return body;
+		}
+
 		function appendRounds(rounds) {
 			for (const round of rounds) {
 				const key = JSON.stringify([round.reference_key, round.id]);
 				if (rendered.has(key)) continue;
 				rendered.add(key);
-				const position = round.reference_key;
-				if (!groups.has(position)) {
-					const body = table.createTBody();
-					if (position) {
-						body.className = "dinext-diagram-position";
-						body.dataset.reference = position;
-						const heading = appendHeading(body, round.reference, "dinext-diagram-position-title");
-						heading.cells[0].scope = "rowgroup";
-					}
-					groups.set(position, body);
-				}
-				const body = groups.get(position);
+				const body = bodyFor(round);
 				const past = !round.current;
-				const title = [round.current ? __("Current round") : "", date(round.opened_at),
-					round.status ? __(round.status) : ""].filter(Boolean).join(" · ");
-				const heading = appendHeading(body, title, "dinext-diagram-round-title");
-				heading.className = "dinext-diagram-round";
-				heading.dataset.current = String(round.current);
-				heading.classList.toggle("dinext-diagram-past-round", past);
 				const tasks = round.tasks ?? round.votes;
 				if (!tasks.length) {
 					const line = body.insertRow();

@@ -245,12 +245,19 @@ button.dinext-diagram-node {
 	padding: 5px 8px;
 }
 
-.dinext-diagram-position-title {
+.dinext-diagram-table-compact .dinext-diagram-round-title {
 	background-color: var(--subtle-fg);
 }
 
 .dinext-diagram-round-title {
 	font-weight: 500;
+}
+
+.dinext-diagram-position-round {
+	display: block;
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+	font-weight: 400;
 }
 
 .dinext-diagram-past-round {

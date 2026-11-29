@@ -679,6 +679,8 @@ Loading approval history…,Загрузка истории согласован
 Current approval tasks,Текущие задачи согласования,
 No current approval tasks,Нет текущих задач согласования,
 Current round,Текущий раунд,
+Previous round,Предыдущий раунд,
+Earlier round {0},Более ранний раунд {0},
 Approval rounds,Раунды согласования,
 No approval rounds,Нет раундов согласования,
 Show older rounds,Показать более ранние раунды,
