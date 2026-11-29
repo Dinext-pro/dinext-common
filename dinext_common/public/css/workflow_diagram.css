@@ -149,10 +149,7 @@ button.dinext-diagram-node {
 }
 
 .dinext-diagram-node-label {
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	overflow: hidden;
+	max-inline-size: 100%;
 	color: inherit;
 	font-size: var(--text-sm);
 	font-weight: 600;

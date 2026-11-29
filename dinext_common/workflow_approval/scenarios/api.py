@@ -59,10 +59,12 @@ class WorkflowDocumentOnload(TypedDict, total=False):
 	dinext_workflow_context: service.WorkflowContext
 	dinext_workflow_definition: WorkflowPresentation | None
 	dinext_workflow_error: str | None
+	dinext_workflow_diagram_available: bool
 
 
 # The source's other fields are defined by its own DocType.
-WorkflowDocumentResponse = TypedDict(
+# Functional syntax preserves the Frappe __onload key without name mangling.
+WorkflowDocumentResponse = TypedDict(  # noqa: UP013
 	"WorkflowDocumentResponse",
 	{"doctype": str, "name": str, "__onload": WorkflowDocumentOnload},
 	total=False,

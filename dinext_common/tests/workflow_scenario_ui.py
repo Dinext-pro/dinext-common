@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import frappe
 from frappe.tests.ui_test_helpers import whitelist_for_tests
+from frappe.utils import add_to_date
 
 from dinext_common.tests.ui_test_helpers import (
 	PASSWORD,
@@ -50,7 +51,7 @@ def cleanup():
 				frappe.db.delete(doctype, {"reference_doctype": SOURCE, "reference_name": ("in", names)})
 		for name in names:
 			frappe.delete_doc(SOURCE, name, force=True, ignore_permissions=True)
-	for suffix in (" A", " B", " Optional"):
+	for suffix in (" A", " B", " Optional", " Merge"):
 			if frappe.db.exists("Workflow", PREFIX + suffix):
 				frappe.delete_doc("Workflow", PREFIX + suffix, force=True, ignore_permissions=True)
 	for name in frappe.cache.get_value(CACHE) or []:
@@ -159,6 +160,57 @@ def seed_optional_diagram():
 	}).insert(ignore_permissions=True)
 	doc = frappe.get_doc({"doctype": SOURCE, "title": name}).insert(ignore_permissions=True)
 	return {"name": doc.name, "start": start, "review": review, "skipped": skipped}
+
+
+@whitelist_for_tests(methods=["POST"])
+def seed_diagram_history():
+	_guard()
+	from dinext_common.workflow_approval.scenarios.service import get_context
+
+	doc = frappe.get_doc(doctype=SOURCE, title=f"{PREFIX} A History").insert(ignore_permissions=True)
+	context = get_context(doc)
+	active_task = frappe.db.get_value(
+		"Workflow Task", {"workflow_process": context["process_id"], "status": "Working"}, "creation",
+		order_by="creation asc",
+	)
+	assert active_task, "The synthetic workflow needs a current approval round"
+	for index in range(1, 28):
+		opened = add_to_date(active_task, seconds=-index, as_datetime=True)
+		task = frappe.get_doc(
+			doctype="Workflow Task", doc=SOURCE, wt_docname=doc.name,
+			reference_doctype=SOURCE, reference_name=doc.name, source_created_at=doc.creation,
+			workflow=context["workflow"], workflow_process=context["process_id"], workflow_state=context["state"],
+			approval_round_id=frappe.generate_hash(length=24), approver=USER, action="Approve",
+			status="Completed", round_status="Transitioned", completed_at=opened,
+			vote_comment=f"Diagram history vote {index}",
+		).insert(ignore_permissions=True)
+		frappe.db.set_value("Workflow Task", task.name, "creation", opened, update_modified=False)
+	return {"name": doc.name}
+
+
+@whitelist_for_tests(methods=["POST"])
+def seed_converging_diagram():
+	_guard()
+	name = PREFIX + " Merge"
+	start, approved, escalation, alternative = STATES
+	for action in ("Escalate", "Reject"):
+		_ensure_master("Workflow Action Master", action, {"workflow_action_name": action})
+	frappe.get_doc({
+		"doctype": "Workflow", "workflow_name": name, "document_type": SOURCE,
+		"workflow_state_field": FIELDS[0], "is_active": 1, "custom_selection_order": 4,
+		"override_status": 0, "send_email_alert": 0, "custom_activation_condition": f"doc.title == {name!r}",
+		"states": [{"state": state, "doc_status": "0", "allow_edit": EDITOR} for state in STATES],
+		"transitions": [
+			{"state": previous, "next_state": following, "action": action, "allowed": ROLE,
+			 "allow_self_approval": 1, "custom_parallel_approval_policy": "Any"}
+			for previous, following, action in (
+				(start, approved, "Approve"), (start, escalation, "Escalate"), (start, alternative, "Reject"),
+				(escalation, approved, "Approve"), (approved, start, "Reject"),
+			)
+		],
+	}).insert(ignore_permissions=True)
+	doc = frappe.get_doc(doctype=SOURCE, title=name).insert(ignore_permissions=True)
+	return {"name": doc.name, "start": start, "approved": approved, "escalation": escalation, "alternative": alternative}
 
 
 @whitelist_for_tests(methods=["POST"])

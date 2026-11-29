@@ -48,6 +48,12 @@ def state_name(workflow, value):
 	return _state_names(workflow).get(value, value)
 
 
+def stored_state_names(workflow: str, state: str) -> list[str]:
+	"""Find persisted names that are displayed as the requested state."""
+	names = _state_names(workflow)
+	return [name for name in dict.fromkeys([state, *names]) if names.get(name, name) == state]
+
+
 def action_name(workflow, value):
 	return ACTION_NAMES.get(value, value) if _state_names(workflow) else value
 

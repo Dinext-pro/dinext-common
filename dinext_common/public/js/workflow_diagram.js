@@ -206,15 +206,16 @@
 			const inset = compact ? columnWidth / 2 + sidePadding : wideInset;
 			const radius = compact ? 24 : 32;
 			const top = compact ? 45 : 56;
-			const rowHeight = compact ? 104 : 130;
-			const bottom = (compact ? 116 : 150) + (rows - 1) * rowHeight;
 			const width = 2 * inset + (columns.size - 1) * columnWidth;
-			const height = bottom + (compact ? 16 : 24) + Math.max(0, returns - 1) * 13;
 
 			diagram.classList.toggle("dinext-diagram-canvas-compact", compact);
 			diagram.style.setProperty("--diagram-ring-size", `${radius * 2}px`);
 			diagram.style.setProperty("--diagram-node-width", `${compact ? columnWidth - 3 : 154}px`);
 			diagram.style.width = `${width}px`;
+			const tallestNode = Math.max(...Array.from(diagram.querySelectorAll(".dinext-diagram-node"), node => node.offsetHeight));
+			const rowHeight = Math.max(compact ? 104 : 130, tallestNode + 16);
+			const bottom = Math.max(compact ? 116 : 150, top - radius + tallestNode + 12) + (rows - 1) * rowHeight;
+			const height = bottom + (compact ? 16 : 24) + Math.max(0, returns - 1) * 13;
 			diagram.style.height = `${height}px`;
 			const positions = new Map();
 			for (const [column, nodes] of columns) {

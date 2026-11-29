@@ -111,13 +111,14 @@ context("multiple active workflow scenarios", () => {
 
 	it("fits the first three status circles on a phone and scrolls to the fourth", () => {
 		const scroll = ".dinext-workflow-diagram-dialog:visible .dinext-diagram-scroll";
+		const longStatus = "Waiting for the project director to approve the final completion report";
 		const fourth = "Scenario Published";
 		cy.viewport(360, 800);
 		cy.intercept("GET", `**${diagramApi}.get_workflow_diagram*`, request => {
 			request.continue(response => {
 				const [route] = response.body.message.routes;
 				let previous = route.nodes.at(-1);
-				for (const state of ["Scenario Reviewed", fourth]) {
+				for (const state of [longStatus, fourth]) {
 					const next = { ...previous, state, column: previous.column + 1, current: false, visited: false };
 					route.nodes.push(next);
 					route.edges.push({ from: previous.state, to: state, indirect: false });
@@ -141,6 +142,13 @@ context("multiple active workflow scenarios", () => {
 				expect(visible.map(ring => rings.indexOf(ring)), `whole circles at ${width}px`).to.deep.equal([0, 1, 2]);
 				const tops = new Set(visible.map(ring => ring.getBoundingClientRect().top));
 				expect(tops.size, "one horizontal row").to.equal(1);
+				const label = region.querySelector(`[data-state="${longStatus}"] .dinext-diagram-node-label`);
+				const bounds = label.getBoundingClientRect();
+				expect(label.textContent).to.equal(longStatus);
+				expect(label.scrollHeight, `full label at ${width}px`).to.be.at.most(Math.ceil(bounds.height));
+				expect(bounds.left).to.be.at.least(viewport.left);
+				expect(bounds.right).to.be.at.most(viewport.right);
+				expect(bounds.bottom).to.be.at.most(viewport.bottom);
 			});
 		}
 
@@ -150,6 +158,38 @@ context("multiple active workflow scenarios", () => {
 			const bounds = ring.getBoundingClientRect();
 			expect(bounds.left).to.be.at.least(viewport.left);
 			expect(bounds.right).to.be.at.most(viewport.right);
+		});
+	});
+
+	it("appends older rounds once and keeps the selected state and current tasks", () => {
+		const data = fixture();
+		const dialog = ".dinext-workflow-diagram-dialog:visible";
+		const status = `${dialog} button.dinext-diagram-node[data-current='true']`;
+		const details = `${dialog} .dinext-diagram-details`;
+		const rounds = `${dialog} .dinext-diagram-round`;
+		const expectedVotes = Array.from({ length: 27 }, (_, index) => `Diagram history vote ${index + 1}`);
+		const votes = ($rounds) => [...$rounds].flatMap(round => {
+			const comment = round.querySelector("tbody td:last-child");
+			return comment ? [comment.textContent] : [];
+		});
+
+		cy.login();
+		cy.openDesk();
+		cy.call(`${helper}.seed_diagram_history`, {}).its("body.message.name").then(name => {
+			cy.login(data.user, data.password);
+			cy.openDesk(`/app/cypress-scenario-source/${name}`);
+			cy.get(".dinext-pending-approvers .dinext-workflow-help").should("be.visible").click();
+			cy.get(status).click().should("have.attr", "aria-pressed", "true");
+			cy.get(rounds).should("have.length", 25).should($rounds => {
+				expect(votes($rounds)).to.deep.equal(expectedVotes.slice(0, 24));
+			});
+			cy.contains(details + " button", "Show older rounds").click();
+			cy.get(rounds).should("have.length", 28).should($rounds => {
+				expect(votes($rounds)).to.deep.equal(expectedVotes);
+			});
+			cy.get(status).should("have.attr", "aria-pressed", "true");
+			cy.get(`${details} > table`).should("contain", "Scenario Reviewer");
+			cy.contains(details + " button", "Show older rounds").should("not.exist");
 		});
 	});
 
@@ -207,6 +247,30 @@ context("multiple active workflow scenarios", () => {
 			}
 			cy.get(".dinext-diagram-node[data-current='false']").click().should("have.attr", "aria-pressed", "true");
 			cy.get(current).should("have.attr", "aria-pressed", "false");
+		});
+	});
+
+	it("places a converging approval after the escalation and marks the true return", () => {
+		const data = fixture();
+		const dialog = ".dinext-workflow-diagram-dialog:visible";
+		cy.login();
+		cy.openDesk();
+		cy.call(`${helper}.seed_converging_diagram`, {}).its("body.message").then(route => {
+			cy.login(data.user, data.password);
+			cy.openDesk(`/app/cypress-scenario-source/${route.name}`);
+			cy.get(".dinext-pending-approvers .dinext-workflow-help").should("be.visible").click();
+			cy.get(dialog).should(([$diagram]) => {
+				const ringLeft = state => $diagram.querySelector(`[data-state="${state}"] .dinext-diagram-ring`)
+					.getBoundingClientRect().left;
+				expect(ringLeft(route.approved)).to.be.greaterThan(ringLeft(route.escalation));
+				expect(ringLeft(route.escalation)).to.equal(ringLeft(route.alternative));
+				const arrows = [...$diagram.querySelectorAll(".dinext-diagram-edge")];
+				const isReturn = (from, to) => arrows
+					.find(arrow => arrow.querySelector("title").textContent === `${from} → ${to}`)
+					.classList.contains("dinext-diagram-edge-return");
+				expect(isReturn(route.escalation, route.approved)).to.equal(false);
+				expect(isReturn(route.approved, route.start)).to.equal(true);
+			});
 		});
 	});
 

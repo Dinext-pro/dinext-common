@@ -7,10 +7,14 @@ import json
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from datetime import datetime
+from graphlib import TopologicalSorter
+from typing import Literal, TypedDict
 
 import frappe
 from frappe import _
+from frappe.query_builder.functions import Cast, Min
 from frappe.utils import cint, get_datetime, get_system_timezone, now_datetime
+from pypika.analytics import Min as WindowMin
 
 from dinext_common.workflow_approval import localization, permissions
 from dinext_common.workflow_approval.api import _form_references
@@ -25,14 +29,106 @@ PROCESS_FIELDS = (
 	"name", "workflow", "source_key", "reference_doctype", "reference_name", "source_created_at",
 	"status", "initial_state", "current_state", "entered_states",
 )
-TASK_FIELDS = (
-	"name", "workflow", "workflow_process", "reference_doctype", "reference_name", "source_created_at",
-	"workflow_state", "approval_round_id", "creation", "status", "round_status", "completion_source",
+ROUND_TASK_FIELDS = (
+	"name", "workflow_process", "reference_doctype", "reference_name", "approval_round_id",
+	"creation", "status", "round_status", "completion_source",
 	"completed_at", "deadline_due_at", "deadline_error",
 )
-DETAIL_FIELDS = (
-	"name", "approver", "performed_by", "performed_as", "action", "vote_comment", "cancelled_at",
+TASK_FIELDS = (*ROUND_TASK_FIELDS, "workflow", "source_created_at", "workflow_state")
+ASSIGNMENT_FIELDS = (
+	*ROUND_TASK_FIELDS, "approver", "performed_by", "performed_as", "action", "vote_comment", "cancelled_at",
 )
+
+
+class WorkflowDiagramFormInput(TypedDict):
+	doctype: str
+	name: str
+
+
+class _WorkflowStateHistoryCursor(TypedDict, total=False):
+	cursor: str | None
+
+
+class WorkflowStateDetailsFormInput(WorkflowDiagramFormInput, _WorkflowStateHistoryCursor):
+	route_key: str
+	state: str
+
+
+class WorkflowDiagramSegments(TypedDict):
+	on_time: int
+	late: int
+	overdue: int
+	waiting: int
+	completed: int
+
+
+class WorkflowDiagramNode(TypedDict):
+	state: str
+	column: int
+	current: int
+	visited: bool
+	icon: str | None
+	style: str | None
+	segments: WorkflowDiagramSegments
+
+
+WorkflowDiagramEdge = TypedDict("WorkflowDiagramEdge", {"from": str, "to": str, "indirect": bool})
+
+
+class WorkflowDiagramGraph(TypedDict):
+	nodes: list[WorkflowDiagramNode]
+	edges: list[WorkflowDiagramEdge]
+	hidden_current: list[str]
+
+
+class WorkflowDiagramSettings(TypedDict):
+	name: str
+
+
+class _WorkflowDiagramRouteSettings(TypedDict, total=False):
+	settings: WorkflowDiagramSettings
+
+
+class WorkflowDiagramRoute(WorkflowDiagramGraph, _WorkflowDiagramRouteSettings):
+	key: str
+	can_monitor: bool
+
+
+class WorkflowDiagramResponse(TypedDict):
+	routes: list[WorkflowDiagramRoute]
+
+
+class WorkflowStateTask(TypedDict):
+	assignee: str | None
+	reference: str | None
+	status: str | None
+	round_status: str | None
+	deadline: datetime | None
+	deadline_status: str
+	decision: str | None
+	at: datetime | None
+	performed_by: str | None
+	performed_as: str | None
+	completion_source: str | None
+	comment: str | None
+
+
+class WorkflowStateRound(TypedDict):
+	id: str
+	opened_at: datetime
+	status: str | None
+	reference: str | None
+	votes: list[WorkflowStateTask]
+
+
+class WorkflowStateDetailsResponse(TypedDict):
+	tasks: list[WorkflowStateTask]
+	rounds: list[WorkflowStateRound]
+	cursor: str | None
+
+
+class WorkflowStateDetailsStaleResponse(TypedDict):
+	stale: Literal[True]
 
 
 @dataclass
@@ -153,31 +249,70 @@ def _rounds(processes: list[frappe._dict]) -> list[Round]:
 	)
 
 
-def _entered_states(process, rounds: list[Round]) -> set[str]:
+def _entered_states(process) -> set[str]:
 	states = [process.initial_state, process.current_state, *service.read_entered_states(process.entered_states)]
-	entered = {localization.state_name(process.workflow, state) for state in states if state}
-	entered.update(item.state for item in rounds)
-	return entered
+	return {localization.state_name(process.workflow, state) for state in states if state}
+
+
+def _mandatory_states(workflow) -> set[str]:
+	return {row.state for row in workflow.states if row.state and not cint(row.is_optional_state)}
+
+
+def _forward_transitions(states: list[str], adjacency: dict[str, list[str]]) -> dict[str, list[str]]:
+	"""Exclude self-edges and returns to ancestors from the layout dependencies."""
+	forward = defaultdict(list)
+	visited = set()
+	for root in states:
+		if root in visited:
+			continue
+		visited.add(root)
+		ancestors = {root}
+		stack = [(root, iter(adjacency.get(root, ())))]
+		while stack:
+			state, successors = stack[-1]
+			target = next(successors, None)
+			if target is None:
+				stack.pop()
+				ancestors.remove(state)
+				continue
+			if target in ancestors:
+				continue
+			forward[state].append(target)
+			if target not in visited:
+				visited.add(target)
+				ancestors.add(target)
+				stack.append((target, iter(adjacency.get(target, ()))))
+	return forward
 
 
 def _columns(states: list[str], adjacency: dict[str, list[str]]) -> dict[str, int]:
-	"""Use the minimum distance from the initial state in each reachable part."""
+	"""Place each state after every forward prerequisite in its connected component."""
+	forward = _forward_transitions(states, adjacency)
+	predecessors = defaultdict(list)
+	for state, targets in forward.items():
+		for target in targets:
+			predecessors[target].append(state)
+
 	columns = {}
-	for state in states:
-		if state in columns:
+	first_column = 0
+	for root in states:
+		if root in columns:
 			continue
-		columns[state] = max(columns.values(), default=-1) + 1
-		queue = deque([state])
-		while queue:
-			previous = queue.popleft()
-			for following in adjacency.get(previous, []):
-				if following not in columns:
-					columns[following] = columns[previous] + 1
-					queue.append(following)
+		component = {root: predecessors[root]}
+		pending = deque([root])
+		while pending:
+			state = pending.popleft()
+			for neighbor in (*forward[state], *predecessors[state]):
+				if neighbor not in component:
+					component[neighbor] = predecessors[neighbor]
+					pending.append(neighbor)
+		for state in TopologicalSorter(component).static_order():
+			columns[state] = max((columns[parent] + 1 for parent in predecessors[state]), default=first_column)
+		first_column = max(columns[state] for state in component) + 1
 	return columns
 
 
-def _edges(states: list[str], visible: set[str], adjacency: dict[str, list[str]]) -> list[dict]:
+def _edges(states: list[str], visible: set[str], adjacency: dict[str, list[str]]) -> list[WorkflowDiagramEdge]:
 	result = []
 	for state in states:
 		if state not in visible:
@@ -202,8 +337,8 @@ def _edges(states: list[str], visible: set[str], adjacency: dict[str, list[str]]
 	return result
 
 
-def _stage_counts(rows: list[frappe._dict], now: datetime, timezone: str) -> dict[str, int]:
-	counts = dict(on_time=0, late=0, overdue=0, waiting=0, completed=0)
+def _stage_counts(rows: list[frappe._dict], now: datetime, timezone: str) -> WorkflowDiagramSegments:
+	counts: WorkflowDiagramSegments = dict(on_time=0, late=0, overdue=0, waiting=0, completed=0)
 	for row in rows:
 		if row.status not in {"Working", "Completed"}:
 			continue
@@ -216,20 +351,17 @@ def _stage_counts(rows: list[frappe._dict], now: datetime, timezone: str) -> dic
 	return counts
 
 
-def _workflow_graph(workflow, processes: list[frappe._dict], rounds: list[Round]) -> dict:
+def _workflow_graph(workflow, processes: list[frappe._dict], rounds: list[Round]) -> WorkflowDiagramGraph:
 	document_states = list(dict.fromkeys(row.state for row in workflow.states if row.state))
-	visible = {row.state for row in workflow.states if row.state and not cint(row.is_optional_state)}
-	by_process = defaultdict(list)
-	for item in rounds:
-		by_process[item.process.name].append(item)
+	visible = _mandatory_states(workflow)
 
 	current = defaultdict(int)
-	entered = set()
+	entered = {item.state for item in rounds}
 	for process in processes:
 		state = localization.state_name(workflow.name, process.current_state)
 		if state:
 			current[state] += 1
-		entered.update(_entered_states(process, by_process[process.name]))
+		entered.update(_entered_states(process))
 	visible.update(entered)
 
 	known = set(document_states)
@@ -258,7 +390,7 @@ def _workflow_graph(workflow, processes: list[frappe._dict], rounds: list[Round]
 		)
 	} if visible else {}
 	now, timezone = now_datetime(), get_system_timezone()
-	nodes = [
+	nodes: list[WorkflowDiagramNode] = [
 		{
 			"state": state,
 			"column": compressed[columns[state]],
@@ -267,21 +399,23 @@ def _workflow_graph(workflow, processes: list[frappe._dict], rounds: list[Round]
 			**state_presentation.get(state, {"icon": None, "style": None}),
 			"segments": _stage_counts(tasks_by_state[state], now, timezone),
 		}
-		for state in states if state in visible
+		for state in columns if state in visible
 	]
 	return {"nodes": nodes, "edges": _edges(states, visible, adjacency), "hidden_current": sorted(set(current) - visible)}
 
 
 @frappe.whitelist(methods=["GET"])
-def get_workflow_diagram(doctype: str, name: str) -> dict:
-	source = _source(doctype, name)
-	routes = []
+def get_workflow_diagram(doctype: str, name: str) -> WorkflowDiagramResponse:
+	"""Return the overview of active Workflows for a readable source."""
+	form_input: WorkflowDiagramFormInput = {"doctype": doctype, "name": name}
+	source = _source(form_input["doctype"], form_input["name"])
+	routes: list[WorkflowDiagramRoute] = []
 	if _enabled():
 		by_route = _group_routes(source, _source_scope(source))
 		monitorable = set(permissions.get_monitorable_workflows()) if by_route else set()
 		for key, processes in by_route.items():
 			workflow = frappe.get_cached_doc("Workflow", processes[0].workflow)
-			route = {
+			route: WorkflowDiagramRoute = {
 				"key": key, "can_monitor": workflow.name in monitorable,
 				**_workflow_graph(workflow, processes, _rounds(processes)),
 			}
@@ -305,98 +439,186 @@ def _reference_labels(source, references: list) -> dict:
 	return labels
 
 
-def _page(rounds: list[Round], cursor: str | None) -> tuple[list[Round], str | None]:
-	if cursor:
-		try:
-			order = json.loads(cursor)
-			if not isinstance(order, list) or len(order) != 3 or not all(isinstance(value, str) for value in order):
-				raise ValueError
-		except (TypeError, ValueError):
-			frappe.throw(_("Invalid workflow history page"))
-		rounds = [item for item in rounds if item.order < tuple(order)]
-	page = rounds[:ROUND_PAGE_SIZE]
-	return page, json.dumps(page[-1].order) if len(rounds) > ROUND_PAGE_SIZE else None
+def _history_cursor(cursor: str | None) -> tuple[datetime, str, str] | None:
+	if not cursor:
+		return None
+	try:
+		order = json.loads(cursor)
+		if not isinstance(order, list) or len(order) != 3 or not all(isinstance(value, str) for value in order):
+			raise ValueError
+		opened_at = datetime.fromisoformat(order[0])
+		if opened_at.tzinfo is not None or not order[1] or not order[2]:
+			raise ValueError
+		return opened_at, order[1], order[2]
+	except (TypeError, ValueError):
+		frappe.throw(_("Invalid workflow history page"))
 
 
-def _detail_rows(rows: list[frappe._dict]) -> tuple[dict, dict]:
-	if not rows:
-		return {}, {}
-	details = {
-		row.name: row for row in frappe.get_all(
-			"Workflow Task", filters={"name": ("in", sorted({row.name for row in rows}))}, fields=DETAIL_FIELDS,
+def _state_task_query(processes: list[frappe._dict], state_names: list[str]):
+	task = frappe.qb.DocType("Workflow Task")
+	process = frappe.qb.DocType(service.PROCESS)
+	# State labels use the same exact spelling as the graph and localization map.
+	stored_state = Cast(task.workflow_state, "BINARY") if frappe.db.db_type == "mariadb" else task.workflow_state
+	return task, (
+		frappe.qb.from_(task)
+		.join(process)
+		.on(
+			(task.workflow_process == process.name)
+			& (task.workflow == process.workflow)
+			& (task.reference_doctype == process.reference_doctype)
+			& (task.reference_name == process.reference_name)
+			& (task.source_created_at == process.source_created_at)
 		)
-	}
+		.where(task.workflow_process.isin([row.name for row in processes]))
+		.where(task.workflow == processes[0].workflow)
+		.where(stored_state.isin(state_names))
+		.where(task.approval_round_id != "")
+		.where(task.creation.isnotnull())
+	)
+
+
+def _assignment_rows(task, query) -> list[frappe._dict]:
+	return (
+		query.select(*(task[field] for field in ASSIGNMENT_FIELDS))
+		.orderby(task.creation, task.name)
+		.run(as_dict=True)
+	)
+
+
+def _history_page(task, query, cursor: tuple[datetime, str, str] | None) -> tuple[list[list[frappe._dict]], str | None]:
+	opened_at = Min(task.creation)
+	round_id, process_id = task.approval_round_id, task.workflow_process
+	keys = (
+		query.select(opened_at.as_("opened_at"), round_id, process_id)
+		.groupby(round_id, process_id)
+		.orderby(opened_at, round_id, process_id, order=frappe.qb.desc)
+		.limit(ROUND_PAGE_SIZE + 1)
+	)
+	if cursor:
+		before, before_round, before_process = cursor
+		keys = keys.having(
+			(opened_at < before)
+			| (
+				(opened_at == before)
+				& ((round_id < before_round) | ((round_id == before_round) & (process_id < before_process)))
+			)
+		)
+	result = keys.run(as_dict=True)
+	if not result:
+		return [], None
+	page = result[:ROUND_PAGE_SIZE]
+	last = page[-1]
+	next_cursor = None
+	if len(result) > ROUND_PAGE_SIZE:
+		next_cursor = json.dumps([
+			get_datetime(last.opened_at).isoformat(timespec="microseconds"), last.approval_round_id, last.workflow_process,
+		])
+	selected = [(key.approval_round_id, key.workflow_process) for key in page]
+	rows = defaultdict(list)
+	for row in _assignment_rows(task, query.where(frappe.qb.terms.Tuple(round_id, process_id).isin(selected))):
+		rows[(row.approval_round_id, row.workflow_process)].append(row)
+	return [rows[key] for key in selected if rows[key]], next_cursor
+
+
+def _current_assignments(task, query, processes, state: str) -> list[frappe._dict]:
+	current = [row.name for row in processes if localization.state_name(row.workflow, row.current_state) == state]
+	if not current:
+		return []
+	assignments = (
+		query.select(
+			*(task[field] for field in ASSIGNMENT_FIELDS),
+			WindowMin(task.creation).over(task.approval_round_id, task.workflow_process).as_("opened_at"),
+		)
+		.where(task.workflow_process.isin(current))
+		.where(task.round_status.isin(ACTIVE_ROUND_STATUSES))
+		.as_("assignments")
+	)
+	return (
+		frappe.qb.from_(assignments)
+		.select(*(assignments[field] for field in ASSIGNMENT_FIELDS))
+		.where(assignments.status == "Working")
+		.orderby(assignments.opened_at, assignments.approval_round_id, assignments.workflow_process, order=frappe.qb.desc)
+		.orderby(assignments.creation, assignments.name)
+		.run(as_dict=True)
+	)
+
+
+def _user_names(rows: list[frappe._dict]) -> dict[str, str]:
 	users = {
-		value for row in details.values() for field in ("approver", "performed_by", "performed_as")
+		value for row in rows for field in ("approver", "performed_by", "performed_as")
 		if (value := row.get(field))
 	}
-	names = dict(frappe.get_all(
+	return dict(frappe.get_all(
 		"User", filters={"name": ("in", sorted(users))}, fields=["name", "full_name"], as_list=True,
 	)) if users else {}
-	return details, names
 
 
 @frappe.whitelist(methods=["GET"])
-def get_workflow_state_details(doctype: str, name: str, route_key: str, state: str, cursor: str | None = None) -> dict:
-	source = _source(doctype, name)
+def get_workflow_state_details(
+	doctype: str, name: str, route_key: str, state: str, cursor: str | None = None,
+) -> WorkflowStateDetailsResponse | WorkflowStateDetailsStaleResponse:
+	"""Return current assignments and a page of rounds for an authorized Workflow state."""
+	form_input: WorkflowStateDetailsFormInput = dict(doctype=doctype, name=name, route_key=route_key, state=state, cursor=cursor)
+	source = _source(form_input["doctype"], form_input["name"])
 	if not _enabled():
 		return {"stale": True}
 	references = _source_scope(source)
-	processes = _group_routes(source, references).get(route_key)
+	processes = _group_routes(source, references).get(form_input["route_key"])
 	if not processes:
 		return {"stale": True}
 	if processes[0].workflow not in permissions.get_monitorable_workflows():
 		raise frappe.PermissionError
 
+	state = form_input["state"]
+	if not state:
+		return {"stale": True}
 	workflow = frappe.get_cached_doc("Workflow", processes[0].workflow)
-	rounds = _rounds(processes)
-	graph = _workflow_graph(workflow, processes, rounds)
-	if not any(node["state"] == state for node in graph["nodes"]):
+	state_names = localization.stored_state_names(workflow.name, state)
+	task, query = _state_task_query(processes, state_names)
+	visible = state in _mandatory_states(workflow) or any(state in _entered_states(row) for row in processes)
+	if not visible and (not state_names or not query.select(task.name).limit(1).run()):
 		return {"stale": True}
 
-	rounds = [item for item in rounds if item.state == state]
-	page, next_cursor = _page(rounds, cursor)
-	current_rounds = [
-		item for item in rounds if item.active
-		and localization.state_name(workflow.name, item.process.current_state) == state
-	] if not cursor else []
-	current = [(item, row) for item in current_rounds for row in item.rows if row.status == "Working"]
-	history = {item.order: [row for row in item.rows if row.status != "Working"] for item in page}
-	details, names = _detail_rows([*(row for _, row in current), *(row for rows in history.values() for row in rows)])
+	before = _history_cursor(form_input.get("cursor"))
+	if not state_names:
+		return {"tasks": [], "rounds": [], "cursor": None}
+	page, next_cursor = _history_page(task, query, before)
+	current = _current_assignments(task, query, processes, state) if before is None else []
+	names = _user_names([*current, *(row for rows in page for row in rows if row.status != "Working")])
 	labels = _reference_labels(source, references)
 	now, timezone = now_datetime(), get_system_timezone()
 
 	def person(user):
 		return (names.get(user) or user) if user else None
 
-	def project_row(row, item):
-		data = details.get(row.name, frappe._dict())
+	def project_row(row, round_status: str | None) -> WorkflowStateTask:
 		return {
-			"assignee": person(data.get("approver")),
+			"assignee": person(row.approver),
 			"reference": labels.get((row.reference_doctype, row.reference_name)),
 			"status": row.status,
-			"round_status": item.status,
+			"round_status": round_status,
 			"deadline": row.deadline_due_at,
 			"deadline_status": task_deadline_status(row, now=now, site_timezone=timezone),
-			"decision": localization.action_name(workflow.name, data.get("action")),
-			"at": row.completed_at or data.get("cancelled_at"),
-			"performed_by": person(data.get("performed_by")) if data.get("performed_by") != data.get("approver") else None,
-			"performed_as": person(data.get("performed_as")) if data.get("performed_as") != data.get("performed_by") else None,
+			"decision": localization.action_name(workflow.name, row.action),
+			"at": row.completed_at or row.cancelled_at,
+			"performed_by": person(row.performed_by) if row.performed_by != row.approver else None,
+			"performed_as": person(row.performed_as) if row.performed_as != row.performed_by else None,
 			"completion_source": row.completion_source,
-			"comment": data.get("vote_comment"),
+			"comment": row.vote_comment,
 		}
 
+	rounds: list[WorkflowStateRound] = []
+	for rows in page:
+		first = rows[0]
+		rounds.append({
+			"id": first.approval_round_id,
+			"opened_at": get_datetime(first.creation),
+			"status": first.round_status,
+			"reference": labels.get((first.reference_doctype, first.reference_name)),
+			"votes": [project_row(row, first.round_status) for row in rows if row.status != "Working"],
+		})
 	return {
-		"tasks": [project_row(row, item) for item, row in current],
-		"rounds": [
-			{
-				"id": item.id,
-				"opened_at": item.opened_at,
-				"status": item.status,
-				"reference": labels.get((item.process.reference_doctype, item.process.reference_name)),
-				"votes": [project_row(row, item) for row in history[item.order]],
-			}
-			for item in page
-		],
+		"tasks": [project_row(row, row.round_status) for row in current],
+		"rounds": rounds,
 		"cursor": next_cursor,
 	}
