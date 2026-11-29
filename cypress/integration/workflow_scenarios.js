@@ -71,6 +71,53 @@ context("multiple active workflow scenarios", () => {
 			.should("have.length", 2).first().should("have.attr", "data-current", "true");
 	});
 
+	it("shows rounded returns, distinct outlines, and the approval deadline colors", () => {
+		const dialog = ".dinext-workflow-diagram-dialog:visible";
+		const current = ".dinext-diagram-node[data-current='true']";
+		const diagramMethod = "dinext_common.workflow_approval.diagram.get_workflow_diagram";
+		cy.intercept("GET", `**/api/method/${diagramMethod}*`, request => {
+			request.continue(response => {
+				const [route] = response.body.message.routes;
+				const active = route.nodes.find(node => node.current);
+				const next = route.nodes.find(node => !node.current);
+				active.segments = { on_time: 1, completed: 1, late: 1, overdue: 1, waiting: 0 };
+				route.edges.push({ from: next.state, to: active.state, indirect: false });
+			});
+		}).as("diagramAppearance");
+		cy.get(".dinext-pending-approvers .dinext-workflow-help").should("be.visible").click();
+		cy.wait("@diagramAppearance");
+
+		cy.get(dialog).within(() => {
+			cy.get(".dinext-diagram-edge-return").should("have.attr", "d").and("match", /\bQ\b/);
+			cy.get(".dinext-diagram-edges marker path").should("have.css", "stroke-linejoin", "round");
+			cy.get(".dinext-diagram-current").should("not.exist");
+			cy.get(current).find(".dinext-diagram-ring").should("have.css", "outline-style", "solid");
+
+			cy.get(current).click().should("have.attr", "aria-pressed", "true");
+			cy.get(current).find(".dinext-diagram-ring").should(rings => {
+				const ring = rings[0];
+				const view = ring.ownerDocument.defaultView;
+				expect(view.getComputedStyle(ring).outlineStyle).to.equal("solid");
+				for (const outline of ["::before", "::after"]) {
+					expect(view.getComputedStyle(ring, outline).borderTopStyle).to.equal("dashed");
+				}
+				expect(ring.style.backgroundImage).to.include("var(--diagram-completed) 0% 50%");
+				expect(ring.style.backgroundImage).to.include("var(--diagram-late) 50% 75%");
+				expect(ring.style.backgroundImage).to.include("var(--diagram-overdue) 75% 100%");
+			});
+			for (const [segment, color] of [
+				["completed", "rgb(2, 137, 247)"], ["late", "rgb(104, 70, 227)"], ["overdue", "rgb(224, 54, 54)"],
+			]) {
+				cy.get(`.dinext-diagram-legend [data-segment='${segment}']`).should(items => {
+					const item = items[0];
+					expect(item.ownerDocument.defaultView.getComputedStyle(item, "::before").backgroundColor).to.equal(color);
+				});
+			}
+			cy.get(".dinext-diagram-node[data-current='false']").click().should("have.attr", "aria-pressed", "true");
+			cy.get(current).should("have.attr", "aria-pressed", "false");
+		});
+	});
+
 	it("keeps the diagram keyboard-operable in Russian and both themes", () => {
 		const data = fixture();
 		cy.login(data.russian_user, data.password);

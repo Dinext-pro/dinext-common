@@ -1,9 +1,15 @@
 (() => {
 	const methods = "dinext_common.workflow_approval.diagram";
-	const segments = [
+	const taskOutcomes = [
 		["on_time", "Completed on time"],
 		["late", "Completed after deadline"],
 		["completed", "Completed without deadline assessment"],
+		["overdue", "Waiting past deadline"],
+		["waiting", "Waiting"],
+	];
+	const segments = [
+		["completed", "Completed"],
+		["late", "Completed after deadline"],
 		["overdue", "Waiting past deadline"],
 		["waiting", "Waiting"],
 	];
@@ -56,7 +62,8 @@
 
 	function stageButton(stage, position, select) {
 		const counts = stage.segments;
-		const done = counts.on_time + counts.late + counts.completed;
+		const completed = counts.on_time + counts.completed;
+		const done = completed + counts.late;
 		const total = done + counts.waiting + counts.overdue;
 		const label = __(stage.state);
 		const totals = total ? __("{0} of {1} tasks completed", [done, total]) : __("No tasks in this status");
@@ -64,7 +71,7 @@
 			label,
 			stage.current ? __("Current status") : "",
 			totals,
-			...segments.filter(([key]) => counts[key]).map(([key, text]) => `${__(text)} (${counts[key]})`),
+			...taskOutcomes.filter(([key]) => counts[key]).map(([key, text]) => `${__(text)} (${counts[key]})`),
 		].filter(Boolean).join(" · ");
 
 		const node = button(null, "dinext-diagram-node", () => select(stage.state));
@@ -78,7 +85,7 @@
 		node.style.top = `${position.y - nodeRadius}px`;
 
 		const ring = element("span", "dinext-diagram-ring");
-		const background = ringStyle(counts);
+		const background = ringStyle({ ...counts, completed });
 		if (background) ring.style.backgroundImage = background;
 		const center = element("span", "dinext-diagram-center");
 		const icon = stage.icon && /^[a-z0-9_-]+$/i.test(stage.icon) && document.getElementById(`icon-${stage.icon}`)
@@ -87,7 +94,6 @@
 		center.setAttribute("aria-hidden", "true");
 		ring.append(center);
 		node.append(ring, element("span", "dinext-diagram-node-label", label));
-		if (stage.current) node.append(element("span", "dinext-diagram-current", __("Current status")));
 		return node;
 	}
 
@@ -96,16 +102,17 @@
 		drawing.classList.add("dinext-diagram-edges");
 		const arrowId = `dinext-diagram-arrow-${diagramId}`;
 		const arrow = svg("marker", {
-			id: arrowId, viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 6, markerHeight: 6, orient: "auto",
+			id: arrowId, viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: "auto",
 		});
-		arrow.append(svg("path", { d: "M 0 0 L 8 4 L 0 8 z" }));
+		arrow.append(svg("path", { d: "M 1 1 L 7 4 L 1 7" }));
 		const defs = svg("defs", {});
 		defs.append(arrow);
 		drawing.append(defs);
 
 		let returnLane = 0;
-		const gap = nodeRadius + 6;
+		const gap = nodeRadius + 16;
 		const returnGutter = 84;
+		const cornerRadius = 12;
 		for (const edge of routes) {
 			const from = positions.get(edge.from);
 			const to = positions.get(edge.to);
@@ -114,13 +121,22 @@
 				const middle = (from.x + to.x) / 2;
 				path = `M ${from.x + gap} ${from.y} C ${middle} ${from.y}, ${middle} ${to.y}, ${to.x - gap} ${to.y}`;
 			} else if (edge.from === edge.to) {
-				path = `M ${from.x + 20} ${from.y - 27} C ${from.x + 60} ${from.y - 76}, ${from.x + 74} ${from.y - 4}, ${from.x + gap} ${from.y - 1}`;
+				path = `M ${from.x + 24} ${from.y - 42} C ${from.x + 70} ${from.y - 64}, ${from.x + 100} ${from.y - 1}, ${from.x + gap} ${from.y - 1}`;
 			} else if (from.x === to.x) {
-				const side = from.x + (from.y < to.y ? 85 : 65);
+				const side = from.x + (from.y < to.y ? 112 : 91);
 				path = `M ${from.x + gap} ${from.y} C ${side} ${from.y}, ${side} ${to.y}, ${to.x + gap} ${to.y}`;
 			} else {
 				const rail = bottom + 13 * returnLane++;
-				path = `M ${from.x + gap} ${from.y} H ${from.x + returnGutter} V ${rail} H ${to.x - returnGutter} V ${to.y} H ${to.x - gap}`;
+				const departure = from.x + returnGutter;
+				const approach = to.x - returnGutter;
+				path = [
+					`M ${from.x + gap} ${from.y} H ${departure - cornerRadius}`,
+					`Q ${departure} ${from.y} ${departure} ${from.y + cornerRadius}`,
+					`V ${rail - cornerRadius} Q ${departure} ${rail} ${departure - cornerRadius} ${rail}`,
+					`H ${approach + cornerRadius} Q ${approach} ${rail} ${approach} ${rail - cornerRadius}`,
+					`V ${to.y + cornerRadius} Q ${approach} ${to.y} ${approach + cornerRadius} ${to.y}`,
+					`H ${to.x - gap}`,
+				].join(" ");
 			}
 			const line = svg("path", { d: path, "marker-end": `url(#${arrowId})` });
 			line.classList.add("dinext-diagram-edge");
@@ -145,7 +161,7 @@
 		const positions = new Map();
 		const diagram = element("div", "dinext-diagram-canvas");
 		const width = 206 + (columns.size - 1) * 176;
-		const bottom = 142 + (rows - 1) * rowHeight;
+		const bottom = 150 + (rows - 1) * rowHeight;
 		const returns = route.edges.filter(edge =>
 			route.nodes.find(stage => stage.state === edge.from).column >
 			route.nodes.find(stage => stage.state === edge.to).column,
@@ -157,7 +173,7 @@
 			for (const [index, stage] of stages.entries()) {
 				const position = {
 					x: 103 + column * 176,
-					y: 48 + (index + (rows - stages.length) / 2) * rowHeight,
+					y: 56 + (index + (rows - stages.length) / 2) * rowHeight,
 				};
 				positions.set(stage.state, position);
 				diagram.append(stageButton(stage, position, select));
