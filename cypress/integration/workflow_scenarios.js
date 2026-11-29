@@ -448,12 +448,17 @@ context("multiple active workflow scenarios", () => {
 
 	it("suggests the next order for a new Workflow and preserves a manual order", () => {
 		const data = fixture();
+		let nextOrder;
 		cy.login(data.designer, data.password);
 		cy.openDesk("/app/workflow");
+		cy.call("frappe.client.get_list", {
+			doctype: "Workflow", filters: { document_type: data.doctype }, fields: ["custom_selection_order"],
+			order_by: "custom_selection_order desc", limit_page_length: 1,
+		}).its("body.message.0.custom_selection_order").then(order => { nextOrder = Number(order) + 1; });
 		cy.window().then(win => win.frappe.new_doc("Workflow"));
 		cy.window().should(win => expect(win.cur_frm?.doctype).to.equal("Workflow"));
 		cy.window().then(win => win.cur_frm.set_value("document_type", data.doctype));
-		cy.window().should(win => expect(win.cur_frm.doc.custom_selection_order).to.equal(3));
+		cy.window().should(win => expect(win.cur_frm.doc.custom_selection_order).to.equal(nextOrder));
 		cy.window().then(async win => {
 			await win.cur_frm.set_value("custom_selection_order", 27);
 			await win.cur_frm.trigger("document_type");
