@@ -7,6 +7,23 @@
 	white-space: pre-wrap;
 }
 
+.dinext-workflow-help {
+	display: inline-flex;
+	align-items: center;
+	vertical-align: middle;
+	padding: 2px;
+	margin-inline-end: 6px;
+	border: 0;
+	border-radius: var(--border-radius-sm);
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+
+.dinext-workflow-help:focus-visible {
+	outline: 2px solid currentColor;
+}
+
 .dinext-rebuild-summary {
 	display: flex;
 	align-items: center;
@@ -69,7 +86,7 @@
 }
 
 .dinext-workflow-transition {
-	color: var(--dinext-workflow-action-color, inherit);
+	color: var(--dinext-workflow-action-color, var(--dinext-workflow-state-color, inherit));
 	--icon-stroke: currentColor;
 }
 
@@ -82,45 +99,45 @@
 	fill: currentColor;
 }
 
-.dinext-workflow-transition[data-workflow-style="primary"] {
-	--dinext-workflow-action-color: var(--text-on-blue);
+[data-workflow-style="primary"] {
+	--dinext-workflow-state-color: var(--text-on-blue);
 }
 
-.dinext-workflow-transition[data-workflow-style="info"] {
-	--dinext-workflow-action-color: var(--text-on-light-blue);
+[data-workflow-style="info"] {
+	--dinext-workflow-state-color: var(--text-on-light-blue);
 }
 
-.dinext-workflow-transition[data-workflow-style="success"] {
-	--dinext-workflow-action-color: var(--text-on-green);
+[data-workflow-style="success"] {
+	--dinext-workflow-state-color: var(--text-on-green);
 }
 
-.dinext-workflow-transition[data-workflow-style="warning"] {
-	--dinext-workflow-action-color: var(--text-on-orange);
+[data-workflow-style="warning"] {
+	--dinext-workflow-state-color: var(--text-on-orange);
 }
 
-.dinext-workflow-transition[data-workflow-style="danger"] {
-	--dinext-workflow-action-color: var(--text-on-red);
+[data-workflow-style="danger"] {
+	--dinext-workflow-state-color: var(--text-on-red);
 }
 
-.dinext-workflow-transition[data-workflow-style="inverse"] {
-	--dinext-workflow-action-color: var(--text-color);
+[data-workflow-style="inverse"] {
+	--dinext-workflow-state-color: var(--text-color);
 }
 
-[data-theme="dark"] .dinext-workflow-transition[data-workflow-style="primary"],
-[data-theme="dark"] .dinext-workflow-transition[data-workflow-style="info"] {
-	--dinext-workflow-action-color: var(--blue-300);
+[data-theme="dark"] [data-workflow-style="primary"],
+[data-theme="dark"] [data-workflow-style="info"] {
+	--dinext-workflow-state-color: var(--blue-300);
 }
 
-[data-theme="dark"] .dinext-workflow-transition[data-workflow-style="success"] {
-	--dinext-workflow-action-color: var(--green-300);
+[data-theme="dark"] [data-workflow-style="success"] {
+	--dinext-workflow-state-color: var(--green-300);
 }
 
-[data-theme="dark"] .dinext-workflow-transition[data-workflow-style="warning"] {
-	--dinext-workflow-action-color: var(--orange-300);
+[data-theme="dark"] [data-workflow-style="warning"] {
+	--dinext-workflow-state-color: var(--orange-300);
 }
 
-[data-theme="dark"] .dinext-workflow-transition[data-workflow-style="danger"] {
-	--dinext-workflow-action-color: var(--red-300);
+[data-theme="dark"] [data-workflow-style="danger"] {
+	--dinext-workflow-state-color: var(--red-300);
 }
 
 option.dinext-workflow-transition {

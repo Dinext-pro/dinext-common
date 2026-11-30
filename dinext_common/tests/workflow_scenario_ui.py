@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import frappe
 from frappe.tests.ui_test_helpers import whitelist_for_tests
+from frappe.utils import add_to_date
 
 from dinext_common.tests.ui_test_helpers import (
 	PASSWORD,
@@ -19,13 +20,17 @@ PREFIX = "_Cypress Scenario"
 SOURCE = "Cypress Scenario Source"
 USER = "cy.workflow.scenarios@example.com"
 RUSSIAN_USER = "cy.workflow.scenarios.ru@example.com"
+DIAGRAM_READER = "cy.workflow.scenarios.diagram@example.com"
 DESIGNER_USER = "cy.workflow.scenarios.designer@example.com"
 PROGRESS_USER = "cy.workflow.scenarios.progress@example.com"
 ROLE = PREFIX + " Approver"
+MONITOR = PREFIX + " Monitor"
 EMPTY_ROLE = PREFIX + " Empty Reviewer Role"
 EDITOR = PREFIX + " Editor A"
 OTHER_EDITOR = PREFIX + " Editor B"
 DESIGNER = PREFIX + " Designer"
+ESCALATE = PREFIX + " Escalate"
+EDGE_ROLE_TRANSLATION = PREFIX + " Edge Role Translation"
 CACHE = "workflow_scenario_ui_previous"
 FIELDS = ("scenario_state_a", "scenario_state_b")
 STATES = ("Scenario Waiting A", "Scenario Done A", "Scenario Waiting B", "Scenario Done B")
@@ -48,17 +53,21 @@ def cleanup():
 				frappe.db.delete(doctype, {"reference_doctype": SOURCE, "reference_name": ("in", names)})
 		for name in names:
 			frappe.delete_doc(SOURCE, name, force=True, ignore_permissions=True)
-		for suffix in (" A", " B"):
+	for suffix in (" A", " B", " Optional", " Merge", " Policies"):
 			if frappe.db.exists("Workflow", PREFIX + suffix):
 				frappe.delete_doc("Workflow", PREFIX + suffix, force=True, ignore_permissions=True)
+	if frappe.db.exists("Workflow Action Master", ESCALATE):
+		frappe.delete_doc("Workflow Action Master", ESCALATE, force=True, ignore_permissions=True)
+	if frappe.db.exists("Translation", EDGE_ROLE_TRANSLATION):
+		frappe.delete_doc("Translation", EDGE_ROLE_TRANSLATION, ignore_permissions=True)
 	for name in frappe.cache.get_value(CACHE) or []:
 		if frappe.db.exists("Workflow", name):
 			frappe.db.set_value("Workflow", name, "is_active", 1, update_modified=False)
 	frappe.cache.delete_value(CACHE)
-	for user in (USER, RUSSIAN_USER, DESIGNER_USER):
+	for user in (USER, RUSSIAN_USER, DESIGNER_USER, DIAGRAM_READER):
 		if frappe.db.exists("User", user):
 			frappe.delete_doc("User", user, force=True, ignore_permissions=True)
-	for role in (ROLE, EDITOR, OTHER_EDITOR, DESIGNER, EMPTY_ROLE):
+	for role in (ROLE, MONITOR, EDITOR, OTHER_EDITOR, DESIGNER, EMPTY_ROLE):
 		for doctype in ("Custom DocPerm", "DocType Permission Condition"):
 			frappe.db.delete(doctype, {"role": role})
 		if frappe.db.exists("Role", role):
@@ -76,16 +85,19 @@ def cleanup():
 def seed():
 	_guard()
 	cleanup()
-	for role in (ROLE, EDITOR, OTHER_EDITOR, DESIGNER):
+	for role in (ROLE, MONITOR, EDITOR, OTHER_EDITOR, DESIGNER):
 		_ensure_role(role)
-	_ensure_user(USER, "Scenario Reviewer", [ROLE, EDITOR, "Desk User"])
-	_ensure_user(RUSSIAN_USER, "Scenario Reviewer RU", [ROLE, EDITOR, "Desk User"])
+	_ensure_user(USER, "Scenario Reviewer", [ROLE, EDITOR, MONITOR, "Desk User"])
+	_ensure_user(RUSSIAN_USER, "Scenario Reviewer RU", [ROLE, EDITOR, MONITOR, "Desk User"])
+	_ensure_user(DIAGRAM_READER, "Scenario Diagram Reader", [EDITOR, "Desk User"])
 	frappe.db.set_value("User", RUSSIAN_USER, "language", "ru", update_modified=False)
 	_ensure_user(DESIGNER_USER, "Scenario Designer", [DESIGNER, "System Manager", "Desk User"])
 	frappe.get_doc({"doctype": "Custom DocPerm", "parent": "Workflow", "parenttype": "DocType",
 		"parentfield": "permissions", "role": DESIGNER, "permlevel": 0, "read": 1, "write": 1, "create": 1}).insert(ignore_permissions=True)
 	for doctype in ("Report", "Kanban Board", "Workflow Task"):
 		_ensure_read_perm(doctype, ROLE)
+	for doctype in ("Report", "Kanban Board"):
+		_ensure_read_perm(doctype, EDITOR)
 	frappe.get_doc({"doctype": "DocType", "name": SOURCE, "module": "Dinext Common", "custom": 1,
 		"autoname": "hash", "title_field": "title", "track_changes": 0,
 		"fields": [{"fieldname": "title", "label": "Title", "fieldtype": "Data", "reqd": 1, "in_list_view": 1},
@@ -111,6 +123,7 @@ def seed():
 			"document_type": SOURCE, "workflow_state_field": field, "is_active": 1,
 			"override_status": 0, "send_email_alert": 0, "custom_activation_condition": condition,
 			"custom_selection_order": order,
+			"custom_approval_monitor_roles": [{"role": MONITOR}] if index == 0 else [],
 			"states": [{"state": start, "doc_status": "0", "allow_edit": EDITOR if index == 0 else OTHER_EDITOR},
 				{"state": end, "doc_status": "0", "allow_edit": EDITOR if index == 0 else OTHER_EDITOR}],
 			"transitions": [{"state": start, "action": "Approve", "next_state": end,
@@ -123,9 +136,129 @@ def seed():
 		doc = frappe.get_doc({"doctype": SOURCE, "title": f"{PREFIX} {suffix} {purpose}", "status": "Open"})
 		doc.insert(ignore_permissions=True)
 		docs[suffix.lower() + "_" + purpose.lower()] = doc.name
-	return {"user": USER, "russian_user": RUSSIAN_USER, "designer": DESIGNER_USER,
+	return {"user": USER, "russian_user": RUSSIAN_USER, "designer": DESIGNER_USER, "diagram_reader": DIAGRAM_READER,
 		"password": PASSWORD, "doctype": SOURCE, "documents": docs, "state_fields": FIELDS,
 		"workflows": [PREFIX + " A", PREFIX + " B"], "uuids": ["cypress-scenario-a", "cypress-scenario-b"]}
+
+
+@whitelist_for_tests(methods=["POST"])
+def seed_optional_diagram():
+	_guard()
+	name = PREFIX + " Optional"
+	start, skipped, review, done = STATES
+	_ensure_master("Workflow Action Master", "Reject", {"workflow_action_name": "Reject"})
+	frappe.get_doc({
+		"doctype": "Workflow", "workflow_name": name, "document_type": SOURCE,
+		"workflow_state_field": FIELDS[0], "is_active": 1, "custom_selection_order": 3,
+		"override_status": 0, "send_email_alert": 0, "custom_activation_condition": f"doc.title == {name!r}",
+		"custom_approval_monitor_roles": [{"role": MONITOR}],
+		"states": [
+			{"state": state, "doc_status": "0", "allow_edit": EDITOR, "is_optional_state": int(state in (start, skipped))}
+			for state in (start, review, done, skipped)
+		],
+		"transitions": [
+			{"state": previous, "next_state": following, "action": action, "allowed": ROLE,
+			 "allow_self_approval": 1, "custom_parallel_approval_policy": "Any"}
+			for previous, following, action in (
+				(start, review, "Approve"), (review, done, "Approve"), (review, skipped, "Reject"),
+			)
+		],
+	}).insert(ignore_permissions=True)
+	doc = frappe.get_doc({"doctype": SOURCE, "title": name}).insert(ignore_permissions=True)
+	return {"name": doc.name, "start": start, "review": review, "skipped": skipped}
+
+
+@whitelist_for_tests(methods=["POST"])
+def seed_diagram_history():
+	_guard()
+	from dinext_common.workflow_approval.scenarios.service import get_context
+
+	doc = frappe.get_doc(doctype=SOURCE, title=f"{PREFIX} A History").insert(ignore_permissions=True)
+	context = get_context(doc)
+	active_task = frappe.db.get_value(
+		"Workflow Task", {
+			"workflow_process": context["process_id"], "status": "Working", "approver": RUSSIAN_USER,
+		}, ["name", "creation"], as_dict=True,
+	)
+	assert active_task, "The synthetic workflow needs a current approval round"
+	current_comment = "Current decision <b>stay in review</b>\nSecond line"
+	frappe.db.set_value("Workflow Task", active_task.name, {
+		"status": "Completed", "action": "Approve", "next_state": STATES[1],
+		"completed_at": active_task.creation, "vote_comment": current_comment,
+	})
+	for index in range(1, 28):
+		opened = add_to_date(active_task.creation, seconds=-index, as_datetime=True)
+		task = frappe.get_doc(
+			doctype="Workflow Task", doc=SOURCE, wt_docname=doc.name,
+			reference_doctype=SOURCE, reference_name=doc.name, source_created_at=doc.creation,
+			workflow=context["workflow"], workflow_process=context["process_id"], workflow_state=context["state"],
+			approval_round_id=frappe.generate_hash(length=24), approver=USER, action="Approve", next_state=STATES[1],
+			status="Completed", round_status="Transitioned", completed_at=opened,
+			vote_comment=f"Diagram history vote {index}",
+		).insert(ignore_permissions=True, set_name=frappe.generate_hash(length=24))
+		frappe.db.set_value("Workflow Task", task.name, "creation", opened, update_modified=False)
+	return {"name": doc.name, "current_comment": current_comment}
+
+
+@whitelist_for_tests(methods=["POST"])
+def seed_converging_diagram():
+	_guard()
+	name = PREFIX + " Merge"
+	start, approved, escalation, alternative = STATES
+	for action in (ESCALATE, "Reject"):
+		_ensure_master("Workflow Action Master", action, {"workflow_action_name": action})
+	frappe.get_doc({
+		"doctype": "Workflow", "workflow_name": name, "document_type": SOURCE,
+		"workflow_state_field": FIELDS[0], "is_active": 1, "custom_selection_order": 4,
+		"override_status": 0, "send_email_alert": 0, "custom_activation_condition": f"doc.title == {name!r}",
+		"states": [{"state": state, "doc_status": "0", "allow_edit": EDITOR} for state in STATES],
+		"transitions": [
+			{"state": previous, "next_state": following, "action": action, "allowed": ROLE,
+			 "allow_self_approval": 1, "custom_parallel_approval_policy": "Any"}
+			for previous, following, action in (
+				(start, approved, "Approve"), (start, escalation, ESCALATE), (start, alternative, "Reject"),
+				(escalation, approved, "Approve"), (approved, start, "Reject"),
+			)
+		],
+	}).insert(ignore_permissions=True)
+	doc = frappe.get_doc(doctype=SOURCE, title=name).insert(ignore_permissions=True)
+	return {"name": doc.name, "start": start, "approved": approved, "escalation": escalation, "alternative": alternative}
+
+
+@whitelist_for_tests(methods=["POST"])
+def seed_diagram_edge_policies():
+	_guard()
+	from dinext_common.workflow_approval.scenarios.metadata import next_selection_order
+
+	name = PREFIX + " Policies"
+	start, review, approved = STATES[:3]
+	roles = {"All": ROLE, "Any": EDITOR, "Minimum": MONITOR}
+	if not frappe.db.exists("Workflow", name):
+		rules = [(start, review, policy, role) for policy, role in roles.items()]
+		rules.extend([(start, approved, "Any", ROLE), (review, approved, "Any", ROLE)])
+		frappe.get_doc({
+			"doctype": "Workflow", "workflow_name": name, "document_type": SOURCE,
+			"workflow_state_field": FIELDS[0], "is_active": 1, "custom_selection_order": next_selection_order(SOURCE),
+			"override_status": 0, "send_email_alert": 0, "custom_activation_condition": f"doc.title == {name!r}",
+			"custom_approval_monitor_roles": [{"role": MONITOR}],
+			"states": [{"state": state, "doc_status": "0", "allow_edit": EDITOR} for state in (start, review, approved)],
+			"transitions": [
+				{"state": previous, "next_state": next_state, "action": "Approve", "allowed": role,
+				 "allow_self_approval": 1, "custom_parallel_approval_policy": policy,
+				 "custom_minimum_approvals": 2 if policy == "Minimum" else 0}
+				for previous, next_state, policy, role in rules
+			],
+		}).insert(ignore_permissions=True)
+	translated_role = "Проверяющий на схеме"
+	if not frappe.db.exists("Translation", EDGE_ROLE_TRANSLATION):
+		frappe.get_doc(doctype="Translation", language="ru", source_text=MONITOR, translated_text=translated_role).insert(
+			ignore_permissions=True, set_name=EDGE_ROLE_TRANSLATION,
+		)
+	doc = frappe.get_doc(doctype=SOURCE, title=name).insert(ignore_permissions=True)
+	return {
+		"name": doc.name, "roles": roles, "translated_role": translated_role,
+		"start": start, "review": review, "approved": approved,
+	}
 
 
 @whitelist_for_tests(methods=["POST"])

@@ -458,12 +458,20 @@ class TestWorkflowScenarioLifecycle(unittest.TestCase):
 		source.reload()
 		self.assertEqual(service.get_context(source)["process_id"], initial["process_id"])
 		self.assertEqual(service.get_context(source)["state"], workflow.states[1].state)
+		self.assertEqual(
+			service.read_entered_states(service.active_process(source).entered_states),
+			[workflow.states[1].state],
+		)
 		frappe.set_user(self.first_user)
 		task = next(row for row in self.tasks(source) if row.approver == self.first_user)
 		engine.cast_vote(task.name, transition_uuid="scenario-edit")
 		source.reload()
 		self.assertEqual(service.get_context(source)["process_id"], initial["process_id"])
 		frappe.set_user("Administrator")
+		self.assertEqual(
+			service.read_entered_states(service.active_process(source).entered_states),
+			[workflow.states[1].state, workflow.states[0].state],
+		)
 		round_id = self.tasks(source)[0].approval_round_id
 		api.reset_round(round_id, "Rebuild after setup correction")
 		self.assertEqual(service.get_context(source)["process_id"], initial["process_id"])

@@ -15,6 +15,7 @@
   "status",
   "initial_state",
   "current_state",
+  "entered_states",
   "definition_revision",
   "started_at",
   "completed_at",
@@ -99,6 +100,13 @@
    "fieldname": "current_state",
    "fieldtype": "Data",
    "label": "Current State",
+   "read_only": 1
+  },
+  {
+   "fieldname": "entered_states",
+   "fieldtype": "JSON",
+   "hidden": 1,
+   "label": "Entered States",
    "read_only": 1
   },
   {
