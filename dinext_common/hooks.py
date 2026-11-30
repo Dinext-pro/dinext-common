@@ -114,7 +114,7 @@ app_include_css = [
     "/assets/dinext_common/css/common.css",
     "/assets/dinext_common/css/workspace_sidebar_hover.css",
     "/assets/dinext_common/css/dinext-tour.css",
-    "/assets/dinext_common/css/workflow_approval.css?v=20261118-1",
+    "/assets/dinext_common/css/workflow_approval.css?v=20261128-1",
 ]
 app_include_js = [
     "/assets/dinext_common/js/workspace_slug_redirects.js",
@@ -124,8 +124,8 @@ app_include_js = [
     "/assets/dinext_common/js/dinext-desk.js",
     "/assets/dinext_common/js/dashboard_filters_fix.js",
     "/assets/dinext_common/js/workspace_sidebar_hover.js",
-    "/assets/dinext_common/js/workflow_scenarios.js?v=20261120-1",
-    "/assets/dinext_common/js/workflow_approval.js?v=20261120-1",
+    "/assets/dinext_common/js/workflow_scenarios.js?v=20261128-1",
+    "/assets/dinext_common/js/workflow_approval.js?v=20261128-1",
 ]
 
 # Expose site_config flags to Desk bootinfo

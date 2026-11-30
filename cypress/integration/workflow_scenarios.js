@@ -1,6 +1,27 @@
 const fixture = () => Cypress.env("workflowScenarios");
 const contextMethod = "dinext_common.workflow_approval.scenarios.api.get_workflow_context";
 const helper = "dinext_common.tests.workflow_scenario_ui";
+const diagramApi = "/api/method/dinext_common.workflow_approval.diagram";
+const monitoringHint = "You need permission to monitor this Workflow to select a status and view tasks and history.";
+
+const movePointerTo = ([element]) => {
+	const view = element.ownerDocument.defaultView;
+	const frame = view.frameElement || view.parent.document.querySelector("iframe.aut-iframe");
+	const viewport = frame.getBoundingClientRect();
+	const bounds = element.getBoundingClientRect();
+	const { x, y } = element instanceof view.SVGGeometryElement
+		? element.getPointAtLength(element.getTotalLength() / 2).matrixTransform(element.getScreenCTM())
+		: { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+	const scale = viewport.width / frame.offsetWidth;
+	return Cypress.automation("remote:debugger:protocol", {
+		command: "Input.dispatchMouseEvent",
+		params: {
+			type: "mouseMoved", pointerType: "mouse",
+			x: viewport.left + x * scale,
+			y: viewport.top + y * scale,
+		},
+	});
+};
 
 const openSource = (name) => {
 	cy.window().then(win => win.frappe.set_route("Form", fixture().doctype, name));
@@ -8,6 +29,26 @@ const openSource = (name) => {
 		expect(win.cur_frm?.doc?.name).to.equal(name);
 		expect(win.frappe.get_route().slice(2).join("/")).to.equal(name);
 	});
+};
+
+const diagramDialog = ".dinext-workflow-diagram-dialog:visible";
+const edgeTooltip = `${diagramDialog} .dinext-diagram-edge-tooltip`;
+const arrow = (from, to) => `${diagramDialog} .dinext-diagram-edge-target[data-from="${from}"][data-to="${to}"]`;
+
+const openDiagramFromActions = (name, help) => {
+	const actions = ".actions-btn-group:visible";
+	cy.openDesk(`/app/cypress-scenario-source/${name}`);
+	cy.get(`${actions} > button`).first().click();
+	cy.contains(`${actions} .dropdown-item`, help).click();
+	cy.get(diagramDialog).should(([$dialog]) => {
+		expect($dialog.getAnimations({ subtree: true }).some(animation => animation.playState === "running"))
+			.to.equal(false);
+	});
+};
+
+const hoverArrow = (selector) => {
+	cy.get(selector).should("have.css", "display", "block");
+	cy.get(selector).then(movePointerTo);
 };
 
 context("multiple active workflow scenarios", () => {
@@ -25,6 +66,360 @@ context("multiple active workflow scenarios", () => {
 		cy.login(fixture().user, fixture().password);
 		cy.openDesk(`/app/cypress-scenario-source/${fixture().documents.a_form}`);
 		cy.window().should(win => expect(win.cur_frm?.doc?.name).to.equal(fixture().documents.a_form));
+	});
+
+	it("opens Workflow Help in overview mode for a reader without monitoring permission", () => {
+		const data = fixture();
+		const dialog = ".dinext-workflow-diagram-dialog:visible";
+		cy.login(data.diagram_reader, data.password);
+		cy.openDesk(`/app/cypress-scenario-source/${data.documents.a_form}`);
+		cy.window().should(win => expect(win.cur_frm?.doc?.name).to.equal(data.documents.a_form));
+		cy.window().then(win => win.frappe.workflow.get_transitions(win.cur_frm.doc)).should("deep.equal", []);
+		cy.intercept("GET", `**${diagramApi}.get_workflow_diagram*`).as("readerDiagram");
+		cy.get(".actions-btn-group:visible > button").first().click();
+		cy.contains(".actions-btn-group:visible .dropdown-item", /Help|Помощь/).click();
+		cy.get(dialog).should("be.visible").within(() => {
+			cy.get(".dinext-diagram-edge").should("have.length", 1);
+			cy.get(".dinext-diagram-settings").should("not.exist");
+			cy.get(".dinext-diagram-node[role='img'][data-current='true']").should("contain", "Scenario Waiting A").click();
+			cy.get("button.dinext-diagram-node, .dinext-diagram-node[aria-pressed], .dinext-diagram-details")
+				.should("not.exist");
+			cy.contains(".dinext-diagram-notice", monitoringHint).should("be.visible")
+				.and("have.css", "justify-content", "center").and("have.css", "text-align", "center");
+		});
+		cy.wait("@readerDiagram").then(({ response }) => {
+			const [route] = response.body.message.routes;
+			expect(route.can_monitor).to.equal(false);
+			return cy.request({
+				url: `${diagramApi}.get_workflow_state_details`, failOnStatusCode: false,
+				qs: { doctype: data.doctype, name: data.documents.a_form, route_key: route.key, state: "Scenario Waiting A" },
+			});
+		}).its("status").should("equal", 403);
+		cy.get(dialog).should(modal => {
+			const animations = modal[0].getAnimations({ subtree: true });
+			expect(animations.some(animation => animation.playState === "running")).to.equal(false);
+		});
+		const ring = `${dialog} .dinext-diagram-node[data-current='true'] .dinext-diagram-ring`;
+		cy.get(ring).then(movePointerTo);
+		cy.get(ring).should(([$ring]) => expect($ring.matches(":hover")).to.equal(true))
+			.and("have.css", "box-shadow", "none");
+		cy.get(dialog).find(".btn-modal-close").click();
+		cy.get(dialog).should("not.exist");
+		cy.window().then(win => win.cur_frm.dirty());
+		cy.window().should(win => expect(win.cur_frm.page.btn_primary.is(":visible")).to.equal(true));
+	});
+
+	it("links the pinned Workflow settings for an authorized user", () => {
+		const data = fixture();
+		cy.login();
+		cy.openDesk(`/app/cypress-scenario-source/${data.documents.a_form}`);
+		cy.get(".actions-btn-group:visible > button").first().click();
+		cy.contains(".actions-btn-group:visible .dropdown-item", /Help|Помощь/).click();
+		cy.get(".dinext-workflow-diagram-dialog:visible .dinext-diagram-settings").should("contain", data.workflows[0]);
+		cy.get(".dinext-workflow-diagram-dialog:visible button.dinext-diagram-node").should("have.length", 2);
+		cy.contains(".dinext-workflow-diagram-dialog:visible .dinext-diagram-notice", monitoringHint).should("not.exist");
+		cy.get(".dinext-workflow-diagram-dialog:visible .dinext-diagram-settings").then(link => {
+			expect(decodeURIComponent(link[0].pathname)).to.equal(`/app/workflow/${data.workflows[0]}`);
+		});
+	});
+
+	it("opens the same diagram from the expected-action widget", () => {
+		cy.get(".dinext-pending-approvers .dinext-workflow-help").should("be.visible").should(button => {
+			const label = button[0].ownerDocument.defaultView.__("Action expected from: {0}", [""]).trim();
+			expect(button[0].nextSibling?.textContent?.trim()).to.contain(label);
+		}).click();
+		cy.get(".dinext-workflow-diagram-dialog:visible .dinext-diagram-node")
+			.should("have.length", 2).first().should("have.attr", "data-current", "true");
+	});
+
+	it("fits the first three status circles on a phone and scrolls to the fourth", () => {
+		const scroll = ".dinext-workflow-diagram-dialog:visible .dinext-diagram-scroll";
+		const longStatus = "Waiting for the project director to approve the final completion report";
+		const fourth = "Scenario Published";
+		cy.viewport(360, 800);
+		cy.intercept("GET", `**${diagramApi}.get_workflow_diagram*`, request => {
+			request.continue(response => {
+				const [route] = response.body.message.routes;
+				let previous = route.nodes.at(-1);
+				for (const state of [longStatus, fourth]) {
+					const next = { ...previous, state, column: previous.column + 1, current: false, visited: false };
+					route.nodes.push(next);
+					route.edges.push({ from: previous.state, to: state, indirect: false });
+					previous = next;
+				}
+			});
+		}).as("longDiagram");
+		cy.get(".dinext-pending-approvers .dinext-workflow-help").should("be.visible").click();
+		cy.wait("@longDiagram");
+
+		for (const width of [360, 320, 390]) {
+			cy.viewport(width, 800);
+			cy.get(scroll).should(([region]) => {
+				const viewport = region.getBoundingClientRect();
+				const rings = [...region.querySelectorAll(".dinext-diagram-ring")];
+				expect(rings).to.have.length(4);
+				const visible = rings.filter(ring => {
+					const bounds = ring.getBoundingClientRect();
+					return bounds.left >= viewport.left && bounds.right <= viewport.right;
+				});
+				expect(visible.map(ring => rings.indexOf(ring)), `whole circles at ${width}px`).to.deep.equal([0, 1, 2]);
+				const tops = new Set(visible.map(ring => ring.getBoundingClientRect().top));
+				expect(tops.size, "one horizontal row").to.equal(1);
+				const label = region.querySelector(`[data-state="${longStatus}"] .dinext-diagram-node-label`);
+				const bounds = label.getBoundingClientRect();
+				expect(label.textContent).to.equal(longStatus);
+				expect(label.scrollHeight, `full label at ${width}px`).to.be.at.most(Math.ceil(bounds.height));
+				expect(bounds.left).to.be.at.least(viewport.left);
+				expect(bounds.right).to.be.at.most(viewport.right);
+				expect(bounds.bottom).to.be.at.most(viewport.bottom);
+			});
+		}
+
+		cy.get(scroll).scrollTo("right").should(([region]) => {
+			const ring = region.querySelector(`[data-state="${fourth}"] .dinext-diagram-ring`);
+			const viewport = region.getBoundingClientRect();
+			const bounds = ring.getBoundingClientRect();
+			expect(bounds.left).to.be.at.least(viewport.left);
+			expect(bounds.right).to.be.at.most(viewport.right);
+		});
+	});
+
+	it("appends older rounds once and keeps the selected state and current tasks", () => {
+		const data = fixture();
+		const dialog = ".dinext-workflow-diagram-dialog:visible";
+		const status = `${dialog} button.dinext-diagram-node[data-current='true']`;
+		const details = `${dialog} .dinext-diagram-details`;
+		const rounds = `${dialog} .dinext-diagram-round`;
+		const table = `${details} .dinext-diagram-table`;
+		const expectedVotes = Array.from({ length: 27 }, (_, index) => `Diagram history vote ${index + 1}`);
+		const votes = ($comments) => [...$comments].map(comment => comment.textContent);
+		const pastComments = `${table} .dinext-diagram-past-round .dinext-diagram-task-comment`;
+
+		cy.login();
+		cy.openDesk();
+		cy.call(`${helper}.seed_diagram_history`, {}).its("body.message").then(({ name, current_comment }) => {
+			cy.login(data.user, data.password);
+			cy.openDesk(`/app/cypress-scenario-source/${name}`);
+			cy.get(".actions-btn-group:visible > button").first().should("be.visible").click();
+			cy.contains(".actions-btn-group:visible .dropdown-item", "Help").should("be.visible").click();
+			cy.get(status).click().should("have.attr", "aria-pressed", "true");
+			cy.get(table).should("have.length", 1);
+			cy.get(`${rounds}[data-current='true']`).should("have.length", 1).and("contain", "Current round")
+				.nextUntil(".dinext-diagram-round").should($tasks => {
+					expect($tasks.get().map(task => task.dataset.status)).to.have.members(["Working", "Completed"]);
+					expect($tasks.filter("[data-status='Working']").text()).to.contain("Scenario Reviewer");
+					const cell = $tasks.filter("[data-status='Completed']").find(".dinext-diagram-task-status");
+					expect(cell.text()).to.contain("Approve");
+					expect(cell.find("[data-workflow-style='success'] svg use").attr("href")).to.equal("#icon-check");
+					expect(cell.find(".dinext-diagram-task-comment").text()).to.equal(current_comment);
+					expect(cell.find("b")).to.have.length(0);
+				});
+			cy.get(rounds).should("have.length", 25);
+			cy.get(pastComments).should($comments => {
+				expect(votes($comments)).to.deep.equal(expectedVotes.slice(0, 24));
+			});
+			cy.get(rounds).should(([$current, $past]) => {
+				const view = $current.ownerDocument.defaultView;
+				expect($past.classList.contains("dinext-diagram-past-round")).to.equal(true);
+				expect(view.getComputedStyle($past).color).not.to.equal(view.getComputedStyle($current).color);
+			});
+			cy.contains(details + " button", "Show older rounds").click();
+			cy.get(rounds).should("have.length", 28);
+			cy.get(pastComments).should($comments => {
+				expect(votes($comments)).to.deep.equal(expectedVotes);
+			});
+			cy.get(status).should("have.attr", "aria-pressed", "true");
+			cy.get(`${rounds}[data-current='true']`).should("have.length", 1);
+			cy.contains(details + " button", "Show older rounds").should("not.exist");
+		});
+	});
+
+	it("shows rounded returns, distinct outlines, and the approval deadline colors", () => {
+		const dialog = ".dinext-workflow-diagram-dialog:visible";
+		const current = ".dinext-diagram-node[data-current='true']";
+		const diagramMethod = "dinext_common.workflow_approval.diagram.get_workflow_diagram";
+		cy.intercept("GET", `**/api/method/${diagramMethod}*`, request => {
+			request.continue(response => {
+				const [route] = response.body.message.routes;
+				const active = route.nodes.find(node => node.current);
+				const next = route.nodes.find(node => !node.current);
+				active.segments = { on_time: 1, completed: 1, late: 1, overdue: 1, waiting: 0 };
+				route.edges.push({ from: next.state, to: active.state, indirect: false });
+			});
+		}).as("diagramAppearance");
+		cy.get(".dinext-pending-approvers .dinext-workflow-help").should("be.visible").click();
+		cy.wait("@diagramAppearance");
+
+		cy.get(dialog).within(() => {
+			cy.get(".dinext-diagram-edge-return").should("have.attr", "d").and("match", /\bQ\b/);
+			cy.get(".dinext-diagram-edges marker path").should("have.css", "stroke-linejoin", "round");
+			cy.get(".dinext-diagram-current").should("not.exist");
+			cy.get(current).find(".dinext-diagram-ring").should("have.css", "outline-style", "solid");
+
+			cy.get(current).click().should("have.attr", "aria-pressed", "true");
+			cy.get(".dinext-diagram-details").should("contain", "Scenario Reviewer").and("have.css", "text-align", "center");
+			cy.get(".dinext-diagram-round").should("have.length", 1);
+			cy.get(".dinext-diagram-round-title").should("have.css", "text-align", "center");
+			cy.get(".dinext-diagram-table th").first().should("have.css", "text-align", "center");
+			cy.get(".dinext-diagram-table td").first().should("have.css", "text-align", "center");
+			cy.get(current).find(".dinext-diagram-ring").then(movePointerTo);
+			cy.get(current).find(".dinext-diagram-ring").should(rings => {
+				const ring = rings[0];
+				const view = ring.ownerDocument.defaultView;
+				expect(ring.matches(":hover")).to.equal(true);
+				expect(view.getComputedStyle(ring).boxShadow).to.match(/0px 0px 0px 2px$/);
+				expect(view.getComputedStyle(ring).outlineStyle).to.equal("solid");
+				for (const outline of ["::before", "::after"]) {
+					expect(view.getComputedStyle(ring, outline).borderTopStyle).to.equal("dashed");
+				}
+				expect(ring.style.backgroundImage).to.include("var(--diagram-completed) 0% 50%");
+				expect(ring.style.backgroundImage).to.include("var(--diagram-late) 50% 75%");
+				expect(ring.style.backgroundImage).to.include("var(--diagram-overdue) 75% 100%");
+			});
+			cy.get(".modal-header").then(movePointerTo);
+			cy.get(current).find(".dinext-diagram-ring").should("have.css", "box-shadow", "none");
+			for (const [segment, color] of [
+				["completed", "rgb(2, 137, 247)"], ["late", "rgb(104, 70, 227)"], ["overdue", "rgb(224, 54, 54)"],
+			]) {
+				cy.get(`.dinext-diagram-legend [data-segment='${segment}']`).should(items => {
+					const item = items[0];
+					expect(item.ownerDocument.defaultView.getComputedStyle(item, "::before").backgroundColor).to.equal(color);
+				});
+			}
+			cy.get(".dinext-diagram-node[data-current='false']").click().should("have.attr", "aria-pressed", "true");
+			cy.get(current).should("have.attr", "aria-pressed", "false");
+		});
+	});
+
+	it("places a converging approval after the escalation and marks the true return", () => {
+		const data = fixture();
+		const dialog = ".dinext-workflow-diagram-dialog:visible";
+		cy.login();
+		cy.openDesk();
+		cy.call(`${helper}.seed_converging_diagram`, {}).its("body.message").then(route => {
+			cy.login(data.user, data.password);
+			cy.openDesk(`/app/cypress-scenario-source/${route.name}`);
+			cy.get(".dinext-pending-approvers .dinext-workflow-help").should("be.visible").click();
+			cy.get(dialog).should(([$diagram]) => {
+				const ringLeft = state => $diagram.querySelector(`[data-state="${state}"] .dinext-diagram-ring`)
+					.getBoundingClientRect().left;
+				expect(ringLeft(route.approved)).to.be.greaterThan(ringLeft(route.escalation));
+				expect(ringLeft(route.escalation)).to.equal(ringLeft(route.alternative));
+				const arrows = [...$diagram.querySelectorAll(".dinext-diagram-edge")];
+				const isReturn = (from, to) => arrows
+					.find(arrow => arrow.querySelector("title").textContent === `${from} → ${to}`)
+					.classList.contains("dinext-diagram-edge-return");
+				expect(isReturn(route.escalation, route.approved)).to.equal(false);
+				expect(isReturn(route.approved, route.start)).to.equal(true);
+			});
+		});
+	});
+
+	it("shows localized policies and roles on desktop transition arrows", () => {
+		const users = fixture();
+		const checkRows = (labels, roles) => cy.get(edgeTooltip).should("be.visible")
+			.find(".dinext-diagram-edge-rule").should($rows => {
+				expect($rows.get().map(row => row.textContent)).to.deep.equal(
+					["All", "Any", "Minimum"].map((policy, index) => `${labels[index]} · ${roles[policy]}`),
+				);
+			});
+		cy.login();
+		cy.openDesk();
+		cy.call(`${helper}.seed_diagram_edge_policies`, {}).its("body.message").then(data => {
+			const { name, roles, translated_role } = data;
+			const transition = arrow(data.start, data.review);
+			cy.viewport(1024, 768);
+			cy.login(users.diagram_reader, users.password);
+			openDiagramFromActions(name, "Help");
+			hoverArrow(transition);
+			checkRows(["All", "Any", "Minimum 2"], roles);
+			cy.get(`${diagramDialog} .dinext-diagram-details`).should("not.exist");
+			cy.get(`${diagramDialog} .modal-header`).then(movePointerTo);
+			cy.get(edgeTooltip).should("not.be.visible");
+			cy.get(transition).then(([$arrow]) => $arrow.focus());
+			checkRows(["All", "Any", "Minimum 2"], roles);
+			cy.get(`${diagramDialog} .btn-modal-close`).click();
+
+			cy.login(users.russian_user, users.password);
+			openDiagramFromActions(name, /Help|Помощь/);
+			cy.window().should(win => expect(win.frappe.boot.lang).to.equal("ru"));
+			for (const theme of ["dark", "light"]) {
+				cy.window().then(win => win.frappe.ui.set_theme(theme));
+				cy.get("html").should("have.attr", "data-theme", theme);
+				hoverArrow(transition);
+				checkRows(["Все", "Любой", "Минимум 2"], { ...roles, Minimum: translated_role });
+				cy.screenshot(`workflow-transition-rules-ru-${theme}`, { capture: "viewport" });
+				cy.get(`${diagramDialog} .modal-header`).then(movePointerTo);
+				cy.get(edgeTooltip).should("not.be.visible");
+			}
+			cy.viewport(320, 720);
+			cy.get(transition).should("have.css", "display", "none");
+			cy.get(edgeTooltip).should("not.be.visible");
+		});
+	});
+
+	it("keeps the intermediate status selectable beside a shortcut arrow", () => {
+		const data = fixture();
+		cy.login();
+		cy.openDesk();
+		cy.call(`${helper}.seed_diagram_edge_policies`, {}).its("body.message").then(route => {
+			cy.viewport(1024, 768);
+			cy.login(data.user, data.password);
+			openDiagramFromActions(route.name, "Help");
+			const normal = arrow(route.start, route.review);
+			const shortcut = arrow(route.start, route.approved);
+			const description = (selector, text) => cy.get(selector).should(([target]) => {
+				const label = target.ownerDocument.getElementById(target.getAttribute("aria-describedby"));
+				expect(label.textContent).to.equal(text);
+			});
+			const shortcutRule = `Any · ${route.roles.All}`;
+			hoverArrow(shortcut);
+			cy.get(edgeTooltip).should("be.visible").find(".dinext-diagram-edge-rule")
+				.should("have.length", 1).and("have.text", shortcutRule);
+			description(shortcut, shortcutRule);
+			description(normal, [
+				`All · ${route.roles.All}`, `Any · ${route.roles.Any}`, `Minimum 2 · ${route.roles.Minimum}`,
+			].join(". "));
+			cy.get(`${diagramDialog} .modal-header`).then(movePointerTo);
+			cy.get(edgeTooltip).should("not.be.visible");
+			const status = `${diagramDialog} button.dinext-diagram-node[data-state="${route.review}"]`;
+			cy.get(`${status} .dinext-diagram-ring`).click();
+			cy.get(status).should("have.attr", "aria-pressed", "true");
+		});
+	});
+
+	it("keeps the diagram keyboard-operable in Russian and both themes", () => {
+		const data = fixture();
+		cy.login(data.russian_user, data.password);
+		cy.viewport(540, 832);
+		cy.openDesk(`/app/cypress-scenario-source/${data.documents.a_form}`);
+		cy.get(".dinext-workflow-help").should("be.visible").click();
+		const dialog = ".dinext-workflow-diagram-dialog:visible";
+		cy.get(dialog).should("contain", "Схема процесса");
+		cy.get(`${dialog} .dinext-diagram-legend`)
+			.should("have.css", "justify-content", "center").and("have.css", "text-align", "center");
+		for (const theme of ["dark", "light"]) {
+			cy.window().then(win => win.frappe.ui.set_theme(theme));
+			cy.document().its("documentElement").invoke("attr", "data-theme").should("eq", theme);
+			cy.get(`${dialog} .dinext-diagram-node`).first().focus().type("{enter}");
+			cy.get(`${dialog} .dinext-diagram-details`).should("contain", "Текущий раунд");
+		}
+	});
+
+	it("colors each diagram icon from its Workflow State style in both themes", () => {
+		cy.get(".dinext-pending-approvers .dinext-workflow-help").should("be.visible").click();
+		const dialog = ".dinext-workflow-diagram-dialog:visible";
+		for (const [theme, warning, success] of [
+			["light", "rgb(189, 62, 12)", "rgb(22, 121, 76)"],
+			["dark", "rgb(247, 214, 189)", "rgb(202, 229, 212)"],
+		]) {
+			cy.window().then(win => win.frappe.ui.set_theme(theme));
+			cy.document().its("documentElement").invoke("attr", "data-theme").should("eq", theme);
+			for (const [state, color] of [["Scenario Waiting A", warning], ["Scenario Done A", success]]) {
+				cy.get(`${dialog} .dinext-diagram-node[data-state='${state}'] feFlood`)
+					.should("have.css", "flood-color", color);
+			}
+		}
 	});
 
 	it("uses the correct field and edit role on first render and same-type navigation", () => {
@@ -91,9 +486,10 @@ context("multiple active workflow scenarios", () => {
 		openSource(name);
 		cy.intercept("POST", "**/api/method/frappe.model.workflow.apply_workflow").as("repeatVote");
 		cy.contains(".actions-btn-group .dropdown-item", "Approve").click({ force: true });
-		cy.wait("@repeatVote").then(({ request }) => {
-			const body = typeof request.body === "string" ? decodeURIComponent(request.body) : JSON.stringify(request.body);
-			expect(body).to.include(initial.process_id);
+		cy.wait("@repeatVote").then(({ request, response }) => {
+			const body = typeof request.body === "string" ? Object.fromEntries(new URLSearchParams(request.body)) : request.body;
+			expect(body.process_id).to.equal(initial.process_id);
+			expect(response.body.message.transitioned).to.equal(true);
 		});
 		cy.call(contextMethod, { doctype: data.doctype, name }).then(response => {
 			const next = response.body.message.context;
@@ -148,12 +544,17 @@ context("multiple active workflow scenarios", () => {
 
 	it("suggests the next order for a new Workflow and preserves a manual order", () => {
 		const data = fixture();
+		let nextOrder;
 		cy.login(data.designer, data.password);
 		cy.openDesk("/app/workflow");
+		cy.call("frappe.client.get_list", {
+			doctype: "Workflow", filters: { document_type: data.doctype }, fields: ["custom_selection_order"],
+			order_by: "custom_selection_order desc", limit_page_length: 1,
+		}).its("body.message.0.custom_selection_order").then(order => { nextOrder = Number(order) + 1; });
 		cy.window().then(win => win.frappe.new_doc("Workflow"));
 		cy.window().should(win => expect(win.cur_frm?.doctype).to.equal("Workflow"));
 		cy.window().then(win => win.cur_frm.set_value("document_type", data.doctype));
-		cy.window().should(win => expect(win.cur_frm.doc.custom_selection_order).to.equal(3));
+		cy.window().should(win => expect(win.cur_frm.doc.custom_selection_order).to.equal(nextOrder));
 		cy.window().then(async win => {
 			await win.cur_frm.set_value("custom_selection_order", 27);
 			await win.cur_frm.trigger("document_type");
@@ -186,5 +587,42 @@ context("multiple active workflow scenarios", () => {
 				cy.get('[data-fieldname="custom_activation_condition"]').should("be.visible");
 			});
 		}
+	});
+
+	it("shows an optional starting state while current and after the document leaves it", () => {
+		const data = fixture();
+		const dialog = ".dinext-workflow-diagram-dialog:visible";
+		const actions = ".actions-btn-group:visible";
+
+		cy.login();
+		cy.openDesk();
+		cy.call(`${helper}.seed_optional_diagram`, {}).its("body.message").then(({ name, start, review, skipped }) => {
+			const form = `/app/cypress-scenario-source/${name}`;
+			const node = state => `${dialog} .dinext-diagram-node[data-state="${state}"]`;
+			const openDiagram = () => {
+				cy.get(`${actions} > button`).first().click();
+				cy.contains(`${actions} .dropdown-item`, /Help|Помощь/).click();
+			};
+
+			cy.login(data.user, data.password);
+			cy.openDesk(form);
+			openDiagram();
+			cy.get(node(start)).should("have.attr", "data-current", "true")
+				.find(".dinext-diagram-ring").should("have.css", "outline-style", "solid");
+			cy.get(node(skipped)).should("not.exist");
+			cy.get(`${dialog} .modal-content`).screenshot("workflow-optional-current");
+
+			cy.openDesk(form);
+			cy.intercept("POST", "**/api/method/frappe.model.workflow.apply_workflow").as("leaveOptionalStart");
+			cy.get(`${actions} > button`).first().click();
+			cy.contains(`${actions} .dropdown-item`, "Approve").click();
+			cy.wait("@leaveOptionalStart").its("response.body.message.transitioned").should("eq", true);
+			cy.window().should(win => expect(win.cur_frm?.doc?.[data.state_fields[0]]).to.equal(review));
+			openDiagram();
+			cy.get(node(review)).should("have.attr", "data-current", "true");
+			cy.get(node(start)).should("have.attr", "data-current", "false");
+			cy.get(node(skipped)).should("not.exist");
+			cy.get(`${dialog} .modal-content`).screenshot("workflow-optional-visited");
+		});
 	});
 });

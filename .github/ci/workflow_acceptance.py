@@ -78,6 +78,7 @@ SERVER_TESTS = {
         "test_workflow_standards": (),
         "test_workflow_list_actions": (),
         "test_workflow_form_references": (),
+        "test_workflow_diagram": (),
         "test_workflow_localization": (),
         "test_workflow_scenario_api": (),
         "test_workflow_scenario_bulk": (),
