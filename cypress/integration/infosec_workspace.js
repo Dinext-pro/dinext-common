@@ -216,13 +216,15 @@ describe("Information Security workspace", () => {
 		const metadata = "dinext_common.infosec.settings.search_scope_metadata";
 		const scope = '[data-fieldname="scope"]';
 		const row = `${scope} .form-in-grid:visible`;
+		const field = (name) => `${row} .frappe-control[data-fieldname="${name}"]`;
 		const rotationRole = "Information Security Archive Operator";
 		const application = "dinext_common";
 		const target = "audit-rotation";
 
 		login("ordinary");
-		cy.openDesk("/app/dinext");
-		denied(metadata, { doctype: "Role", txt: rotationRole });
+		cy.request({
+			url: `/api/method/${metadata}`, qs: { doctype: "Role", txt: rotationRole }, failOnStatusCode: false,
+		}).its("status").should("eq", 403);
 
 		login("policy");
 		openWorkspace();
@@ -233,12 +235,12 @@ describe("Information Security workspace", () => {
 			editor.toggle_view(true);
 			return win.frappe.model.set_value(editor.doc.doctype, editor.doc.name, "target_kind", "Page");
 		});
-		cy.get(`${row} input[data-fieldname="application"]`).type(application);
-		cy.contains(`${row} [data-fieldname="application"] .awesomplete li`, application).click();
-		cy.get(`${row} input[data-fieldname="role"]`).type(rotationRole);
-		cy.contains(`${row} [data-fieldname="role"] [role="option"]`, rotationRole).click();
-		cy.get(`${row} input[data-fieldname="target_type"]`).type(target);
-		cy.contains(`${row} [data-fieldname="target_type"] .awesomplete li`, target).click();
+		cy.get(`${field("application")} input:visible`).type(application);
+		cy.contains(`${field("application")} .awesomplete li`, application).click();
+		cy.get(`${field("role")} input:visible`).type(rotationRole);
+		cy.contains(`${field("role")} [role="option"]`, rotationRole).click();
+		cy.get(`${field("target_type")} input:visible`).type(target);
+		cy.contains(`${field("target_type")} .awesomplete li`, target).click();
 		cy.window().should((win) => {
 			const rule = win.cur_frm.doc.scope.at(-1);
 			expect(rule).to.include({ target_kind: "Page", application, role: rotationRole, target_type: target });

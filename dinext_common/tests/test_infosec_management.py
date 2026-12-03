@@ -121,6 +121,20 @@ class TestAuditPermissions(AuditTestCase):
 			):
 				settings.search_scope_metadata("Role", "Synthetic")
 
+	def test_scope_role_search_preserves_the_native_translated_results(self):
+		from frappe.desk.search import PAGE_LENGTH_FOR_LINK_VALIDATION
+
+		from dinext_common.infosec import settings
+
+		names = [f"Configured Role {index:02d}" for index in range(60)] + [settings.ARCHIVE_ROLE]
+		with (
+			patch.object(settings, "can", return_value=True),
+			patch.object(frappe, "has_permission", return_value=True),
+			patch.object(frappe, "get_all", side_effect=lambda _, **query: names[:query["limit_page_length"]]),
+		):
+			results = settings.search_scope_metadata("Role", "", page_len=PAGE_LENGTH_FOR_LINK_VALIDATION)
+		self.assertIn((settings.ARCHIVE_ROLE,), results)
+
 	def test_scope_metadata_filters_reports_by_reference_permission_and_effective_report_roles(self):
 		from dinext_common.infosec import settings
 

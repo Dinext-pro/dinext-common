@@ -4,6 +4,7 @@ from json import JSONDecodeError
 
 import frappe
 from frappe import _, permissions
+from frappe.desk.search import PAGE_LENGTH_FOR_LINK_VALIDATION
 from frappe.utils import cint
 
 from dinext_common.infosec.events import (
@@ -162,7 +163,9 @@ def search_scope_metadata(
 
 def _scope_metadata_names(doctype, txt, start, page_len, filters):
 	start = max(0, start)
-	page_len = min(max(1, page_len), 50)
+	# Frappe filters translated Role names after fetching the unfiltered candidates.
+	limit = PAGE_LENGTH_FOR_LINK_VALIDATION if doctype == "Role" else 50
+	page_len = min(max(1, page_len), limit)
 	criteria = {"name": ["like", f"%{txt[:140]}%"]}
 	if doctype in {"Report", "Role"}:
 		criteria["disabled"] = 0
