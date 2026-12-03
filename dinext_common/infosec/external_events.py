@@ -9,8 +9,8 @@ from frappe import _
 
 from dinext_common.infosec.access_events import selector
 from dinext_common.infosec.journal import get_event
-from dinext_common.infosec.recorder import AuditUnavailable, make_event, record_observation
-from dinext_common.infosec.settings import get_external_source, is_enabled
+from dinext_common.infosec.recorder import make_event, record_observation
+from dinext_common.infosec.settings import get_external_source
 
 _OUTPUT_KIND = {"output.printed", "output.written"}
 _FIELDS = {
@@ -59,8 +59,6 @@ def _deny():
 @frappe.whitelist(methods=["POST"])
 def ingest_external_event(payload):
 	data = _payload(payload)
-	if not is_enabled():
-		_deny()
 	source = get_external_source(data["source_id"], user=frappe.session.user)
 	kind, outcome = data["kind"], data["outcome"]
 	if not source or kind not in (source.allowed_kinds or "").splitlines():
@@ -94,9 +92,6 @@ def ingest_external_event(payload):
 			external_id=event_key, occurred_at=data["occurred_at"], workstation_id=source.workstation_id,
 			details=details, **context,
 		)
-		event_id = record_observation(event)
 	except (TypeError, ValueError):
 		_invalid()
-	except AuditUnavailable:
-		frappe.throw(_("Security audit is temporarily unavailable."), frappe.ValidationError)
-	return {"event_id": event_id}
+	return {"event_id": record_observation(event, force=True)}

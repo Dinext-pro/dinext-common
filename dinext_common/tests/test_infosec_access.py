@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
+import frappe
 from werkzeug.wrappers import Response
 
 
@@ -14,6 +15,7 @@ class TestAuditRequest(TestCase):
 
 		for path, method, params, expected in (
 			("/api/method/frappe.desk.form.load.getdoc", "GET", {"doctype": "Issue", "name": "CASE-1"}, ("DocType", "Issue", "CASE-1", "read")),
+			("/api/v1/method/frappe.client.get/Issue", "GET", {"doctype": "Issue", "name": "CASE-1"}, ("DocType", "Issue", "CASE-1", "read")),
 			("/api/method/frappe.desk.reportview.get", "POST", {"doctype": "Issue"}, ("DocType", "Issue", None, "list")),
 			("/api/method/frappe.desk.reportview.get_list", "POST", {"doctype": "Issue"}, ("DocType", "Issue", None, "list")),
 			("/api/method/frappe.client.get_value", "GET", {"doctype": "Issue", "filters": '{"name":"CASE-1"}'}, ("DocType", "Issue", "CASE-1", "read")),
@@ -50,11 +52,12 @@ class TestAuditRequest(TestCase):
 
 	def test_protected_response_has_no_data_when_audit_unavailable(self):
 		from dinext_common.infosec import access_events
+		from dinext_common.infosec.recorder import AuditUnavailable
 
 		target = access_events.Target("DocType", "Issue", "CASE-1", "read", "desk")
 		response = Response("sensitive test value", status=200)
 		with (
-			patch.object(access_events, "record_observation", side_effect=access_events.AuditUnavailable),
+			patch.object(access_events, "record_observation", side_effect=AuditUnavailable),
 			patch.object(access_events, "make_event", return_value=Mock()),
 			patch.object(access_events, "_", side_effect=lambda message: message),
 		):
@@ -63,8 +66,116 @@ class TestAuditRequest(TestCase):
 		self.assertNotIn(b"sensitive test value", response.get_data())
 		self.assertEqual(response.headers["Cache-Control"], "no-store")
 
+	def test_protected_response_fails_closed_on_an_unexpected_audit_error(self):
+		from dinext_common.infosec import access_events
+
+		target = access_events.Target("DocType", "Issue", "CASE-1", "read", "desk")
+		response = Response("synthetic record", status=200, headers={"Content-Disposition": "attachment"})
+		with (
+			patch.object(access_events, "record_observation", side_effect=ConnectionError) as record,
+			patch.object(access_events, "make_event", return_value=Mock()),
+		):
+			access_events.record_response(target, response)
+		self.assertEqual(response.status_code, 503)
+		self.assertNotIn(b"synthetic record", response.get_data())
+		self.assertNotIn("Content-Disposition", response.headers)
+		self.assertTrue(record.call_args.kwargs["force"])
+
+	def test_successful_document_read_preserves_returned_document_identity(self):
+		from dinext_common.infosec import access_events
+
+		target = access_events.Target("DocType", "Issue", "CASE-1", "read", "desk")
+		document = frappe._dict(doctype="Issue", name="CASE-1", creation="2026-12-03 08:30:00.123456")
+		for payload, expected in (
+			({"docs": [document]}, document.creation),
+			({"message": {**document}}, document.creation),
+			({"data": SimpleNamespace(**document)}, document.creation),
+			({"data": {**document, "name": "CASE-2"}}, None),
+			({"message": [document]}, None),
+		):
+			with (
+				self.subTest(payload=payload),
+				patch.object(frappe.local, "response", payload, create=True),
+				patch.object(access_events, "make_event") as make_event,
+				patch.object(access_events, "record_observation"),
+			):
+				access_events.record_response(target, Response(status=200))
+				creation = make_event.call_args.kwargs["details"].get("document_created_at")
+				self.assertEqual(creation, expected)
+
+	def test_protected_document_mutation_uses_the_resolved_scope_and_creation(self):
+		from dinext_common.infosec import access_events
+
+		target = access_events.Target("DocType", "Issue", "CASE-1", "write", "rest")
+		doc = SimpleNamespace(doctype="Issue", name="CASE-1", flags=frappe._dict(), creation="2026-12-03 08:30:00")
+		with (
+			patch.object(frappe.local, "request", Mock(), create=True),
+			patch.object(frappe.local, "infosec_access_target", target, create=True),
+			patch.object(frappe.local, "infosec_document_mutations", set(), create=True),
+			patch.object(access_events, "is_enabled", side_effect=AssertionError("The scope was already resolved")),
+			patch.object(access_events, "make_event") as make_event,
+			patch.object(access_events, "record_change") as record,
+		):
+			access_events.record_document_mutation(doc)
+			access_events.record_document_mutation(doc)
+		record.assert_called_once_with(make_event.return_value, force=True)
+		self.assertEqual(make_event.call_args.kwargs["details"]["document_created_at"], doc.creation)
+
 
 class TestAuditAuthentication(TestCase):
+	def test_native_logout_stages_the_correct_event_and_reuses_it_after_commit(self):
+		from dinext_common.infosec import auth_events
+
+		session = frappe._dict(user="reader@example.invalid", sid="synthetic-sid", data={
+			"creation": "2026-12-03T08:30:00+00:00",
+		})
+		commit_callbacks = Mock()
+		with (
+			patch.object(frappe.local, "session", session, create=True),
+			patch.object(frappe.local, "infosec_logout", None, create=True),
+			patch.object(frappe, "db", SimpleNamespace(after_commit=commit_callbacks)),
+			patch.object(auth_events, "is_enabled", return_value=True),
+			patch.object(auth_events, "session_reference", return_value="safe-reference"),
+			patch.object(auth_events, "record_change") as stage,
+			patch.object(auth_events, "record_observation") as observe,
+		):
+			auth_events.before_logout(Mock())
+			auth_events.activity_log_inserted(SimpleNamespace(operation="Logout", status="Success", user="other@example.invalid"))
+			stage.assert_not_called()
+			log = SimpleNamespace(operation="Logout", status="Success", user=session.user)
+			auth_events.activity_log_inserted(log)
+			auth_events.activity_log_inserted(log)
+			stage.assert_called_once()
+			event = stage.call_args.args[0]
+			self.assertEqual((event.kind, event.outcome, event.session_id), ("session.logout", "success", "safe-reference"))
+			self.assertEqual(event.details["started_at"], "2026-12-03T08:30:00+00:00")
+			self.assertNotIn("synthetic-sid", event.external_id)
+			commit_callbacks.add.call_args.args[0]()
+			auth_events.after_request(SimpleNamespace(path="/api/method/logout"), Response(status=200))
+		observe.assert_not_called()
+
+	def test_logout_uses_the_reserve_when_in_transaction_storage_fails(self):
+		from dinext_common.infosec import auth_events
+
+		session = frappe._dict(user="reader@example.invalid", sid="synthetic-sid", data={})
+		with (
+			patch.object(frappe.local, "session", session, create=True),
+			patch.object(frappe.local, "infosec_logout", None, create=True),
+			patch.object(auth_events, "is_enabled", return_value=True),
+			patch.object(auth_events, "session_reference", return_value="safe-reference"),
+			patch.object(auth_events, "record_change", side_effect=auth_events.AuditUnavailable),
+			patch.object(auth_events, "record_observation") as observe,
+			patch.object(auth_events.frappe, "qb", Mock()),
+		):
+			failing_log = SimpleNamespace(operation="Logout", status="Success", user="reader@example.invalid")
+			auth_events.before_logout(Mock())
+			auth_events.activity_log_inserted(failing_log)
+			auth_events.frappe.qb.from_.return_value.select.return_value.where.return_value.limit.return_value.run.return_value = []
+			auth_events.after_request(SimpleNamespace(path="/api/method/logout"), Response(status=200))
+		observe.assert_called_once()
+		self.assertEqual(observe.call_args.args[0].outcome, "success")
+		self.assertTrue(observe.call_args.kwargs["force"])
+
 	def test_login_routes_and_safe_metadata(self):
 		from dinext_common.infosec import auth_events
 

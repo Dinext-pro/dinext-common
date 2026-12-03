@@ -1,11 +1,13 @@
 import tempfile
 import unittest
 from contextlib import nullcontext
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
+
 
 class AuditTestCase(unittest.TestCase):
 	def setUp(self):
@@ -60,6 +62,124 @@ class TestAuditEventCatalog(AuditTestCase):
 
 
 class TestAuditReserve(AuditTestCase):
+	def test_configured_reserve_is_per_site_even_for_identical_event_ids(self):
+		from dinext_common.infosec import recorder
+
+		with (
+			tempfile.TemporaryDirectory() as directory,
+			patch.object(frappe.local, "conf", frappe._dict(information_security_spool_path=directory), create=True),
+		):
+			with (
+				patch.object(frappe.local, "site", "first.example.invalid", create=True),
+				patch.object(recorder, "_write_independently", side_effect=OSError),
+			):
+				first = recorder.make_event("object.access", "denied", actor="Guest", external_id="shared-id")
+				recorder.record_observation(first, force=True)
+			with patch.object(frappe.local, "site", "second.example.invalid", create=True):
+				second = recorder.make_event("object.access", "success", actor="Guest", external_id="shared-id")
+				self.assertEqual(first.event_id, second.event_id)
+				self.assertIsNone(recorder.reserve_event(first.event_id))
+				with patch.object(recorder, "_write_independently") as recovered:
+					self.assertEqual(recorder.replay_reserve(), 0)
+					recovered.assert_not_called()
+				with patch.object(recorder, "_write_independently", side_effect=OSError):
+					recorder.record_observation(second, force=True)
+				self.assertEqual(recorder.reserve_event(second.event_id), second)
+				with patch.object(recorder, "_write_independently") as recovered:
+					self.assertEqual(recorder.replay_reserve(), 1)
+					recovered.assert_called_once_with(second)
+			with patch.object(frappe.local, "site", "first.example.invalid", create=True):
+				self.assertEqual(recorder.reserve_event(first.event_id), first)
+			self.assertEqual(list(Path(directory).glob("*.json")), [])
+
+	def test_legacy_reserve_replays_only_entries_for_the_current_site(self):
+		from dinext_common.infosec import recorder
+
+		with (
+			tempfile.TemporaryDirectory() as directory,
+			patch.object(frappe.local, "conf", frappe._dict(information_security_spool_path=directory), create=True),
+			patch.object(frappe.local, "site", "current.example.invalid", create=True),
+			patch.object(recorder, "_write_independently") as recovered,
+		):
+			own = recorder.make_event("object.access", "denied", actor="Guest")
+			new = recorder.make_event("object.access", "denied", actor="Guest", external_id="legacy-shared-id")
+			foreign = replace(new, site="foreign.example.invalid", instance_id="foreign.example.invalid")
+			unattributed = replace(own, site=None, event_id="b" * 32)
+			for event in (own, foreign, unattributed):
+				entry = Path(directory) / f"{event.event_id}.json"
+				entry.write_text(recorder.packed(event.envelope()), encoding="utf-8")
+			self.assertEqual(recorder.reserve_event(own.event_id), own)
+			self.assertIsNone(recorder.reserve_event(foreign.event_id))
+			self.assertIsNone(recorder.reserve_event(unattributed.event_id))
+			with patch.object(recorder, "_write_independently", side_effect=OSError):
+				recorder.record_observation(new, force=True)
+			self.assertEqual(recorder.reserve_event(foreign.event_id), new)
+			self.assertEqual(recorder.replay_reserve(), 2)
+			self.assertEqual([call.args[0] for call in recovered.call_args_list], [new, own])
+			self.assertEqual({entry.stem for entry in Path(directory).glob("*.json")}, {
+				foreign.event_id, unattributed.event_id,
+			})
+			self.assertEqual(
+				(Path(directory) / f"{foreign.event_id}.json").read_text(encoding="utf-8"),
+				recorder.packed(foreign.envelope()),
+			)
+
+	def test_replay_recovers_a_limited_batch_past_invalid_and_conflicting_entries(self):
+		from dinext_common.infosec import recorder
+
+		with (
+			tempfile.TemporaryDirectory() as directory,
+			patch.object(recorder, "_spool_path", return_value=Path(directory)),
+			patch.object(frappe, "logger") as logger,
+		):
+			original = recorder.make_event("object.access", "denied", actor="Guest")
+			conflict, first, second = [replace(original, event_id=digit * 32) for digit in "345"]
+			malformed = Path(directory) / f"{'1' * 32}.json"
+			malformed.write_text("Synthetic invalid payload", encoding="utf-8")
+			unreadable = Path(directory) / f"{'2' * 32}.json"
+			unreadable.mkdir()
+			for event in (conflict, first, second):
+				entry = Path(directory) / f"{event.event_id}.json"
+				entry.write_text(recorder.packed(event.envelope()), encoding="utf-8")
+
+			accepted = []
+
+			def accept(event):
+				if event == conflict:
+					raise recorder.AuditConflict("Synthetic conflict detail")
+				accepted.append(event)
+
+			with patch.object(recorder, "_write_independently", side_effect=accept):
+				self.assertEqual(recorder.replay_reserve(limit=1), 1)
+				self.assertEqual(accepted, [first])
+				self.assertEqual(recorder.replay_reserve(limit=1), 1)
+				self.assertEqual(accepted, [first, second])
+			self.assertTrue(malformed.is_file())
+			self.assertTrue(unreadable.is_dir())
+			self.assertTrue((Path(directory) / f"{conflict.event_id}.json").is_file())
+			for value in (directory, "Synthetic invalid payload", "Synthetic conflict detail"):
+				self.assertNotIn(value, str(logger.mock_calls))
+
+	def test_replay_syncs_completed_removals_even_when_the_database_disconnects(self):
+		from dinext_common.infosec import recorder
+
+		with (
+			tempfile.TemporaryDirectory() as directory,
+			patch.object(recorder, "_spool_path", return_value=Path(directory)),
+			patch.object(recorder, "_write_independently", side_effect=[None, ConnectionError]),
+			patch.object(recorder, "_fsync_directory", wraps=recorder._fsync_directory) as sync,
+		):
+			original = recorder.make_event("object.access", "denied", actor="Guest")
+			first, second = [replace(original, event_id=digit * 32) for digit in "12"]
+			for event in (first, second):
+				entry = Path(directory) / f"{event.event_id}.json"
+				entry.write_text(recorder.packed(event.envelope()), encoding="utf-8")
+
+			with self.assertRaises(ConnectionError):
+				recorder.replay_reserve()
+			sync.assert_called_once_with(Path(directory))
+			self.assertEqual({entry.stem for entry in Path(directory).glob("*.json")}, {second.event_id})
+
 	def test_unavailable_independent_connection_fsyncs_and_replays_once(self):
 		from dinext_common.infosec import recorder
 

@@ -1,6 +1,9 @@
 
+from itertools import islice
+from json import JSONDecodeError
+
 import frappe
-from frappe import _
+from frappe import _, permissions
 from frappe.utils import cint
 
 from dinext_common.infosec.events import (
@@ -25,9 +28,11 @@ ACTION_ROLES = {
 	"rotation": ARCHIVE_ROLE, "export": EXPORT_ROLE, "snapshot": SNAPSHOT_ROLE,
 }
 ROLES = (BASE_ROLE, *ACTION_ROLES.values())
+SCOPE_TARGETS = frozenset({"DocType", "Page", "Report"})
 SCOPE_OPERATIONS = frozenset({
 	"read", "list", "write", "create", "delete", "execute", "print", "export", "download", "page", "report",
 })
+_SCOPE_REPORT_FIELDS = ["name", "report_type", "ref_doctype", "reference_report", "disabled"]
 ADAPTER_FIELDS = {"archive": "archive_adapter", "collector": "collector_adapter", "integrity": "integrity_adapter"}
 INTEGRITY_HOOK = "information_security_integrity_components"
 EVENT_TYPES_HOOK = "information_security_event_types"
@@ -92,18 +97,27 @@ def _target_application(target_kind, target_type):
 	return frappe.get_cached_value("Module Def", module, "app_name") if module else None
 
 
+def _scope_operation(target_kind, operation):
+	if target_kind != "DocType" and operation == target_kind.lower():
+		return "read"
+	return operation
+
+
 def matches_scope(target_kind, target_type, target_name, operation, *, user=None):
-	if target_kind not in {"DocType", "Page", "Report"} or operation not in SCOPE_OPERATIONS:
+	if target_kind not in SCOPE_TARGETS or operation not in SCOPE_OPERATIONS:
 		return False
 	policy = get_settings()
 	if not cint(policy.enabled):
 		return False
+	if target_kind != "DocType":
+		target_name = target_type
+	operation = _scope_operation(target_kind, operation)
 	roles = None
 	for rule in policy.scope:
 		if (
 			rule.target_kind != target_kind or (rule.target_type and rule.target_type != target_type)
 			or (rule.target_name and rule.target_name != target_name)
-			or (rule.operation and rule.operation != operation)
+			or (rule.operation and _scope_operation(target_kind, rule.operation) != operation)
 		):
 			continue
 		application = getattr(rule, "application", None)
@@ -112,10 +126,97 @@ def matches_scope(target_kind, target_type, target_name, operation, *, user=None
 		if not rule.role:
 			return True
 		if roles is None:
-			roles = current_roles(user)
+			actor = user or current_user()
+			roles = set(permissions.get_roles(actor)) if actor != "System" else set()
 		if rule.role in roles:
 			return True
 	return False
+
+
+def _scope_navigation_allowed(target_kind, target, role):
+	from frappe.core.doctype.custom_role.custom_role import get_custom_allowed_roles
+
+	custom_roles = get_custom_allowed_roles(target_kind.lower(), target)
+	if target_kind == "Report" and custom_roles:
+		return role in custom_roles
+	standard_roles = frappe.get_all("Has Role", filters={
+		"parent": target, "parenttype": target_kind, "parentfield": "roles",
+	}, pluck="role")
+	roles = standard_roles + custom_roles
+	return not roles or role in roles
+
+
+@frappe.whitelist()
+def search_scope_metadata(
+	doctype: str, txt: str, searchfield: str | None = None, start: int = 0, page_len: int = 20,
+	filters: dict | str | None = None, as_autocomplete: bool = False,
+) -> list[str] | list[tuple[str]]:
+	"""Suggest settings targets using the selected role's native grants."""
+	if not can("policy") or not frappe.has_permission(SETTINGS, "write"):
+		raise frappe.PermissionError(_("You do not have permission for this audit operation."))
+	if doctype not in SCOPE_TARGETS | {"Role"}:
+		return []
+	names = _scope_metadata_names(doctype, txt, start, page_len, filters)
+	return names if as_autocomplete else [(name,) for name in names]
+
+
+def _scope_metadata_names(doctype, txt, start, page_len, filters):
+	start = max(0, start)
+	page_len = min(max(1, page_len), 50)
+	criteria = {"name": ["like", f"%{txt[:140]}%"]}
+	if doctype in {"Report", "Role"}:
+		criteria["disabled"] = 0
+	try:
+		selection = frappe.parse_json(filters) if filters and doctype != "Role" else {}
+		if not isinstance(selection, dict):
+			return []
+		application = value_text(selection.get("application"))
+		role = value_text(selection.get("role"))
+	except (JSONDecodeError, frappe.ValidationError):
+		return []
+	if application:
+		if application not in frappe.get_installed_apps():
+			return []
+		modules = frappe.get_all("Module Def", filters={"app_name": application}, pluck="name")
+		if not modules:
+			return []
+		criteria["module"] = ["in", modules]
+	if not role or role == permissions.ADMIN_ROLE:
+		return frappe.get_all(
+			doctype, filters=criteria, pluck="name", order_by="name", limit_start=start, limit_page_length=page_len,
+		)
+	if not frappe.db.exists("Role", role):
+		return []
+
+	fields = _SCOPE_REPORT_FIELDS if doctype == "Report" else ["name"]
+	rows = frappe.get_all(doctype, filters=criteria, fields=fields, order_by="name")
+	perms = [row for row in permissions.get_all_perms(role) if not row.permlevel and not row.docstatus] if doctype != "Page" else []
+	if doctype == "DocType":
+		granted = {row.parent for row in perms if any(row.get(field) for field in (
+			"read", "select", "write", "create", "delete", "print", "export", "report",
+		))}
+		rows = (row for row in rows if row.name in granted)
+	elif doctype == "Report":
+		granted = {row.parent for row in perms if row.report}
+		rows = (row for row in rows if _scope_report_allowed(row, role, granted))
+	else:
+		rows = (row for row in rows if _scope_navigation_allowed(doctype, row.name, role))
+	return [row.name for row in islice(rows, start, start + page_len)]
+
+
+def _scope_report_allowed(report, role, granted):
+	visited = {report.name}
+	while report.report_type == "Custom Report":
+		reference = report.reference_report
+		if not reference or reference in visited:
+			return False
+		visited.add(reference)
+		report = frappe.db.get_value("Report", reference, _SCOPE_REPORT_FIELDS, as_dict=True)
+		if not report:
+			return False
+	return report.ref_doctype in granted and not report.disabled and _scope_navigation_allowed(
+		"Report", report.name, role,
+	)
 
 
 def protected_doctypes():
@@ -210,22 +311,27 @@ def approved_components(identifier):
 def _validate_scope(doc):
 	keys = set()
 	for rule in doc.scope:
-		if rule.target_kind not in {"DocType", "Page", "Report"}:
+		if rule.target_kind not in SCOPE_TARGETS:
 			raise frappe.ValidationError(_("Invalid audit scope target kind."))
 		rule.target_type = value_text(rule.target_type)
 		rule.target_name = value_text(rule.target_name)
 		rule.application = value_text(rule.application)
-		if not rule.target_type and not rule.application:
+		target = rule.target_type
+		if rule.target_kind != "DocType" and rule.target_name:
+			if target and target != rule.target_name:
+				raise frappe.ValidationError(_("Target Type and Target Name must match for a page or report."))
+			target = rule.target_name
+		if not target and not rule.application:
 			raise frappe.ValidationError(_("Select an application or an audit scope target."))
 		if rule.application and rule.application not in frappe.get_installed_apps():
 			raise frappe.ValidationError(_("The audit scope application is not installed."))
 		if rule.operation and rule.operation not in SCOPE_OPERATIONS:
 			raise frappe.ValidationError(_("Invalid audit scope operation."))
-		if rule.target_type and not frappe.db.exists(rule.target_kind, rule.target_type):
+		if target and not frappe.db.exists(rule.target_kind, target):
 			raise frappe.ValidationError(_("Audit scope target does not exist."))
 		if (
-			rule.application and rule.target_type
-			and _target_application(rule.target_kind, rule.target_type) != rule.application
+			rule.application and target
+			and _target_application(rule.target_kind, target) != rule.application
 		):
 			raise frappe.ValidationError(_("The audit scope target belongs to another application."))
 		key = (rule.target_kind, rule.application, rule.target_type, rule.target_name,
@@ -273,6 +379,8 @@ def policy_values(doc):
 	values = {}
 	for name in sorted(POLICY_FIELDS - _CHILD_FIELDS.keys()):
 		value = doc.get(name)
+		if name == "snapshot_retention_days":
+			value = cint(value)
 		values[name] = ", ".join(split_values(value)) if name == "integrity_components" else value
 	for name, fields in _CHILD_FIELDS.items():
 		rows = [
@@ -294,6 +402,11 @@ def validate_settings(doc):
 			raise frappe.ValidationError(_("Too many audit configuration rows."))
 	if not 1 <= cint(doc.retention_days) <= 36500:
 		raise frappe.ValidationError(_("Audit retention must be between 1 and 36500 days."))
+	snapshot_days = doc.get("snapshot_retention_days")
+	if snapshot_days not in (None, "") and (
+		not str(snapshot_days).strip().isdecimal() or cint(snapshot_days, -1) not in range(36501)
+	):
+		raise frappe.ValidationError(_("Snapshot retention must be a whole number between 0 and 36500 days."))
 	if not 2 <= cint(doc.generation_max_events) <= 50000:
 		raise frappe.ValidationError(_("An audit generation must allow between 2 and 50000 events."))
 	if not 5 <= cint(doc.integrity_interval_minutes) <= 10080:

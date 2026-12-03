@@ -22,18 +22,19 @@
   },
   {
    "fieldname": "application",
-   "fieldtype": "Data",
+   "fieldtype": "Autocomplete",
    "label": "Application"
   },
   {
    "fieldname": "target_type",
-   "fieldtype": "Data",
+   "fieldtype": "Autocomplete",
    "label": "Target Type",
    "in_list_view": 1
   },
   {
    "fieldname": "target_name",
    "fieldtype": "Data",
+   "depends_on": "eval:doc.target_kind === 'DocType' || doc.target_name",
    "label": "Target Name",
    "in_list_view": 1
   },

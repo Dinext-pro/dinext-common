@@ -9,6 +9,7 @@
   "event_types",
   "sources",
   "retention_days",
+  "snapshot_retention_days",
   "generation_max_events",
   "archive_adapter",
   "collector_adapter",
@@ -53,6 +54,13 @@
    "label": "Retention Days",
    "default": "180",
    "reqd": 1
+  },
+  {
+   "fieldname": "snapshot_retention_days",
+   "fieldtype": "Int",
+   "label": "Snapshot Retention Days",
+   "default": "0",
+   "description": "Set to 0 to keep deletion snapshots indefinitely."
   },
   {
    "fieldname": "generation_max_events",

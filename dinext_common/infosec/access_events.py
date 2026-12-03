@@ -3,11 +3,12 @@
 
 import json
 from dataclasses import dataclass
+from datetime import datetime
 
 import frappe
 from frappe import _
 
-from dinext_common.infosec.recorder import AuditUnavailable, make_event, record_change, record_observation
+from dinext_common.infosec.recorder import make_event, record_change, record_observation
 from dinext_common.infosec.settings import is_enabled, matches_scope, protected_doctypes
 
 _FORM_METHODS = {
@@ -48,11 +49,14 @@ def selector(value):
 def route_command(path, params):
 	if command := selector(params.get("cmd")):
 		return command
-	parts = path.strip("/").split("/")
-	if len(parts) == 3 and parts[:2] == ["api", "method"]:
-		return parts[-1]
-	if len(parts) == 4 and parts[0] == "api" and parts[1] in {"v1", "v2"} and parts[2] == "method":
-		return parts[-1]
+	for prefix in ("/api/method/", "/api/v1/method/"):
+		if path.startswith(prefix):
+			# The v1 dispatcher accepts a path and uses its first segment.
+			return selector(path[len(prefix):].split("/", 1)[0])
+	if path.startswith("/api/v2/method/"):
+		command = path[len("/api/v2/method/"):].rstrip("/")
+		if "/" not in command:
+			return selector(command)
 	return None
 
 
@@ -157,7 +161,10 @@ def suppress_response(response):
 	response.status_code = 503
 	response.content_type = "application/json"
 	response.set_data(b'{"message":"Security audit is temporarily unavailable."}')
-	for header in ("Content-Disposition", "Content-Encoding", "X-Accel-Redirect", "X-Sendfile"):
+	for header in (
+		"Content-Disposition", "Content-Encoding", "Content-Range", "ETag", "Last-Modified", "Location",
+		"X-Accel-Redirect", "X-Sendfile",
+	):
 		response.headers.pop(header, None)
 	response.headers["Cache-Control"] = "no-store"
 	try:
@@ -166,9 +173,26 @@ def suppress_response(response):
 		pass  # A failure to translate the message must not expose the original response.
 
 
+def _returned_document_creation(target):
+	body = getattr(frappe.local, "response", None) or {}
+	docs = body.get("docs")
+	document = docs[0] if isinstance(docs, list) and docs else body.get("data") or body.get("message")
+	if isinstance(document, dict):
+		doctype, name, creation = (document.get(key) for key in ("doctype", "name", "creation"))
+	else:
+		doctype, name, creation = (getattr(document, key, None) for key in ("doctype", "name", "creation"))
+	if doctype == target.type and name == target.name and isinstance(creation, str | datetime):
+		return selector(str(creation))
+	return None
+
+
 def record_response(target, response):
 	outcome = response_outcome(response)
 	try:
+		details = {"operation": target.operation, "channel": target.channel}
+		if outcome == "success" and target.kind == "DocType" and target.operation == "read" and target.name:
+			if creation := _returned_document_creation(target):
+				details["document_created_at"] = creation
 		record_observation(
 			make_event(
 				"object.access",
@@ -176,10 +200,11 @@ def record_response(target, response):
 				target_type=target.type,
 				target_name=target.name or target.type,
 				source=target.channel,
-				details={"operation": target.operation, "channel": target.channel},
-			)
+				details=details,
+			),
+			force=True,
 		)
-	except frappe.ValidationError:
+	except Exception:
 		if outcome == "success" and response is not None:
 			suppress_response(response)
 	if response is not None and target.operation in _READS:
@@ -187,8 +212,6 @@ def record_response(target, response):
 
 
 def record_document_mutation(doc, method=None):
-	if not getattr(frappe.local, "request", None) or not is_enabled():
-		return
 	target = getattr(frappe.local, "infosec_access_target", None)
 	if not target or target.type != doc.doctype or target.operation not in _MUTATIONS:
 		return
@@ -200,10 +223,13 @@ def record_document_mutation(doc, method=None):
 		seen = frappe.local.infosec_document_mutations = set()
 	key = (doc.doctype, doc.name, operation)
 	if key not in seen:
+		details = {"operation": operation, "channel": target.channel}
+		if doc.creation:
+			details["document_created_at"] = str(doc.creation)
 		record_change(make_event(
 			"object.access", "success", target_type=doc.doctype, target_name=doc.name, source=target.channel,
-			details={"operation": operation, "channel": target.channel},
-		))
+			details=details,
+		), force=True)
 		seen.add(key)
 
 

@@ -3,7 +3,9 @@ from datetime import timedelta
 from typing import TypedDict
 
 import frappe
+from frappe import _
 from frappe.query_builder import DocType
+from frappe.utils import cint
 
 from dinext_common.infosec import journal, settings
 from dinext_common.infosec.events import STREAMS, digest, utc, utc_now, value_text
@@ -20,14 +22,14 @@ class RotationStatus(TypedDict):
 	receipt: str | None
 
 
-def status(stream) -> RotationStatus:
-	generation = journal.generation_state(stream)
-	state = frappe.db.get_value(journal.STATE, stream, "status")
+def status(stream, *, lock=False) -> RotationStatus:
+	generation = journal.generation_state(stream, lock=lock)
+	state = frappe.db.get_value(journal.STATE, stream, "status", for_update=lock)
 	previous_number = generation["generation_number"] - 1
 	previous = (
 		frappe.db.get_value(
 			journal.GENERATION, f"{stream}-{previous_number:020d}",
-			["name", "digest", "archive_receipt"], as_dict=True,
+			["name", "digest", "archive_receipt"], as_dict=True, for_update=lock,
 		) if previous_number else None
 	)
 	return {
@@ -39,15 +41,30 @@ def status(stream) -> RotationStatus:
 	}
 
 
-def seal_generation(stream, actor, reason, adapter, *, expected_generation=None) -> RotationStatus:
+def seal_generation(
+	stream, actor, reason, adapter, *, expected_generation=None, replace_adapter=False,
+) -> RotationStatus:
 	generation = journal.generation_state(stream, lock=True)
-	if generation["status"] == "Open" and expected_generation in {None, generation["name"]}:
+	if expected_generation not in {None, generation["name"]}:
+		return status(stream, lock=True)
+	if generation["status"] == "Open":
 		frappe.db.set_value(journal.GENERATION, generation["name"], {
 			"status": "Sealed", "sealed_at": journal._db_time(utc_now()),
 			"archive_adapter": adapter, "reason": reason, "originator": actor,
 		}, update_modified=False)
 		frappe.db.set_value(journal.STATE, stream, "status", "sealed", update_modified=False)
-	return status(stream)
+	elif replace_adapter and generation["status"] == "Sealed" and generation["archive_adapter"] != adapter:
+		try:
+			available = callable(settings.adapter("archive", adapter))
+		except (ImportError, AttributeError):
+			available = False
+		if not available:
+			raise frappe.ValidationError(_("The audit adapter is unavailable or ambiguous."))
+		frappe.db.set_value(journal.GENERATION, generation["name"], {
+			"archive_adapter": adapter, "archive_revision": cint(generation["archive_revision"]) + 1,
+		}, update_modified=False)
+		frappe.db.set_value(journal.STATE, stream, {"status": "sealed", "checked_at": None}, update_modified=False)
+	return status(stream, lock=True)
 
 
 def _rotation_event(generation, outcome, phase):
@@ -56,7 +73,7 @@ def _rotation_event(generation, outcome, phase):
 		target_type=journal.JOURNALS[generation["stream"]], target_name=generation["name"],
 		details={
 			"operation": "rotation", "stream": generation["stream"], "reason": generation["reason"],
-			"phase": phase, "generation": generation["name"],
+			"phase": phase, "generation": generation["name"], "archive_adapter": generation["archive_adapter"],
 		},
 	)
 	record_change(event, force=True)
@@ -101,12 +118,21 @@ def _verified_receipt(manifest, acknowledgment):
 		return None
 
 
+def _is_current_attempt(current, generation):
+	return (
+		current["status"] == "Sealed"
+		and current["name"] == generation["name"]
+		and current["archive_adapter"] == generation["archive_adapter"]
+		and current["archive_revision"] == generation["archive_revision"]
+	)
+
+
 def _confirm_archive(generation, manifest, receipt):
 	stream = generation["stream"]
 	with journal.independent_transaction():
 		current = journal.generation_state(stream, lock=True)
-		if current["name"] != generation["name"] or current["status"] != "Sealed":
-			return
+		if not _is_current_attempt(current, generation):
+			return False
 		at = utc_now()
 		frappe.db.set_value(journal.GENERATION, generation["name"], {
 			"status": "Archived", "digest": manifest["digest"], "archive_receipt": receipt,
@@ -132,13 +158,14 @@ def _confirm_archive(generation, manifest, receipt):
 			"generation": successor, "status": None, "checked_at": journal._db_time(at),
 		}, update_modified=False)
 		_rotation_event(generation, "success", "archive_confirmed")
+	return True
 
 
 def _archive_failed(generation, phase):
 	stream = generation["stream"]
 	with journal.independent_transaction():
 		current = journal.generation_state(stream, lock=True)
-		if current["name"] != generation["name"] or current["status"] != "Sealed":
+		if not _is_current_attempt(current, generation):
 			return
 		state = frappe.db.get_value(journal.STATE, stream, "status")
 		if state != phase:
@@ -163,15 +190,16 @@ def _archive(stream):
 		return False
 	try:
 		archive = settings.adapter("archive", generation["archive_adapter"])
-		receipt = _verified_receipt(manifest, archive(manifest.copy(), records)) if archive else None
+		if not callable(archive):
+			raise TypeError("Archive adapter is not callable")
+		receipt = _verified_receipt(manifest, archive(manifest.copy(), records))
 	except Exception:
 		_archive_failed(generation, "archive_unavailable")
 		return False
 	if receipt is None:
 		_archive_failed(generation, "archive_unconfirmed")
 		return False
-	_confirm_archive(generation, manifest, receipt)
-	return True
+	return _confirm_archive(generation, manifest, receipt)
 
 
 def collect(adapter_name, *, limit=250):
@@ -303,8 +331,13 @@ def _maintain_stream(stream, policy, now):
 def _purge_snapshots(days, now):
 	from dinext_common.infosec.deletion import expire_snapshots
 
+	if not 1 <= days <= 36500:
+		return
 	with journal.independent_transaction():
-		expire_snapshots(journal._db_time(now - timedelta(days=days)))
+		# Frappe saves Single settings by replacing their stored rows.
+		current = frappe.db.get_singles_dict(settings.SETTINGS, for_update=True)
+		if current.get("snapshot_retention_days") == str(days):
+			expire_snapshots(journal._db_time(now - timedelta(days=days)))
 
 
 def maintain_audit():
@@ -312,13 +345,14 @@ def maintain_audit():
 	policy = settings.get_settings()
 	now = utc_now()
 	days = policy.retention_days or settings.DEFAULT_RETENTION_DAYS
+	snapshot_days = cint(policy.get("snapshot_retention_days"))
 	tasks = (
 		replay_reserve,
 		*(_stream_task(stream, policy, now) for stream in STREAMS),
 		lambda: collect(policy.collector_adapter),
 		lambda: check_integrity(policy, now=now),
 		lambda: purge_retained_generations(days, collector_required=bool(policy.collector_adapter), now=now),
-		lambda: _purge_snapshots(days, now),
+		lambda: _purge_snapshots(snapshot_days, now),
 	)
 	for task in tasks:
 		try:

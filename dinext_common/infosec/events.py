@@ -23,9 +23,9 @@ EVENTS = {
 	"session.logout": (APPLICATION, "login started_at"),
 	"session.second_factor": (APPLICATION, "login method factor phase"),
 	"session.terminate": (ADMINISTRATIVE, "operation started_at mechanism initiator session_count"),
-	"object.access": (APPLICATION, "operation channel"),
+	"object.access": (APPLICATION, "operation channel document_created_at"),
 	"object.delete": (ADMINISTRATIVE, "operation snapshot_id"),
-	"output.generated": (APPLICATION, "operation operation_id format"),
+	"output.generated": (APPLICATION, "operation operation_id format count"),
 	"output.delivered": (APPLICATION, "operation operation_id format"),
 	"output.printed": (APPLICATION, "operation operation_id device"),
 	"output.written": (APPLICATION, "operation operation_id directory filename device"),
@@ -38,7 +38,7 @@ EVENTS = {
 	"policy.change": (ADMINISTRATIVE, ADMIN_DETAILS),
 	"journal.read": (ADMINISTRATIVE, "operation stream count"),
 	"journal.export": (ADMINISTRATIVE, "operation stream count"),
-	"journal.rotate": (ADMINISTRATIVE, "operation stream reason phase generation"),
+	"journal.rotate": (ADMINISTRATIVE, "operation stream reason phase generation archive_adapter"),
 	"journal.snapshot": (ADMINISTRATIVE, "operation snapshot_id"),
 	"journal.status": (ADMINISTRATIVE, "operation"),
 	"journal.rotation": (
@@ -56,8 +56,8 @@ CLIENT_DETAIL_FIELDS = frozenset({
 })
 
 POLICY_FIELDS = frozenset({
-	"enabled", "retention_days", "generation_max_events", "archive_adapter", "collector_adapter",
-	"integrity_adapter", "integrity_components", "integrity_interval_minutes", "scope",
+	"enabled", "retention_days", "snapshot_retention_days", "generation_max_events", "archive_adapter",
+	"collector_adapter", "integrity_adapter", "integrity_components", "integrity_interval_minutes", "scope",
 	"archive_doctypes", "sources", "event_types",
 })
 _CHANGE_FIELDS = POLICY_FIELDS | frozenset("""

@@ -15,7 +15,8 @@
   "archive_receipt",
   "reason",
   "originator",
-  "archive_adapter"
+  "archive_adapter",
+  "archive_revision"
  ],
  "fields": [
   {
@@ -96,6 +97,14 @@
    "fieldname": "archive_adapter",
    "fieldtype": "Data",
    "label": "Archive Adapter",
+   "read_only": 1
+  },
+  {
+   "fieldname": "archive_revision",
+   "fieldtype": "Int",
+   "label": "Archive Adapter Revision",
+   "default": "0",
+   "hidden": 1,
    "read_only": 1
   }
  ],

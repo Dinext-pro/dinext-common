@@ -783,6 +783,7 @@ An audit generation must allow between 2 and 50000 events.,Поколение ж
 An audit source needs at least one event kind.,Добавьте источнику хотя бы один разрешённый тип события.
 Audit retention must be between 1 and 36500 days.,Укажите срок хранения аудита от 1 до 36 500 дней.
 Audit scope target does not exist.,Объект области аудита не найден.
+Target Type and Target Name must match for a page or report.,Для страницы или отчёта поля «Тип объекта» и «Объект» должны совпадать.
 Duplicate audit scope rule.,Такое правило охвата аудита уже есть.
 Integrity checks must be 5 to 10080 minutes apart.,Укажите интервал контроля целостности от 5 до 10 080 минут.
 Invalid audit configuration values.,Некорректные значения настроек аудита.
@@ -822,6 +823,10 @@ Preserve Deletions For,Сохранять историю при удалении
 Client Event Types,Типы клиентских событий
 External Audit Sources,Внешние источники аудита
 Retention Days,Срок хранения в днях
+Snapshot Retention Days,Срок хранения снимков (дни)
+Set to 0 to keep deletion snapshots indefinitely.,Укажите 0, чтобы хранить снимки удалённых документов бессрочно.
+Snapshot retention must be a whole number between 0 and 36500 days.,Срок хранения снимков должен быть целым числом от 0 до 36500 дней.
+Archive Adapter Revision,Версия настройки адаптера архива
 Maximum Events Per Generation,Лимит событий в одном поколении
 Integrity Verifier,Адаптер проверки целостности
 Integrity Check Interval (Minutes),Интервал проверки целостности в минутах

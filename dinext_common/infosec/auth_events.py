@@ -4,7 +4,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 from threading import Lock
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import frappe
 from frappe import _
@@ -12,8 +12,8 @@ from frappe.sessions import Session, delete_session
 from frappe.twofactor import get_verification_method
 from frappe.utils import get_system_timezone
 
-from dinext_common.infosec.access_events import route_command, selector, suppress_response
 from dinext_common.infosec import journal
+from dinext_common.infosec.access_events import route_command, selector, suppress_response
 from dinext_common.infosec.events import digest
 from dinext_common.infosec.recorder import (
 	AuditUnavailable,
@@ -33,6 +33,18 @@ _session_adapter_installed = False
 @dataclass
 class LoginTransaction:
 	terminal_event: object | None = None
+
+
+@dataclass
+class LogoutTransaction:
+	user: str
+	sid: str
+	created: str | None
+	attempted: bool = False
+	committed: bool = False
+
+	def confirm(self):
+		self.committed = True
 
 
 class AuthenticationAuditUnavailable(frappe.AuthenticationError):
@@ -201,6 +213,17 @@ def reconcile_login_intents():
 
 
 def activity_log_inserted(doc, method=None):
+	if doc.operation == "Logout" and doc.status == "Success":
+		logout = getattr(frappe.local, "infosec_logout", None)
+		if logout and doc.user == logout.user and not logout.attempted:
+			logout.attempted = True
+			try:
+				# Native delete_session inserts this Activity Log before deleting and committing Sessions.
+				record_change(_logout_event(logout, "success"), force=True)
+				frappe.db.after_commit.add(logout.confirm)
+			except Exception:
+				pass  # The request can still finish logging out and use independent audit storage.
+		return
 	if doc.operation != "Login" or doc.status != "Failed" or not is_enabled():
 		return
 	try:
@@ -213,40 +236,42 @@ def activity_log_inserted(doc, method=None):
 
 def before_logout(login_manager):
 	session = getattr(frappe.local, "session", None)
-	if not session or session.user in {"Guest", None} or not is_enabled():
+	if not session or session.user in {"Guest", None} or not session.sid or not is_enabled():
 		return
 	from dinext_common.infosec.admin_events import forced_logout_in_progress
 
 	if forced_logout_in_progress():
 		return
-	frappe.local.infosec_logout = (session.user, session.sid, (session.data or {}).get("creation"))
+	frappe.local.infosec_logout = LogoutTransaction(session.user, session.sid, (session.data or {}).get("creation"))
 
 
-def after_request(request, response=None):
-	if logout := getattr(frappe.local, "infosec_logout", None):
-		user, sid, created = logout
-		outcome = "failure" if frappe.db.exists("Sessions", {"sid": sid}) else "success"
-		details = {"login": user}
-		if created:
-			created_time = datetime.fromisoformat(str(created))
+def _logout_event(logout, outcome):
+	details = {"login": logout.user}
+	if logout.created:
+		try:
+			created_time = datetime.fromisoformat(str(logout.created))
 			if created_time.tzinfo is None:
 				created_time = created_time.replace(tzinfo=ZoneInfo(get_system_timezone()))
 			details["started_at"] = created_time.isoformat()
+		except (ValueError, ZoneInfoNotFoundError):
+			pass
+	reference = session_reference(logout.sid)
+	return make_event(
+		"session.logout", outcome, actor=logout.user, target_type="User", target_name=logout.user,
+		source="auth", session_id=reference, details=details,
+		external_id=f"logout:{reference}" if outcome == "success" and reference else None,
+	)
+
+
+def after_request(request, response=None):
+	logout = getattr(frappe.local, "infosec_logout", None)
+	if logout and logout.attempted and not logout.committed:
 		try:
-			record_observation(
-				make_event(
-					"session.logout",
-					outcome,
-					actor=user,
-					target_type="User",
-					target_name=user,
-					source="auth",
-					session_id=session_reference(sid),
-					details=details,
-				)
-			)
-		except AuditUnavailable:
-			pass  # Logging out is still available when the audit path fails.
+			sessions = frappe.qb.DocType("Sessions")
+			active = frappe.qb.from_(sessions).select(sessions.sid).where(sessions.sid == logout.sid).limit(1).run()
+			record_observation(_logout_event(logout, "failure" if active else "success"), force=True)
+		except Exception:
+			pass  # Log out even if neither audit storage path can accept the event.
 	form = getattr(frappe.local, "form_dict", None) or {}
 	if not is_login(request.path, form) or getattr(frappe.local, "infosec_login_final", False):
 		return

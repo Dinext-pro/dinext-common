@@ -6,11 +6,16 @@ from urllib.parse import quote, urlencode
 
 import frappe
 from frappe import _
-from frappe.utils.data import get_absolute_url
+from frappe.utils.data import get_absolute_url, get_datetime
 
-from dinext_common.infosec.management import read_audit_events
+from dinext_common.infosec.deletion import SNAPSHOT
+from dinext_common.infosec.management import can_read_journal, read_audit_events
 from dinext_common.infosec.settings import ACTION_ROLES, ROLES, SETTINGS, can, current_roles, ensure_roles
-from dinext_common.setup.hub_catalog import ensure_workspace_settings, register_hub_items, register_hub_sections
+from dinext_common.setup.hub_catalog import (
+	ensure_workspace_settings,
+	register_hub_items,
+	register_hub_sections,
+)
 
 WORKSPACE = "Information Security"
 HUB_BLOCK = "Information Security Hub"
@@ -159,7 +164,7 @@ def can_open_workspace():
 
 
 def _allowed_export_streams():
-	return [stream for stream in REPORTS if can(stream)]
+	return [stream for stream in REPORTS if can_read_journal(stream)]
 
 
 @frappe.whitelist()
@@ -215,16 +220,14 @@ def hub_item_route(element_type, target):
 
 
 def _can_run_report(name):
-	target = name
+	if stream := REPORT_STREAMS.get(name):
+		return can_read_journal(stream)
 	seen = set()
 	while name and name not in seen and frappe.db.exists("Report", name):
 		seen.add(name)
 		report = frappe.get_doc("Report", name)
-		stream = REPORT_STREAMS.get(report.name)
-		if report.disabled or report.ref_doctype in EVENT_DOCTYPES or not report.is_permitted():
+		if report.disabled or report.name in REPORT_STREAMS or report.ref_doctype in EVENT_DOCTYPES or not report.is_permitted():
 			return False
-		if stream:
-			return report.name == target and can(stream) and frappe.has_permission(report.ref_doctype, "report")
 		if not report.has_permission("read"):
 			return False
 		if report.report_type != "Custom Report":
@@ -312,19 +315,32 @@ def execute_journal(stream, filters=None):
 
 def _journal_row(event, show_snapshots):
 	row = {field: event[field] for field, *_ in JOURNAL_COLUMNS if field in event}
-	details = row.get("details")
-	if isinstance(details, dict):
-		row["details"] = json.dumps(details, ensure_ascii=False, separators=(",", ":"))
-		if show_snapshots and event.get("kind") == "object.delete" and details.get("snapshot_id"):
-			row["snapshot_id"] = details["snapshot_id"]
-
 	doctype, name = event.get("target_type"), event.get("target_name")
-	if doctype and name and frappe.db.exists("DocType", doctype) and frappe.has_permission(doctype, "read"):
+	details = row.get("details")
+	if not isinstance(details, dict):
+		return row
+	row["details"] = json.dumps(details, ensure_ascii=False, separators=(",", ":"))
+
+	kind = event.get("kind")
+	if kind == "object.delete" and show_snapshots and (snapshot_id := details.get("snapshot_id")):
+		if frappe.db.exists(SNAPSHOT, {"name": snapshot_id, "target_type": doctype, "target_name": name}):
+			row["snapshot_id"] = snapshot_id
+	if (
+		kind == "object.access" and event.get("outcome") == "success" and event.get("source") in {"desk", "rest"}
+		and details.get("operation") != "delete" and (created_at := details.get("document_created_at"))
+		and doctype and name and frappe.db.exists("DocType", doctype) and frappe.has_permission(doctype, "read")
+	):
 		try:
-			if frappe.has_permission(doctype, "read", name):
-				row["target_route"] = get_absolute_url(doctype, name)
+			doc = frappe.get_doc(doctype, name)
 		except frappe.DoesNotExistError:
 			frappe.clear_last_message()
+		else:
+			try:
+				observed_creation = get_datetime(created_at)
+			except (OverflowError, ValueError):
+				return row
+			if doc.creation and get_datetime(doc.creation) == observed_creation and doc.has_permission("read"):
+				row["target_route"] = get_absolute_url(doctype, name)
 	return row
 
 

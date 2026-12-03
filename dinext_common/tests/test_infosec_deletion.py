@@ -212,3 +212,37 @@ class TestNativeAuditedDeletion(FrappeTestCase):
 		)
 		self.assertEqual(entry.outcome, "success")
 		self.assertEqual(frappe.parse_json(entry.details)["snapshot_id"], snapshot_id)
+
+	def test_journal_links_follow_the_observed_document_instance_and_snapshot_permissions(self):
+		from dinext_common.infosec import deletion, settings, workspace
+
+		title = "Audit name reuse " + uuid4().hex
+		note = frappe.get_doc({"doctype": "Note", "title": title}).insert(ignore_permissions=True)
+		read = {
+			"kind": "object.access", "outcome": "success", "source": "desk",
+			"target_type": note.doctype, "target_name": note.name,
+			"details": {"operation": "read", "document_created_at": str(note.creation)},
+		}
+		self.assertIn("target_route", workspace._journal_row(read, False))
+		legacy = {**read, "details": {"operation": "read"}}
+		self.assertNotIn("target_route", workspace._journal_row(legacy, False))
+
+		with (
+			patch.object(settings, "is_enabled", return_value=True),
+			patch.object(settings, "archives", return_value=True),
+		):
+			frappe.delete_doc(note.doctype, note.name, ignore_permissions=True)
+		snapshot_id = frappe.db.get_value(deletion.SNAPSHOT, {"target_type": note.doctype, "target_name": note.name})
+		replacement = frappe.get_doc({"doctype": note.doctype, "title": title}).insert(
+			ignore_permissions=True, set_name=note.name,
+		)
+		self.assertEqual(replacement.name, note.name)
+		self.assertNotEqual(replacement.creation, note.creation)
+		self.assertNotIn("target_route", workspace._journal_row(read, False))
+
+		deleted = {**read, "kind": "object.delete", "details": {"operation": "delete", "snapshot_id": snapshot_id}}
+		self.assertNotIn("target_route", workspace._journal_row(deleted, True))
+		self.assertEqual(workspace._journal_row(deleted, True)["snapshot_id"], snapshot_id)
+		self.assertNotIn("snapshot_id", workspace._journal_row(deleted, False))
+		frappe.db.delete(deletion.SNAPSHOT, {"name": snapshot_id})
+		self.assertNotIn("snapshot_id", workspace._journal_row(deleted, True))

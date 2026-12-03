@@ -1,9 +1,10 @@
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import frappe
+
 
 class AuditTestCase(unittest.TestCase):
 	def setUp(self):
@@ -39,16 +40,174 @@ class TestAuditPermissions(AuditTestCase):
 		])
 		with (
 			patch.object(settings, "get_settings", return_value=policy),
-			patch.object(settings, "_roles", return_value={"Project User"}),
+			patch.object(frappe.permissions, "get_roles", return_value=["Project User"]),
 		):
 			self.assertTrue(settings.matches_scope("DocType", "Project", "Synthetic", "read", user="a"))
 			self.assertFalse(settings.matches_scope("DocType", "Project", "Another", "read", user="a"))
 			self.assertFalse(settings.matches_scope("DocType", "Project", "Synthetic", "list", user="a"))
 		with (
 			patch.object(settings, "get_settings", return_value=policy),
-			patch.object(settings, "_roles", return_value={"System User"}),
+			patch.object(frappe.permissions, "get_roles", return_value=["Desk User"]),
 		):
 			self.assertFalse(settings.matches_scope("DocType", "Project", "Synthetic", "read", user="a"))
+
+	def test_saved_page_and_report_rules_match_native_navigation(self):
+		from dinext_common.infosec import settings
+		from dinext_common.infosec.access_events import request_target
+
+		for kind, name, method, parameter in (
+			("Page", "synthetic-page", "frappe.desk.desk_page.getpage", "name"),
+			("Report", "Synthetic Report", "frappe.desk.query_report.run", "report_name"),
+		):
+			target = request_target(f"/api/method/{method}", "POST", {parameter: name})
+			for target_type, target_name, operation in (
+				(name, None, "read"), (name, name, kind.lower()), (None, name, kind.lower()),
+			):
+				with self.subTest(kind=kind, target_type=target_type, target_name=target_name, operation=operation):
+					policy = SimpleNamespace(enabled=1, scope=[SimpleNamespace(
+						target_kind=kind, target_type=target_type, target_name=target_name, operation=operation, role=None,
+					)])
+					with patch.object(settings, "get_settings", return_value=policy):
+						self.assertTrue(settings.matches_scope(target.kind, target.type, target.name, target.operation))
+						self.assertFalse(settings.matches_scope(kind, "Another", None, "read"))
+						self.assertFalse(settings.matches_scope(kind, name, None, "export"))
+
+	def test_scope_accepts_native_automatic_roles_without_granting_audit_actions(self):
+		from dinext_common.infosec import settings
+
+		rule = SimpleNamespace(target_kind="DocType", target_type="Project", target_name=None, operation="read")
+		policy = SimpleNamespace(enabled=1, scope=[rule])
+		with (
+			patch.object(settings, "get_settings", return_value=policy),
+			patch.object(settings, "_roles", return_value=set()),
+			patch.object(frappe.permissions, "get_roles", side_effect={
+				"desk@example.invalid": ["All", "Guest", "Desk User"],
+				"web@example.invalid": ["All", "Guest"],
+				"Guest": ["Guest"],
+			}.__getitem__),
+		):
+			rule.role = "All"
+			self.assertTrue(settings.matches_scope("DocType", "Project", "Example", "read", user="web@example.invalid"))
+			self.assertFalse(settings.matches_scope("DocType", "Project", "Example", "read", user="Guest"))
+			rule.role = "Desk User"
+			self.assertTrue(settings.matches_scope("DocType", "Project", "Example", "read", user="desk@example.invalid"))
+			self.assertFalse(settings.matches_scope("DocType", "Project", "Example", "read", user="web@example.invalid"))
+			self.assertFalse(settings.can("workspace", "desk@example.invalid"))
+			self.assertFalse(settings.can("policy", "desk@example.invalid"))
+
+	def test_scope_accepts_an_existing_report_named_in_the_legacy_field(self):
+		from dinext_common.infosec import settings
+
+		rule = SimpleNamespace(
+			target_kind="Report", application=None, target_type=None, target_name="Synthetic Report",
+			operation="report", role=None,
+		)
+		with patch.object(frappe, "db", SimpleNamespace(exists=lambda kind, name: (kind, name) == ("Report", "Synthetic Report"))):
+			settings._validate_scope(SimpleNamespace(scope=[rule]))
+			rule.target_name = "Missing report"
+			with self.assertRaises(frappe.ValidationError):
+				settings._validate_scope(SimpleNamespace(scope=[rule]))
+
+	def test_scope_metadata_is_unavailable_without_policy_role_and_settings_write(self):
+		from dinext_common.infosec import settings
+
+		for has_role, can_write in ((False, True), (True, False)):
+			with (
+				self.subTest(has_role=has_role, can_write=can_write),
+				patch.object(settings, "can", return_value=has_role),
+				patch.object(frappe, "has_permission", return_value=can_write),
+				patch.object(frappe, "get_all", side_effect=AssertionError("Unauthorized metadata query")),
+				self.assertRaises(frappe.PermissionError),
+			):
+				settings.search_scope_metadata("Role", "Synthetic")
+
+	def test_scope_metadata_filters_reports_by_reference_permission_and_effective_report_roles(self):
+		from dinext_common.infosec import settings
+
+		reports = (
+			frappe._dict(name="Visible report", ref_doctype="Synthetic Project", report_type="Report Builder"),
+			frappe._dict(name="Reassigned report", ref_doctype="Synthetic Project", report_type="Report Builder"),
+			frappe._dict(name="Unpermitted source", ref_doctype="Private Object", report_type="Report Builder"),
+		)
+
+		def metadata(doctype, *, filters, **kwargs):
+			if doctype == "Module Def" and filters == {"app_name": "test_app"}:
+				return ["Synthetic"]
+			if doctype == "Report" and filters.get("module") == ["in", ["Synthetic"]]:
+				return reports
+			if doctype == "Has Role" and filters.get("parenttype") == "Report":
+				return ["Synthetic Reader"]
+			self.fail(f"Unexpected scope metadata lookup for {doctype}: {filters}")
+
+		with (
+			patch.object(settings, "can", return_value=True),
+			patch.object(frappe, "has_permission", return_value=True),
+			patch.object(frappe, "get_installed_apps", return_value=["test_app"]),
+			patch.object(frappe, "db", SimpleNamespace(exists=Mock(return_value=True))),
+			patch.object(frappe, "get_all", side_effect=metadata),
+			patch.object(frappe.permissions, "get_all_perms", return_value=[
+				frappe._dict(parent="Synthetic Project", permlevel=0, docstatus=0, report=1),
+				frappe._dict(parent="Private Object", permlevel=0, docstatus=0, report=0),
+			]),
+			patch("frappe.core.doctype.custom_role.custom_role.get_custom_allowed_roles", side_effect=(
+				lambda kind, name: ["System Manager"] if (kind, name) == ("report", "Reassigned report") else []
+			)),
+		):
+			self.assertEqual(settings.search_scope_metadata(
+				"Report", "", filters={"application": "test_app", "role": "Synthetic Reader"},
+			), [("Visible report",)])
+			self.assertEqual(settings.search_scope_metadata(
+				"Report", "", filters={"application": "test_app", "role": "Synthetic Reader"}, as_autocomplete=True,
+			), ["Visible report"])
+
+	def test_scope_metadata_rejects_a_target_kind_outside_the_settings_allowlist(self):
+		from dinext_common.infosec import settings
+
+		with (
+			patch.object(settings, "can", return_value=True),
+			patch.object(frappe, "has_permission", return_value=True),
+			patch.object(frappe, "get_all", side_effect=AssertionError("Unexpected metadata query")),
+		):
+			self.assertEqual(settings.search_scope_metadata("User", ""), [])
+
+	def test_scope_metadata_ignores_invalid_optional_filters(self):
+		from dinext_common.infosec import settings
+
+		with (
+			patch.object(settings, "can", return_value=True),
+			patch.object(frappe, "has_permission", return_value=True),
+			patch.object(frappe, "get_all", side_effect=AssertionError("Unexpected metadata query")),
+		):
+			self.assertEqual(settings.search_scope_metadata("Report", "", filters="{"), [])
+			self.assertEqual(settings.search_scope_metadata("Report", "", filters="[]"), [])
+			self.assertEqual(settings.search_scope_metadata("Report", "", filters={"application": []}), [])
+
+	def test_invalid_custom_report_references_do_not_hide_other_report_suggestions(self):
+		from dinext_common.infosec import settings
+
+		cycle = frappe._dict(name="Cycle", report_type="Custom Report", reference_report="Cycle")
+		missing = frappe._dict(name="Missing", report_type="Custom Report", reference_report="Removed")
+		valid = frappe._dict(name="Visible", report_type="Report Builder", ref_doctype="Synthetic Project")
+		valid_custom = frappe._dict(name="Saved", report_type="Custom Report", reference_report="Visible")
+		metadata = {report.name: report for report in (cycle, missing, valid, valid_custom)}
+
+		with (
+			patch.object(settings, "can", return_value=True),
+			patch.object(frappe, "has_permission", return_value=True),
+			patch.object(frappe, "db", SimpleNamespace(
+				exists=Mock(return_value=True), get_value=lambda doctype, name, *args, **kwargs: metadata.get(name),
+			)),
+			patch.object(frappe, "get_all", side_effect=lambda doctype, **kwargs: (
+				[cycle, missing, valid, valid_custom] if doctype == "Report" else ["Synthetic Reader"]
+			)),
+			patch.object(frappe.permissions, "get_all_perms", return_value=[
+				frappe._dict(parent="Synthetic Project", permlevel=0, docstatus=0, report=1),
+			]),
+			patch("frappe.core.doctype.custom_role.custom_role.get_custom_allowed_roles", return_value=[]),
+		):
+			self.assertEqual(settings.search_scope_metadata("Report", "", filters={"role": "Synthetic Reader"}), [
+				("Visible",), ("Saved",),
+			])
 
 	def test_revoked_stream_role_audits_and_rejects_before_loading_data(self):
 		from dinext_common.infosec import management
@@ -71,6 +230,10 @@ class TestAuditPermissions(AuditTestCase):
 			patch.object(
 				management.settings, "can", side_effect=lambda action: action in {"export", "administrative"},
 			),
+			patch.object(frappe, "get_doc", return_value=SimpleNamespace(
+				disabled=0, ref_doctype="Report", is_permitted=lambda: True,
+			)),
+			patch.object(frappe, "has_permission", return_value=True),
 			patch.object(management.journal, "read_page", return_value={"rows": [], "next_cursor": None}),
 			patch.object(management, "record_observation", side_effect=AuditUnavailable),
 			self.assertRaises(AuditUnavailable),
@@ -92,8 +255,78 @@ class TestAuditPermissions(AuditTestCase):
 		self.assertEqual([(event.kind, event.outcome) for event in events], [("journal.export", "denied")])
 		self.assertEqual(events[0].details["stream"], "administrative")
 
+	def test_native_report_permissions_apply_to_journal_read_and_export(self):
+		from dinext_common.infosec import management
+		from dinext_common.infosec.workspace import REPORTS
+
+		for read in (management.read_audit_events, management.export_audit_events):
+			for disabled, report_role, report_permission in ((1, True, True), (0, False, True), (0, True, False)):
+				with (
+					self.subTest(read=read.__name__, disabled=disabled, report_role=report_role, report_permission=report_permission),
+					patch.object(management.settings, "can", return_value=True),
+					patch.object(frappe, "get_doc", return_value=SimpleNamespace(
+						disabled=disabled, ref_doctype="Report", is_permitted=lambda: report_role,
+					)) as load,
+					patch.object(frappe, "has_permission", return_value=report_permission),
+					patch.object(management.journal, "read_page") as read_page,
+					patch.object(management, "record_observation") as record,
+				):
+					with self.assertRaises(frappe.PermissionError):
+						read("application")
+					load.assert_called_once_with("Report", REPORTS["application"])
+					read_page.assert_not_called()
+					record.assert_called_once()
+					self.assertEqual(record.call_args.args[0].outcome, "denied")
+
 
 class TestAuditMaintenance(AuditTestCase):
+	def test_rotation_retry_does_not_mark_the_successor_as_pending(self):
+		from dinext_common.infosec import management
+
+		with (
+			patch.object(management, "authorize"),
+			patch.object(management.settings, "get_settings", return_value=SimpleNamespace(archive_adapter="synthetic")),
+			patch.object(management.journal, "generation_state", return_value={"name": "sealed-generation"}),
+			patch.object(management.rotation, "seal_generation", return_value={"generation": "successor", "status": "open"}),
+			patch.object(management, "record_change") as change,
+			patch.object(management, "record_observation") as observe,
+		):
+			self.assertEqual(management.request_rotation("application", "retry")["generation"], "successor")
+		change.assert_not_called()
+		event = observe.call_args.args[0]
+		self.assertEqual(event.details["generation"], "sealed-generation")
+		self.assertEqual(event.details["phase"], "generation_advanced")
+
+	def test_snapshot_retention_changes_are_included_in_the_policy_event(self):
+		from dinext_common.infosec import settings
+		from dinext_common.infosec.events import clean_details, event_definition
+
+		before = settings.policy_values(frappe._dict(snapshot_retention_days=0))
+		after = settings.policy_values(frappe._dict(snapshot_retention_days=90))
+		_, fields = event_definition("policy.change")
+		details = clean_details({"changes": [
+			{"field": field, "before": before[field], "after": value}
+			for field, value in after.items() if before[field] != value
+		]}, fields)
+		self.assertEqual(details["changes"], [{"field": "snapshot_retention_days", "before": 0, "after": 90}])
+
+	def test_snapshot_retention_accepts_an_empty_value_or_whole_days(self):
+		from dinext_common.infosec import management, settings
+
+		doc = frappe._dict(
+			retention_days=180, generation_max_events=5000, integrity_interval_minutes=60,
+			scope=[], archive_doctypes=[], sources=[], event_types=[],
+		)
+		with patch.object(management, "authorize"), patch.object(frappe, "get_hooks", return_value={}):
+			for value in (None, "", 0, "90", 36500):
+				with self.subTest(value=value):
+					doc.snapshot_retention_days = value
+					settings.validate_settings(doc)
+			for value in (-1, 1.5, "invalid", 36501):
+				with self.subTest(value=value), self.assertRaises(frappe.ValidationError):
+					doc.snapshot_retention_days = value
+					settings.validate_settings(doc)
+
 	def test_invalid_archive_acknowledgments_do_not_confirm_data(self):
 		from dinext_common.infosec import rotation
 
@@ -188,6 +421,94 @@ class TestAuditMaintenanceSite(unittest.TestCase):
 		rotation.purge_retained_generations(180, now=now)
 		states = [frappe.db.get_value(self.journal.GENERATION, name, "status") for name in names]
 		self.assertEqual(states, ["Expired", "Archived", "Archived", "Sealed"])
+
+	def test_snapshot_retention_uses_its_own_policy_and_utc_cutoff(self):
+		from datetime import datetime, timedelta, timezone
+		from uuid import uuid4
+
+		from dinext_common.infosec import deletion, rotation, settings
+
+		now = datetime(2001, 6, 30, 19, 30, tzinfo=timezone.utc)
+		cutoff = now - timedelta(days=90)
+		names = [f"synthetic-{uuid4().hex}" for _ in range(3)]
+		for name, age in zip(names, (-1, 0, 1), strict=True):
+			self.journal.insert_row(deletion.SNAPSHOT, name, {
+				"deleted_at": self.journal._db_time(cutoff + timedelta(microseconds=age)),
+			})
+
+		def remaining():
+			return [name for name in names if frappe.db.exists(deletion.SNAPSHOT, name)]
+
+		frappe.db.delete("Singles", {"doctype": settings.SETTINGS, "field": "snapshot_retention_days"})
+		rotation._purge_snapshots(0, now)
+		self.assertEqual(remaining(), names)
+
+		frappe.db.set_single_value(settings.SETTINGS, "snapshot_retention_days", 0, update_modified=False)
+		rotation._purge_snapshots(0, now)
+		self.assertEqual(remaining(), names)
+
+		frappe.db.set_single_value(settings.SETTINGS, "snapshot_retention_days", 180, update_modified=False)
+		rotation._purge_snapshots(90, now)
+		self.assertEqual(remaining(), names)
+
+		frappe.db.set_single_value(settings.SETTINGS, "snapshot_retention_days", 90, update_modified=False)
+		with (
+			patch.object(rotation, "utc_now", return_value=now),
+			patch.object(rotation, "_maintain_stream"),
+			patch.object(rotation, "purge_retained_generations"),
+			patch.object(rotation, "check_integrity"),
+			patch.object(rotation, "collect"),
+			patch.object(rotation, "replay_reserve"),
+		):
+			rotation.maintain_audit()
+		self.assertEqual(remaining(), names[1:])
+
+	def test_rotation_request_changes_only_the_pending_adapter_and_ignores_old_attempts(self):
+		from dinext_common.infosec import management, rotation, settings
+
+		stream = "application"
+		original = self.journal.generation_state(stream)
+		if original["status"] != "Open":
+			self.skipTest("Requires a synthetic site with an open application journal")
+		rotation.seal_generation(stream, "Administrator", "original seal", "retired")
+		retired = self.journal.generation_state(stream)
+		records = rotation._records(retired)
+		manifest = rotation._manifest(retired, records)
+		with patch.object(settings, "adapter", side_effect=frappe.ValidationError):
+			self.assertFalse(rotation._archive(stream))
+		self.assertEqual(rotation.status(stream)["status"], "archive_unavailable")
+
+		def replacement(payload, rows):
+			self.assertEqual(payload, manifest)
+			self.assertEqual(rows, records)
+			return {"count": payload["count"], "digest": payload["digest"], "receipt": "replacement-receipt"}
+
+		policy = SimpleNamespace(archive_adapter="replacement")
+		with (
+			patch.object(settings, "get_settings", return_value=policy),
+			patch.object(settings, "can", side_effect=lambda action: action == "rotation"),
+			patch.object(settings, "adapter", return_value=replacement),
+		):
+			state = management.request_rotation(stream, "use the approved replacement")
+			self.assertEqual((state["generation"], state["status"]), (original["name"], "sealed"))
+			self.assertEqual(self.journal.generation_state(stream)["archive_adapter"], "replacement")
+			rotation._archive_failed(retired, "archive_unavailable")
+			rotation._confirm_archive(retired, manifest, "delayed-receipt")
+			self.assertEqual(rotation.status(stream)["status"], "sealed")
+
+			policy.archive_adapter = "retired"
+			management.request_rotation(stream, "retry with the restored original adapter")
+			rotation._archive_failed(retired, "archive_unavailable")
+			self.assertFalse(rotation._confirm_archive(retired, manifest, "superseded-receipt"))
+			self.assertEqual(rotation.status(stream)["status"], "sealed")
+
+			policy.archive_adapter = "replacement"
+			management.request_rotation(stream, "switch back to the replacement")
+			self.assertTrue(rotation._archive(stream))
+
+		state = rotation.status(stream)
+		self.assertEqual(state["archived_generation"], original["name"])
+		self.assertEqual(state["receipt"], "replacement-receipt")
 
 	def test_collector_retries_the_original_identifier_after_outage(self):
 		from uuid import uuid4

@@ -6,6 +6,7 @@ from frappe.desk import query_report
 from frappe.email.doctype.auto_email_report.auto_email_report import AutoEmailReport
 
 from dinext_common.infosec import journal
+from dinext_common.infosec.access_events import request_target, route_command, selector
 from dinext_common.infosec.management import authorize
 from dinext_common.infosec.recorder import make_event, record_observation
 from dinext_common.infosec.workspace import EVENT_DOCTYPES, REPORT_STREAMS, check_desktop_page_access
@@ -202,7 +203,6 @@ def deny_raw_query(user=None, doctype=None):
 
 def guard_native_storage():
 	"""Protect native HTTP reads on supported Frappe versions with legacy permission hooks."""
-	from dinext_common.infosec.access_events import request_target, route_command, selector
 	from dinext_common.infosec.output_events import output_target
 
 	request = getattr(frappe.local, "request", None)
@@ -228,7 +228,7 @@ def guard_native_route():
 	request = getattr(frappe.local, "request", None)
 	if not request or request.method == "OPTIONS":
 		return
-	method = frappe.form_dict.get("cmd") or request.path.rsplit("/", 1)[-1]
+	method = route_command(request.path, frappe.form_dict)
 	hooks = frappe.get_hooks("override_whitelisted_methods", {})
 	export = "frappe.desk.query_report.export_query"
 	desktop_page = "frappe.desk.desktop.get_desktop_page"
@@ -243,7 +243,7 @@ def guard_native_route():
 def set_private_response_headers(request, response=None):
 	if response is None:
 		return
-	method = frappe.form_dict.get("cmd") or request.path.rsplit("/", 1)[-1]
+	method = route_command(request.path, getattr(frappe.local, "form_dict", None) or {}) or ""
 	if getattr(frappe.local, "audit_private_response", False) or method.startswith(
 		"dinext_common.infosec.management."
 	):

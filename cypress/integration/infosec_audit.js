@@ -25,8 +25,10 @@ describe("Information Security native auditing", () => {
 			expect(own.some((row) => row.kind === "session.login" && row.outcome === "denied" && row.details.login === data.actor)).to.eq(true);
 			const success = own.find((row) => row.kind === "session.login" && row.outcome === "success");
 			expect(success?.session_id).to.match(/^[a-f0-9]+$/);
-			const logout = own.find((row) => row.kind === "session.logout" && row.session_id === success.session_id);
-			expect(logout?.details.started_at).to.be.a("string");
+			const logout = own.filter((row) => row.kind === "session.logout" && row.session_id === success.session_id);
+			expect(logout).to.have.length(1);
+			expect(logout[0].outcome).to.eq("success");
+			expect(logout[0].details.started_at).to.be.a("string");
 		});
 	});
 
@@ -49,7 +51,10 @@ describe("Information Security native auditing", () => {
 			for (const [actor, channel, outcome] of [
 				[data.actor, "desk", "success"], [data.actor, "rest", "success"], [data.ordinary, "rest", "denied"],
 			]) {
-				expect(own.some((row) => row.actor === actor && row.details.channel === channel && row.outcome === outcome)).to.eq(true);
+				const event = own.find((row) => row.actor === actor && row.details.channel === channel && row.outcome === outcome);
+				expect(event).to.exist;
+				if (outcome === "success") expect(event.details.document_created_at).to.be.a("string");
+				else expect(event.details.document_created_at).to.be.undefined;
 			}
 		});
 	});

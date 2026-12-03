@@ -127,6 +127,7 @@ app_include_js = [
     "/assets/dinext_common/js/workflow_scenarios.js?v=20261128-1",
     "/assets/dinext_common/js/workflow_approval.js?v=20261128-1",
     "/assets/dinext_common/js/infosec-form-audit.js",
+    "/assets/dinext_common/js/infosec-report-pdf.js",
 ]
 
 # Expose site_config flags to Desk bootinfo
@@ -415,6 +416,9 @@ get_changelog_feed = "dinext_common.changelog_feed.get_feed"
 # ------------------------------
 #
 override_whitelisted_methods = {
+	"frappe.utils.print_format.report_to_pdf": "dinext_common.infosec.output_events.report_to_pdf",
+	"frappe.utils.print_format.download_multi_pdf": "dinext_common.infosec.output_events.download_multi_pdf",
+	"frappe.utils.print_format.download_multi_pdf_async": "dinext_common.infosec.output_events.download_multi_pdf_async",
 	"frappe.desk.doctype.dashboard_chart.dashboard_chart.get": "dinext_common.infosec.report_access.get_dashboard_chart",
 	"frappe.desk.query_report.run": "dinext_common.infosec.report_access.run",
 	"frappe.desk.query_report.get_script": "dinext_common.infosec.report_access.get_script",

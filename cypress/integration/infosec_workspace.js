@@ -211,4 +211,37 @@ describe("Information Security workspace", () => {
 			cy.window().should((win) => expect(win.frappe.get_route()).to.include(fixture.custom_doctype));
 		}
 	});
+
+	it("REV-02 suggests available targets from metadata using the selected role", () => {
+		const metadata = "dinext_common.infosec.settings.search_scope_metadata";
+		const scope = '[data-fieldname="scope"]';
+		const row = `${scope} .grid-row-open .form-in-grid`;
+		const rotationRole = "Information Security Archive Operator";
+		const application = "dinext_common";
+		const target = "audit-rotation";
+
+		login("ordinary");
+		cy.openDesk("/app/dinext");
+		denied(metadata, { doctype: "Role", txt: rotationRole });
+
+		login("policy");
+		openWorkspace();
+		cy.contains(card, "Information Security Settings").click();
+		cy.get(`${scope} .grid-add-row`).click();
+		cy.get(`${scope} .data-row .btn-open-row`).last().click();
+		cy.get(`${row} select[data-fieldname="target_kind"]`).select("Page");
+		cy.get(`${row} input[data-fieldname="application"]`).type(application);
+		cy.contains(`${row} [data-fieldname="application"] .awesomplete li`, application).click();
+		cy.get(`${row} input[data-fieldname="role"]`).type(rotationRole);
+		cy.contains(`${row} [data-fieldname="role"] [role="option"]`, rotationRole).click();
+		cy.get(`${row} input[data-fieldname="target_type"]`).type(target);
+		cy.contains(`${row} [data-fieldname="target_type"] .awesomplete li`, target).click();
+		cy.window().should((win) => {
+			const rule = win.cur_frm.doc.scope.at(-1);
+			expect(rule).to.include({ target_kind: "Page", application, role: rotationRole, target_type: target });
+		});
+		cy.call(metadata, {
+			doctype: "Page", txt: target, filters: { application, role: "Information Security Policy Manager" },
+		}).its("body.message").should("deep.equal", []);
+	});
 });

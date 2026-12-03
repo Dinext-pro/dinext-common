@@ -2,8 +2,9 @@ import hashlib
 import hmac
 import json
 import os
-from socket import gethostname
 from pathlib import Path
+from socket import gethostname
+from stat import S_ISREG
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
@@ -79,9 +80,26 @@ def make_event(
 	return validate(event)
 
 
+def _configured_spool_path():
+	config = getattr(frappe.local, "conf", None)
+	configured = getattr(config, "information_security_spool_path", None)
+	return Path(configured) if configured else None
+
+
 def _spool_path():
-	configured = getattr(frappe.conf, "information_security_spool_path", None)
-	return Path(configured) if configured else Path(frappe.get_site_path("private", "audit-intake"))
+	configured = _configured_spool_path()
+	if configured is None:
+		return Path(frappe.get_site_path("private", "audit-intake"))
+	site = getattr(frappe.local, "site", None)
+	if not site:
+		raise AuditUnavailable(_("Audit storage is unavailable."))
+	return configured / f"site-{hashlib.sha256(site.encode()).hexdigest()}"
+
+
+def _reserve_paths():
+	path = _spool_path()
+	legacy = _configured_spool_path()
+	return (path, legacy) if legacy is not None and legacy != path else (path,)
 
 
 def _fsync_directory(path):
@@ -92,26 +110,40 @@ def _fsync_directory(path):
 		os.close(fd)
 
 
-def _from_reserve(path):
-	with path.open("r", encoding="utf-8") as content:
-		data = json.load(content)
-	event = validate(
-		AuditEvent(**(data | {
-			"occurred_at": utc(data["occurred_at"]), "received_at": utc(data["received_at"]),
-		})), replay=True
-	)
-	if path.name != event.event_id + ".json":
-		raise AuditUnavailable(_("An audit reserve entry has an invalid identifier."))
-	return event
+def _from_reserve(path, site):
+	if not S_ISREG(path.lstat().st_mode):
+		raise AuditUnavailable(_("Audit storage is unavailable."))
+	try:
+		with path.open("r", encoding="utf-8") as content:
+			data = json.load(content)
+		if not isinstance(data, dict):
+			raise ValueError
+		if data.get("site") != site:
+			return None
+		event = validate(
+			AuditEvent(**(data | {
+				"occurred_at": utc(data["occurred_at"]), "received_at": utc(data["received_at"]),
+			})), replay=True
+		)
+		if path.name == event.event_id + ".json":
+			return event
+	except (KeyError, RecursionError, TypeError, ValueError, frappe.ValidationError):
+		pass
+	raise AuditUnavailable(_("Audit storage is unavailable.")) from None
 
 
 def reserve_event(event_id):
 	if not isinstance(event_id, str) or not EVENT_ID.fullmatch(event_id):
 		return None
-	try:
-		return _from_reserve(_spool_path() / (event_id + ".json"))
-	except FileNotFoundError:
-		return None
+	site = getattr(frappe.local, "site", None)
+	for path in _reserve_paths():
+		try:
+			event = _from_reserve(path / (event_id + ".json"), site)
+		except FileNotFoundError:
+			continue
+		if event is not None:
+			return event
+	return None
 
 
 def _prior_reserve_event(event):
@@ -125,13 +157,13 @@ def _prior_reserve_event(event):
 
 
 def _write_reserve(event):
-	path = _spool_path()
-	try:
-		path.mkdir(mode=0o700)
-	except FileExistsError:
-		pass
-	else:
-		_fsync_directory(path.parent)
+	site = getattr(frappe.local, "site", None)
+	if event.site != site:
+		raise AuditUnavailable(_("Audit storage is unavailable."))
+	path, *legacy = _reserve_paths()
+	for parent in legacy:
+		parent.mkdir(mode=0o700, exist_ok=True)
+	path.mkdir(mode=0o700, exist_ok=True)
 	destination = path / (event.event_id + ".json")
 	with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path, prefix=".audit-", delete=False) as stage:
 		temporary = Path(stage.name)
@@ -142,12 +174,15 @@ def _write_reserve(event):
 			try:
 				os.link(temporary, destination)
 			except FileExistsError:
-				prior = _from_reserve(destination)
-				if prior.fingerprint != event.fingerprint:
+				prior = _from_reserve(destination, site)
+				if prior is None or prior.fingerprint != event.fingerprint:
 					raise AuditConflict(_("Conflicting audit event identifier.")) from None
-			_fsync_directory(path)
 		finally:
 			temporary.unlink(missing_ok=True)
+	_fsync_directory(path)
+	_fsync_directory(path.parent)
+	for parent in legacy:
+		_fsync_directory(parent.parent)
 
 
 def _write_independently(event):
@@ -193,20 +228,38 @@ def record_observation(event, *, force=False):
 
 
 def replay_reserve(*, limit=250):
-	path = _spool_path()
-	count = 0
-	for entry in sorted(path.glob("*.json"))[:limit]:
+	if limit <= 0:
+		return 0
+	site = getattr(frappe.local, "site", None)
+	recovered = 0
+	for path in _reserve_paths():
+		cleaned = False
 		try:
-			event = _from_reserve(entry)
-		except FileNotFoundError:
-			continue
-		try:
-			_write_independently(event)
-		except AuditConflict:
-			frappe.logger("information_security").error("Audit reserve identifier conflict")
-			continue
-		entry.unlink(missing_ok=True)
-		count += 1
-	if count:
-		_fsync_directory(path)
-	return count
+			for entry in sorted(path.glob("*.json")):
+				try:
+					event = _from_reserve(entry, site)
+				except FileNotFoundError:
+					continue
+				except (AuditUnavailable, OSError):
+					frappe.logger("information_security").error("An audit reserve entry could not be read")
+					continue
+				if event is None:
+					continue
+				try:
+					_write_independently(event)
+				except AuditConflict:
+					frappe.logger("information_security").error("Audit reserve identifier conflict")
+					continue
+				try:
+					entry.unlink(missing_ok=True)
+				except OSError:
+					frappe.logger("information_security").error("An audit reserve entry could not be removed")
+					continue
+				cleaned = True
+				recovered += 1
+				if recovered >= limit:
+					return recovered
+		finally:
+			if cleaned:
+				_fsync_directory(path)
+	return recovered

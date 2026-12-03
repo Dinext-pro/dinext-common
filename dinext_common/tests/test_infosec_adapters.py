@@ -3,11 +3,34 @@
 
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
+import frappe
+
 
 class TestStandardAuditAdapters(TestCase):
+	def test_authorized_external_event_preserves_retryable_storage_error(self):
+		from dinext_common.infosec import external_events
+		from dinext_common.infosec.recorder import AuditUnavailable
+
+		payload = {
+			"source_id": "synthetic-provider", "event_id": "health-1", "kind": "source.health",
+			"outcome": "success", "occurred_at": "2026-12-03T08:30:00+00:00",
+		}
+		source = SimpleNamespace(source_id="synthetic-provider", allowed_kinds="source.health", workstation_id=None)
+		with (
+			patch.object(frappe.local, "session", frappe._dict(user="source@example.invalid"), create=True),
+			patch.object(frappe.local, "flags", frappe._dict(in_test=True), create=True),
+			patch.object(external_events, "get_external_source", return_value=source),
+			patch.object(external_events, "record_observation", side_effect=AuditUnavailable) as record,
+		):
+			with self.assertRaises(AuditUnavailable) as error:
+				external_events.ingest_external_event(payload)
+		self.assertEqual(error.exception.http_status_code, 503)
+		self.assertTrue(record.call_args.kwargs["force"])
+
 	def test_archive_is_durable_by_identity_and_cannot_be_replaced(self):
 		from dinext_common.infosec import adapters, events
 

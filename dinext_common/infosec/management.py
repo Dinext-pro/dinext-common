@@ -22,14 +22,29 @@ def _event(action, outcome, *, target_type=None, target_name=None, **details):
 	)
 
 
+def can_read_journal(stream):
+	from dinext_common.infosec.workspace import REPORTS
+
+	if not settings.can(stream):
+		return False
+	try:
+		report = frappe.get_doc("Report", REPORTS[stream])
+	except frappe.DoesNotExistError:
+		frappe.clear_last_message()
+		return False
+	return not report.disabled and report.is_permitted() and frappe.has_permission(report.ref_doctype, "report")
+
+
 def authorize(action, *, target_type=None, target_name=None, stream=None):
-	if not settings.can(action) or (action == "export" and stream is not None and not settings.can(stream)):
-		if action in _ACCESS_KIND:
-			details = {"stream": stream} if stream is not None else {}
-			record_observation(_event(
-				action, "denied", target_type=target_type, target_name=target_name, **details,
-			), force=True)
-		raise frappe.PermissionError(_("You do not have permission for this audit operation."))
+	permitted = can_read_journal(action) if action in STREAMS else settings.can(action)
+	if permitted and (action != "export" or stream is None or can_read_journal(stream)):
+		return
+	if action in _ACCESS_KIND:
+		details = {"stream": stream} if stream is not None else {}
+		record_observation(_event(
+			action, "denied", target_type=target_type, target_name=target_name, **details,
+		), force=True)
+	raise frappe.PermissionError(_("You do not have permission for this audit operation."))
 
 
 def _journal_page(action, stream, filters, cursor):
@@ -75,12 +90,26 @@ def request_rotation(stream: str, reason: str) -> rotation.RotationStatus:
 		), force=True)
 		raise frappe.ValidationError(_("Configure a registered audit archive adapter before rotating a journal."))
 	expected = journal.generation_state(stream)["name"]
-	state = rotation.seal_generation(
-		stream, settings.current_user(), reason, policy.archive_adapter, expected_generation=expected,
-	)
+	try:
+		state = rotation.seal_generation(
+			stream, settings.current_user(), reason, policy.archive_adapter,
+			expected_generation=expected, replace_adapter=True,
+		)
+	except frappe.ValidationError:
+		record_observation(_event(
+			"rotation", "failure", target_type=journal.JOURNALS[stream], stream=stream,
+			phase="archive_unavailable", generation=expected, archive_adapter=policy.archive_adapter,
+		), force=True)
+		raise
+	if state["generation"] != expected:
+		record_observation(_event(
+			"rotation", "success", target_type=journal.JOURNALS[stream], stream=stream,
+			phase="generation_advanced", generation=expected, reason=reason,
+		), force=True)
+		return state
 	record_change(_event(
 		"rotation", "pending", target_type=journal.JOURNALS[stream], stream=stream, reason=reason,
-		generation=state["generation"],
+		generation=state["generation"], archive_adapter=policy.archive_adapter,
 	), force=True)
 	return state
 
