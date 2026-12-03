@@ -215,7 +215,7 @@ describe("Information Security workspace", () => {
 	it("REV-02 suggests available targets from metadata using the selected role", () => {
 		const metadata = "dinext_common.infosec.settings.search_scope_metadata";
 		const scope = '[data-fieldname="scope"]';
-		const row = `${scope} .grid-row-open .form-in-grid`;
+		const row = `${scope} .form-in-grid:visible`;
 		const rotationRole = "Information Security Archive Operator";
 		const application = "dinext_common";
 		const target = "audit-rotation";
@@ -228,8 +228,11 @@ describe("Information Security workspace", () => {
 		openWorkspace();
 		cy.contains(card, "Information Security Settings").click();
 		cy.get(`${scope} .grid-add-row`).click();
-		cy.get(`${scope} .data-row .btn-open-row`).last().click();
-		cy.get(`${row} select[data-fieldname="target_kind"]`).select("Page");
+		cy.window().then((win) => {
+			const editor = win.cur_frm.fields_dict.scope.grid.get_row(-1);
+			editor.toggle_view(true);
+			return win.frappe.model.set_value(editor.doc.doctype, editor.doc.name, "target_kind", "Page");
+		});
 		cy.get(`${row} input[data-fieldname="application"]`).type(application);
 		cy.contains(`${row} [data-fieldname="application"] .awesomplete li`, application).click();
 		cy.get(`${row} input[data-fieldname="role"]`).type(rotationRole);

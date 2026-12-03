@@ -5,6 +5,7 @@ from datetime import timedelta
 
 import frappe
 from frappe import defaults, sessions, share
+from frappe.desk.doctype.form_tour.form_tour import get_onboarding_ui_tours
 
 from dinext_common.infosec import journal, settings, workspace
 from dinext_common.infosec.recorder import make_event
@@ -88,10 +89,19 @@ def cleanup():
 	_guard()
 	_cleanup_customization()
 	frappe.db.delete("Prepared Report", {"name": PREPARED})
+	frappe.db.commit()
 	for user in USERS.values():
-		if frappe.db.exists("User", user):
-			sessions.clear_sessions(user=user, force=True)
-			frappe.delete_doc("User", user, force=True, ignore_permissions=True)
+		for attempt in range(2):
+			try:
+				if frappe.db.exists("User", user):
+					sessions.clear_sessions(user=user, force=True)
+					frappe.delete_doc("User", user, force=True, ignore_permissions=True)
+					frappe.db.commit()
+				break
+			except (frappe.QueryTimeoutError, frappe.QueryDeadlockError):
+				frappe.db.rollback()
+				if attempt:
+					raise
 		frappe.clear_cache(user=user)
 	for doctype, name in [("Role Profile", ROLE_PROFILE), ("Report", CLIENT_REPORT), ("DocType", CUSTOM_DOCTYPE)]:
 		if frappe.db.exists(doctype, name):
@@ -149,11 +159,14 @@ def _seed_events():
 def seed():
 	_guard()
 	cleanup()
+	completed_tours = frappe.as_json({name: {"is_complete": True} for name, _ in get_onboarding_ui_tours()})
 	for key, user in USERS.items():
 		_ensure_user(user, f"Audit Workspace {key.title()}", ["Desk User", *USER_ROLES[key]])
+		preferences = {"onboarding_status": completed_tours}
 		if key == "russian":
-			frappe.db.set_value("User", user, "language", "ru")
-			frappe.clear_cache(user=user)
+			preferences["language"] = "ru"
+		frappe.db.set_value("User", user, preferences)
+		frappe.clear_cache(user=user)
 
 	lifecycle = _seed_events()
 	frappe.get_doc({

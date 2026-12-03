@@ -5,12 +5,12 @@ describe("Information Security native auditing", () => {
 	let data;
 
 	before(() => {
-		cy.task("infosecAuditSeed", null, { log: false }).then((fixture) => {
+		cy.task("infosecAuditSeed", null, { log: false, timeout: 180000 }).then((fixture) => {
 			data = fixture;
 		});
 	});
 
-	after(() => cy.task("infosecAuditCleanup"));
+	after(() => cy.task("infosecAuditCleanup", null, { timeout: 180000 }));
 
 	it("USR-01 records native login and logout including the presented login and session start", () => {
 		cy.request({
