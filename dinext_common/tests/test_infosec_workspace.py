@@ -191,9 +191,42 @@ class TestInformationSecurityCatalogMigration(FrappeTestCase):
 			page = frappe.get_doc("Workspace", name)
 			self.assertEqual({row.role for row in page.roles}, set(workspace.WORKSPACE_ROLES))
 			self.assertEqual(page.custom_blocks[0].custom_block_name, workspace.HUB_BLOCK)
+			self.assertEqual(page.icon, "es-line-lock")
 			frappe.db.set_value("Workspace", name, "content", "[]")
 			workspace._ensure_workspace_document()
 			self.assertEqual(frappe.db.get_value("Workspace", name, "content"), "[]")
+
+	def test_upgrade_refreshes_only_previous_default_icons(self):
+		from dinext_common.patches.v1_0 import use_theme_aware_information_security_icons
+
+		name = "Security Icon Acceptance"
+		with patch.object(workspace, "WORKSPACE", name):
+			workspace._ensure_workspace_document()
+			frappe.db.set_value("Workspace", name, "icon", "lock")
+			catalog = frappe.get_doc({
+				"doctype": "Dinext Workspace Settings",
+				"settings_name": name,
+				"items": [
+					{
+						"section": "Storage and Delivery",
+						"element_type": "Page",
+						"target": target,
+						"label": target,
+						"icon": icon,
+						"source_app": "dinext_common",
+					}
+					for target, icon in (("audit-export", "download"), ("audit-rotation", "file"))
+				],
+			}).insert(ignore_permissions=True)
+
+			use_theme_aware_information_security_icons.execute()
+			self.assertEqual(frappe.db.get_value("Workspace", name, "icon"), "es-line-lock")
+			self.assertEqual([row.icon for row in catalog.reload().items], ["es-line-download", "file"])
+
+			frappe.db.set_value("Workspace", name, "icon", "share")
+			use_theme_aware_information_security_icons.execute()
+			self.assertEqual(frappe.db.get_value("Workspace", name, "icon"), "share")
+			self.assertEqual([row.icon for row in catalog.reload().items], ["es-line-download", "file"])
 
 	def test_raw_storage_and_prepared_results_deny_native_access(self):
 		from dinext_common.infosec import journal

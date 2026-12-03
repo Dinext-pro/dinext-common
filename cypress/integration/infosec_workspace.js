@@ -166,7 +166,7 @@ describe("Information Security workspace", () => {
 		}).its("status").should("eq", 403);
 	});
 
-	it("UI-03 keeps workspace actions and both journals readable in both languages and themes", () => {
+	it("UI-03 shows localized cards and a theme-aware workspace icon", () => {
 		for (const [user, language, title, outcome, journals] of [
 			["auditor", "en", "Information Security", "Outcome", [
 				[application, "Find related events by session or request."],
@@ -184,6 +184,14 @@ describe("Information Security workspace", () => {
 			for (const theme of ["dark", "light"]) {
 				cy.window().then((win) => win.frappe.ui.set_theme(theme));
 				cy.get("html").should("have.attr", "data-theme", theme);
+				cy.get(`${sidebar} .sidebar-item-icon svg`).should("be.visible").and(($icon) => {
+					const svg = $icon[0];
+					const lock = svg.querySelector("use");
+					expect(lock.getAttribute("href")).to.eq("#es-line-lock");
+					expect(lock.getBBox().width).to.be.greaterThan(0);
+					expect(svg.ownerDocument.querySelector("#es-line-lock path").getAttribute("fill"))
+						.to.eq("var(--icon-stroke)");
+				});
 				for (const [label, description] of journals) {
 					cy.contains(card, label)
 						.should("be.visible")

@@ -18,6 +18,7 @@ from dinext_common.setup.hub_catalog import (
 )
 
 WORKSPACE = "Information Security"
+WORKSPACE_ICON = "es-line-lock"
 HUB_BLOCK = "Information Security Hub"
 HUB_WIDGET = "information-security-hub"
 LAYOUT_ROLES = ("System Manager", "Workspace Manager")
@@ -57,10 +58,10 @@ CARDS = (
 	("Accounts and Permissions", "DocType", "Role Profile", "Role Profiles",
 		"Group roles into a profile so you can assign the same set of roles to multiple users.", "users", None),
 	("Accounts and Permissions", "DocType", "User Permission", "User Permissions",
-		"Restrict a user's access to records by linked values such as company or project.", "lock", None),
+		"Restrict a user's access to records by linked values such as company or project.", WORKSPACE_ICON, None),
 	("Accounts and Permissions", "Page", "permission-manager", "Role Permissions Manager",
 		"Set what each role can do for a document type, including reading, creating, editing and deleting records.",
-		"lock", None),
+		WORKSPACE_ICON, None),
 	("Accounts and Permissions", "DocType", "Permission Inspector", "Permission Inspector",
 		"Check a user's permission for a document type or a specific record. "
 		"See how the system made its access decision.", "search", None),
@@ -78,10 +79,10 @@ CARDS = (
 		"setting", None),
 	("Storage and Delivery", "Page", "audit-export", "Audit Export",
 		"Filter events in an available journal by date, actor or event type. Download the results as JSON.",
-		"download", "export"),
+		"es-line-download", "export"),
 	("Storage and Delivery", "Page", "audit-rotation", "Audit Rotation",
 		"Check the current journal generation, request archival and track whether the archive was confirmed.",
-		"archive", "rotation"),
+		"es-line-archive", "rotation"),
 )
 CARD_ACTIONS = {(element, target): action for _, element, target, _, _, _, action in CARDS if action}
 
@@ -165,7 +166,7 @@ def _ensure_workspace_document():
 	widget = {"id": HUB_WIDGET, "type": "custom_block", "data": {"custom_block_name": HUB_BLOCK, "col": 12}}
 	workspace = frappe.get_doc({
 		"doctype": "Workspace", "label": WORKSPACE, "title": WORKSPACE, "module": "Dinext Common",
-		"content": json.dumps([widget]), "icon": "lock", "indicator_color": "blue", "sequence_id": 5,
+		"content": json.dumps([widget]), "icon": WORKSPACE_ICON, "indicator_color": "blue", "sequence_id": 5,
 		"public": 1, "is_hidden": 0, "roles": roles,
 		"custom_blocks": [{"custom_block_name": HUB_BLOCK, "label": HUB_BLOCK}],
 	})

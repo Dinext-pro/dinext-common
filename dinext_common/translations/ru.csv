@@ -694,6 +694,13 @@ Retry,Повторить,
 Information Security,Информационная безопасность
 Information Security Hub,Навигация по информационной безопасности
 Information Security Settings,Настройки информационной безопасности
+Information Security User,Доступ к рабочему месту ИБ
+Information Security Audit Reader,Чтение прикладного журнала аудита
+Information Security Admin Audit Reader,Чтение административного журнала аудита
+Information Security Policy Manager,Управление политикой аудита ИБ
+Information Security Archive Operator,Архивирование журнала аудита
+Information Security Audit Exporter,Экспорт событий аудита
+Information Security Snapshot Reader,Чтение снимков удалённых документов
 Audit Journals,Журналы аудита
 Accounts and Permissions,Учётные записи и права
 Security Policies,Политики безопасности
@@ -707,6 +714,7 @@ Audit Export,Экспорт журнала
 Audit Rotation,Архивирование журнала
 Workspace Layout,Настройка рабочего места
 Role Profiles,Профили ролей
+Permission Inspector,Проверка прав доступа
 Investigate application activity and access decisions.,Поиск событий приложения и решений о доступе.
 "Review changes to accounts, permissions and security settings.","Просмотр изменений учётных записей, прав и настроек безопасности."
 Open a preserved document and its version history by snapshot ID.,Просмотр удалённого документа и истории его изменений по идентификатору снимка.
@@ -839,12 +847,23 @@ Client Event Types,Типы клиентских событий
 External Audit Sources,Внешние источники аудита
 Retention Days,Срок хранения в днях
 Snapshot Retention Days,Срок хранения снимков (дни)
-Set to 0 to keep deletion snapshots indefinitely.,Укажите 0, чтобы хранить снимки удалённых документов бессрочно.
+Set to 0 to keep deletion snapshots indefinitely.,"Укажите 0, чтобы хранить снимки удалённых документов бессрочно."
 Snapshot retention must be a whole number between 0 and 36500 days.,Срок хранения снимков должен быть целым числом от 0 до 36500 дней.
 Archive Adapter Revision,Версия настройки адаптера архива
 Maximum Events Per Generation,Лимит событий в одном поколении
 Integrity Verifier,Адаптер проверки целостности
 Integrity Check Interval (Minutes),Интервал проверки целостности в минутах
+Waiting for the first integrity check.,Ожидается первая проверка целостности.
+The integrity check failed on {0}.,Проверка целостности завершилась с ошибкой ({0}).
+The integrity check succeeded on {0}.,Проверка целостности прошла успешно ({0}).
+Open the Information Security workspace to use this audit operation.,Откройте рабочее место «Информационная безопасность» для выполнения этой операции аудита.
+Information Security Snapshot,Снимок удалённого документа
+Document Created At,Дата и время создания документа
+Deleted At,Дата и время удаления
+Deleted By,Кто удалил
+Snapshot,Снимок
+Versions,Версии
+History,История
 Target Kind,Вид объекта
 Source ID,Идентификатор источника
 Integration User,Пользователь интеграции
@@ -881,4 +900,11 @@ Rotation Reason,Причина смены поколения
 Requested By,Инициатор запроса
 Application,Приложение
 Operation,Операция
+read,Чтение
+write,Изменение
+create,Создание
+delete,Удаление
+execute,Выполнение
+export,Экспорт
+report,Запуск отчёта
 Role,Роль
