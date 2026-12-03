@@ -154,6 +154,15 @@ describe("Information Security workspace", () => {
 		denied("frappe.desk.desktop.get_desktop_page", { page: JSON.stringify({ name: "Information Security", title: "Information Security", public: 1 }) });
 		denied(query, search);
 		denied(`${management}.get_rotation_status`, { stream: "application" });
+
+		cy.login();
+		cy.request({
+			url: "/api/resource/Audit%20Journal%20State/application", failOnStatusCode: false,
+		}).its("status").should("eq", 403);
+		cy.request({
+			url: "/api/method/frappe.core.doctype.prepared_report.prepared_report.download_attachment",
+			qs: { dn: fixture.prepared_report }, failOnStatusCode: false,
+		}).its("status").should("eq", 403);
 	});
 
 	it("UI-03 keeps workspace actions and both journals readable in both languages and themes", () => {

@@ -138,12 +138,13 @@ class TestInformationSecurityCatalogMigration(FrappeTestCase):
 		from dinext_common.infosec import journal
 
 		state = frappe.get_doc(journal.STATE, "application")
-		self.assertFalse(state.has_permission("read", user="Administrator"))
-		self.assertEqual(frappe.get_list(journal.STATE, pluck="name"), [])
+		self.assertFalse(state.has_permission("read", user="Guest"))
+		with self.assertRaises(frappe.PermissionError):
+			frappe.get_list(journal.STATE, pluck="name", user="Guest")
 		cached = frappe.get_doc({
 			"doctype": "Prepared Report", "report_name": "Application Audit Journal", "status": "Completed",
 		})
-		self.assertFalse(cached.has_permission("read", user="Administrator"))
+		self.assertFalse(cached.has_permission("read", user="Guest"))
 
 	def test_default_catalog_registration_preserves_site_customizations(self):
 		workspace.ensure_workspace()
@@ -215,6 +216,41 @@ class TestAuditReportDelivery(LocalContextTestCase):
 			reject.assert_called_with("Audit Report Alias", "export")
 		original.assert_not_called()
 		export.assert_not_called()
+
+	def test_legacy_prepared_report_endpoint_is_checked_before_native_download(self):
+		from dinext_common.infosec import report_access
+
+		method = "frappe.core.doctype.prepared_report.prepared_report.download_attachment"
+		self.patch_local("request", SimpleNamespace(path=f"/api/method/{method}", method="GET"))
+		self.patch_local("form_dict", {"dn": "legacy-cached-journal"})
+		database = SimpleNamespace(get_value=lambda *_: "Application Audit Journal")
+		with (
+			patch.object(frappe, "db", database),
+			patch.object(report_access, "_protected_report", return_value=True),
+			patch.object(report_access, "_reject_delivery", side_effect=frappe.PermissionError) as reject,
+		):
+			with self.assertRaises(frappe.PermissionError):
+				report_access.guard_native_storage()
+		reject.assert_called_once_with("Application Audit Journal", "prepared_report")
+
+	def test_attachment_checks_preserve_native_permission_for_unrelated_files(self):
+		from dinext_common.infosec import report_access
+		from dinext_common.workflow_approval.report_access import WorkflowReportAttachment
+
+		protected = report_access.AuditReportAttachment.__new__(report_access.AuditReportAttachment)
+		protected.__dict__.update(attached_to_doctype="Prepared Report", attached_to_name="legacy-cached-journal")
+		ordinary = report_access.AuditReportAttachment.__new__(report_access.AuditReportAttachment)
+		ordinary.__dict__.update(attached_to_doctype="Note", attached_to_name="Synthetic")
+		database = SimpleNamespace(get_value=lambda *_: "Application Audit Journal")
+		with (
+			patch.object(frappe, "db", database),
+			patch.object(report_access, "_protected_report", return_value=True),
+			patch.object(WorkflowReportAttachment, "is_downloadable", return_value=True) as original,
+		):
+			self.assertIsNone(report_access.has_report_attachment_permission(ordinary))
+			self.assertFalse(protected.is_downloadable())
+			self.assertTrue(ordinary.is_downloadable())
+		original.assert_called_once()
 
 	def test_report_form_metadata_has_its_own_gate_and_projection(self):
 		from dinext_common.infosec import report_access

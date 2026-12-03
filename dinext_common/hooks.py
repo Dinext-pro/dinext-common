@@ -295,7 +295,7 @@ has_permission = {
 override_doctype_class = {
 	"Auto Email Report": "dinext_common.infosec.report_access.AuditAutoEmailReport",
 	"User": "dinext_common.infosec.admin_events.AuditUser",
-	"File": "dinext_common.workflow_approval.report_access.WorkflowReportAttachment",
+	"File": "dinext_common.infosec.report_access.AuditReportAttachment",
 	"Email Queue": "dinext_common.workflow_approval.email_queue.DinextWorkflowEmailQueue",
 	"Submission Queue": "dinext_common.workflow_approval.queued_submission.DinextSubmissionQueue",
 	"Workflow": "dinext_common.workflow_approval.scenarios.workflow.DinextWorkflow",

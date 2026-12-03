@@ -9,8 +9,13 @@ from dinext_common.infosec import journal
 from dinext_common.infosec.management import authorize
 from dinext_common.infosec.recorder import make_event, record_observation
 from dinext_common.infosec.workspace import EVENT_DOCTYPES, REPORT_STREAMS, check_desktop_page_access
+from dinext_common.workflow_approval.report_access import WorkflowReportAttachment
 
 RAW_DOCTYPES = (*EVENT_DOCTYPES, journal.INTAKE, journal.GENERATION, journal.STATE, "Information Security Snapshot")
+_PREPARED_METHODS = {
+	"frappe.core.doctype.prepared_report.prepared_report.download_attachment": "dn",
+	"frappe.core.doctype.prepared_report.prepared_report.enqueue_json_to_csv_conversion": "prepared_report_name",
+}
 
 
 def _protected_report(report_name):
@@ -165,18 +170,26 @@ def reject_aggregate(doc, method=None):
 
 
 def has_prepared_report_permission(doc, ptype="read", user=None, debug=False):
-	if ptype in {"read", "select", "report", "export", "print", "email", "share"}:
-		return not _protected_report(doc.report_name)
-	return True
+	if ptype in {"read", "select", "report", "export", "print", "email", "share"} and _protected_report(doc.report_name):
+		return False
+
+
+def _prepared_report_name(name):
+	return frappe.db.get_value("Prepared Report", name, "report_name") if name else None
 
 
 def has_report_attachment_permission(doc, ptype="read", user=None, debug=False):
-	if doc.attached_to_doctype == "Prepared Report" and doc.attached_to_name:
-		name = frappe.db.get_value("Prepared Report", doc.attached_to_name, "report_name")
-		return not _protected_report(name)
-	if doc.attached_to_doctype == "Report":
-		return not _protected_report(doc.attached_to_name)
-	return doc.attached_to_doctype not in RAW_DOCTYPES
+	if doc.attached_to_doctype in RAW_DOCTYPES:
+		return False
+	if doc.attached_to_doctype == "Prepared Report" and _protected_report(_prepared_report_name(doc.attached_to_name)):
+		return False
+	if doc.attached_to_doctype == "Report" and _protected_report(doc.attached_to_name):
+		return False
+
+
+class AuditReportAttachment(WorkflowReportAttachment):
+	def is_downloadable(self):
+		return has_report_attachment_permission(self) is not False and super().is_downloadable()
 
 
 def deny_raw_document(doc, ptype=None, user=None, debug=False):
@@ -189,7 +202,7 @@ def deny_raw_query(user=None, doctype=None):
 
 def guard_native_storage():
 	"""Protect native HTTP reads on supported Frappe versions with legacy permission hooks."""
-	from dinext_common.infosec.access_events import request_target
+	from dinext_common.infosec.access_events import request_target, route_command, selector
 	from dinext_common.infosec.output_events import output_target
 
 	request = getattr(frappe.local, "request", None)
@@ -199,6 +212,12 @@ def guard_native_storage():
 	target = request_target(request.path, request.method, params)
 	if target and target.kind == "DocType" and target.type in RAW_DOCTYPES:
 		_reject_delivery(target.type, "raw_storage")
+	if target and target.kind == "DocType" and target.type == "Prepared Report" and target.operation != "delete":
+		if _protected_report(report_name := _prepared_report_name(target.name)):
+			_reject_delivery(report_name, "prepared_report")
+	if name_field := _PREPARED_METHODS.get(route_command(request.path, params)):
+		if _protected_report(report_name := _prepared_report_name(selector(params.get(name_field)))):
+			_reject_delivery(report_name, "prepared_report")
 	output = output_target(request.path, params)
 	if output and output[0] in RAW_DOCTYPES:
 		_reject_delivery(output[0], "export")

@@ -14,6 +14,7 @@ PREFIX = "Audit Workspace Acceptance"
 CUSTOM_DOCTYPE = f"{PREFIX} Object"
 CLIENT_REPORT = f"{PREFIX} Report"
 ROLE_PROFILE = f"{PREFIX} Reviewer"
+PREPARED = "audit-workspace-legacy-prepared"
 GENERATION = "application-acceptance-workspace"
 ADMIN_GENERATION = "administrative-acceptance-workspace"
 SESSION = "acceptance-workspace-session"
@@ -86,6 +87,7 @@ def _cleanup_customization():
 def cleanup():
 	_guard()
 	_cleanup_customization()
+	frappe.db.delete("Prepared Report", {"name": PREPARED})
 	for user in USERS.values():
 		if frappe.db.exists("User", user):
 			sessions.clear_sessions(user=user, force=True)
@@ -154,10 +156,14 @@ def seed():
 			frappe.clear_cache(user=user)
 
 	lifecycle = _seed_events()
+	frappe.get_doc({
+		"doctype": "Prepared Report", "name": PREPARED,
+		"report_name": workspace.REPORTS["application"], "status": "Completed",
+	}).db_insert()
 	frappe.db.commit()
 	return {
 		"users": USERS, "password": PASSWORD, "lifecycle": lifecycle,
-		"custom_doctype": CUSTOM_DOCTYPE, "client_report": CLIENT_REPORT,
+		"custom_doctype": CUSTOM_DOCTYPE, "client_report": CLIENT_REPORT, "prepared_report": PREPARED,
 	}
 
 
