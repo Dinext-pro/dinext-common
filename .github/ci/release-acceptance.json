@@ -111,6 +111,14 @@
   "preview_attachment": {
     "dinext/main/main": []
   },
+  "dinext-helpdesk": {
+    "dinext/main/version-15": [
+      "Compatibility acceptance"
+    ]
+  },
+  "telephony": {
+    "dinext/main/develop": []
+  },
   "huf": {
     "dinext/main/develop": []
   },
