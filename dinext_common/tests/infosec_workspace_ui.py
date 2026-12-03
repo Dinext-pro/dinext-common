@@ -235,12 +235,30 @@ def _customization_state():
 
 def migrate():
 	_require_fixtures()
-	from frappe.migrate import SiteMigration
+	from frappe.model.sync import sync_for
+	from frappe.modules.utils import sync_customizations
+	from frappe.utils.dashboard import sync_dashboards
+	from frappe.utils.fixtures import sync_fixtures
+	from frappe.utils.synchronization import filelock
 
-	site = frappe.local.site
-	frappe.db.rollback()
-	frappe.destroy()
-	SiteMigration(skip_search_index=True).run(site)
-	frappe.init(site=site)
-	frappe.connect()
+	app = "dinext_common"
+	with filelock("bench_migrate", timeout=1):
+		frappe.flags.in_migrate = True
+		frappe.flags.touched_tables = set()
+		try:
+			frappe.clear_cache()
+			for method in frappe.get_hooks("before_migrate", app_name=app):
+				frappe.get_attr(method)()
+			sync_for(app)
+			frappe.clear_cache()
+			sync_fixtures(app)
+			sync_dashboards(app)
+			sync_customizations(app)
+			for method in frappe.get_hooks("after_migrate", app_name=app):
+				frappe.get_attr(method)()
+			frappe.db.commit()
+			frappe.clear_cache()
+		finally:
+			frappe.flags.in_migrate = False
+			frappe.flags.pop("touched_tables", None)
 	return _customization_state()

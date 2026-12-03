@@ -25,6 +25,9 @@ _FORM_METHODS = {
 }
 _READS = {"list", "read"}
 _MUTATIONS = {"create", "write", "delete"}
+_DOCUMENT_METHODS = {
+	"run_doc_method", "runserverobj", "frappe.handler.run_doc_method", "frappe.handler.runserverobj",
+}
 
 
 @dataclass(frozen=True)
@@ -46,7 +49,9 @@ def route_command(path, params):
 	if command := selector(params.get("cmd")):
 		return command
 	parts = path.strip("/").split("/")
-	if parts[0] == "api" and len(parts) >= 3 and parts[-2] == "method":
+	if len(parts) == 3 and parts[:2] == ["api", "method"]:
+		return parts[-1]
+	if len(parts) == 4 and parts[0] == "api" and parts[1] in {"v1", "v2"} and parts[2] == "method":
 		return parts[-1]
 	return None
 
@@ -70,6 +75,15 @@ def _exact_record_name(filters, doctype):
 	return None
 
 
+def _document_values(value):
+	if isinstance(value, str):
+		try:
+			value = json.loads(value)
+		except ValueError:
+			return {}
+	return value if isinstance(value, dict) else {}
+
+
 def request_target(path, method, params):
 	if method not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
 		return None
@@ -81,16 +95,22 @@ def request_target(path, method, params):
 			name = selector(params.get(name_field)) or _exact_record_name(params.get("filters"), doctype)
 			return Target("DocType", doctype, name, operation, channel)
 	if command in {"frappe.desk.form.save.savedocs", "frappe.client.insert", "frappe.client.save"}:
-		value = params.get("doc")
-		if isinstance(value, str):
-			try:
-				value = json.loads(value)
-			except ValueError:
-				return None
-		if isinstance(value, dict) and (doctype := selector(value.get("doctype"))):
+		value = _document_values(params.get("doc"))
+		if doctype := selector(value.get("doctype")):
 			operation = "create" if value.get("__islocal") or command == "frappe.client.insert" else "write"
 			channel = "rest" if command.startswith("frappe.client.") else "desk"
 			return Target("DocType", doctype, selector(value.get("name")), operation, channel)
+	if command in _DOCUMENT_METHODS:
+		if path.startswith("/api/v2/") and command == "run_doc_method":
+			document = _document_values(params.get("document"))
+			if doctype := selector(document.get("doctype")):
+				return Target("DocType", doctype, selector(document.get("name")), "read" if method == "GET" else "execute", "rest")
+		else:
+			document = _document_values(params.get("docs"))
+			if doctype := selector(params.get("dt")):
+				return Target("DocType", doctype, selector(params.get("dn")) or doctype, "read", "desk")
+			if doctype := selector(document.get("doctype")):
+				return Target("DocType", doctype, selector(document.get("name")), "read", "desk")
 	if command == "frappe.desk.query_report.run" and (name := selector(params.get("report_name"))):
 		return Target("Report", name, None, "read", "desk")
 	if command == "frappe.desk.desk_page.getpage" and (name := selector(params.get("name"))):
@@ -118,7 +138,7 @@ def request_target(path, method, params):
 		"DELETE": "delete",
 	}[method]
 	if version == "v2" and len(parts) > 4 and parts[-2] == "method":
-		operation = "execute"
+		operation = "read" if method == "GET" else "execute"
 		name = selector("/".join(parts[2:-2]))
 	elif version == "v2" and len(parts) > 3 and parts[-1] == "copy" and method == "GET":
 		name = selector("/".join(parts[2:-1]))

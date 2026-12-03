@@ -33,9 +33,14 @@ describe("Information Security workspace", () => {
 		});
 	}
 
-	function filter(name, value) {
+	function filter(reportName, name, value) {
 		cy.window().should((win) => {
-			expect(win.frappe.query_report?.filters?.some((field) => field.df.fieldname === name)).to.be.true;
+			const journal = win.frappe.query_report;
+			expect(journal?.report_name).to.eq(reportName);
+			expect(journal?.report_doc?.name).to.eq(reportName);
+			expect(journal?.report_settings).to.equal(win.frappe.query_reports[reportName]);
+			expect(journal?.get_filter(name, false)).to.exist;
+			expect(journal.$loading.is(":visible")).to.be.false;
 		}).then((win) => win.frappe.query_report.set_filter_value(name, value));
 	}
 
@@ -52,20 +57,20 @@ describe("Information Security workspace", () => {
 		openWorkspace();
 		cy.contains(card, application).click();
 		cy.location("pathname").should("eq", reportPath(application));
-		filter("generation", events.generation);
+		filter(application, "generation", events.generation);
 		report(application, [events.application, events.related]);
-		filter("outcome", "denied");
+		filter(application, "outcome", "denied");
 		report(application, [events.application]);
 		cy.contains(".report-wrapper a", events.session_id).scrollIntoView().click();
 		cy.location("search").should("include", `session_id=${events.session_id}`);
 		report(application, [events.application, events.related]);
-		filter("event_id", "ffffffffffffffffffffffffffffffff");
+		filter(application, "event_id", "ffffffffffffffffffffffffffffffff");
 		report(application, []);
 		cy.contains(".msg-box", "Nothing to show").should("be.visible");
 
 		cy.window().then((win) => win.frappe.set_route("information-security"));
 		cy.contains(card, administrative).click();
-		filter("request_id", events.request_id);
+		filter(administrative, "request_id", events.request_id);
 		report(administrative, [events.administrative]);
 		cy.noPermissionDialog();
 	});
@@ -166,7 +171,7 @@ describe("Information Security workspace", () => {
 				cy.contains(card, journalLabel).should("be.visible");
 			}
 			cy.contains(card, journalLabel).click();
-			filter("event_id", fixture.lifecycle.application);
+			filter(application, "event_id", fixture.lifecycle.application);
 			report(application, [fixture.lifecycle.application]);
 			for (const theme of ["dark", "light"]) {
 				cy.window().then((win) => win.frappe.ui.set_theme(theme));

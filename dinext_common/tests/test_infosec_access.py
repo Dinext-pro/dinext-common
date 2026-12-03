@@ -22,6 +22,9 @@ class TestAuditRequest(TestCase):
 			("/api/resource/Issue/one/two", "GET", {}, ("DocType", "Issue", "one/two", "read")),
 			("/api/v1/resource/Issue", "GET", {}, ("DocType", "Issue", None, "list")),
 			("/api/v2/document/Issue/CASE-2/", "PATCH", {}, ("DocType", "Issue", "CASE-2", "write")),
+			("/api/v2/document/Issue/CASE-2/method/get_context/", "GET", {}, ("DocType", "Issue", "CASE-2", "read")),
+			("/api/v2/method/run_doc_method", "GET", {"document": '{"doctype":"Issue","name":"CASE-2"}'}, ("DocType", "Issue", "CASE-2", "read")),
+			("/", "POST", {"cmd": "runserverobj", "dt": "Issue", "dn": "CASE-3"}, ("DocType", "Issue", "CASE-3", "read")),
 			("/api/v2/doctype/Issue/count", "GET", {}, ("DocType", "Issue", None, "list")),
 			("/", "POST", {"cmd": "frappe.client.get", "doctype": "Issue", "name": "CASE-3"}, ("DocType", "Issue", "CASE-3", "read")),
 		):
