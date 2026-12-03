@@ -138,12 +138,7 @@
   {
    "read": 1,
    "report": 1,
-   "role": "Information Security Audit Reader"
-  },
-  {
-   "read": 1,
-   "report": 1,
-   "role": "Information Security Admin Audit Reader"
+   "role": "Information Security Auditor"
   }
  ],
  "row_format": "Dynamic",

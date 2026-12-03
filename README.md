@@ -425,10 +425,24 @@ provides these tools.
 - **Audit Export** downloads filtered events as JSON. **Audit Rotation** shows
   the state of journal generations and requests archival through a configured adapter.
 
-Assign the Information Security roles directly or through Frappe Role Profiles.
-Journal reading, snapshot access, policy editing, export and archival have
-dedicated grants. Export also requires permission to read the selected journal.
-Standard Frappe permissions apply to linked account, role and permissions tools.
+Assign one or more of the four standard roles directly or through Frappe Role
+Profiles. Each role opens the workspace.
+
+| Role | Access |
+| --- | --- |
+| `Information Security Auditor` | Read both audit journals and view deletion snapshots. |
+| `Information Security Policy Manager` | Edit audit settings and view integrity status. |
+| `Information Security Archive Operator` | View journal generation status and request archival. |
+| `Information Security Audit Exporter` | Export events from a journal the user currently has permission to read. |
+
+Standard Frappe permissions apply to the linked account, role and permissions
+tools. Layout editing uses the native `System Manager` and `Workspace Manager`
+roles.
+
+On upgrade, existing user and Role Profile assignments to earlier roles retain
+their original grants. Dinext removes unreferenced earlier role definitions.
+Assign the Auditor role explicitly to grant combined access to both journals
+and deletion snapshots.
 
 Enable auditing in **Information Security Settings** and choose the audit
 scope, external event sources, retention, archiving and integrity checks for

@@ -228,6 +228,51 @@ class TestInformationSecurityCatalogMigration(FrappeTestCase):
 			self.assertEqual(frappe.db.get_value("Workspace", name, "icon"), "share")
 			self.assertEqual([row.icon for row in catalog.reload().items], ["es-line-download", "file"])
 
+	def test_role_upgrade_preserves_narrow_assignments_and_custom_card_restrictions(self):
+		from dinext_common.infosec import settings
+		from dinext_common.patches.v1_0 import consolidate_information_security_roles
+
+		name = "Security Role Acceptance"
+		legacy = {action: f"{name} {action}" for action in settings.LEGACY_ACTION_ROLES}
+		for role in legacy.values():
+			frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(ignore_permissions=True)
+		profile = frappe.get_doc({
+			"doctype": "Role Profile",
+			"role_profile": name,
+			"roles": [{"role": legacy["application"]}],
+		}).insert(ignore_permissions=True)
+		reports = {"application": f"{name} Application", "administrative": f"{name} Administrative"}
+		catalog = frappe.get_doc({
+			"doctype": "Dinext Workspace Settings",
+			"settings_name": name,
+			"roles": [{"role": role} for role in (*legacy.values(), "System Manager")],
+			"items": [
+				{
+					"section": "Audit Journals", "element_type": "Report", "target": target, "label": target,
+					"source_app": "dinext_common", "required_role": role,
+				}
+				for target, role in (
+					(reports["application"], legacy["application"]),
+					(reports["administrative"], "Workspace Manager"),
+				)
+			],
+		}).insert(ignore_permissions=True)
+		with (
+			patch.object(workspace, "WORKSPACE", name),
+			patch.object(workspace, "REPORTS", reports),
+			patch.object(settings, "LEGACY_ACTION_ROLES", legacy),
+		):
+			for _ in range(2):
+				consolidate_information_security_roles.execute()
+				self.assertEqual(
+					{row.role for row in catalog.reload().roles},
+					{legacy["application"], settings.AUDITOR_ROLE, "System Manager"},
+				)
+				self.assertEqual([row.required_role for row in catalog.items], [None, "Workspace Manager"])
+				self.assertEqual([row.role for row in profile.reload().roles], [legacy["application"]])
+				self.assertTrue(frappe.db.exists("Role", legacy["application"]))
+				self.assertFalse(frappe.db.exists("Role", legacy["administrative"]))
+
 	def test_raw_storage_and_prepared_results_deny_native_access(self):
 		from dinext_common.infosec import journal
 

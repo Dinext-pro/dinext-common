@@ -21,7 +21,7 @@
  "report_type": "Script Report",
  "roles": [
   {
-   "role": "Information Security Admin Audit Reader"
+   "role": "Information Security Auditor"
   }
  ],
  "timeout": 0

@@ -12,7 +12,7 @@
  "page_name": "audit-snapshots",
  "roles": [
   {
-   "role": "Information Security Snapshot Reader"
+   "role": "Information Security Auditor"
   }
  ],
  "script": null,

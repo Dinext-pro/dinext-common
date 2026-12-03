@@ -8,6 +8,7 @@ from frappe import defaults, sessions, share
 from frappe.desk.doctype.form_tour.form_tour import get_onboarding_ui_tours
 
 from dinext_common.infosec import journal, settings, workspace
+from dinext_common.infosec.deletion import SNAPSHOT
 from dinext_common.infosec.recorder import make_event
 from dinext_common.tests.ui_test_helpers import PASSWORD, _ensure_user
 
@@ -16,28 +17,26 @@ CUSTOM_DOCTYPE = f"{PREFIX} Object"
 CLIENT_REPORT = f"{PREFIX} Report"
 ROLE_PROFILE = f"{PREFIX} Reviewer"
 PREPARED = "audit-workspace-legacy-prepared"
+SNAPSHOT_ID = "audit-workspace-snapshot"
+SNAPSHOT_TITLE = f"{PREFIX} deleted note"
 GENERATION = "application-acceptance-workspace"
 ADMIN_GENERATION = "administrative-acceptance-workspace"
 SESSION = "acceptance-workspace-session"
 REQUEST = "acceptance-workspace-request"
 CATALOG_CHANGE = "infosec_workspace_acceptance_catalog_change"
-USERS = {
-	role: f"audit-workspace.{role}@example.invalid"
-	for role in ("auditor", "russian", "application", "administrative", "policy", "rotation", "layout", "ordinary", "exporter", "snapshots", "client")
-}
 USER_ROLES = {
-	"auditor": (settings.APP_READER, settings.ADMIN_READER),
-	"russian": (settings.APP_READER, settings.ADMIN_READER),
-	"application": (settings.APP_READER,),
-	"administrative": (settings.ADMIN_READER,),
+	"auditor": (settings.AUDITOR_ROLE,),
+	"auditor_revoke": (settings.AUDITOR_ROLE,),
+	"russian": (settings.AUDITOR_ROLE,),
 	"policy": (settings.POLICY_ROLE,),
 	"rotation": (settings.ARCHIVE_ROLE,),
 	"layout": ("Workspace Manager",),
 	"ordinary": (),
-	"exporter": (settings.EXPORT_ROLE, settings.APP_READER),
-	"snapshots": (settings.SNAPSHOT_ROLE,),
+	"exporter": (settings.EXPORT_ROLE,),
+	"auditor_exporter": (settings.AUDITOR_ROLE, settings.EXPORT_ROLE),
 	"client": (),
 }
+USERS = {key: f"audit-workspace.{key}@example.invalid" for key in USER_ROLES}
 
 
 def _guard():
@@ -89,6 +88,7 @@ def cleanup():
 	_guard()
 	_cleanup_customization()
 	frappe.db.delete("Prepared Report", {"name": PREPARED})
+	frappe.db.delete(SNAPSHOT, {"name": SNAPSHOT_ID})
 	frappe.db.commit()
 	for user in USERS.values():
 		for attempt in range(2):
@@ -121,16 +121,16 @@ def _seed_events():
 		"last_occurred_at": when, "archived_at": when,
 	})
 	application = make_event(
-		"session.login", "denied", actor=USERS["application"], target_type="User", target_name=USERS["application"],
+		"session.login", "denied", actor=USERS["auditor"], target_type="User", target_name=USERS["auditor"],
 		occurred_at=when, request_id=REQUEST, session_id=SESSION, details={"method": "password"},
 	)
 	application_next = make_event(
-		"object.access", "success", actor=USERS["application"], target_type="User", target_name=USERS["application"],
+		"object.access", "success", actor=USERS["auditor"], target_type="User", target_name=USERS["auditor"],
 		occurred_at=when + timedelta(seconds=1), request_id=REQUEST, session_id=SESSION, details={"operation": "read"},
 	)
 	administrative = make_event(
-		"identity.role", "success", actor=USERS["administrative"], target_type="User",
-		target_name=USERS["application"], occurred_at=when, request_id=REQUEST, session_id=SESSION,
+		"identity.role", "success", actor=USERS["policy"], target_type="User",
+		target_name=USERS["auditor"], occurred_at=when, request_id=REQUEST, session_id=SESSION,
 		details={"operation": "update"},
 	)
 	# Separate generations leave the site's active generation untouched.
@@ -169,6 +169,12 @@ def seed():
 		frappe.clear_cache(user=user)
 
 	lifecycle = _seed_events()
+	when = journal.utc_now().replace(microsecond=0, tzinfo=None)
+	journal.insert_row(SNAPSHOT, SNAPSHOT_ID, {
+		"target_type": "Note", "target_name": SNAPSHOT_TITLE, "deleted_by": USERS["policy"],
+		"document_created_at": when - timedelta(days=1), "deleted_at": when,
+		"snapshot_json": json.dumps({"title": SNAPSHOT_TITLE}), "versions_json": "[]", "history_json": "{}",
+	})
 	frappe.get_doc({
 		"doctype": "Prepared Report", "name": PREPARED,
 		"report_name": workspace.REPORTS["application"], "status": "Completed",
@@ -177,13 +183,14 @@ def seed():
 	return {
 		"users": USERS, "password": PASSWORD, "lifecycle": lifecycle,
 		"custom_doctype": CUSTOM_DOCTYPE, "client_report": CLIENT_REPORT, "prepared_report": PREPARED,
+		"snapshot_id": SNAPSHOT_ID, "snapshot_title": SNAPSHOT_TITLE,
 	}
 
 
 def revoke():
 	_require_fixtures()
-	user = frappe.get_doc("User", USERS["application"])
-	user.roles = [row for row in user.roles if row.role != settings.APP_READER]
+	user = frappe.get_doc("User", USERS["auditor_revoke"])
+	user.roles = [row for row in user.roles if row.role != settings.AUDITOR_ROLE]
 	user.save(ignore_permissions=True)
 	frappe.db.commit()
 	return {"revoked": True}
@@ -196,18 +203,18 @@ def customize():
 		frappe.get_doc({
 			"doctype": "DocType", "name": CUSTOM_DOCTYPE, "module": "Dinext Common", "custom": 1,
 			"fields": [{"fieldname": "title", "fieldtype": "Data", "label": "Title"}],
-			"permissions": [{"role": settings.APP_READER, "read": 1, "report": 1}],
+			"permissions": [{"role": settings.AUDITOR_ROLE, "read": 1, "report": 1}],
 		}).insert(ignore_permissions=True)
 	if not frappe.db.exists("Report", CLIENT_REPORT):
 		frappe.get_doc({
 			"doctype": "Report", "report_name": CLIENT_REPORT, "ref_doctype": CUSTOM_DOCTYPE,
 			"report_type": "Report Builder", "is_standard": "No", "module": "Dinext Common",
-			"roles": [{"role": settings.APP_READER}],
+			"roles": [{"role": settings.AUDITOR_ROLE}],
 		}).insert(ignore_permissions=True)
 	if not frappe.db.exists("Role Profile", ROLE_PROFILE):
 		frappe.get_doc({
 			"doctype": "Role Profile", "role_profile": ROLE_PROFILE,
-			"roles": [{"role": settings.APP_READER}],
+			"roles": [{"role": settings.AUDITOR_ROLE}],
 		}).insert(ignore_permissions=True)
 
 	client = frappe.get_doc("User", USERS["client"])
@@ -232,7 +239,7 @@ def customize():
 		row.update(fields)
 	catalog.append("items", {
 		"section": PREFIX, "target": CLIENT_REPORT, "element_type": "Report", "label": CLIENT_REPORT,
-		"required_role": settings.APP_READER, "enabled": 1,
+		"required_role": settings.AUDITOR_ROLE, "enabled": 1,
 	})
 	catalog.save(ignore_permissions=True)
 	defaults.set_global_default(CATALOG_CHANGE, json.dumps(previous))
@@ -245,7 +252,9 @@ def _customization_state():
 	return {
 		"disabled_standard": len([row for row in catalog.items if row.target == workspace.REPORTS["administrative"] and not row.enabled]),
 		"custom_section": len([row for row in catalog.items if row.target == workspace.REPORTS["application"] and row.section == PREFIX]),
-		"client_report": len([row for row in catalog.items if row.target == CLIENT_REPORT and row.required_role == settings.APP_READER]),
+		"client_report": len([
+			row for row in catalog.items if row.target == CLIENT_REPORT and row.required_role == settings.AUDITOR_ROLE
+		]),
 		"custom_doctype": len([row for row in settings.get_settings().scope if row.target_type == CUSTOM_DOCTYPE]),
 		"role_profile": frappe.db.get_value("User", USERS["client"], "role_profile_name") == ROLE_PROFILE
 		and settings.can("application", USERS["client"]),

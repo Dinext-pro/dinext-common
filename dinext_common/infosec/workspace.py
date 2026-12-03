@@ -10,7 +10,15 @@ from frappe.utils.data import get_absolute_url, get_datetime
 
 from dinext_common.infosec.deletion import SNAPSHOT
 from dinext_common.infosec.management import can_read_journal, read_audit_events
-from dinext_common.infosec.settings import ACTION_ROLES, ROLES, SETTINGS, can, current_roles, ensure_roles
+from dinext_common.infosec.settings import (
+	ACTION_ROLES,
+	LEGACY_ACTION_ROLES,
+	ROLES,
+	SETTINGS,
+	can,
+	current_roles,
+	ensure_roles,
+)
 from dinext_common.setup.hub_catalog import (
 	ensure_workspace_settings,
 	register_hub_items,
@@ -129,7 +137,7 @@ def ensure_workspace():
 				"label": label,
 				"description": description,
 				"icon": icon,
-				"required_role": ACTION_ROLES.get(action),
+				"required_role": None if action in LEGACY_ACTION_ROLES else ACTION_ROLES.get(action),
 			}
 			for section, element, target, label, description, icon, action in CARDS
 		],

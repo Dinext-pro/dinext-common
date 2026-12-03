@@ -78,18 +78,23 @@ describe("Information Security workspace", () => {
 	it("UI-02 enforces each operational role and rejects the next operation after revocation", () => {
 		const events = fixture.lifecycle;
 		const search = { filters: { event_id: events.application }, report_name: application };
+		const adminSearch = { filters: { event_id: events.administrative }, report_name: administrative };
 		const request = { stream: "application", filters: search.filters };
+		const adminRequest = { stream: "administrative", filters: adminSearch.filters };
+		const snapshot = { snapshot_id: fixture.snapshot_id };
 
-		login("application");
+		login("auditor");
 		openWorkspace();
 		cy.contains(card, application).should("be.visible");
-		for (const label of [administrative, "Information Security Settings", "Audit Rotation", "Audit Export", "Deletion Snapshots", "Workspace Layout"]) {
+		cy.contains(card, administrative).should("be.visible");
+		for (const label of ["Information Security Settings", "Audit Rotation", "Audit Export", "Workspace Layout"]) {
 			cy.contains(card, label).should("not.exist");
 		}
 		cy.call(query, search).its("body.message.result.0.event_id").should("eq", events.application);
-		denied(query, { ...search, report_name: administrative });
-		denied(`${management}.export_audit_events`, request);
-		denied(`${management}.read_snapshot`, { snapshot_id: events.application });
+		cy.call(query, adminSearch).its("body.message.result.0.event_id").should("eq", events.administrative);
+		for (const streamRequest of [request, adminRequest]) {
+			denied(`${management}.export_audit_events`, streamRequest);
+		}
 		denied("frappe.desk.query_report.export_query", { ...search, file_format_type: "CSV" });
 		denied("frappe.core.doctype.prepared_report.prepared_report.make_prepared_report", search);
 		cy.request({
@@ -100,29 +105,41 @@ describe("Information Security workspace", () => {
 			expect(response.body.data).to.be.undefined;
 		});
 		denied("frappe.desk.desk_page.getpage", { name: "audit-rotation" });
-		cy.task("infosecWorkspaceRevoke");
-		denied(query, search);
-		denied("dinext_common.workspace_hub.get_workspace_hub", { settings_name: "Information Security" });
 
-		login("administrative");
+		cy.contains(card, "Deletion Snapshots").click();
+		cy.location("pathname").should("eq", "/app/audit-snapshots");
+		cy.get('[data-fieldname="snapshot_id"] input').type(fixture.snapshot_id);
+		cy.contains("button", "Open Snapshot").click();
+		cy.contains("pre", fixture.snapshot_title).should("be.visible");
+
+		login("auditor_revoke");
 		openWorkspace();
-		cy.contains(card, administrative).should("be.visible");
-		cy.contains(card, application).should("not.exist");
+		cy.contains(card, application).should("be.visible");
+		cy.call(query, search).its("body.message.result.0.event_id").should("eq", events.application);
+		cy.task("infosecWorkspaceRevoke");
+		cy.request("/api/method/frappe.auth.get_logged_user").its("body.message").should("eq", fixture.users.auditor_revoke);
 		denied(query, search);
+		denied(query, adminSearch);
+		denied(`${management}.read_snapshot`, snapshot);
+		denied("dinext_common.workspace_hub.get_workspace_hub", { settings_name: "Information Security" });
 
 		login("policy");
 		openWorkspace();
+		cy.contains(card, "Audit Rotation").should("not.exist");
 		cy.contains(card, "Information Security Settings").click();
 		cy.window().should((win) => expect(win.cur_frm?.doctype).to.equal("Information Security Settings"));
 		denied(query, search);
+		denied(`${management}.get_rotation_status`, { stream: "application" });
 
 		login("rotation");
 		openWorkspace();
+		cy.contains(card, "Information Security Settings").should("not.exist");
 		cy.contains(card, "Audit Rotation").click();
 		cy.contains("button", "Request Rotation").should("be.visible");
 		cy.contains("dt", "Generation").should("be.visible");
 		denied(query, search);
 		denied(`${management}.export_audit_events`, request);
+		denied(`${management}.get_integrity_status`);
 
 		login("layout");
 		openWorkspace();
@@ -130,23 +147,32 @@ describe("Information Security workspace", () => {
 		cy.window().should((win) => expect(win.cur_frm?.doc.name).to.equal("Information Security"));
 		cy.contains("button", "Save").should("not.be.disabled");
 		denied(query, search);
-
-		login("snapshots");
-		openWorkspace();
-		cy.contains(card, "Deletion Snapshots").click();
-		cy.contains("button", "Open Snapshot").should("be.visible");
-		denied(query, search);
+		denied(`${management}.read_snapshot`, snapshot);
 
 		login("exporter");
 		openWorkspace();
+		cy.call("dinext_common.infosec.workspace.get_export_streams").its("body.message").should("deep.equal", []);
+		cy.contains(card, "Audit Export").should("not.exist");
+		denied(query, search);
+		for (const streamRequest of [request, adminRequest]) {
+			denied(`${management}.export_audit_events`, streamRequest);
+		}
+
+		login("auditor_exporter");
+		openWorkspace();
 		cy.contains(card, "Audit Export").click();
-		cy.get("[data-fieldname='event_id'] input").type(events.application);
 		cy.intercept("POST", `**/api/method/${management}.export_audit_events`).as("downloadAudit");
-		cy.contains("button", "Download JSON").click();
-		cy.wait("@downloadAudit").its("response.body.message.rows.0.event_id").should("eq", events.application);
-		cy.readFile(`${Cypress.config("downloadsFolder")}/application-audit-${events.application}.json`).its("0.event_id").should("eq", events.application);
-		cy.get('[data-fieldname="stream"] select option').should("have.length", 1);
-		denied(`${management}.export_audit_events`, { ...request, stream: "administrative" });
+		const streamSelect = '[data-fieldname="stream"] select';
+		cy.get(streamSelect).find("option").should("have.length", 2);
+		for (const stream of ["application", "administrative"]) {
+			const eventId = events[stream];
+			cy.get(streamSelect).select(stream);
+			cy.get('[data-fieldname="event_id"] input').clear().type(eventId);
+			cy.contains("button", "Download JSON").click();
+			cy.wait("@downloadAudit").its("response.body.message.rows.0.event_id").should("eq", eventId);
+			cy.readFile(`${Cypress.config("downloadsFolder")}/${stream}-audit-${eventId}.json`)
+				.its("0.event_id").should("eq", eventId);
+		}
 
 		login("ordinary");
 		cy.openDesk("/app/dinext");

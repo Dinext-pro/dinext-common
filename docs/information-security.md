@@ -4,19 +4,20 @@ Open **Information Security** to search the application journal, review administ
 
 ## Give people access
 
-Assign Frappe roles directly or through a Role Profile.
+Assign one or more of the four standard Frappe roles directly or through a Role Profile. Each role opens the workspace.
 
 | Role | Access |
 | --- | --- |
-| Information Security User | Open the workspace. |
-| Information Security Audit Reader | Search application events. |
-| Information Security Admin Audit Reader | Search administrative events. |
+| Information Security Auditor | Read both audit journals and view deletion snapshots. |
 | Information Security Policy Manager | Edit audit settings and view integrity status. |
-| Information Security Archive Operator | View generation status and request archival. |
-| Information Security Audit Exporter | Export a journal that the user also has permission to read. |
-| Information Security Snapshot Reader | Read preserved versions and document snapshots. |
+| Information Security Archive Operator | View journal generation status and request archival. |
+| Information Security Audit Exporter | Export events from a journal the user currently has permission to read. |
 
-Standard forms and reports apply their own permissions. A workspace editor can arrange the layout without gaining rights to read journals. Filters in the two journal views can correlate records using the displayed event, request or session identifier. Use the export tool to download JSON with the same protected filters. Closed generations are searchable until their retention period expires.
+Standard forms and reports apply their own permissions. Layout editing uses the native `System Manager` and `Workspace Manager` roles. Journal access is governed by the journal's own permissions.
+
+On upgrade, existing user and Role Profile assignments to earlier roles retain their original grants. Dinext removes unreferenced earlier role definitions. Assign the Auditor role explicitly to grant combined access to both journals and deletion snapshots.
+
+Filters in the two journal views can correlate records using the displayed event, request or session identifier. Use the export tool to download JSON with the same protected filters. Closed generations are searchable until their retention period expires.
 
 When audit is enabled, Frappe requires the user's active sessions to end before account deletion. The administrative journal records a denied deletion and a later confirmed deletion separately.
 

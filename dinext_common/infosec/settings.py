@@ -17,18 +17,22 @@ from dinext_common.infosec.events import (
 )
 
 SETTINGS = "Information Security Settings"
-BASE_ROLE = "Information Security User"
-APP_READER = "Information Security Audit Reader"
-ADMIN_READER = "Information Security Admin Audit Reader"
+AUDITOR_ROLE = "Information Security Auditor"
 POLICY_ROLE = "Information Security Policy Manager"
 ARCHIVE_ROLE = "Information Security Archive Operator"
 EXPORT_ROLE = "Information Security Audit Exporter"
-SNAPSHOT_ROLE = "Information Security Snapshot Reader"
 ACTION_ROLES = {
-	"application": APP_READER, "administrative": ADMIN_READER, "policy": POLICY_ROLE,
-	"rotation": ARCHIVE_ROLE, "export": EXPORT_ROLE, "snapshot": SNAPSHOT_ROLE,
+	"application": AUDITOR_ROLE, "administrative": AUDITOR_ROLE, "snapshot": AUDITOR_ROLE,
+	"policy": POLICY_ROLE, "rotation": ARCHIVE_ROLE, "export": EXPORT_ROLE,
 }
-ROLES = (BASE_ROLE, *ACTION_ROLES.values())
+ROLES = (AUDITOR_ROLE, POLICY_ROLE, ARCHIVE_ROLE, EXPORT_ROLE)
+LEGACY_ACTION_ROLES = {
+	"workspace": "Information Security User",
+	"application": "Information Security Audit Reader",
+	"administrative": "Information Security Admin Audit Reader",
+	"snapshot": "Information Security Snapshot Reader",
+}
+WORKSPACE_ACCESS_ROLES = (*ROLES, *LEGACY_ACTION_ROLES.values())
 SCOPE_TARGETS = frozenset({"DocType", "Page", "Report"})
 SCOPE_OPERATIONS = frozenset({
 	"read", "list", "write", "create", "delete", "execute", "print", "export", "download", "page", "report",
@@ -88,9 +92,10 @@ def current_roles(user=None):
 
 
 def can(action, user=None):
+	roles = _roles(user)
 	if action == "workspace":
-		return not _roles(user).isdisjoint(ROLES)
-	return action in ACTION_ROLES and ACTION_ROLES[action] in _roles(user)
+		return not roles.isdisjoint(WORKSPACE_ACCESS_ROLES)
+	return ACTION_ROLES.get(action) in roles or LEGACY_ACTION_ROLES.get(action) in roles
 
 
 def _target_application(target_kind, target_type):

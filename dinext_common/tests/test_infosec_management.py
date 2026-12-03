@@ -20,14 +20,29 @@ class AuditTestCase(unittest.TestCase):
 
 
 class TestAuditPermissions(AuditTestCase):
-	def test_roles_are_independent(self):
+	def test_four_standard_roles_grant_separate_operations(self):
 		from dinext_common.infosec import settings
 
-		with patch.object(settings, "_roles", return_value={settings.APP_READER}):
-			self.assertTrue(settings.can("application", "reader@example.invalid"))
-			self.assertTrue(settings.can("workspace", "reader@example.invalid"))
-			for action in ("administrative", "policy", "rotation", "snapshot", "export"):
-				self.assertFalse(settings.can(action, "reader@example.invalid"))
+		grants = {
+			"Information Security Auditor": {"workspace", "application", "administrative", "snapshot"},
+			"Information Security Policy Manager": {"workspace", "policy"},
+			"Information Security Archive Operator": {"workspace", "rotation"},
+			"Information Security Audit Exporter": {"workspace", "export"},
+		}
+		self.assertEqual(set(settings.ROLES), set(grants))
+		for role, actions in grants.items():
+			with self.subTest(role=role), patch.object(settings, "_roles", return_value={role}):
+				self.assertEqual({action for action in ("workspace", *settings.ACTION_ROLES) if settings.can(action)}, actions)
+
+	def test_legacy_roles_keep_only_their_original_grants(self):
+		from dinext_common.infosec import settings
+
+		for action, role in settings.LEGACY_ACTION_ROLES.items():
+			with self.subTest(role=role), patch.object(settings, "_roles", return_value={role}):
+				self.assertEqual(
+					{candidate for candidate in ("workspace", *settings.ACTION_ROLES) if settings.can(candidate)},
+					{"workspace", action},
+				)
 
 	def test_scope_matches_document_name_operation_and_role(self):
 		from dinext_common.infosec import settings
