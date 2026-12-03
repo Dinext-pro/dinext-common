@@ -34,6 +34,13 @@ class PolicyTests(unittest.TestCase):
             [],
         )
 
+    def test_project_integration_is_available_to_the_bench_runner(self):
+        catalog = json.loads(Path(__file__).with_name('public-apps.json').read_text())
+        integration = catalog['dinext_msproject']
+        self.assertEqual(integration['repository'], 'https://github.com/Dinext-pro/dinext-ms-project.git')
+        self.assertEqual(integration['branch'], 'main')
+        self.assertEqual(integration['dependencies'], ['erpnext'])
+
     def test_feature_to_develop(self):
         validate_route(pr('feature/codex-controls', 'develop'), OWN, False)
 
