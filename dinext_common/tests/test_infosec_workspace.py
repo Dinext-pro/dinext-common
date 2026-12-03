@@ -1,6 +1,8 @@
 """Permission and migration contracts for the Information Security workspace."""
 
+import csv
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
@@ -26,6 +28,18 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 	def setUp(self):
 		self.patch_local("flags", frappe._dict(in_test=True))
 		self.patch_local("audit_report_read_invoked", False)
+
+	def test_all_standard_cards_have_localized_descriptions(self):
+		translations = Path(__file__).resolve().parents[1] / "translations" / "ru.csv"
+		with translations.open(encoding="utf-8", newline="") as stream:
+			rows = list(csv.reader(stream))
+
+		for _, _, target, _, description, _, _ in workspace.CARDS:
+			with self.subTest(target=target):
+				self.assertTrue(description.strip())
+				matches = [row[1] for row in rows if len(row) > 1 and row[0] == description]
+				self.assertEqual(len(matches), 1)
+				self.assertRegex(matches[0], r"[А-Яа-яЁё]")
 
 	def test_navigation_requires_current_workspace_access(self):
 		pages = [{"name": "Dinext"}, {"name": workspace.WORKSPACE}]
@@ -122,6 +136,53 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 
 
 class TestInformationSecurityCatalogMigration(FrappeTestCase):
+	def test_upgrade_refreshes_only_previous_default_descriptions(self):
+		from dinext_common.patches.v1_0 import refresh_information_security_card_descriptions
+
+		name = "Security Card Copy Acceptance"
+		previous_rows = (
+			(
+				"Report", "Application Audit Journal",
+				"Investigate application activity and access decisions.", "dinext_common",
+			),
+			("DocType", "User", None, "dinext_common"),
+			("DocType", "User Permission", "", "dinext_common"),
+			("DocType", "Role", "Site role guidance", "dinext_common"),
+			("DocType", "Role Profile", "", "custom_app"),
+			("Report", "Administrative Audit Journal", "", "dinext_common"),
+			("DocType", "Note", "Site card", "dinext_common"),
+		)
+		catalog = frappe.get_doc({
+			"doctype": "Dinext Workspace Settings",
+			"settings_name": name,
+			"items": [
+				{
+					"section": "Site records",
+					"element_type": element,
+					"target": target,
+					"label": f"Site label for {target}",
+					"description": description,
+					"enabled": 0,
+					"source_app": source,
+				}
+				for element, target, description, source in previous_rows
+			],
+		}).insert(ignore_permissions=True)
+		defaults = {
+			(element, target): description for _, element, target, _, description, _, _ in workspace.CARDS
+		}
+		before = [(row.name, row.label, row.enabled, row.description) for row in catalog.reload().items]
+
+		with patch.object(workspace, "WORKSPACE", name):
+			for _ in range(2):
+				refresh_information_security_card_descriptions.execute()
+				after = [(row.name, row.label, row.enabled, row.description) for row in catalog.reload().items]
+				self.assertEqual([row[:3] for row in after], [row[:3] for row in before])
+				self.assertEqual([row[3] for row in after[:3]], [
+					defaults[element, target] for element, target, _, _ in previous_rows[:3]
+				])
+				self.assertEqual(after[3:], before[3:])
+
 	def test_provision_missing_workspace_without_replacing_existing_layout(self):
 		name = "Security Workspace Acceptance"
 		with patch.object(workspace, "WORKSPACE", name):

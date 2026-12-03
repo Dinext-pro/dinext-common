@@ -714,6 +714,21 @@ Open a preserved document and its version history by snapshot ID.,Просмот
 "Edit the sections, order and visibility of workspace cards.","Настройка разделов, порядка и видимости карточек."
 Download an authorized selection of audit events.,Скачивание событий аудита в пределах выданных прав.
 Check journal storage and request archival of a generation.,Проверка состояния журнала и запрос архивирования поколения.
+"Review sign-in attempts, access denials and file downloads. Find related events by session or request.","Просматривайте попытки входа, отказы в доступе и скачивание файлов. Находите связанные события по сеансу или запросу."
+"Review changes to accounts, roles, permissions and security settings. See who made each change and which fields changed.","Просматривайте изменения учётных записей, ролей, прав и настроек ИБ. Проверяйте, кто выполнил операцию и какие поля изменились."
+Open a saved copy of a deleted document and its version history. Find the snapshot ID in the deletion event.,Откройте копию удалённого документа и историю его версий. Идентификатор снимка указан в событии удаления.
+Check whether an account is active and which roles or role profile are assigned. Enable or disable accounts.,"Проверяйте, активна ли учётная запись и какие роли или профиль ей назначены. Включайте или отключайте учётные записи."
+Create and manage roles. Check which roles are active and which grant access to Desk.,"Создавайте и настраивайте роли. Проверяйте, какие роли активны и какие дают доступ к Desk."
+Group roles into a profile so you can assign the same set of roles to multiple users.,Соберите роли в профиль и используйте его для назначения одинакового набора ролей нескольким пользователям.
+Restrict a user's access to records by linked values such as company or project.,"Ограничивайте доступ пользователя к документам по связанным значениям, например по компании или проекту."
+"Set what each role can do for a document type, including reading, creating, editing and deleting records.","Укажите, какие действия роль разрешает для типа документа, включая чтение, создание, изменение и удаление записей."
+Check a user's permission for a document type or a specific record. See how the system made its access decision.,"Проверьте, есть ли у пользователя нужное право для типа документа или конкретной записи. Посмотрите результат и детали проверки."
+List the records of a selected document type that a user can access. Show their permissions for each record.,"Получите список записей выбранного типа документа, доступных пользователю. Посмотрите его права на каждую запись."
+"Choose what to audit, which sources can send events and how long to keep records. Configure journal integrity checks.","Выберите, какие действия записывать в аудит, от каких источников принимать события и сколько хранить записи. Настройте проверку целостности."
+"Manage site-wide sign-in options, session timeouts, password rules and two-factor authentication.","Настраивайте параметры входа, длительность сеансов, требования к паролям и двухфакторную аутентификацию для всего сайта."
+"Arrange cards into sections, set their order and choose which to show. Add links to forms, pages and reports.","Распределяйте карточки по разделам, задавайте порядок и видимость. Добавляйте ссылки на формы, страницы и отчёты."
+"Filter events in an available journal by date, actor or event type. Download the results as JSON.","Отберите события доступного журнала по периоду, пользователю или типу события. Скачайте результаты в JSON."
+"Check the current journal generation, request archival and track whether the archive was confirmed.","Проверьте состояние текущего поколения журнала, запросите архивирование и отследите подтверждение архива."
 Occurred At (UTC),Время события (UTC)
 Outcome,Результат
 Actor,Исполнитель

@@ -167,9 +167,15 @@ describe("Information Security workspace", () => {
 	});
 
 	it("UI-03 keeps workspace actions and both journals readable in both languages and themes", () => {
-		for (const [user, language, title, journalLabel, outcome] of [
-			["auditor", "en", "Information Security", application, "Outcome"],
-			["russian", "ru", "Информационная безопасность", "Прикладной журнал аудита", "Результат"],
+		for (const [user, language, title, outcome, journals] of [
+			["auditor", "en", "Information Security", "Outcome", [
+				[application, "Find related events by session or request."],
+				[administrative, "See who made each change and which fields changed."],
+			]],
+			["russian", "ru", "Информационная безопасность", "Результат", [
+				["Прикладной журнал аудита", "Находите связанные события по сеансу или запросу."],
+				["Административный журнал аудита", "Проверяйте, кто выполнил операцию и какие поля изменились."],
+			]],
 		]) {
 			login(user);
 			openWorkspace();
@@ -178,9 +184,15 @@ describe("Information Security workspace", () => {
 			for (const theme of ["dark", "light"]) {
 				cy.window().then((win) => win.frappe.ui.set_theme(theme));
 				cy.get("html").should("have.attr", "data-theme", theme);
-				cy.contains(card, journalLabel).should("be.visible");
+				for (const [label, description] of journals) {
+					cy.contains(card, label)
+						.should("be.visible")
+						.find(".dinext-workspace-hub__card-description")
+						.should("be.visible")
+						.and("contain.text", description);
+				}
 			}
-			cy.contains(card, journalLabel).click();
+			cy.contains(card, journals[0][0]).click();
 			filter(application, "event_id", fixture.lifecycle.application);
 			report(application, [fixture.lifecycle.application]);
 			for (const theme of ["dark", "light"]) {
