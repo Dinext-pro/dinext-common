@@ -9,6 +9,10 @@ import frappe
 from werkzeug.wrappers import Response
 
 
+def _patch_local(field, value):
+	return patch.object(frappe.local, field, value, create=not hasattr(frappe.local, field))
+
+
 class TestAuditRequest(TestCase):
 	def test_scoped_native_entry_points(self):
 		from dinext_common.infosec.access_events import request_target
@@ -95,7 +99,7 @@ class TestAuditRequest(TestCase):
 		):
 			with (
 				self.subTest(payload=payload),
-				patch.object(frappe.local, "response", payload, create=True),
+				_patch_local("response", payload),
 				patch.object(access_events, "make_event") as make_event,
 				patch.object(access_events, "record_observation"),
 			):
@@ -109,9 +113,9 @@ class TestAuditRequest(TestCase):
 		target = access_events.Target("DocType", "Issue", "CASE-1", "write", "rest")
 		doc = SimpleNamespace(doctype="Issue", name="CASE-1", flags=frappe._dict(), creation="2026-12-03 08:30:00")
 		with (
-			patch.object(frappe.local, "request", Mock(), create=True),
-			patch.object(frappe.local, "infosec_access_target", target, create=True),
-			patch.object(frappe.local, "infosec_document_mutations", set(), create=True),
+			_patch_local("request", Mock()),
+			_patch_local("infosec_access_target", target),
+			_patch_local("infosec_document_mutations", set()),
 			patch.object(access_events, "is_enabled", side_effect=AssertionError("The scope was already resolved")),
 			patch.object(access_events, "make_event") as make_event,
 			patch.object(access_events, "record_change") as record,
@@ -131,8 +135,8 @@ class TestAuditAuthentication(TestCase):
 		})
 		commit_callbacks = Mock()
 		with (
-			patch.object(frappe.local, "session", session, create=True),
-			patch.object(frappe.local, "infosec_logout", None, create=True),
+			_patch_local("session", session),
+			_patch_local("infosec_logout", None),
 			patch.object(frappe, "db", SimpleNamespace(after_commit=commit_callbacks)),
 			patch.object(auth_events, "is_enabled", return_value=True),
 			patch.object(auth_events, "session_reference", return_value="safe-reference"),
@@ -159,8 +163,8 @@ class TestAuditAuthentication(TestCase):
 
 		session = frappe._dict(user="reader@example.invalid", sid="synthetic-sid", data={})
 		with (
-			patch.object(frappe.local, "session", session, create=True),
-			patch.object(frappe.local, "infosec_logout", None, create=True),
+			_patch_local("session", session),
+			_patch_local("infosec_logout", None),
 			patch.object(auth_events, "is_enabled", return_value=True),
 			patch.object(auth_events, "session_reference", return_value="safe-reference"),
 			patch.object(auth_events, "record_change", side_effect=auth_events.AuditUnavailable),

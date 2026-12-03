@@ -21,8 +21,8 @@ class TestStandardAuditAdapters(TestCase):
 		}
 		source = SimpleNamespace(source_id="synthetic-provider", allowed_kinds="source.health", workstation_id=None)
 		with (
-			patch.object(frappe.local, "session", frappe._dict(user="source@example.invalid"), create=True),
-			patch.object(frappe.local, "flags", frappe._dict(in_test=True), create=True),
+			patch.object(frappe.local, "session", frappe._dict(user="source@example.invalid"), create=not hasattr(frappe.local, "session")),
+			patch.object(frappe.local, "flags", frappe._dict(in_test=True), create=not hasattr(frappe.local, "flags")),
 			patch.object(external_events, "get_external_source", return_value=source),
 			patch.object(external_events, "record_observation", side_effect=AuditUnavailable) as record,
 		):

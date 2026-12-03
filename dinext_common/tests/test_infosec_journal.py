@@ -9,8 +9,16 @@ from unittest.mock import patch
 import frappe
 
 
+def _patch_local(field, value):
+	return patch.object(frappe.local, field, value, create=not hasattr(frappe.local, field))
+
+
 class AuditTestCase(unittest.TestCase):
 	def setUp(self):
+		config = frappe._dict(getattr(frappe.local, "conf", {}), information_security_spool_path=None)
+		configure = _patch_local("conf", config)
+		configure.start()
+		self.addCleanup(configure.stop)
 		if not getattr(frappe.local, "site", None):
 			translate = patch("frappe.translate.get_all_translations", return_value={})
 			translate.start()
@@ -62,20 +70,26 @@ class TestAuditEventCatalog(AuditTestCase):
 
 
 class TestAuditReserve(AuditTestCase):
+	def setUp(self):
+		super().setUp()
+		session = _patch_local("session", frappe._dict(user="Guest", sid="Guest"))
+		session.start()
+		self.addCleanup(session.stop)
+
 	def test_configured_reserve_is_per_site_even_for_identical_event_ids(self):
 		from dinext_common.infosec import recorder
 
 		with (
 			tempfile.TemporaryDirectory() as directory,
-			patch.object(frappe.local, "conf", frappe._dict(information_security_spool_path=directory), create=True),
+			_patch_local("conf", frappe._dict(information_security_spool_path=directory)),
 		):
 			with (
-				patch.object(frappe.local, "site", "first.example.invalid", create=True),
+				_patch_local("site", "first.example.invalid"),
 				patch.object(recorder, "_write_independently", side_effect=OSError),
 			):
 				first = recorder.make_event("object.access", "denied", actor="Guest", external_id="shared-id")
 				recorder.record_observation(first, force=True)
-			with patch.object(frappe.local, "site", "second.example.invalid", create=True):
+			with _patch_local("site", "second.example.invalid"):
 				second = recorder.make_event("object.access", "success", actor="Guest", external_id="shared-id")
 				self.assertEqual(first.event_id, second.event_id)
 				self.assertIsNone(recorder.reserve_event(first.event_id))
@@ -88,7 +102,7 @@ class TestAuditReserve(AuditTestCase):
 				with patch.object(recorder, "_write_independently") as recovered:
 					self.assertEqual(recorder.replay_reserve(), 1)
 					recovered.assert_called_once_with(second)
-			with patch.object(frappe.local, "site", "first.example.invalid", create=True):
+			with _patch_local("site", "first.example.invalid"):
 				self.assertEqual(recorder.reserve_event(first.event_id), first)
 			self.assertEqual(list(Path(directory).glob("*.json")), [])
 
@@ -97,8 +111,8 @@ class TestAuditReserve(AuditTestCase):
 
 		with (
 			tempfile.TemporaryDirectory() as directory,
-			patch.object(frappe.local, "conf", frappe._dict(information_security_spool_path=directory), create=True),
-			patch.object(frappe.local, "site", "current.example.invalid", create=True),
+			_patch_local("conf", frappe._dict(information_security_spool_path=directory)),
+			_patch_local("site", "current.example.invalid"),
 			patch.object(recorder, "_write_independently") as recovered,
 		):
 			own = recorder.make_event("object.access", "denied", actor="Guest")
