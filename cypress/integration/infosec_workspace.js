@@ -56,7 +56,7 @@ describe("Information Security workspace", () => {
 		report(application, [events.application, events.related]);
 		filter("outcome", "denied");
 		report(application, [events.application]);
-		cy.get(".report-wrapper a").contains(events.session_id).scrollIntoView().click();
+		cy.contains(".report-wrapper a", events.session_id).scrollIntoView().click();
 		cy.location("search").should("include", `session_id=${events.session_id}`);
 		report(application, [events.application, events.related]);
 		filter("event_id", "ffffffffffffffffffffffffffffffff");
@@ -86,6 +86,14 @@ describe("Information Security workspace", () => {
 		denied(`${management}.export_audit_events`, request);
 		denied(`${management}.read_snapshot`, { snapshot_id: events.application });
 		denied("frappe.desk.query_report.export_query", { ...search, file_format_type: "CSV" });
+		denied("frappe.core.doctype.prepared_report.prepared_report.make_prepared_report", search);
+		cy.request({
+			url: `/api/resource/Application%20Audit%20Event/${events.application}`,
+			failOnStatusCode: false,
+		}).then((response) => {
+			expect(response.status).to.eq(403);
+			expect(response.body.data).to.be.undefined;
+		});
 		denied("frappe.desk.desk_page.getpage", { name: "audit-rotation" });
 		cy.task("infosecWorkspaceRevoke");
 		denied(query, search);

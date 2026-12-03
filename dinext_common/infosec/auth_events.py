@@ -183,7 +183,8 @@ def reconcile_login_intents():
 			reference = row.session_id
 			if journal.get_event(digest(["auth", f"login:{reference}"])):
 				continue
-			session_ids = frappe.get_all("Sessions", filters={"user": row.actor}, pluck="sid")
+			sessions = frappe.qb.DocType("Sessions")
+			session_ids = frappe.qb.from_(sessions).select(sessions.sid).where(sessions.user == row.actor).run(pluck=True)
 			if not any(session_reference(sid) == reference for sid in session_ids):
 				continue
 			pending = journal.get_event(row.name)

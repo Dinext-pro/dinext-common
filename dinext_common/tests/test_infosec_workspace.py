@@ -102,6 +102,17 @@ class TestInformationSecurityCatalogMigration(FrappeTestCase):
 			workspace._ensure_workspace_document()
 			self.assertEqual(frappe.db.get_value("Workspace", name, "content"), "[]")
 
+	def test_raw_storage_and_prepared_results_deny_native_access(self):
+		from dinext_common.infosec import journal
+
+		state = frappe.get_doc(journal.STATE, "application")
+		self.assertFalse(state.has_permission("read", user="Administrator"))
+		self.assertEqual(frappe.get_list(journal.STATE, pluck="name"), [])
+		cached = frappe.get_doc({
+			"doctype": "Prepared Report", "report_name": "Application Audit Journal", "status": "Completed",
+		})
+		self.assertFalse(cached.has_permission("read", user="Administrator"))
+
 	def test_default_catalog_registration_preserves_site_customizations(self):
 		workspace.ensure_workspace()
 		catalog = frappe.get_doc("Dinext Workspace Settings", workspace.WORKSPACE)
@@ -207,3 +218,37 @@ class TestAuditReportDelivery(LocalContextTestCase):
 			with self.assertRaises(frappe.PermissionError):
 				report_access.guard_native_route()
 		reject.assert_called_once_with("Audit Report Alias", "export")
+
+	def test_supplied_chart_metadata_cannot_reuse_a_protected_cache(self):
+		from dinext_common.infosec import report_access
+
+		def get_value(doctype, filters, fields, as_dict=False):
+			if doctype == "Dashboard Chart":
+				return {"name": filters, "report_name": "Application Audit Journal"}
+			return self._report_value(doctype, filters, fields, as_dict=as_dict)
+
+		with (
+			patch.object(frappe, "db", SimpleNamespace(get_value=get_value)),
+			patch.object(report_access, "_reject_delivery", side_effect=frappe.PermissionError) as reject,
+		):
+			with self.assertRaises(frappe.PermissionError):
+				report_access.get_dashboard_chart(chart={"name": "Cached audit chart"})
+		reject.assert_called_once_with("Application Audit Journal", "aggregate")
+
+	def test_fixture_reads_new_single_under_the_authorized_actor(self):
+		from dinext_common.tests import infosec_workspace_ui as fixture
+
+		owners = []
+
+		def load_single():
+			owners.append(frappe.session.user)
+			return SimpleNamespace(save=lambda **kwargs: owners.append(frappe.session.user))
+
+		original_user = frappe.session.user
+		with (
+			patch.object(frappe, "set_user", side_effect=lambda user: setattr(frappe.session, "user", user)),
+			patch.object(fixture.settings, "get_settings", side_effect=load_single),
+		):
+			fixture._save_policy(lambda doc: None)
+		self.assertEqual(owners, [fixture.USERS["policy"]] * 2)
+		self.assertEqual(frappe.session.user, original_user)

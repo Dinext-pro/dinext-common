@@ -4,7 +4,7 @@ import json
 from datetime import timedelta
 
 import frappe
-from frappe import defaults
+from frappe import defaults, share
 
 from dinext_common.infosec import journal, settings, workspace
 from dinext_common.infosec.recorder import make_event
@@ -52,21 +52,22 @@ def _require_fixtures():
 		raise frappe.DoesNotExistError("Seed audit workspace fixtures first")
 
 
-def _save_policy(policy):
+def _save_policy(update):
 	original_user = frappe.session.user
 	frappe.set_user(USERS["policy"])
 	try:
+		policy = settings.get_settings()
+		update(policy)
 		policy.save(ignore_permissions=True)
 	finally:
 		frappe.set_user(original_user)
 
 
 def _cleanup_customization():
-	policy = settings.get_settings()
-	previous_scope_count = len(policy.scope)
-	policy.scope = [row for row in policy.scope if row.target_type != CUSTOM_DOCTYPE]
-	if len(policy.scope) != previous_scope_count:
-		_save_policy(policy)
+	if any(row.target_type == CUSTOM_DOCTYPE for row in settings.get_settings().scope):
+		_save_policy(lambda policy: policy.set("scope", [
+			row for row in policy.scope if row.target_type != CUSTOM_DOCTYPE
+		]))
 
 	catalog = frappe.get_doc("Dinext Workspace Settings", workspace.WORKSPACE)
 	previous = json.loads(defaults.get_global_default(CATALOG_CHANGE) or "{}")
@@ -192,10 +193,12 @@ def customize():
 	client = frappe.get_doc("User", USERS["client"])
 	client.role_profile_name = ROLE_PROFILE
 	client.save(ignore_permissions=True)
+	for viewer in (USERS["auditor"], USERS["client"]):
+		share.add_docshare("Report", CLIENT_REPORT, user=viewer, flags={"ignore_share_permission": True})
 
-	policy = settings.get_settings()
-	policy.append("scope", {"target_kind": "DocType", "target_type": CUSTOM_DOCTYPE, "operation": "read"})
-	_save_policy(policy)
+	_save_policy(lambda policy: policy.append("scope", {
+		"target_kind": "DocType", "target_type": CUSTOM_DOCTYPE, "operation": "read",
+	}))
 
 	catalog = frappe.get_doc("Dinext Workspace Settings", workspace.WORKSPACE)
 	changes = {

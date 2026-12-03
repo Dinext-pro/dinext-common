@@ -303,7 +303,7 @@ def _journal_pagination(report, filters, cursor, next_cursor):
 
 	def link(label, query):
 		url = base + ("?" + urlencode(query) if query else "")
-		return f'<a class="btn btn-default btn-xs" href="{escape(url)}">{escape(label)}</a>'
+		return f'<a class="btn btn-default btn-xs" data-audit-journal-filter href="{escape(url)}">{escape(label)}</a>'
 
 	links = []
 	if cursor:

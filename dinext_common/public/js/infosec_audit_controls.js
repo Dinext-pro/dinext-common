@@ -45,10 +45,11 @@ frappe.provide("dinext_common.infosec_ui");
 	ui.management = (method, args) =>
 		frappe.xcall(`dinext_common.infosec.management.${method}`, args);
 
-	function cellLink(url, value) {
+	function cellLink(url, value, journalFilter = false) {
 		const anchor = document.createElement("a");
 		anchor.href = url;
 		anchor.textContent = value;
+		if (journalFilter) anchor.setAttribute("data-audit-journal-filter", "");
 		return anchor.outerHTML;
 	}
 
@@ -70,7 +71,11 @@ frappe.provide("dinext_common.infosec_ui");
 			report.page.clear_menu();
 			report.set_menu_items();
 			const routeName = report.report_name;
-			$(report.page.wrapper).off("show.infosecJournal").on("show.infosecJournal", () => {
+			const wrapper = $(report.page.wrapper);
+			// Desk's route handler ignores a same-path navigation with only new parameters.
+			wrapper.off("click.infosecJournal", "[data-audit-journal-filter]")
+				.on("click.infosecJournal", "[data-audit-journal-filter]", (event) => event.stopPropagation());
+			wrapper.off("show.infosecJournal").on("show.infosecJournal", () => {
 				const [view, name] = frappe.get_route();
 				if (view === "query-report" && name === routeName && report.report_name === name && !frappe.has_route_options()) {
 					report.toggle_report(false);
@@ -84,7 +89,7 @@ frappe.provide("dinext_common.infosec_ui");
 			if (field === "target_name" && data.target_route) return cellLink(data.target_route, value);
 			if (["session_id", "request_id"].includes(field)) {
 				const params = new URLSearchParams({ [field]: value });
-				return cellLink(`/app/query-report/${encodeURIComponent(reportName)}?${params}`, value);
+				return cellLink(`/app/query-report/${encodeURIComponent(reportName)}?${params}`, value, true);
 			}
 			if (field === "outcome" && Object.hasOwn(outcomes, value)) {
 				return frappe.utils.escape_html(outcomes[value]);

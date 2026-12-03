@@ -1,6 +1,7 @@
 """Fixtures for native audit endpoints on the local and CI benches."""
 
 import frappe
+from frappe.share import add_docshare
 
 SETTINGS = "Information Security Settings"
 CACHE_KEY = "information_security_test_native_audit"
@@ -36,7 +37,11 @@ def _save_policy(settings, actor):
 	previous = frappe.session.user
 	frappe.set_user(actor)
 	try:
-		settings.save(ignore_permissions=True)
+		current = frappe.get_single(SETTINGS)
+		current.set("scope", [row.as_dict() for row in settings.scope])
+		current.set("sources", [row.as_dict() for row in settings.sources])
+		current.enabled = settings.enabled
+		current.save(ignore_permissions=True)
 	finally:
 		frappe.set_user(previous)
 	_clear_config_cache()
@@ -67,6 +72,7 @@ def seed():
 	issue = frappe.get_doc({
 		"doctype": "Issue", "subject": "Security audit test " + tag, "raised_by": fixture["actor"],
 	}).insert(ignore_permissions=True).name
+	add_docshare("Issue", issue, user=fixture["actor"], flags={"ignore_share_permission": True})
 	fixture["source_id"] = state["source_id"]
 	state["issue"] = fixture["issue"] = issue
 	frappe.cache.set_value(CACHE_KEY, state, expires_in_sec=14_400)
@@ -97,10 +103,12 @@ def results():
 
 def revoke_support():
 	_guard()
-	actor = frappe.cache.get_value(CACHE_KEY)["users"][0]
+	state = frappe.cache.get_value(CACHE_KEY)
+	actor = state["users"][0]
 	user = frappe.get_doc("User", actor)
 	user.roles = [row for row in user.roles if row.role != "Support Team"]
 	user.save(ignore_permissions=True)
+	frappe.db.delete("DocShare", {"share_doctype": "Issue", "share_name": state["issue"], "user": actor})
 	frappe.clear_cache(user=actor)
 	frappe.db.commit()
 	return True
@@ -108,9 +116,11 @@ def revoke_support():
 
 def grant_support():
 	_guard()
-	actor = frappe.cache.get_value(CACHE_KEY)["users"][0]
+	state = frappe.cache.get_value(CACHE_KEY)
+	actor = state["users"][0]
 	user = frappe.get_doc("User", actor)
 	user.add_roles("Support Team")
+	add_docshare("Issue", state["issue"], user=actor, flags={"ignore_share_permission": True})
 	frappe.clear_cache(user=actor)
 	frappe.db.commit()
 	return True
@@ -135,8 +145,9 @@ def cleanup():
 		frappe.delete_doc("Issue", issue, ignore_permissions=True)
 	from frappe.sessions import delete_session
 
+	table = frappe.qb.DocType("Sessions")
 	for user in users:
-		for sid in frappe.get_all("Sessions", filters={"user": user}, pluck="sid"):
+		for sid in frappe.qb.from_(table).select(table.sid).where(table.user == user).run(pluck=True):
 			delete_session(sid=sid, user=user, reason="Test fixture cleanup")
 		if frappe.db.exists("User", user):
 			frappe.delete_doc("User", user, ignore_permissions=True)
