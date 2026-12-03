@@ -147,9 +147,12 @@ frappe.provide("dinext_common.infosec_ui");
 			if (!wrapper.data("infosecContextKeyboard")) {
 				// DataTable reserves Enter and Tab for cell editing and navigation.
 				wrapper[0].addEventListener("keydown", (event) => {
-					if (["Enter", "Tab", " "].includes(event.key) && event.target.matches(contextAction)) {
-						event.stopPropagation();
-					}
+					const activate = event.key === "Enter" || event.key === " ";
+					if ((!activate && event.key !== "Tab") || !event.target.matches(contextAction)) return;
+					event.stopPropagation();
+					if (!activate) return;
+					event.preventDefault();
+					if (!event.repeat) event.target.click();
 				}, true);
 				wrapper.data("infosecContextKeyboard", true);
 			}
