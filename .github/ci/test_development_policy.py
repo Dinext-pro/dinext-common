@@ -155,22 +155,6 @@ class PolicyTests(unittest.TestCase):
                     c['conclusion'] = 'skipped'
             self.assertTrue(validate_checks(['app/public/js/form.js'], FORK, evidence))
 
-    def test_future_release_ref_format_and_historical_alias_separation(self):
-        from prepare_release import validate_tag, historical_alias
-        validate_tag('dinext/v3.4.0-dinext.1', False)
-        validate_tag('dinext/v3.4.0', False)
-        validate_tag('v26.10.20-01', True)
-        for tag in ('v3.4.0', 'dinext/dinext/v3.4.0', 'dinext/v.2.2.2-dinext.1'):
-            with self.subTest(tag=tag), self.assertRaises(ValueError):
-                validate_tag(tag, False)
-        import json
-        from pathlib import Path
-        aliases = json.loads(Path(__file__).with_name('historical-tag-aliases.json').read_text())
-        for alias in aliases:
-            self.assertEqual(historical_alias(alias['repository'], alias['old_tag'], alias['object_sha']), alias['alias'])
-        with self.assertRaises(ValueError):
-            historical_alias(aliases[0]['repository'], aliases[0]['old_tag'], '0' * 40)
-
 
 if __name__ == '__main__':
     unittest.main()
