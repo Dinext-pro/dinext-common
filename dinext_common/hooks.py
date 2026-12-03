@@ -311,7 +311,12 @@ override_doctype_class = {
 doc_events = {
 	"Activity Log": {"after_insert": "dinext_common.infosec.auth_events.activity_log_inserted"},
 	"File": {"after_insert": "dinext_common.infosec.output_events.capture_generated_file"},
-	"DocType": {"before_save": "dinext_common.infosec.admin_events.audit_standard_permissions"},
+	"DocType": {
+		"before_save": "dinext_common.infosec.admin_events.audit_standard_permissions",
+		"before_import": "dinext_common.infosec.identity.prepare_definition_import",
+		"before_reload": "dinext_common.infosec.identity.remember_definition_reload",
+		"after_insert": "dinext_common.infosec.identity.finish_definition_reload",
+	},
 	"Report": {"validate": [
 		"dinext_common.workflow_approval.report_access.require_live_workflow_report",
 		"dinext_common.infosec.report_access.require_live_report",
@@ -380,9 +385,16 @@ doc_events = {
 		"after_delete": [
 			"dinext_common.infosec.deletion.persist_snapshot",
 			"dinext_common.infosec.access_events.record_document_mutation",
+			"dinext_common.infosec.identity.after_delete",
 		],
-		"before_rename": ["dinext_common.workflow_approval.scenarios.service.before_source_rename"],
-		"after_rename": ["dinext_common.workflow_approval.scenarios.service.after_source_rename"],
+		"before_rename": [
+			"dinext_common.workflow_approval.scenarios.service.before_source_rename",
+			"dinext_common.infosec.identity.before_rename",
+		],
+		"after_rename": [
+			"dinext_common.infosec.identity.after_rename",
+			"dinext_common.workflow_approval.scenarios.service.after_source_rename",
+		],
 	},
 }
 
@@ -544,6 +556,7 @@ default_log_clearing_doctypes = {
 before_request = [
 	"dinext_common.workflow_approval.scenarios.compat.initialize",
 	"dinext_common.infosec.admin_events.install_native_adapters",
+	"dinext_common.infosec.request_context.install_auth_adapters",
 ]
 after_request = [
 	"dinext_common.workflow_approval.scenarios.compat.cleanup",
@@ -586,6 +599,7 @@ _audit_storage_doctypes = (
 	"Application Audit Event",
 	"Administrative Audit Event",
 	"Audit Event Intake",
+	"Audit Entity Identity",
 	"Audit Journal Generation",
 	"Audit Journal State",
 	"Information Security Snapshot",

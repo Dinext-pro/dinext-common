@@ -93,14 +93,18 @@ def seed():
 
 def results():
 	_guard()
+	from dinext_common.infosec.journal import _stored_context
+
 	state = frappe.cache.get_value(CACHE_KEY) or {}
 	targets = [state["issue"], *state["users"]]
-	fields = ["name", "kind", "outcome", "actor", "target_name", "session_id", "details"]
+	fields = ["name", "kind", "outcome", "actor", "target_name", "session_id", "details", "schema_version",
+		"investigation_context"]
 	rows = {}
 	for doctype in ("Application Audit Event", "Administrative Audit Event", "Audit Event Intake"):
 		for row in frappe.get_all(doctype, filters={"target_name": ["in", targets]}, fields=fields):
 			if isinstance(row.details, str):
 				row.details = frappe.parse_json(row.details)
+			row.context = _stored_context(row.schema_version, row.pop("investigation_context"))
 			rows[row.name] = row
 	return list(rows.values())
 

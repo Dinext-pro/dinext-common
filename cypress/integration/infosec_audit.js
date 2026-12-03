@@ -22,13 +22,17 @@ describe("Information Security native auditing", () => {
 		cy.request("/api/method/logout");
 		cy.task("infosecAuditResults").then((rows) => {
 			const own = rows.filter((row) => row.target_name === data.actor);
-			expect(own.some((row) => row.kind === "session.login" && row.outcome === "denied" && row.details.login === data.actor)).to.eq(true);
+			const denied = own.find((row) => row.kind === "session.login" && row.outcome === "denied" && row.details.login === data.actor);
+			expect(denied?.context).to.include({ auth_method: "password", http_status: 401, result_code: "credentials_denied" });
 			const success = own.find((row) => row.kind === "session.login" && row.outcome === "success");
 			expect(success?.session_id).to.match(/^[a-f0-9]+$/);
+			expect(success.context).to.include({ auth_method: "password", subject_type: "user" });
+			expect(success.context.subject_id).to.be.a("string");
 			const logout = own.filter((row) => row.kind === "session.logout" && row.session_id === success.session_id);
 			expect(logout).to.have.length(1);
 			expect(logout[0].outcome).to.eq("success");
 			expect(logout[0].details.started_at).to.be.a("string");
+			expect(logout[0].context).to.include({ auth_method: "session_cookie", subject_id: success.context.subject_id });
 		});
 	});
 
@@ -48,14 +52,23 @@ describe("Information Security native auditing", () => {
 
 		cy.task("infosecAuditResults").then((rows) => {
 			const own = rows.filter((row) => row.target_name === data.issue && row.kind === "object.access");
+			const targetIds = new Set();
 			for (const [actor, channel, outcome] of [
 				[data.actor, "desk", "success"], [data.actor, "rest", "success"], [data.ordinary, "rest", "denied"],
 			]) {
 				const event = own.find((row) => row.actor === actor && row.details.channel === channel && row.outcome === outcome);
 				expect(event).to.exist;
-				if (outcome === "success") expect(event.details.document_created_at).to.be.a("string");
-				else expect(event.details.document_created_at).to.be.undefined;
+				expect(event.context).to.include({ auth_method: "session_cookie", target_kind: "document" });
+				if (outcome === "success") {
+					expect(event.details.document_created_at).to.be.a("string");
+					expect(event.context.target_id).to.be.a("string");
+					targetIds.add(event.context.target_id);
+				} else {
+					expect(event.details.document_created_at).to.be.undefined;
+					expect(event.context).to.include({ http_status: 403, result_code: "http_403" });
+				}
 			}
+			expect(targetIds.size).to.eq(1);
 		});
 	});
 
@@ -93,6 +106,11 @@ describe("Information Security native auditing", () => {
 				expect(source).to.have.length(1);
 				expect(source[0].actor).to.eq(data.actor);
 				expect(source[0].target_name).to.eq(data.issue);
+				const origin = rows.find((row) => row.name === reference);
+				expect(source[0].context).to.include({
+					auth_method: "api_key", subject_id: origin.context.subject_id, target_id: origin.context.target_id,
+				});
+				expect(source[0].context.reporter_id).to.be.a("string").and.not.eq(origin.context.subject_id);
 			});
 		});
 	});

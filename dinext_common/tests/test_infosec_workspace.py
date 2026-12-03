@@ -134,6 +134,29 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 		self.assertIn("generation=closed-generation", status)
 		self.assertIn("cursor=next", status)
 
+	def test_journals_offer_context_only_for_enriched_events(self):
+		context = {
+			"subject_id": "00000000-0000-4000-8000-000000000001",
+			"target_id": "00000000-0000-4000-8000-000000000002",
+			"trace_id": "0123456789abcdef0123456789abcdef",
+			"gateway_request_id": "synthetic-gateway-request",
+		}
+		enriched = {"event_id": "current", "details": {}, "context": context}
+		legacy = {"event_id": "legacy", "details": {}}
+		for stream in workspace.REPORTS:
+			with (
+				self.subTest(stream=stream),
+				patch.object(workspace, "can", return_value=False),
+				patch.object(workspace, "_", str),
+				patch.object(workspace, "read_audit_events", return_value={"rows": [enriched, legacy], "next_cursor": None}) as read,
+			):
+				columns, rows, _ = workspace.execute_journal(stream)
+				self.assertIn("has_investigation_context", {column["fieldname"] for column in columns})
+				self.assertIs(rows[0]["has_investigation_context"], True)
+				self.assertNotIn("context", rows[0])
+				self.assertNotIn("has_investigation_context", rows[1])
+				read.assert_called_once_with(stream, {}, None)
+
 
 class TestInformationSecurityCatalogMigration(FrappeTestCase):
 	def test_upgrade_refreshes_only_previous_default_descriptions(self):

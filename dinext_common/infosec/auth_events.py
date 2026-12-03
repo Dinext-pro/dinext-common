@@ -22,6 +22,7 @@ from dinext_common.infosec.recorder import (
 	record_observation,
 	session_reference,
 )
+from dinext_common.infosec.request_context import current_request_context
 from dinext_common.infosec.settings import is_enabled
 
 _FACTORS = {"SMS", "OTP App", "Email"}
@@ -42,6 +43,7 @@ class LogoutTransaction:
 	created: str | None
 	attempted: bool = False
 	committed: bool = False
+	context: dict | None = None
 
 	def confirm(self):
 		self.committed = True
@@ -73,7 +75,8 @@ def login_result(status, body):
 	return None
 
 
-def _login_event(user, outcome, *, kind="session.login", session_id=None, external_id=None):
+def _login_event(user, outcome, *, kind="session.login", session_id=None, external_id=None,
+	response_status=None, independent_identity=False, result_code=None):
 	form = getattr(frappe.local, "form_dict", None) or {}
 	request = getattr(frappe.local, "request", None)
 	interactive = request is not None and is_login(request.path, form)
@@ -85,6 +88,9 @@ def _login_event(user, outcome, *, kind="session.login", session_id=None, extern
 	if interactive:
 		mechanism = "ldap" if route_command(request.path, form) == _LDAP_LOGIN else "password"
 	details = login_details(form, user, factor, mechanism=mechanism)
+	context = {"auth_method": mechanism}
+	if result_code:
+		context["result_code"] = result_code
 	return make_event(
 		kind,
 		outcome,
@@ -95,6 +101,8 @@ def _login_event(user, outcome, *, kind="session.login", session_id=None, extern
 		session_id=session_id,
 		external_id=external_id,
 		details=details,
+		context=context, target_kind="document", response_status=response_status,
+		independent_identity=independent_identity,
 	)
 
 
@@ -140,7 +148,7 @@ def before_login(login_manager):
 	if login_manager.user in {"Guest", None} or not is_enabled():
 		return
 	try:
-		record_observation(_login_event(login_manager.user, "pending"))
+		record_observation(_login_event(login_manager.user, "pending", independent_identity=True))
 	except AuditUnavailable:
 		unavailable()
 	from dinext_common.infosec.admin_events import install_native_adapters
@@ -159,7 +167,8 @@ def session_created(login_manager):
 	try:
 		state = _session_transaction()
 		if state is None:
-			record_observation(_login_event(login_manager.user, "success", session_id=session_reference(sid)))
+			record_observation(_login_event(login_manager.user, "success", session_id=session_reference(sid),
+				independent_identity=True))
 		elif state.terminal_event is not None:
 			record_observation(state.terminal_event)
 	except AuditUnavailable:
@@ -205,6 +214,7 @@ def reconcile_login_intents():
 					"session.login", "success", actor=pending.actor, source="auth",
 					target_type=pending.target_type, target_name=pending.target_name, details=pending.details,
 					session_id=reference, external_id=f"login:{reference}", request_id=pending.request_id,
+					context=(pending.context or {}) | {"result_code": "success"}, independent_identity=True,
 				), force=True)
 		if len(batch) == 250:
 			frappe.cache.set_value(cursor_key, batch[-1].name, expires_in_sec=900)
@@ -226,8 +236,15 @@ def activity_log_inserted(doc, method=None):
 		return
 	if doc.operation != "Login" or doc.status != "Failed" or not is_enabled():
 		return
+	request = getattr(frappe.local, "request", None)
+	form = getattr(frappe.local, "form_dict", None) or {}
+	if request is not None and is_login(request.path, form):
+		# The response hook records this native failure after the HTTP status is known.
+		frappe.local.infosec_failed_login = (doc.user,)
+		return
 	try:
-		record_observation(_login_event(doc.user, "denied"))
+		record_observation(_login_event(doc.user, "denied", independent_identity=True,
+			result_code="credentials_denied"))
 		frappe.local.infosec_login_final = True
 	except AuditUnavailable:
 		# Authentication has already been denied. The request callback can retry the observation.
@@ -242,10 +259,17 @@ def before_logout(login_manager):
 
 	if forced_logout_in_progress():
 		return
-	frappe.local.infosec_logout = LogoutTransaction(session.user, session.sid, (session.data or {}).get("creation"))
+	from dinext_common.infosec.identity import event_context
+
+	identity = event_context("session.logout", "success", actor=session.user, source="auth",
+		target_type="User", target_name=session.user, target_kind="document", independent=True)
+	frappe.local.infosec_logout = LogoutTransaction(
+		session.user, session.sid, (session.data or {}).get("creation"),
+		context=identity | current_request_context(),
+	)
 
 
-def _logout_event(logout, outcome):
+def _logout_event(logout, outcome, *, response_status=None, independent_identity=False):
 	details = {"login": logout.user}
 	if logout.created:
 		try:
@@ -260,6 +284,8 @@ def _logout_event(logout, outcome):
 		"session.logout", outcome, actor=logout.user, target_type="User", target_name=logout.user,
 		source="auth", session_id=reference, details=details,
 		external_id=f"logout:{reference}" if outcome == "success" and reference else None,
+		context=logout.context, target_kind="document", response_status=response_status,
+		independent_identity=independent_identity,
 	)
 
 
@@ -269,22 +295,31 @@ def after_request(request, response=None):
 		try:
 			sessions = frappe.qb.DocType("Sessions")
 			active = frappe.qb.from_(sessions).select(sessions.sid).where(sessions.sid == logout.sid).limit(1).run()
-			record_observation(_logout_event(logout, "failure" if active else "success"), force=True)
+			record_observation(_logout_event(logout, "failure" if active else "success",
+				response_status=getattr(response, "status_code", None), independent_identity=True), force=True)
 		except Exception:
 			pass  # Log out even if neither audit storage path can accept the event.
 	form = getattr(frappe.local, "form_dict", None) or {}
-	if not is_login(request.path, form) or getattr(frappe.local, "infosec_login_final", False):
+	failed = getattr(frappe.local, "infosec_failed_login", None)
+	if (failed is None and not is_login(request.path, form)) or getattr(frappe.local, "infosec_login_final", False):
 		return
 	if not is_enabled():
 		return
 	body = getattr(frappe.local, "response", None) or {}
-	result = login_result(getattr(response, "status_code", 500), body)
+	status = getattr(response, "status_code", None)
+	result = ("session.login", "denied") if failed else login_result(status or 500, body)
 	if not result:
 		return
 	kind, outcome = result
 	manager = getattr(frappe.local, "login_manager", None)
+	user = failed[0] if failed else getattr(manager, "user", None)
+	result_code = "credentials_denied" if failed else None
+	if outcome == "pending":
+		result_code = "mfa_challenge" if kind == "session.second_factor" else "password_reset_required"
 	try:
-		record_observation(_login_event(getattr(manager, "user", None), outcome, kind=kind))
+		record_observation(_login_event(user, outcome, kind=kind,
+			response_status=status, independent_identity=True,
+			result_code=result_code))
 	except AuditUnavailable:
 		if outcome == "pending" and response is not None:
 			suppress_response(response)

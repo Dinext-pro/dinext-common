@@ -425,6 +425,11 @@ provides these tools.
 - **Audit Export** downloads filtered events as JSON. **Audit Rotation** shows
   the state of journal generations and requests archival through a configured adapter.
 
+Choose **Open Context** in either journal to see the identities, request
+provenance, outcome code and export metadata recorded for an event. Filter by
+subject, target, trace or gateway request ID to find related events. The
+same filters and recorded context are available in authorized JSON exports.
+
 Assign one or more of the four standard roles directly or through Frappe Role
 Profiles. Each role opens the workspace.
 
@@ -448,6 +453,10 @@ Enable auditing in **Information Security Settings** and choose the audit
 scope, external event sources, retention, archiving and integrity checks for
 the site. Set snapshot retention separately. Use **Workspace Layout** to
 reorder or hide cards and add site-specific links through Desk.
+
+The collector uses schema v1 by default. Set
+`information_security_collector_schema_version` to `2` to deliver the stored
+v1 and v2 records, including investigation context on v2 events.
 
 [Information Security setup and integration guide](docs/information-security.md)
 

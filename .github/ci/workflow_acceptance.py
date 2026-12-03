@@ -56,6 +56,8 @@ SPECS = {
 SERVER_TESTS = {
     "dinext_common": {
         "test_infosec_journal": (),
+        "test_infosec_context": (),
+        "test_infosec_identity": (),
         "test_infosec_adapters": (),
         "test_infosec_management": (),
         "test_infosec_access": (),

@@ -13,8 +13,10 @@ from frappe import _
 
 from dinext_common import __version__
 from dinext_common.infosec import journal, settings
+from dinext_common.infosec.context import result_fields
 from dinext_common.infosec.events import (
 	EVENT_ID,
+	SCHEMA_VERSION,
 	AuditConflict,
 	AuditEvent,
 	AuditUnavailable,
@@ -27,6 +29,7 @@ from dinext_common.infosec.events import (
 	validate,
 	value_text,
 )
+from dinext_common.infosec.request_context import current_request_context
 
 __all__ = [
 	"AuditConflict", "AuditUnavailable", "make_event", "record_change", "record_observation", "session_reference",
@@ -54,21 +57,38 @@ def _request_reference():
 def make_event(
 	kind, outcome, *, actor=None, target_type=None, target_name=None, details=None, source="application",
 	external_id=None, session_id=None, occurred_at=None, request_id=None, workstation_id=None,
+	context=None, target_kind=None, target_creation=None, response_status=None, independent_identity=False,
 ):
 	stream, fields = event_definition(kind)
 	external_id = value_text(external_id)
 	native_sid = getattr(getattr(frappe.local, "session", None), "sid", None)
-	if not (isinstance(source, str) and source.startswith("external.")) and (session_id is None or session_id == native_sid):
+	external = isinstance(source, str) and source.startswith("external.")
+	if not external and (session_id is None or session_id == native_sid):
 		session_id = session_reference(native_sid)
 	now = utc_now()
 	site = getattr(frappe.local, "site", None)
 	config = getattr(frappe.local, "conf", {})
+	explicit_actor = actor
+	actor = value_text(actor if actor is not None else settings.current_user(), required=True)
+	target_type = value_text(target_type)
+	target_name = value_text(target_name)
+	from dinext_common.infosec.identity import event_context
+
+	investigation = event_context(
+		kind, outcome, actor=explicit_actor if external else actor,
+		target_type=target_type, target_name=target_name, source=source,
+		target_kind=target_kind, target_creation=target_creation, independent=independent_identity,
+	)
+	investigation.update(current_request_context())
+	investigation.update(result_fields(outcome, response_status))
+	if context is not None:
+		investigation.update(context)
 	event = AuditEvent(
 		event_id=digest([source, external_id]) if external_id else uuid4().hex,
 		occurred_at=utc(occurred_at) if occurred_at is not None else now, received_at=now,
-		actor=value_text(actor if actor is not None else settings.current_user(), required=True),
+		actor=actor,
 		kind=kind, outcome=outcome, stream=stream, source=source,
-		target_type=value_text(target_type), target_name=value_text(target_name),
+		target_type=target_type, target_name=target_name,
 		details=clean_details(details if details is not None else {}, fields),
 		external_id=external_id, session_id=value_text(session_id),
 		request_id=value_text(request_id or _request_reference()),
@@ -76,6 +96,7 @@ def make_event(
 		site=value_text(site),
 		instance_id=value_text(config.get("information_security_instance_id") or site),
 		node=value_text(gethostname()), app_version=value_text(__version__),
+		schema_version=SCHEMA_VERSION, context=investigation,
 	)
 	return validate(event)
 

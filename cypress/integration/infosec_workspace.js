@@ -6,6 +6,8 @@ describe("Information Security workspace", () => {
 	const sidebar = `.sidebar-item-container a[href="${workspace}"]`;
 	const query = "frappe.desk.query_report.run";
 	const management = "dinext_common.infosec.management";
+	const contextDialog = ".modal.show[data-audit-investigation-context]";
+	const contextButton = (eventId) => `button[data-audit-context-event="${eventId}"]`;
 	let fixture;
 
 	before(() => cy.task("infosecWorkspaceSeed", null, { timeout: 180000 }).then((data) => { fixture = data; }));
@@ -75,6 +77,42 @@ describe("Information Security workspace", () => {
 		cy.noPermissionDialog();
 	});
 
+	it("CTX-05 filters both journals and opens the context of a permitted event", () => {
+		const events = fixture.lifecycle;
+		const context = events.contexts.application;
+		login("auditor");
+		openWorkspace();
+		cy.contains(card, application).click();
+		filter(application, "generation", events.generation);
+		report(application, [events.application, events.related]);
+		cy.get(contextButton(events.related)).should("not.exist");
+		for (const name of ["subject_id", "target_id", "trace_id", "gateway_request_id"]) {
+			filter(application, name, context[name]);
+			report(application, [events.application]);
+			filter(application, name, "");
+			report(application, [events.application, events.related]);
+		}
+
+		cy.intercept("POST", `**/api/method/${management}.read_audit_events`).as("readContext");
+		cy.get(contextButton(events.application)).focus().type("{enter}");
+		cy.wait("@readContext").its("response.body.message.rows.0.context").should("deep.equal", context);
+		cy.get(contextDialog).should("be.visible");
+		cy.contains(`${contextDialog} dt`, "Gateway Request ID").next("dd").should("have.text", context.gateway_request_id);
+		cy.contains(`${contextDialog} dt`, "HTTP Status").next("dd").should("have.text", "403");
+		cy.get(`${contextDialog} .btn-modal-close`).click();
+		cy.focused().should("have.attr", "data-audit-context-event", events.application);
+
+		cy.window().then((win) => win.frappe.set_route("information-security"));
+		cy.contains(card, administrative).click();
+		filter(administrative, "trace_id", events.contexts.administrative.trace_id);
+		report(administrative, [events.administrative]);
+		cy.get(contextButton(events.administrative)).click();
+		cy.wait("@readContext").its("response.body.message.rows.0.context").should("deep.equal", events.contexts.administrative);
+		cy.contains(`${contextDialog} dt`, "Target ID").next("dd").should("have.text", events.contexts.administrative.target_id);
+		cy.get(`${contextDialog} .btn-modal-close`).click();
+		cy.noPermissionDialog();
+	});
+
 	it("UI-02 enforces each operational role and rejects the next operation after revocation", () => {
 		const events = fixture.lifecycle;
 		const search = { filters: { event_id: events.application }, report_name: application };
@@ -114,10 +152,19 @@ describe("Information Security workspace", () => {
 
 		login("auditor_revoke");
 		openWorkspace();
-		cy.contains(card, application).should("be.visible");
-		cy.call(query, search).its("body.message.result.0.event_id").should("eq", events.application);
+		cy.contains(card, application).click();
+		filter(application, "event_id", events.application);
+		report(application, [events.application]);
+		cy.get(contextButton(events.application)).should("be.visible");
 		cy.task("infosecWorkspaceRevoke");
 		cy.request("/api/method/frappe.auth.get_logged_user").its("body.message").should("eq", fixture.users.auditor_revoke);
+		cy.intercept("POST", `**/api/method/${management}.read_audit_events`).as("revokedContext");
+		cy.get(contextButton(events.application)).click();
+		cy.wait("@revokedContext").its("response").should(({ statusCode, body }) => {
+			expect(statusCode).to.be.oneOf([403, 417]);
+			expect(body.message).to.be.undefined;
+		});
+		cy.get(contextDialog).should("not.exist");
 		denied(query, search);
 		denied(query, adminSearch);
 		denied(`${management}.read_snapshot`, snapshot);
@@ -166,12 +213,13 @@ describe("Information Security workspace", () => {
 		cy.get(streamSelect).find("option").should("have.length", 2);
 		for (const stream of ["application", "administrative"]) {
 			const eventId = events[stream];
+			const expected = { event_id: eventId, context: events.contexts[stream] };
 			cy.get(streamSelect).select(stream);
-			cy.get('[data-fieldname="event_id"] input').clear().type(eventId);
+			cy.get('[data-fieldname="trace_id"] input').clear().type(expected.context.trace_id);
 			cy.contains("button", "Download JSON").click();
-			cy.wait("@downloadAudit").its("response.body.message.rows.0.event_id").should("eq", eventId);
+			cy.wait("@downloadAudit").its("response.body.message.rows.0").should("deep.include", expected);
 			cy.readFile(`${Cypress.config("downloadsFolder")}/${stream}-audit-${eventId}.json`)
-				.its("0.event_id").should("eq", eventId);
+				.its("0").should("deep.include", expected);
 		}
 
 		login("ordinary");
@@ -193,16 +241,17 @@ describe("Information Security workspace", () => {
 	});
 
 	it("UI-03 shows localized cards and a theme-aware workspace icon", () => {
-		for (const [user, language, title, outcome, journals] of [
+		for (const [user, language, title, outcome, journals, contextLabels] of [
 			["auditor", "en", "Information Security", "Outcome", [
 				[application, "Find related events by session or request."],
 				[administrative, "See who made each change and which fields changed."],
-			]],
+			], ["Investigation Context", "Open Context", "Subject ID"]],
 			["russian", "ru", "Информационная безопасность", "Результат", [
 				["Прикладной журнал аудита", "Находите связанные события по сеансу или запросу."],
 				["Административный журнал аудита", "Проверяйте, кто выполнил операцию и какие поля изменились."],
-			]],
+			], ["Контекст расследования", "Открыть контекст", "ID субъекта"]],
 		]) {
+			const [contextTitle, buttonLabel, subjectLabel] = contextLabels;
 			login(user);
 			openWorkspace();
 			cy.window().its("frappe.boot.lang").should("eq", language);
@@ -229,12 +278,20 @@ describe("Information Security workspace", () => {
 			cy.contains(card, journals[0][0]).click();
 			filter(application, "event_id", fixture.lifecycle.application);
 			report(application, [fixture.lifecycle.application]);
+			cy.window().should((win) => {
+				expect(win.frappe.query_report.get_filter("subject_id").df.label).to.eq(subjectLabel);
+			});
+			cy.get(".report-wrapper").should("be.visible");
+			cy.get(contextButton(fixture.lifecycle.application)).should("have.text", buttonLabel).click();
 			for (const theme of ["dark", "light"]) {
 				cy.window().then((win) => win.frappe.ui.set_theme(theme));
 				cy.get("html").should("have.attr", "data-theme", theme);
 				cy.contains(".dt-cell", outcome).should("exist");
-				cy.get(".report-wrapper").should("be.visible");
+				cy.get(contextDialog).should("be.visible").and("have.attr", "aria-label", contextTitle);
+				cy.contains(`${contextDialog} dt`, subjectLabel).next("dd")
+					.should("be.visible").and("have.text", fixture.lifecycle.contexts.application.subject_id);
 			}
+			cy.get(`${contextDialog} .btn-modal-close`).click();
 			cy.noPermissionDialog();
 		}
 	});

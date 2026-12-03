@@ -103,9 +103,22 @@ class TestAuditRequest(TestCase):
 				patch.object(access_events, "make_event") as make_event,
 				patch.object(access_events, "record_observation"),
 			):
-				access_events.record_response(target, Response(status=200))
-				creation = make_event.call_args.kwargs["details"].get("document_created_at")
-				self.assertEqual(creation, expected)
+				access_events.record_response(target, Response(status=206))
+				actual = make_event.call_args.kwargs
+				self.assertEqual(actual["details"].get("document_created_at"), expected)
+				self.assertEqual(actual["target_creation"], expected)
+				self.assertEqual(actual["target_kind"], "document")
+				self.assertEqual(actual["response_status"], 206)
+
+	def test_list_filter_does_not_supply_a_document_identity(self):
+		from dinext_common.infosec import access_events
+
+		target = access_events.Target("DocType", "Issue", "CASE-1", "list", "desk")
+		with patch.object(access_events, "record_observation") as record:
+			access_events.record_response(target, Response(status=200))
+		event = record.call_args.args[0]
+		self.assertEqual(event.target_name, "CASE-1")
+		self.assertEqual(event.context["target_kind"], "doctype")
 
 	def test_protected_document_mutation_uses_the_resolved_scope_and_creation(self):
 		from dinext_common.infosec import access_events
@@ -124,6 +137,8 @@ class TestAuditRequest(TestCase):
 			access_events.record_document_mutation(doc)
 		record.assert_called_once_with(make_event.return_value, force=True)
 		self.assertEqual(make_event.call_args.kwargs["details"]["document_created_at"], doc.creation)
+		self.assertEqual(make_event.call_args.kwargs["target_creation"], doc.creation)
+		self.assertEqual(make_event.call_args.kwargs["target_kind"], "document")
 
 
 class TestAuditAuthentication(TestCase):

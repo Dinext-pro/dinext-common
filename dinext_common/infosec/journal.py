@@ -9,15 +9,19 @@ from frappe import _
 from frappe.database import get_db
 from frappe.query_builder import DocType, Order
 
+from dinext_common.infosec.context import ID_FILTERS, valid_correlation, validate_context
 from dinext_common.infosec.events import (
 	ADMINISTRATIVE,
 	APPLICATION,
 	EVENT_ID,
+	LEGACY_SCHEMA_VERSION,
+	SCHEMA_VERSION,
 	STREAMS,
 	AuditConflict,
 	AuditEvent,
 	AuditUnavailable,
 	clean_details,
+	digest,
 	event_definition,
 	packed,
 	utc,
@@ -29,18 +33,19 @@ INTAKE = "Audit Event Intake"
 GENERATION = "Audit Journal Generation"
 STATE = "Audit Journal State"
 JOURNALS = {APPLICATION: "Application Audit Event", ADMINISTRATIVE: "Administrative Audit Event"}
+_CONTEXT_COLUMNS = ("investigation_context", *ID_FILTERS)
 _EVENT_FIELDS = (
 	"occurred_at", "actor", "kind", "outcome", "target_type", "target_name", "source", "session_id",
 	"request_id", "details", "workstation_id", "external_id", "schema_version", "occurrence_supplied",
-	"received_at", "site", "instance_id", "node", "app_version",
+	"received_at", "site", "instance_id", "node", "app_version", *_CONTEXT_COLUMNS,
 )
 _FILTER_FIELDS = frozenset({
 	"event_id", "actor", "kind", "outcome", "target_type", "target_name", "source", "session_id",
-	"request_id", "generation",
+	"request_id", "generation", *ID_FILTERS,
 })
 _PROJECTION_FIELDS = ("occurred_at", "actor", "kind", "outcome", "target_type", "target_name", "source",
 	"session_id", "request_id", "details", "generation", "received_at", "site", "instance_id", "node",
-	"app_version", "schema_version", "workstation_id")
+	"app_version", "schema_version", "workstation_id", "investigation_context")
 
 
 class JournalPage(TypedDict):
@@ -108,7 +113,23 @@ def _event_values(event):
 	values["occurred_at"] = _db_time(event.occurred_at)
 	values["received_at"] = _db_time(event.received_at)
 	values["details"] = packed(event.details)
+	context = event.context or {}
+	values["investigation_context"] = packed(context) if context else None
+	values.update({field: _context_index(field, context.get(field)) for field in ID_FILTERS})
 	return {field: values[field] for field in _EVENT_FIELDS}
+
+
+def _context_index(field, value):
+	# An encoded gateway ID retains exact matching on case-insensitive databases.
+	return digest(value) if field == "gateway_request_id" and value else value
+
+
+def _stored_context(version, value):
+	if version == LEGACY_SCHEMA_VERSION:
+		return None
+	if version == SCHEMA_VERSION:
+		return validate_context(json.loads(value or "null"))
+	raise frappe.ValidationError(_("Invalid audit event."))
 
 
 def accept(event):
@@ -124,7 +145,7 @@ def accept(event):
 
 
 def _row_event(row, stream):
-	fields = {field: row[field] for field in _EVENT_FIELDS if field != "details"}
+	fields = {field: row[field] for field in _EVENT_FIELDS if field not in ("details", *_CONTEXT_COLUMNS)}
 	_, allowed = event_definition(fields["kind"], replay=True)
 	return AuditEvent(
 		**(fields | {"occurred_at": utc(fields["occurred_at"]), "received_at": utc(fields["received_at"]),
@@ -132,6 +153,7 @@ def _row_event(row, stream):
 			fields["occurrence_supplied"]
 		)}),
 		event_id=row["name"], stream=stream, details=clean_details(json.loads(row["details"]), allowed),
+		context=_stored_context(fields["schema_version"], row["investigation_context"]),
 	)
 
 
@@ -276,6 +298,9 @@ def _filters(filters):
 	if not 1 <= limit <= 200:
 		raise frappe.ValidationError(_("Invalid audit journal page size."))
 	equality = {name: value_text(value) for name, value in filters.items() if name in _FILTER_FIELDS}
+	for field in equality.keys() & ID_FILTERS.keys():
+		if equality[field] is not None and not valid_correlation(field, equality[field]):
+			raise frappe.ValidationError(_("Invalid audit context filter."))
 	lower = _date_bound(filters.get("from_date"))
 	upper = _date_bound(filters.get("to_date"), upper=True)
 	return equality, lower, upper, limit
@@ -283,10 +308,12 @@ def _filters(filters):
 
 def _project(row):
 	_, allowed = event_definition(row["kind"], replay=True)
+	context = _stored_context(row["schema_version"], row.pop("investigation_context"))
 	return {
 		**row, "occurred_at": utc(row["occurred_at"]).isoformat(),
 		"received_at": utc(row["received_at"]).isoformat(),
 		"details": clean_details(json.loads(row["details"]), allowed),
+		**({"context": context} if context is not None else {}),
 	}
 
 
@@ -303,7 +330,7 @@ def read_page(stream, filters=None, cursor=None) -> JournalPage:
 		)
 		for name, value in equality.items():
 			if value is not None:
-				query = query.where(table["name" if name == "event_id" else name] == value)
+				query = query.where(table["name" if name == "event_id" else name] == _context_index(name, value))
 		if lower:
 			query = query.where(table.occurred_at >= lower[0])
 		if upper:

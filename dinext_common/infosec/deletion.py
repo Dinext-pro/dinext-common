@@ -82,6 +82,7 @@ _INELIGIBLE_ARCHIVE_TYPES = frozenset(
 		"OAuth Bearer Token",
 		"Token Cache",
 		"Audit Event Intake",
+		"Audit Entity Identity",
 		"Audit Journal Generation",
 		"Audit Journal State",
 		"Application Audit Event",
@@ -269,7 +270,7 @@ def preserve_before_delete(doc, method=None):
 
 
 def persist_snapshot(doc, method=None):
-	from dinext_common.infosec import recorder
+	from dinext_common.infosec import identity, recorder
 
 	if not (snapshot := doc.flags.pop("information_security_snapshot", None)):
 		return
@@ -289,6 +290,9 @@ def persist_snapshot(doc, method=None):
 			actor=snapshot["deleted_by"],
 			target_type=doc.doctype,
 			target_name=str(doc.name),
+			target_kind="document",
+			target_creation=snapshot["document_created_at"],
+			context=identity.deleted_target_context(doc),
 			details={"operation": "delete", "snapshot_id": snapshot_id},
 		)
 	)

@@ -3,6 +3,7 @@ from frappe import _
 
 from dinext_common.infosec import journal, rotation, settings
 from dinext_common.infosec.events import STREAMS, value_text
+from dinext_common.infosec.export_context import selection_id
 from dinext_common.infosec.journal import JournalPage
 from dinext_common.infosec.recorder import make_event, record_change, record_observation
 
@@ -13,12 +14,17 @@ _ACCESS_KIND = {
 }
 
 
-def _event(action, outcome, *, target_type=None, target_name=None, **details):
+def _event(action, outcome, *, target_type=None, target_name=None, export=None, independent=True, **details):
 	if action in STREAMS:
 		details["stream"] = action
+	context = {"result_code": "permission_denied"} if outcome == "denied" else {}
+	if action == "export" and "stream" in details:
+		context["export"] = {"report_type": "audit_journal", "format": "JSON", **(export or {})}
+	target_kind = "doctype" if target_type in journal.JOURNALS.values() else None
 	return make_event(
 		_ACCESS_KIND[action], outcome, target_type=target_type, target_name=target_name,
 		details={"operation": "read" if action in STREAMS else action, **details},
+		context=context, target_kind=target_kind, independent_identity=independent,
 	)
 
 
@@ -51,13 +57,29 @@ def _journal_page(action, stream, filters, cursor):
 	journal.check_stream(stream)
 	authorize(action, target_type=journal.JOURNALS[stream], stream=stream)
 	details = {"stream": stream}
+	export = {}
 	try:
+		if action == "export":
+			equality, lower, upper, _limit = journal._filters(filters)
+			reference = selection_id("audit_journal", "JSON", {
+				"stream": stream,
+				"equality": {name: value for name, value in equality.items() if value is not None},
+				"from": lower[0].isoformat() if lower else None,
+				"to": [upper[0].isoformat(), upper[1]] if upper else None,
+			})
+			if reference:
+				export["selection_id"] = reference
 		page = journal.read_page(stream, filters=filters, cursor=cursor)
 	except Exception:
-		record_observation(_event(action, "failure", target_type=journal.JOURNALS[stream], **details), force=True)
+		record_observation(_event(
+			action, "failure", target_type=journal.JOURNALS[stream], export=export, **details,
+		), force=True)
 		raise
+	row_count = len(page["rows"])
+	if action == "export":
+		export["row_count"] = row_count
 	record_observation(_event(
-		action, "success", target_type=journal.JOURNALS[stream], count=len(page["rows"]), **details,
+		action, "success", target_type=journal.JOURNALS[stream], count=row_count, export=export, **details,
 	), force=True)
 	return page
 
@@ -109,7 +131,7 @@ def request_rotation(stream: str, reason: str) -> rotation.RotationStatus:
 		return state
 	record_change(_event(
 		"rotation", "pending", target_type=journal.JOURNALS[stream], stream=stream, reason=reason,
-		generation=state["generation"], archive_adapter=policy.archive_adapter,
+		generation=state["generation"], archive_adapter=policy.archive_adapter, independent=False,
 	), force=True)
 	return state
 

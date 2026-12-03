@@ -7,12 +7,15 @@ from frappe.email.doctype.auto_email_report.auto_email_report import AutoEmailRe
 
 from dinext_common.infosec import journal
 from dinext_common.infosec.access_events import request_target, route_command, selector
+from dinext_common.infosec.identity import REGISTRY
 from dinext_common.infosec.management import authorize
 from dinext_common.infosec.recorder import make_event, record_observation
 from dinext_common.infosec.workspace import EVENT_DOCTYPES, REPORT_STREAMS, check_desktop_page_access
 from dinext_common.workflow_approval.report_access import WorkflowReportAttachment
 
-RAW_DOCTYPES = (*EVENT_DOCTYPES, journal.INTAKE, journal.GENERATION, journal.STATE, "Information Security Snapshot")
+RAW_DOCTYPES = (
+	*EVENT_DOCTYPES, journal.INTAKE, journal.GENERATION, journal.STATE, REGISTRY, "Information Security Snapshot",
+)
 _PREPARED_METHODS = {
 	"frappe.core.doctype.prepared_report.prepared_report.download_attachment": "dn",
 	"frappe.core.doctype.prepared_report.prepared_report.enqueue_json_to_csv_conversion": "prepared_report_name",
@@ -38,6 +41,7 @@ def _record_denial(report_name, operation):
 	record_observation(make_event(
 		"journal.export" if operation == "export" else "journal.read", "denied",
 		target_type="Report", target_name=report_name, details={"operation": operation},
+		context={"result_code": "permission_denied"}, target_kind="report", independent_identity=True,
 	), force=True)
 
 

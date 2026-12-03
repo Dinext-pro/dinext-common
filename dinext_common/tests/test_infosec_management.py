@@ -269,6 +269,43 @@ class TestAuditPermissions(AuditTestCase):
 		):
 			management.export_audit_events("administrative")
 
+	def test_journal_export_selection_is_stable_across_pages_and_bound_to_user(self):
+		from dinext_common.infosec import management
+
+		with (
+			patch.object(management, "authorize"),
+			patch.object(frappe.local, "session", frappe._dict(user="reader", sid="Guest"),
+				create=not hasattr(frappe.local, "session")),
+			patch.object(frappe.local, "conf", frappe._dict(getattr(frappe.local, "conf", {}),
+				encryption_key="synthetic-site-key"),
+				create=not hasattr(frappe.local, "conf")),
+			patch.object(management.journal, "read_page", side_effect=[
+				{"rows": [{"event_id": "row-1"}], "next_cursor": "next"},
+				{"rows": [], "next_cursor": None},
+				{"rows": [], "next_cursor": None},
+				{"rows": [], "next_cursor": None},
+			]),
+			patch.object(management, "record_observation") as record,
+		):
+			filters = {"target_name": "synthetic-private-target", "from_date": "2026-01-01", "to_date": "2026-01-31"}
+			management.export_audit_events("application", filters | {"target_name": " synthetic-private-target ", "limit": 1})
+			management.export_audit_events("application", frappe.as_json(filters | {"limit": 5}), "next")
+			management.export_audit_events("application", filters | {"target_name": "different-private-target"})
+			frappe.local.session.user = "different-reader"
+			management.export_audit_events("application", filters)
+		events = [call.args[0] for call in record.call_args_list]
+		exports = [getattr(event, "context", {}).get("export", {}) for event in events]
+		self.assertEqual([item.get("row_count") for item in exports], [1, 0, 0, 0])
+		for item in exports:
+			self.assertEqual(set(item), {"report_type", "format", "row_count", "selection_id"})
+			self.assertEqual((item["report_type"], item["format"]), ("audit_journal", "JSON"))
+			self.assertRegex(item["selection_id"], r"^[0-9a-f]{64}$")
+		first, second, changed_filter, changed_user = [item["selection_id"] for item in exports]
+		self.assertEqual(first, second)
+		self.assertNotEqual(first, changed_filter)
+		self.assertNotEqual(first, changed_user)
+		self.assertNotIn("synthetic-private-target", repr(events))
+
 
 	def test_export_role_requires_the_selected_stream_and_audits_one_denial(self):
 		from dinext_common.infosec import management
@@ -283,6 +320,9 @@ class TestAuditPermissions(AuditTestCase):
 			management.export_audit_events("administrative")
 		self.assertEqual([(event.kind, event.outcome) for event in events], [("journal.export", "denied")])
 		self.assertEqual(events[0].details["stream"], "administrative")
+		self.assertEqual(getattr(events[0], "context", {}).get("export"), {
+			"report_type": "audit_journal", "format": "JSON",
+		})
 
 	def test_native_report_permissions_apply_to_journal_read_and_export(self):
 		from dinext_common.infosec import management

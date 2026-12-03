@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Dinext and contributors
 # For license information, please see license.txt
 
+from contextlib import ExitStack
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
@@ -10,6 +11,173 @@ from werkzeug.wrappers import Response
 
 
 class TestAuditOutput(TestCase):
+	def _capture_export(self, command, params):
+		from dinext_common.infosec import output_events
+
+		request = SimpleNamespace(method="POST", path=f"/api/method/{command}")
+		request_state = dict(
+			request=request, form_dict=frappe._dict(params), response=frappe._dict(),
+			session=frappe._dict(user="synthetic-auditor@example.invalid", sid="Guest"),
+			conf=frappe._dict(encryption_key="synthetic-site-key"), site="synthetic.localhost",
+			flags=frappe._dict(), lang="en", infosec_output_target=None, infosec_export=None,
+		)
+		stack = ExitStack()
+		self.addCleanup(stack.close)
+		for attribute, value in request_state.items():
+			stack.enter_context(patch.object(
+				frappe.local, attribute, value, create=not hasattr(frappe.local, attribute),
+			))
+		stack.enter_context(patch.object(output_events, "is_enabled", return_value=True))
+		stack.enter_context(patch("frappe.translate.get_all_translations", return_value={}))
+		events = []
+		stack.enter_context(patch.object(
+			output_events, "make_event", side_effect=lambda *args, **kwargs: SimpleNamespace(
+				event_id="synthetic-export-id", outcome=args[1], **kwargs,
+			),
+		))
+		stack.enter_context(patch.object(
+			output_events, "record_observation", side_effect=lambda event, **_: events.append(event),
+		))
+		output_events.capture_request()
+		return frappe.local, events
+
+	def _export_query_report(self, visible_idx, *, file_format="CSV", include_filters=0):
+		from frappe.desk import query_report
+		from frappe.utils.response import build_response
+
+		from dinext_common.infosec import output_events
+
+		command = "frappe.desk.query_report.export_query"
+		local, events = self._capture_export(command, {
+			"report_name": "Synthetic Report", "file_format_type": file_format,
+			"filters": '{"name":"synthetic-private-filter"}',
+			"applied_filters": '{"Name":"synthetic-private-filter"}',
+			"include_filters": include_filters, "visible_idx": visible_idx,
+		})
+		report = frappe._dict(
+			report_type="Script Report", name="Synthetic Report", ref_doctype="Issue",
+			is_permitted=lambda: True, filters=[],
+		)
+		rows = [{"name": "excluded"}, {"name": "included"}, {"name": "excluded too"}]
+		with (
+			patch.object(frappe, "get_cached_value", return_value="Issue"),
+			patch.object(frappe, "get_doc", return_value=report),
+			patch.object(frappe, "has_permission", return_value=True),
+			patch.object(frappe, "get_system_settings", side_effect={"date_format": "yyyy-mm-dd", "time_format": "HH:mm:ss"}.get),
+			patch.object(frappe.permissions, "can_export", return_value=True),
+			patch.object(query_report, "add_data_to_monitor"),
+			patch.object(query_report, "generate_report_result", return_value={
+				"columns": [{"fieldname": "name", "label": "Name"}], "result": rows,
+			}) as generate,
+		):
+			query_report.export_query()
+			response = build_response("json")
+			output_events.after_request(local.request, response)
+		generate.assert_called_once()
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(len(events), 2)
+		return events
+
+	def test_native_query_export_counts_visible_rows_and_keeps_selection_opaque(self):
+		events = self._export_query_report("[1]", file_format="Excel", include_filters=1)
+		export = getattr(events[0], "context", {}).get("export", {})
+		self.assertEqual(set(export), {"report_type", "format", "row_count", "selection_id"})
+		self.assertEqual((export["report_type"], export["format"], export["row_count"]), (
+			"script_report", "XLSX", 1,
+		))
+		self.assertRegex(export["selection_id"], r"^[0-9a-f]{64}$")
+		self.assertEqual(events[1].context["export"], export)
+		self.assertNotIn("synthetic-private-filter", repr(events))
+
+	def test_native_query_export_selection_follows_the_effective_row_mask(self):
+		exports = {
+			mask: self._export_query_report(mask)[0].context["export"]
+			for mask in ("[1]", "[1,1,1]", "[]", "[0,2]", "[2,0,99,99]")
+		}
+		self.assertEqual([item["row_count"] for item in exports.values()], [1, 3, 3, 2, 2])
+		self.assertNotEqual(exports["[1]"]["selection_id"], exports["[1,1,1]"]["selection_id"])
+		self.assertEqual(exports["[1,1,1]"]["selection_id"], exports["[]"]["selection_id"])
+		self.assertEqual(exports["[0,2]"]["selection_id"], exports["[2,0,99,99]"]["selection_id"])
+
+	def test_denied_native_builder_export_only_records_known_metadata(self):
+		from frappe.desk import reportview
+
+		from dinext_common.infosec import output_events
+
+		local, events = self._capture_export("frappe.desk.reportview.export_query", {
+			"doctype": "Issue", "file_format_type": "CSV",
+			"filters": {"name": "synthetic-private-filter"},
+		})
+		with (
+			patch.object(reportview, "get_form_params", side_effect=frappe.PermissionError),
+			self.assertRaises(frappe.PermissionError),
+		):
+			reportview.export_query()
+		output_events.after_request(local.request, Response(status=403))
+		self.assertEqual(len(events), 1)
+		self.assertEqual(events[0].outcome, "denied")
+		self.assertEqual(getattr(events[0], "context", {}).get("export"), {
+			"report_type": "report_builder", "format": "CSV",
+		})
+
+	def test_native_builder_export_counts_an_empty_table_without_its_header(self):
+		from frappe.desk import reportview
+		from frappe.utils.response import build_response
+
+		from dinext_common.infosec import output_events
+
+		local, events = self._capture_export("frappe.desk.reportview.export_query", {
+			"doctype": "Issue", "file_format_type": "CSV", "fields": ["name"], "add_totals_row": "1",
+		})
+		query = SimpleNamespace(fields=["name", "owner"], execute=Mock(return_value=[]))
+		with (
+			patch.object(reportview, "get_form_params", side_effect=lambda: frappe.form_dict.copy()),
+			patch.object(reportview, "make_access_log"),
+			patch.object(reportview, "DatabaseQuery", return_value=query),
+			patch.object(frappe.permissions, "can_export", return_value=True),
+			patch.object(frappe, "get_meta", return_value=frappe._dict(get_field=lambda _: None)),
+		):
+			reportview.export_query()
+			output_events.after_request(local.request, build_response("json"))
+		query.execute.assert_called_once()
+		self.assertEqual(len(events), 2)
+		export = getattr(events[0], "context", {}).get("export", {})
+		self.assertEqual((export.get("report_type"), export.get("format"), export.get("row_count")), (
+			"report_builder", "CSV", 0,
+		))
+		self.assertRegex(export["selection_id"], r"^[0-9a-f]{64}$")
+
+	def test_native_data_export_counts_rows_after_record_selection(self):
+		from frappe.core.doctype.data_export import exporter
+		from frappe.utils.response import build_response
+
+		from dinext_common.infosec import output_events
+
+		with patch.object(frappe, "get_list", return_value=[
+			frappe._dict(name="selected"), frappe._dict(name="filtered-out"),
+		]) as get_list:
+			local, events = self._capture_export("frappe.core.doctype.data_export.exporter.export_data", {
+				"doctype": ["Issue", {"op": "=", "name": ["selected"]}], "file_type": "CSV",
+				"export_without_column_meta": True, "with_data": True, "all_doctypes": False,
+			})
+			with (
+				patch.object(exporter, "make_access_log"),
+				patch.object(frappe.permissions, "can_export", return_value=True),
+				patch.object(frappe, "get_meta", return_value=frappe._dict(get_field=lambda _: None)),
+				patch.object(frappe.local, "db", SimpleNamespace(
+					get_table_columns_description=lambda _: [], get_table_columns=lambda _: ["name"],
+				), create=not hasattr(frappe.local, "db")),
+			):
+				exporter.export_data(**local.form_dict)
+				output_events.after_request(local.request, build_response("json"))
+		get_list.assert_called_once()
+		self.assertEqual(len(events), 2)
+		export = getattr(events[0], "context", {}).get("export", {})
+		self.assertEqual((export.get("report_type"), export.get("format"), export.get("row_count")), (
+			"data_export", "CSV", 1,
+		))
+		self.assertRegex(export["selection_id"], r"^[0-9a-f]{64}$")
+
 	def test_classifies_native_print_and_export(self):
 		from dinext_common.infosec.output_events import output_target
 
@@ -185,6 +353,75 @@ class TestAuditOutput(TestCase):
 		file_lookup.assert_called_once_with("File", {"name": "queued-file", "file_url": path}, "file_name")
 		lookup.assert_called_once_with(output_events.digest(["system", output_events._pdf_file_key("queued-file")]))
 		self.assertEqual(local.infosec_pdf_file, lookup.return_value)
+
+	def test_private_pdf_inherits_only_the_stored_target(self):
+		from dinext_common.infosec import identity, output_events
+
+		historical_id = "11111111-1111-4111-8111-111111111111"
+		for version, context in (
+			(1, None),
+			(2, {"target_kind": "document", "target_id": historical_id}),
+		):
+			with self.subTest(version=version):
+				generated = SimpleNamespace(
+					target_type="Issue", target_name="ISSUE-1", schema_version=version, context=context,
+					details={"operation": "download", "format": "PDF", "operation_id": "print-batch"},
+				)
+				local = SimpleNamespace(infosec_pdf_file=generated)
+				response = Response("synthetic PDF", content_type="application/pdf")
+				with (
+					patch.object(frappe, "local", local),
+					patch.object(identity, "_use_registry", side_effect=AssertionError("Target lookup for stored PDF")),
+					patch.object(output_events, "record_observation") as record,
+				):
+					output_events.after_request(None, response)
+				self.assertEqual(response.status_code, 200)
+				event = record.call_args.args[0]
+				self.assertEqual(event.context["target_kind"], "document" if context else "other")
+				self.assertEqual(event.context.get("target_id"), historical_id if context else None)
+
+	def test_native_print_uses_the_document_incarnation_at_render_start(self):
+		from dinext_common.infosec import identity, output_events
+
+		original_creation = "2026-01-01 10:01:02.123456"
+		replacement_creation = "2026-01-01 10:01:03.123456"
+		target_id = "11111111-1111-4111-8111-111111111111"
+		paths = {
+			"/printview": "text/html",
+			"/api/method/frappe.utils.print_format.download_pdf": "application/pdf",
+		}
+		for path, mimetype in paths.items():
+			for final_creation in (original_creation, replacement_creation):
+				with self.subTest(path=path, final_creation=final_creation):
+					request = SimpleNamespace(method="GET", path=path, environ={}, headers={})
+					db = SimpleNamespace(
+						get_value=lambda *_args, **_kwargs: original_creation,
+						savepoint=lambda _: None, release_savepoint=lambda _: None, rollback=lambda **_: None,
+					)
+					local = SimpleNamespace(request=request, db=db, session=frappe._dict(user="Guest", sid="Guest"))
+					response = Response("synthetic output", content_type=mimetype)
+					with (
+						patch.object(frappe, "local", local),
+						patch.object(frappe, "db", db),
+						patch.object(frappe, "form_dict", frappe._dict(doctype="Issue", name="ISSUE-1")),
+						patch.object(output_events, "is_enabled", return_value=True),
+						patch.object(output_events, "record_observation") as record,
+						patch.object(identity, "_use_registry", side_effect=lambda resolve, **_: resolve()),
+						patch.object(identity, "_namespace", return_value="synthetic-issue"),
+						patch.object(identity, "_resolve", return_value=target_id),
+						patch.object(identity, "_row", side_effect=[
+							frappe._dict(name="Issue", issingle=0, is_virtual=0),
+							frappe._dict(name="ISSUE-1", creation=final_creation),
+						] * 2),
+					):
+						output_events.capture_request()
+						output_events.after_request(request, response)
+					self.assertEqual(response.status_code, 200)
+					self.assertEqual(len(record.call_args_list), 2)
+					for call in record.call_args_list:
+						context = call.args[0].context
+						self.assertEqual(context["target_kind"], "document")
+						self.assertEqual(context.get("target_id"), target_id if final_creation == original_creation else None)
 
 	def test_generated_and_delivered_share_the_returned_operation_id(self):
 		from dinext_common.infosec import output_events

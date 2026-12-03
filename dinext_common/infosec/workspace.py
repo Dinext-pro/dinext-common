@@ -95,6 +95,7 @@ CARDS = (
 CARD_ACTIONS = {(element, target): action for _, element, target, _, _, _, action in CARDS if action}
 
 JOURNAL_COLUMNS = (
+	("has_investigation_context", "Investigation Context", "Data", 170),
 	("occurred_at", "Occurred At (UTC)", "Data", 180),
 	("kind", "Event Type", "Data", 190),
 	("outcome", "Outcome", "Data", 100),
@@ -343,6 +344,8 @@ def execute_journal(stream, filters=None):
 
 def _journal_row(event, show_snapshots):
 	row = {field: event[field] for field, *_ in JOURNAL_COLUMNS if field in event}
+	if event.get("context"):
+		row["has_investigation_context"] = True
 	doctype, name = event.get("target_type"), event.get("target_name")
 	details = row.get("details")
 	if not isinstance(details, dict):

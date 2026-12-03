@@ -15,7 +15,7 @@ from frappe.core.doctype.user.user import User
 from frappe.model import no_value_fields
 from frappe.utils import cint, get_datetime, get_system_timezone
 
-from dinext_common.infosec import deletion, settings
+from dinext_common.infosec import deletion, identity, settings
 
 _USER_FIELDS = tuple(
 	"""
@@ -164,7 +164,8 @@ def _acting_user():
 
 
 def _record(
-	kind, doctype, name, operation, *, changes=None, actor=None, source=None, outcome="success", **details
+	kind, doctype, name, operation, *, changes=None, actor=None, source=None, outcome="success",
+	target_creation=None, context=None, response_status=None, **details,
 ):
 	from dinext_common.infosec import recorder
 
@@ -178,8 +179,13 @@ def _record(
 		actor=actor or _acting_user(),
 		target_type=doctype,
 		target_name=_text(name),
+		target_kind="doctype" if doctype == "DocType" else "document",
+		target_creation=target_creation,
 		details={"operation": operation, **details},
 		source=source,
+		context=context,
+		response_status=response_status,
+		independent_identity=outcome != "success",
 	)
 	if outcome == "success":
 		return recorder.record_change(event)
@@ -191,7 +197,7 @@ def _record(
 		return None
 
 
-def _audit_membership(doctype, name, before, after, actor, mechanism=None):
+def _audit_membership(doctype, name, before, after, actor, *, target_creation=None, context=None):
 	if not (changes := role_membership_changes(before, after)):
 		return
 	old, new = changes[0]["before"], changes[0]["after"]
@@ -211,16 +217,23 @@ def _audit_membership(doctype, name, before, after, actor, mechanism=None):
 				operation,
 				changes=changes,
 				actor=actor,
-				mechanism=mechanism,
+				mechanism=None,
+				target_creation=target_creation,
+				context=context,
 			)
 
 
 def _audit_account(doc, before, after):
 	operation, changes = account_change(before, after)
 	actor = _actor(doc)
+	creation = doc.get("creation")
+	context = identity.deleted_target_context(doc) if after is None else None
 	if changes or operation in ("create", "delete") or _account_fields_changed(before, after):
-		_record("identity.user", doc.doctype, doc.name, operation, changes=changes, actor=actor)
-	_audit_membership("User", doc.name, before, after, actor)
+		_record(
+			"identity.user", doc.doctype, doc.name, operation, changes=changes, actor=actor,
+			target_creation=creation, context=context,
+		)
+	_audit_membership("User", doc.name, before, after, actor, target_creation=creation, context=context)
 
 
 def _account_fields_changed(before, after):
@@ -238,7 +251,7 @@ def _user_permission_rows(filters):
 		for row in frappe.db.get_values(
 			"User Permission",
 			filters,
-			["name", *_USER_PERMISSION_FIELDS],
+			["name", "creation", *_USER_PERMISSION_FIELDS],
 			as_dict=True,
 			for_update=True,
 			order_by=None,
@@ -248,6 +261,7 @@ def _user_permission_rows(filters):
 
 def _record_user_permission_drop(rows, remaining, actor):
 	for name in sorted(rows.keys() - remaining.keys()):
+		doc = frappe._dict(doctype="User Permission", name=name, creation=rows[name].creation)
 		_record(
 			"identity.permissions",
 			"User Permission",
@@ -255,7 +269,11 @@ def _record_user_permission_drop(rows, remaining, actor):
 			"delete",
 			actor=actor,
 			changes=_field_changes(rows[name], None, _USER_PERMISSION_FIELDS),
+			target_creation=doc.creation,
+			context=identity.deleted_target_context(doc),
 		)
+		# The native bulk operation bypasses Document.after_delete.
+		identity.after_delete(doc)
 
 
 def document_updated(doc, method=None):
@@ -273,10 +291,14 @@ def _before_after(doc, before, after):
 	operation = "create" if before is None else "delete" if after is None else "update"
 	actor = _actor(doc)
 	changes = _field_changes(before, after, _DOCUMENT_FIELDS[doc.doctype])
+	context = identity.deleted_target_context(doc) if after is None else None
 	if changes or operation == "delete":
-		_record(_DOCUMENT_KIND[doc.doctype], doc.doctype, doc.name, operation, changes=changes, actor=actor)
+		_record(
+			_DOCUMENT_KIND[doc.doctype], doc.doctype, doc.name, operation, changes=changes, actor=actor,
+			target_creation=doc.creation, context=context,
+		)
 	if doc.doctype in {"Role Profile", "Custom Role"}:
-		_audit_membership(doc.doctype, doc.name, before, after, actor)
+		_audit_membership(doc.doctype, doc.name, before, after, actor, target_creation=doc.creation, context=context)
 	if doc.doctype == "Role" and after is not None:
 		for assignment in doc.flags.pop("information_security_disabled_assignments", ()):
 			_record(
@@ -306,12 +328,14 @@ def capture_role_disablement(doc, method=None):
 def document_renamed(doc, method, old, new, merge=False):
 	if not settings.is_enabled():
 		return
+	identity.after_rename(doc, method, old, new, merge)
 	_record(
 		"identity.user" if doc.doctype == "User" else _DOCUMENT_KIND[doc.doctype],
 		doc.doctype,
 		new,
 		"merge" if merge else "rename",
 		changes=[{"field": "name", "before": old, "after": new}],
+		target_creation=doc.creation,
 	)
 
 
@@ -363,6 +387,7 @@ def _audit_session_end(sid, row, reason):
 			actor=context.get("actor") or _acting_user(),
 			target_type="User",
 			target_name=row.user,
+			target_kind="document",
 			session_id=recorder.session_reference(sid),
 			details=details,
 		)
@@ -476,6 +501,7 @@ class AuditUser(User):
 			deletion.finish_user_deletion(self.name)
 
 	def after_rename(self, old_name, new_name, merge=False):
+		identity.after_rename(self, "after_rename", old_name, new_name, merge)
 		if not settings.is_enabled():
 			return super().after_rename(old_name, new_name, merge)
 		install_native_adapters()
@@ -573,10 +599,12 @@ def reset_directory_password(user: str, password: str, logout: int):
 				actor=actor,
 				target_type="User",
 				target_name=_text(user),
+				target_kind="document",
 				source="directory",
 				request_id=request_id,
 				external_id=f"{request_id}:{outcome}",
 				details=details,
+				independent_identity=True,
 			)
 		)
 
@@ -754,6 +782,7 @@ def failed_administration(request, response=None):
 			if directory
 			else ("reset_link" if params.get("key") else "current_password"),
 			source="directory" if directory else "auth",
+			response_status=status,
 		)
 		return
 	if command in {"frappe.client.insert", "frappe.client.save"}:
@@ -765,18 +794,21 @@ def failed_administration(request, response=None):
 				return
 		if isinstance(doc, dict):
 			_record_failed_document(
-				doc.get("doctype"), doc.get("name"), command.rsplit(".", 1)[-1], outcome, "rest"
+				doc.get("doctype"), doc.get("name"), command.rsplit(".", 1)[-1], outcome, "rest", status,
 			)
 		return
 	if target := request_target(request.path, request.method, params):
 		if target.kind == "DocType" and target.operation in {"create", "write", "delete"}:
-			_record_failed_document(target.type, target.name, target.operation, outcome, target.channel)
+			_record_failed_document(target.type, target.name, target.operation, outcome, target.channel, status)
 
 
-def _record_failed_document(doctype, name, operation, outcome, channel):
+def _record_failed_document(doctype, name, operation, outcome, channel, response_status):
 	if not isinstance(doctype, str):
 		return
 	if kind := ("identity.user" if doctype == "User" else _DOCUMENT_KIND.get(doctype)):
-		_record(kind, doctype, name, operation, outcome=outcome, source=channel)
+		_record(kind, doctype, name, operation, outcome=outcome, source=channel, response_status=response_status)
 	elif operation == "delete" and doctype and settings.archives(doctype):
-		_record("object.delete", _text(doctype), name, operation, outcome=outcome, source=channel)
+		_record(
+			"object.delete", _text(doctype), name, operation, outcome=outcome, source=channel,
+			response_status=response_status,
+		)

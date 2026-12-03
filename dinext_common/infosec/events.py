@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 import frappe
 from frappe import _
 
+from dinext_common.infosec.context import validate_context
+
 APPLICATION = "application"
 ADMINISTRATIVE = "administrative"
 STREAMS = (APPLICATION, ADMINISTRATIVE)
@@ -15,7 +17,8 @@ SOURCES = frozenset({"application", "desk", "rest", "auth", "directory", "system
 SOURCE_ID = re.compile(r"[a-z][a-z0-9_-]{0,47}\Z")
 CLIENT_KIND = re.compile(r"client\.[a-z][a-z0-9_-]{0,47}(?:\.[a-z][a-z0-9_-]{0,47})?\Z")
 EVENT_ID = re.compile(r"[a-f0-9]{32}(?:[a-f0-9]{32})?\Z")
-SCHEMA_VERSION = 1
+LEGACY_SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 ADMIN_DETAILS = frozenset({"operation", "changes", "mechanism", "initiator", "session_count"})
 EVENTS = {
@@ -235,10 +238,13 @@ class AuditEvent:
 	node: str | None = None
 	app_version: str | None = None
 	occurrence_supplied: bool = False
-	schema_version: int = SCHEMA_VERSION
+	schema_version: int = LEGACY_SCHEMA_VERSION
+	context: dict | None = None
 
-	def envelope(self):
-		return {
+	def envelope(self, *, version=None):
+		# A legacy projection is used for old collectors and replay identity only.
+		version = LEGACY_SCHEMA_VERSION if version == LEGACY_SCHEMA_VERSION else self.schema_version
+		payload = {
 			"event_id": self.event_id, "occurred_at": self.occurred_at.isoformat(), "actor": self.actor,
 			"kind": self.kind, "outcome": self.outcome, "stream": self.stream, "source": self.source,
 			"received_at": self.received_at.isoformat(), "site": self.site, "instance_id": self.instance_id,
@@ -246,12 +252,15 @@ class AuditEvent:
 			"target_type": self.target_type, "target_name": self.target_name,
 			"external_id": self.external_id, "session_id": self.session_id, "request_id": self.request_id,
 			"workstation_id": self.workstation_id, "occurrence_supplied": self.occurrence_supplied,
-			"schema_version": self.schema_version,
+			"schema_version": version,
 		}
+		if version == SCHEMA_VERSION:
+			payload["context"] = self.context
+		return payload
 
 	@property
 	def fingerprint(self):
-		envelope = self.envelope()
+		envelope = self.envelope(version=LEGACY_SCHEMA_VERSION if self.external_id else None)
 		if self.external_id:
 			for field in ("request_id", "received_at", "node", "app_version"):
 				del envelope[field]
@@ -262,7 +271,8 @@ class AuditEvent:
 
 def validate(event, *, replay=False):
 	if (
-		not isinstance(event, AuditEvent) or event.schema_version != SCHEMA_VERSION
+		not isinstance(event, AuditEvent) or type(event.schema_version) is not int
+		or event.schema_version not in {LEGACY_SCHEMA_VERSION, SCHEMA_VERSION}
 		or not isinstance(event.event_id, str) or not EVENT_ID.fullmatch(event.event_id)
 		or not isinstance(event.outcome, str) or event.outcome not in OUTCOMES or event.stream not in STREAMS
 	):
@@ -278,6 +288,10 @@ def validate(event, *, replay=False):
 		raise frappe.ValidationError(_("Invalid audit identifier."))
 	if event.details != clean_details(event.details, allowed):
 		raise frappe.ValidationError(_("Invalid audit event details."))
+	if event.schema_version == SCHEMA_VERSION:
+		validate_context(event.context)
+	elif event.context is not None:
+		raise frappe.ValidationError(_("Invalid audit investigation context."))
 	for field in ("actor", "target_type", "target_name", "external_id", "session_id", "request_id", "workstation_id",
 		"site", "instance_id", "node", "app_version",
 	):

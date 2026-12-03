@@ -746,6 +746,31 @@ Target Name,Объект
 Session ID,Идентификатор сеанса
 Request ID,Идентификатор запроса
 Event ID,Идентификатор события
+Investigation Context,Контекст расследования
+Open Context,Открыть контекст
+Open Context for event {0},Открыть контекст события {0}
+Investigation context is unavailable for this event.,Для этого события контекст расследования недоступен.
+Subject Type,Тип субъекта
+Subject ID,ID субъекта
+Target ID,ID объекта
+Initiator ID,ID инициатора
+Effective User ID,ID эффективного пользователя
+Reporter ID,ID отправителя
+Authentication Method,Способ аутентификации
+HTTP Method,Метод HTTP
+Request Route,Маршрут запроса
+HTTP Status,Статус HTTP
+Result Code,Код результата
+Peer IP Address,IP-адрес узла соединения
+Client IP Address,IP-адрес клиента
+Destination IP Address,IP-адрес назначения
+Trace ID,ID трассировки
+Gateway Request ID,ID запроса шлюза
+Export Format,Формат экспорта
+Exported Row Count,Число выгруженных строк
+Selection ID,ID выборки
+Audit Entity Identity,Идентификатор сущности аудита
+Entity ID,ID сущности
 Generation,Поколение
 Snapshot ID,Идентификатор снимка
 First Page,Первая страница
@@ -778,6 +803,8 @@ Invalid audit count.,Некорректное число событий ауди
 Invalid audit event details.,Некорректные сведения о событии аудита.
 Invalid audit event source.,Некорректный источник события аудита.
 Invalid audit event.,Некорректное событие аудита.
+Invalid audit investigation context.,Некорректный контекст расследования.
+Invalid audit context filter.,Некорректный фильтр по контексту расследования.
 Invalid audit identifier.,Некорректный идентификатор аудита.
 Invalid audit stream.,Некорректный поток аудита.
 Invalid audit text value.,Некорректное текстовое значение для аудита.

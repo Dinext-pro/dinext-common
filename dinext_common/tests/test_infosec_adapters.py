@@ -30,6 +30,51 @@ class TestStandardAuditAdapters(TestCase):
 				external_events.ingest_external_event(payload)
 		self.assertEqual(error.exception.http_status_code, 503)
 		self.assertTrue(record.call_args.kwargs["force"])
+		self.assertNotIn("subject_id", record.call_args.args[0].context)
+
+	def test_physical_confirmation_inherits_only_stored_delivery_identity(self):
+		from dinext_common.infosec import external_events
+
+		delivery_identity = {
+			"subject_type": "user",
+			"subject_id": "af721931-f387-4d2d-b1ff-80e72af55a57",
+			"effective_user_id": "af721931-f387-4d2d-b1ff-80e72af55a57",
+			"initiator_id": "20a381d1-6c76-4e5a-8512-4d576a8cce81",
+			"target_kind": "document",
+			"target_id": "ff712a29-d754-4c96-a5a1-ba1d87348f4f",
+		}
+		delivery = {
+			"kind": "output.delivered", "outcome": "success", "actor": "original@example.invalid",
+			"target_type": "Issue", "target_name": "CASE-1", "session_id": "original-session",
+			"schema_version": 2, "context": {**delivery_identity, "http_status": 206},
+		}
+		payload = {
+			"source_id": "synthetic-workstation", "event_id": "print-1", "kind": "output.printed",
+			"outcome": "success", "occurred_at": "2026-12-03T08:31:00+00:00", "operation_id": "delivery-1",
+			"actor": "untrusted@example.invalid", "target_type": "User", "target_name": "untrusted",
+			"details": {"device": "synthetic-printer"},
+		}
+		source = SimpleNamespace(source_id="synthetic-workstation", allowed_kinds="output.printed", workstation_id=None)
+		with (
+			patch.object(frappe.local, "session", frappe._dict(user="reporter@example.invalid"), create=not hasattr(frappe.local, "session")),
+			patch.object(frappe.local, "flags", frappe._dict(in_test=True), create=not hasattr(frappe.local, "flags")),
+			patch.object(external_events, "get_external_source", return_value=source),
+			patch.object(external_events, "get_event", return_value=SimpleNamespace(envelope=lambda: delivery)),
+			patch.object(external_events, "record_observation") as record,
+		):
+			external_events.ingest_external_event(payload)
+			event = record.call_args.args[0]
+			self.assertEqual((event.actor, event.target_name), ("original@example.invalid", "CASE-1"))
+			self.assertEqual({key: event.context.get(key) for key in delivery_identity}, delivery_identity)
+			self.assertIsNone(event.context.get("http_status"))
+
+			delivery["schema_version"] = 1
+			delivery.pop("context")
+			external_events.ingest_external_event(payload)
+			legacy = record.call_args.args[0]
+			self.assertEqual(legacy.context["subject_type"], "unknown")
+			self.assertNotIn("subject_id", legacy.context)
+			self.assertNotIn("target_id", legacy.context)
 
 	def test_archive_is_durable_by_identity_and_cannot_be_replaced(self):
 		from dinext_common.infosec import adapters, events

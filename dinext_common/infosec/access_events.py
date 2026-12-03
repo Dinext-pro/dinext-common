@@ -8,6 +8,7 @@ from datetime import datetime
 import frappe
 from frappe import _
 
+from dinext_common.infosec.identity import deleted_target_context
 from dinext_common.infosec.recorder import make_event, record_change, record_observation
 from dinext_common.infosec.settings import is_enabled, matches_scope, protected_doctypes
 
@@ -190,7 +191,11 @@ def record_response(target, response):
 	outcome = response_outcome(response)
 	try:
 		details = {"operation": target.operation, "channel": target.channel}
-		if outcome == "success" and target.kind == "DocType" and target.operation == "read" and target.name:
+		kind = target.kind.lower()
+		if target.kind == "DocType" and target.name and target.operation != "list":
+			kind = "document"
+		creation = None
+		if outcome == "success" and kind == "document" and target.operation == "read":
 			if creation := _returned_document_creation(target):
 				details["document_created_at"] = creation
 		record_observation(
@@ -201,6 +206,10 @@ def record_response(target, response):
 				target_name=target.name or target.type,
 				source=target.channel,
 				details=details,
+				target_kind=kind,
+				target_creation=creation,
+				response_status=getattr(response, "status_code", None),
+				independent_identity=True,
 			),
 			force=True,
 		)
@@ -226,9 +235,10 @@ def record_document_mutation(doc, method=None):
 		details = {"operation": operation, "channel": target.channel}
 		if doc.creation:
 			details["document_created_at"] = str(doc.creation)
+		context = deleted_target_context(doc) if operation == "delete" else None
 		record_change(make_event(
 			"object.access", "success", target_type=doc.doctype, target_name=doc.name, source=target.channel,
-			details=details,
+			details=details, target_kind="document", target_creation=doc.creation, context=context,
 		), force=True)
 		seen.add(key)
 

@@ -8,7 +8,7 @@ from frappe.query_builder import DocType
 from frappe.utils import cint
 
 from dinext_common.infosec import journal, settings
-from dinext_common.infosec.events import STREAMS, digest, utc, utc_now, value_text
+from dinext_common.infosec.events import LEGACY_SCHEMA_VERSION, SCHEMA_VERSION, STREAMS, digest, utc, utc_now, value_text
 from dinext_common.infosec.recorder import make_event, record_change, replay_reserve
 
 
@@ -207,6 +207,8 @@ def collect(adapter_name, *, limit=250):
 	if not adapter_name:
 		return 0
 	handler = settings.adapter("collector", adapter_name)
+	configured = (getattr(frappe.local, "conf", {}) or {}).get("information_security_collector_schema_version")
+	version = SCHEMA_VERSION if str(configured) == str(SCHEMA_VERSION) else LEGACY_SCHEMA_VERSION
 	table = DocType(journal.INTAKE)
 	with journal.independent_transaction():
 		ids = (
@@ -219,7 +221,7 @@ def collect(adapter_name, *, limit=250):
 		if event is None:
 			continue
 		try:
-			acknowledgment = handler(event.envelope())
+			acknowledgment = handler(event.envelope(version=version))
 		except Exception:
 			break
 		if not isinstance(acknowledgment, dict) or acknowledgment.get("event_id") != event_id:

@@ -1,6 +1,7 @@
 """Synthetic browser fixtures for the Information Security workspace."""
 
 import json
+from dataclasses import replace
 from datetime import timedelta
 
 import frappe
@@ -9,6 +10,7 @@ from frappe.desk.doctype.form_tour.form_tour import get_onboarding_ui_tours
 
 from dinext_common.infosec import journal, settings, workspace
 from dinext_common.infosec.deletion import SNAPSHOT
+from dinext_common.infosec.events import LEGACY_SCHEMA_VERSION
 from dinext_common.infosec.recorder import make_event
 from dinext_common.tests.ui_test_helpers import PASSWORD, _ensure_user
 
@@ -115,6 +117,8 @@ def cleanup():
 
 def _seed_events():
 	when = journal.utc_now().replace(microsecond=0, tzinfo=None)
+	subject_id = "00000000-0000-4000-8000-000000000001"
+	target_id = "00000000-0000-4000-8000-000000000002"
 	journal.insert_row(journal.GENERATION, GENERATION, {
 		"stream": "application", "generation_number": 2_000_000_001, "status": "Archived",
 		"event_count": 2, "opened_at": when - timedelta(days=1), "sealed_at": when,
@@ -122,16 +126,27 @@ def _seed_events():
 	})
 	application = make_event(
 		"session.login", "denied", actor=USERS["auditor"], target_type="User", target_name=USERS["auditor"],
-		occurred_at=when, request_id=REQUEST, session_id=SESSION, details={"method": "password"},
+		occurred_at=when, request_id=REQUEST, session_id=SESSION, details={"method": "password"}, response_status=403,
+		context={
+			"subject_type": "user", "subject_id": subject_id, "target_kind": "document", "target_id": target_id,
+			"auth_method": "password", "http_method": "POST", "route": "/api/method/{method}",
+			"peer_ip": "192.0.2.1", "client_ip": "198.51.100.3", "destination_ip": "203.0.113.2",
+			"trace_id": "0123456789abcdef0123456789abcdef", "gateway_request_id": "acceptance-workspace-gateway",
+		},
 	)
 	application_next = make_event(
 		"object.access", "success", actor=USERS["auditor"], target_type="User", target_name=USERS["auditor"],
 		occurred_at=when + timedelta(seconds=1), request_id=REQUEST, session_id=SESSION, details={"operation": "read"},
 	)
+	application_next = replace(application_next, schema_version=LEGACY_SCHEMA_VERSION, context=None)
 	administrative = make_event(
 		"identity.role", "success", actor=USERS["policy"], target_type="User",
 		target_name=USERS["auditor"], occurred_at=when, request_id=REQUEST, session_id=SESSION,
-		details={"operation": "update"},
+		details={"operation": "update"}, context={
+			"subject_type": "user", "subject_id": "00000000-0000-4000-8000-000000000003",
+			"target_kind": "document", "target_id": target_id,
+			"trace_id": "fedcba9876543210fedcba9876543210", "gateway_request_id": "acceptance-workspace-admin-gateway",
+		},
 	)
 	# Separate generations leave the site's active generation untouched.
 	journal.insert_row(journal.GENERATION, ADMIN_GENERATION, {
@@ -153,6 +168,7 @@ def _seed_events():
 		"generation": GENERATION,
 		"session_id": SESSION,
 		"request_id": REQUEST,
+		"contexts": {"application": application.context, "administrative": administrative.context},
 	}
 
 

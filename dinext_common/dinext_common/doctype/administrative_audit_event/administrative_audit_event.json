@@ -16,6 +16,11 @@
   "external_id",
   "details",
   "schema_version",
+  "investigation_context",
+  "subject_id",
+  "target_id",
+  "trace_id",
+  "gateway_request_id",
   "occurrence_supplied",
   "generation",
   "event_sequence",
@@ -108,6 +113,45 @@
    "fieldtype": "Int",
    "label": "Schema Version",
    "read_only": 1
+  },
+  {
+   "fieldname": "investigation_context",
+   "fieldtype": "Long Text",
+   "label": "Investigation Context",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "subject_id",
+   "fieldtype": "Data",
+   "label": "Subject ID",
+   "hidden": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "target_id",
+   "fieldtype": "Data",
+   "label": "Target ID",
+   "hidden": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "trace_id",
+   "fieldtype": "Data",
+   "label": "Trace ID",
+   "hidden": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "gateway_request_id",
+   "fieldtype": "Data",
+   "label": "Gateway Request ID",
+   "hidden": 1,
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "fieldname": "occurrence_supplied",
