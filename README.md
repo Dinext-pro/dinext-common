@@ -454,9 +454,8 @@ scope, external event sources, retention, archiving and integrity checks for
 the site. Set snapshot retention separately. Use **Workspace Layout** to
 reorder or hide cards and add site-specific links through Desk.
 
-The collector uses schema v1 by default. Set
-`information_security_collector_schema_version` to `2` to deliver the stored
-v1 and v2 records, including investigation context on v2 events.
+Once configured, the HTTPS collector receives audit events with investigation
+context.
 
 [Information Security setup and integration guide](docs/information-security.md)
 

@@ -12,7 +12,7 @@ from dinext_common.tests.test_infosec_journal import AuditTestCase, _patch_local
 
 
 class TestInvestigationContext(AuditTestCase):
-	def test_new_envelope_has_context_and_v1_projection_preserves_fingerprint(self):
+	def test_new_envelope_has_context_and_preserves_legacy_fingerprint(self):
 		from dinext_common.infosec.events import validate
 		from dinext_common.infosec.recorder import make_event
 
@@ -22,7 +22,6 @@ class TestInvestigationContext(AuditTestCase):
 		self.assertEqual(event.envelope()["context"]["result_code"], "http_404")
 		self.assertEqual(event.envelope()["context"]["http_status"], 404)
 		legacy = validate(replace(event, schema_version=1, context=None), replay=True)
-		self.assertEqual(event.envelope(version=1), legacy.envelope())
 		self.assertNotIn("context", legacy.envelope())
 		self.assertEqual(event.fingerprint, legacy.fingerprint)
 		self.assertEqual(event.fingerprint, replace(event, context=event.context | {"http_status": 403}).fingerprint)
@@ -223,28 +222,33 @@ class TestInvestigationStorage(AuditTestCase):
 			"application", {"event_id": legacy.event_id},
 		)["rows"][0])
 
-	def test_collector_accepts_v1_and_original_v2_with_same_receipt(self):
+	def test_collector_always_sends_the_context_schema(self):
 		from contextlib import nullcontext
 
 		from dinext_common.infosec import recorder, rotation
 
 		event = recorder.make_event("object.access", "denied", actor="Guest", response_status=403)
-		self.journal.accept(event)
-		frappe.db.set_value(self.journal.INTAKE, event.event_id, "accepted_at", "1900-01-01 00:00:00")
-		for version in (None, 2):
-			received = []
+		legacy = replace(recorder.make_event("object.access", "denied", actor="Guest"), schema_version=1, context=None)
+		cases = (
+			(event, event.envelope()),
+			(legacy, legacy.envelope() | {"schema_version": 2, "context": {"result_code": "denied"}}),
+		)
 
-			def acknowledge(payload):
-				received.append(payload)
-				return {"event_id": payload["event_id"]}
+		for stored, expected in cases:
+			with self.subTest(stored_version=stored.schema_version):
+				self.journal.accept(stored)
+				frappe.db.set_value(self.journal.INTAKE, stored.event_id, "accepted_at", "1900-01-01 00:00:00")
+				received = []
 
-			with (
-				_patch_local("conf", frappe._dict(frappe.conf, information_security_collector_schema_version=version)),
-				patch.object(self.journal, "independent_transaction", side_effect=nullcontext),
-				patch.object(rotation.settings, "adapter", return_value=acknowledge),
-			):
-				self.assertEqual(rotation.collect("synthetic", limit=1), 1)
-			expected = event.envelope(version=version or 1)
-			self.assertEqual(received, [expected])
-			self.assertIsNotNone(frappe.db.get_value(self.journal.INTAKE, event.event_id, "collected_at"))
-			frappe.db.set_value(self.journal.INTAKE, event.event_id, "collected_at", None)
+				def acknowledge(payload):
+					received.append(payload)
+					return {"event_id": payload["event_id"]}
+
+				with (
+					patch.object(self.journal, "independent_transaction", side_effect=nullcontext),
+					patch.object(rotation.settings, "adapter", return_value=acknowledge),
+				):
+					self.assertEqual(rotation.collect("synthetic", limit=1), 1)
+					self.assertEqual(self.journal.get_event(stored.event_id).envelope(), stored.envelope())
+				self.assertEqual(received, [expected])
+				self.assertIsNotNone(frappe.db.get_value(self.journal.INTAKE, stored.event_id, "collected_at"))

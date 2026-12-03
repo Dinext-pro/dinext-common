@@ -61,11 +61,7 @@ Set these deployment options in the site's server configuration before selecting
 | `https_collector` | `information_security_collector_url` points to the HTTPS event endpoint. `information_security_collector_token` is an optional bearer credential. The collector acknowledges durable receipt with HTTP 200 and the matching `event_id`. |
 | `configured_files` | `information_security_integrity_files` maps approved component identifiers to absolute `path` and expected `sha256`. Select those identifiers and set the check interval. The result records which components failed validation without exposing the path or file contents. |
 
-Set `information_security_collector_schema_version` to `1` (the default) for the v1 wire contract, or to `2` to deliver stored envelopes in their original versions. In mode 1, v2 events are projected to the v1 wire format. In mode 2, expect a mix of v1 and v2 records and read the investigation fields from `context` when present. Both modes use the same `event_id` for acknowledgment and retry. Confirm that the collector accepts both versions before enabling mode 2.
-
-```bash
-bench --site example.test set-config information_security_collector_schema_version 2 --parse
-```
+The collector receives a single JSON schema with `schema_version` set to `2` and investigation fields in `context`. When Dinext sends an earlier audit record, it puts the recorded outcome in `context.result_code` and keeps the original `event_id` for acknowledgment and retry.
 
 | Information | Fields in `context` |
 | --- | --- |

@@ -241,9 +241,7 @@ class AuditEvent:
 	schema_version: int = LEGACY_SCHEMA_VERSION
 	context: dict | None = None
 
-	def envelope(self, *, version=None):
-		# A legacy projection is used for old collectors and replay identity only.
-		version = LEGACY_SCHEMA_VERSION if version == LEGACY_SCHEMA_VERSION else self.schema_version
+	def envelope(self):
 		payload = {
 			"event_id": self.event_id, "occurred_at": self.occurred_at.isoformat(), "actor": self.actor,
 			"kind": self.kind, "outcome": self.outcome, "stream": self.stream, "source": self.source,
@@ -252,16 +250,19 @@ class AuditEvent:
 			"target_type": self.target_type, "target_name": self.target_name,
 			"external_id": self.external_id, "session_id": self.session_id, "request_id": self.request_id,
 			"workstation_id": self.workstation_id, "occurrence_supplied": self.occurrence_supplied,
-			"schema_version": version,
+			"schema_version": self.schema_version,
 		}
-		if version == SCHEMA_VERSION:
+		if self.schema_version == SCHEMA_VERSION:
 			payload["context"] = self.context
 		return payload
 
 	@property
 	def fingerprint(self):
-		envelope = self.envelope(version=LEGACY_SCHEMA_VERSION if self.external_id else None)
+		envelope = self.envelope()
 		if self.external_id:
+			# Preserve the fingerprints of external submissions accepted before context was added.
+			envelope["schema_version"] = LEGACY_SCHEMA_VERSION
+			envelope.pop("context", None)
 			for field in ("request_id", "received_at", "node", "app_version"):
 				del envelope[field]
 			if not self.occurrence_supplied:
