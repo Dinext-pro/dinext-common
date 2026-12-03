@@ -356,6 +356,24 @@
     "frontend_tests": false,
     "executed_checks": []
   },
+  "dinext-helpdesk": {
+    "own": false,
+    "branches": [
+      "dinext/main/version-15"
+    ],
+    "mode": "repository",
+    "frontend_tests": false,
+    "executed_checks": []
+  },
+  "telephony": {
+    "own": false,
+    "branches": [
+      "dinext/main/develop"
+    ],
+    "mode": "repository",
+    "frontend_tests": false,
+    "executed_checks": []
+  },
   "huf": {
     "own": false,
     "branches": [
