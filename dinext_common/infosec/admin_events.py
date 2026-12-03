@@ -453,7 +453,11 @@ class AuditUser(User):
 	def on_trash(self):
 		if self.name in frappe.STANDARD_USERS or not settings.is_enabled():
 			return super().on_trash()
-		deletion.begin_user_deletion(self.name)
+		try:
+			deletion.begin_user_deletion(self.name)
+		except deletion.ActiveUserSessions:
+			_record("identity.user", "User", self.name, "delete", outcome="denied", mechanism="active_sessions")
+			raise
 		self.flags.information_security_actor = _actor(self)
 		self.flags.information_security_deleted_user = {
 			**{field: self.get(field) for field in _USER_FIELDS},

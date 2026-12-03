@@ -745,6 +745,7 @@ Archive Confirmation Pending,Ожидается подтверждение ар�
 Archive Adapter Missing,Адаптер архива не настроен
 Security audit is temporarily unavailable.,Аудит безопасности временно недоступен.
 User is being signed in. Try deletion again.,Пользователь сейчас входит в систему. Повторите удаление.
+End the active sessions before deleting this user.,Завершите активные сеансы этого пользователя перед удалением.
 User is unavailable for sign-in.,Вход для этого пользователя сейчас недоступен.
 Security snapshots are maintained by the audit service.,Снимками объектов управляет служба аудита.
 Audit event details are too large.,Превышен объём сведений о событии аудита.

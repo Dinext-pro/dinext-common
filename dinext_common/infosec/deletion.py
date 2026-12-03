@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import frappe
 from frappe import _
-from frappe.utils import cint
+from frappe.utils import cint, get_datetime, time_diff_in_seconds
 
 SNAPSHOT = "Information Security Snapshot"
 
@@ -332,6 +332,10 @@ class _AccountBusy(Exception):
 	pass
 
 
+class ActiveUserSessions(frappe.ValidationError):
+	pass
+
+
 def _account_lock_key(user):
 	namespace = frappe.conf.db_name or frappe.local.site
 	digest = sha256(f"dinext-infosec:{namespace}:{user.casefold()}".encode()).digest()
@@ -388,10 +392,40 @@ def release_session_admission(login_manager=None):
 		_release_account_lock(user)
 
 
+def _has_active_session(user):
+	from frappe.sessions import get_expired_threshold, get_expiry_in_seconds
+
+	session = frappe.qb.DocType("Sessions")
+	rows = (
+		frappe.qb.from_(session).select(session.sid, session.lastupdate)
+		.where(session.user == user).for_update().run(as_dict=True)
+	)
+	cutoff = get_datetime(get_expired_threshold())
+	for row in rows:
+		if row.lastupdate and row.lastupdate >= cutoff:
+			return True
+		# Cached sessions retain the timeout they had when originally issued.
+		data = (frappe.cache.hget("session", row.sid) or {}).get("data") or {}
+		if last_updated := data.get("last_updated"):
+			session_end = data.get("session_end")
+			within_timeout = time_diff_in_seconds(frappe.utils.now(), last_updated) <= get_expiry_in_seconds(
+				data.get("session_expiry")
+			)
+			if within_timeout and (not session_end or datetime.now(timezone.utc) <= datetime.fromisoformat(session_end)):
+				return True
+	return False
+
+
 def begin_user_deletion(user):
 	# Native delete_doc already holds the User row lock and has checked permission.
 	if not _account_lock(user, acquire=True):
 		frappe.throw(_("User is being signed in. Try deletion again."), frappe.QueryTimeoutError)
+	try:
+		if _has_active_session(user):
+			frappe.throw(_("End the active sessions before deleting this user."), ActiveUserSessions)
+	except Exception:
+		_release_account_lock(user)
+		raise
 	frappe.db.after_rollback.add(lambda: _release_account_lock(user))
 
 

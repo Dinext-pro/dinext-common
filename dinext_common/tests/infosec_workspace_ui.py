@@ -4,7 +4,7 @@ import json
 from datetime import timedelta
 
 import frappe
-from frappe import defaults, share
+from frappe import defaults, sessions, share
 
 from dinext_common.infosec import journal, settings, workspace
 from dinext_common.infosec.recorder import make_event
@@ -88,6 +88,7 @@ def cleanup():
 	_cleanup_customization()
 	for user in USERS.values():
 		if frappe.db.exists("User", user):
+			sessions.clear_sessions(user=user, force=True)
 			frappe.delete_doc("User", user, force=True, ignore_permissions=True)
 		frappe.clear_cache(user=user)
 	for doctype, name in [("Role Profile", ROLE_PROFILE), ("Report", CLIENT_REPORT), ("DocType", CUSTOM_DOCTYPE)]:

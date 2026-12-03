@@ -18,6 +18,8 @@ Assign Frappe roles directly or through a Role Profile.
 
 Standard forms and reports apply their own permissions. A workspace editor can arrange the layout without gaining rights to read journals. Filters in the two journal views can correlate records using the displayed event, request or session identifier. Use the export tool to download JSON with the same protected filters. Closed generations are searchable until their retention period expires.
 
+When audit is enabled, Frappe requires the user's active sessions to end before account deletion. The administrative journal records a denied deletion and a later confirmed deletion separately.
+
 ## Configure the site
 
 1. Open **Information Security Settings**. Add coverage for supported Frappe DocTypes, Pages or Reports. Scope can be restricted to an app, document, operation or role. Choose the document types whose deletion history the site preserves. These are separate settings.

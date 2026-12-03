@@ -132,6 +132,57 @@ class TestInformationSecurityDeletion(TestCase):
 
 
 class TestNativeAuditedDeletion(FrappeTestCase):
+	def test_native_user_deletion_is_denied_while_a_session_is_active(self):
+		from frappe.utils import add_days, now, now_datetime
+
+		from dinext_common.infosec import deletion, journal, settings
+
+		email = f"audit-session-fixture-{uuid4().hex}@example.invalid"
+		user = frappe.get_doc({
+			"doctype": "User", "email": email, "first_name": "Audit Session Fixture",
+			"enabled": 1, "send_welcome_email": 0,
+		}).insert(ignore_permissions=True)
+		session = frappe.qb.DocType("Sessions")
+		sid = uuid4().hex
+		(
+			frappe.qb.into(session)
+			.columns(session.user, session.sid, session.status, session.lastupdate, session.sessiondata)
+			.insert(user.name, sid, "Active", now_datetime(), "{}")
+			.run()
+		)
+		session_rows = frappe.qb.from_(session).select(session.sid).where(session.sid == sid)
+		with patch.object(settings, "is_enabled", return_value=True):
+			with self.assertRaises(deletion.ActiveUserSessions):
+				frappe.delete_doc("User", user.name, ignore_permissions=True)
+			self.assertTrue(frappe.db.get_value("User", user.name, "enabled"))
+			self.assertEqual(session_rows.run(pluck=True), [sid])
+			frappe.qb.update(session).set(session.lastupdate, add_days(now_datetime(), -365)).where(
+				session.sid == sid
+			).run()
+			frappe.cache.hset("session", sid, {"data": {"last_updated": now(), "session_expiry": "01:00:00"}})
+			try:
+				with self.assertRaises(deletion.ActiveUserSessions):
+					frappe.delete_doc("User", user.name, ignore_permissions=True)
+			finally:
+				frappe.cache.hdel("session", sid)
+			frappe.delete_doc("User", user.name, ignore_permissions=True)
+		self.assertFalse(frappe.db.exists("User", user.name))
+		self.assertFalse(session_rows.run())
+		entry = frappe.db.get_value(
+			"Audit Event Intake", {"kind": "identity.user", "target_name": user.name, "outcome": "success"},
+			"details",
+		)
+		self.assertEqual(frappe.parse_json(entry)["operation"], "delete")
+		with journal.independent_transaction():
+			denials = frappe.db.get_values(
+				journal.INTAKE, {"kind": "identity.user", "target_name": user.name, "outcome": "denied"},
+				["name", "details"], as_dict=True,
+			)
+			self.assertEqual(len(denials), 2)
+			for denial in denials:
+				self.assertEqual(frappe.parse_json(denial.details)["mechanism"], "active_sessions")
+				frappe.db.delete(journal.INTAKE, {"name": denial.name})
+
 	def test_native_delete_preserves_versions_and_commits_the_snapshot_in_the_same_transaction(self):
 		from dinext_common.infosec import deletion, settings
 

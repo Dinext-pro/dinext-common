@@ -207,6 +207,7 @@ class TestInformationSecurityAdministration(TestCase):
 				admin_events, "_all_user_sessions", side_effect=lambda *args: steps.append("revoke sessions")
 			),
 			patch.object(deletion, "_account_lock", side_effect=account_lock),
+			patch.object(deletion, "_has_active_session", return_value=False),
 			patch.object(recorder, "record_change", side_effect=record),
 			patch.object(User, "on_trash", native_on_trash),
 		):
