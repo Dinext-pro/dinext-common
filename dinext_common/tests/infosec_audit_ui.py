@@ -66,7 +66,8 @@ def seed():
 	}
 	state["policy"] = state["users"][-1]
 	frappe.cache.set_value(CACHE_KEY, state, expires_in_sec=14_400)
-	_user(fixture["actor"], password, ["Support Team"])
+	# The actor keeps a Desk session when the test revokes access to issues.
+	_user(fixture["actor"], password, ["Desk User", "Support Team"])
 	_user(fixture["ordinary"], password, [])
 	_user(fixture["provider"], password, [])
 	_user(state["policy"], password, ["Information Security Policy Manager"])
