@@ -15,9 +15,11 @@ from dinext_common.setup.workspace import filter_workspace_navigation
 
 class LocalContextTestCase(TestCase):
 	def patch_local(self, field, value):
-		patcher = patch.object(frappe.local, field, value, create=not hasattr(frappe.local, field))
-		patcher.start()
-		self.addCleanup(patcher.stop)
+		if hasattr(frappe.local, field):
+			self.addCleanup(setattr, frappe.local, field, getattr(frappe.local, field))
+		else:
+			self.addCleanup(delattr, frappe.local, field)
+		setattr(frappe.local, field, value)
 
 
 class TestInformationSecurityWorkspace(LocalContextTestCase):
@@ -40,6 +42,36 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 				workspace.get_desktop_page(json.dumps(pages[1]))
 			with self.assertRaises(frappe.PermissionError):
 				workspace_hub.get_workspace_hub(workspace.WORKSPACE)
+
+	def test_form_metadata_ignores_only_optional_kanban_messages(self):
+		from frappe.desk.form import load
+
+		log = [{"message": "Prior message"}]
+		self.patch_local("message_log", log)
+		self.patch_local("session", SimpleNamespace(user="reader@example.invalid"))
+
+		def original(*args):
+			log.extend([{"message": "No permission to read Kanban Board"}, {"message": "Other warning"}])
+			return "use_cache"
+
+		with patch.object(workspace, "_", str), patch.object(load, "getdoctype", side_effect=original):
+			self.assertEqual(workspace.get_doctype_meta("Dinext Workspace Settings"), "use_cache")
+		self.assertEqual(log, [{"message": "Prior message"}, {"message": "Other warning"}])
+
+	def test_other_form_metadata_reaches_the_installed_override(self):
+		from frappe.desk.form import load
+
+		def app_override(**kwargs):
+			return workspace.get_doctype_meta(**kwargs) + " managed metadata"
+
+		with (
+			patch.object(frappe, "get_hooks", return_value={"frappe.desk.form.load.getdoctype": [
+				"client.module.getdoctype", f"{workspace.__name__}.get_doctype_meta",
+			]}),
+			patch.object(frappe, "get_attr", return_value=app_override),
+			patch.object(load, "getdoctype", return_value="native"),
+		):
+			self.assertEqual(workspace.get_doctype_meta("Document"), "native managed metadata")
 
 	def test_standard_security_cards_enforce_purpose_even_without_configured_role(self):
 		with (

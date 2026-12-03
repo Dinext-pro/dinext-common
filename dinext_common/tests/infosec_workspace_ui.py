@@ -237,6 +237,8 @@ def migrate():
 	from frappe.migrate import SiteMigration
 
 	site = frappe.local.site
+	frappe.db.rollback()
+	frappe.destroy()
 	SiteMigration(skip_search_index=True).run(site)
 	frappe.init(site=site)
 	frappe.connect()

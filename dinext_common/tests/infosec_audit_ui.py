@@ -1,6 +1,7 @@
 """Fixtures for native audit endpoints on the local and CI benches."""
 
 import frappe
+from frappe.core.doctype.user.user import generate_keys
 from frappe.share import add_docshare
 
 SETTINGS = "Information Security Settings"
@@ -69,6 +70,8 @@ def seed():
 	_user(fixture["ordinary"], password, [])
 	_user(fixture["provider"], password, [])
 	_user(state["policy"], password, ["Information Security Policy Manager"])
+	fixture["actor_key"] = generate_keys(fixture["actor"])
+	fixture["source_key"] = generate_keys(fixture["provider"])
 	issue = frappe.get_doc({
 		"doctype": "Issue", "subject": "Security audit test " + tag, "raised_by": fixture["actor"],
 	}).insert(ignore_permissions=True).name

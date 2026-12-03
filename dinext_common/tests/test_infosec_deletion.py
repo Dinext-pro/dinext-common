@@ -142,7 +142,7 @@ class TestNativeAuditedDeletion(FrappeTestCase):
 		}).insert(ignore_permissions=True)
 		frappe.get_doc({
 			"doctype": "Version", "ref_doctype": "Note", "docname": note.name,
-			"data": frappe.as_json({"changed": [["public", 0, 1]]}),
+			"data": frappe.as_json({"changed": [["title", "Previous title", note.title], ["public", 0, 1]]}),
 		}).insert(ignore_permissions=True)
 		with (
 			patch.object(settings, "is_enabled", return_value=True),
@@ -154,4 +154,10 @@ class TestNativeAuditedDeletion(FrappeTestCase):
 		self.assertTrue(snapshot_id)
 		result = deletion.get_snapshot(snapshot_id)
 		self.assertEqual(result["snapshot"]["title"], note.title)
-		self.assertEqual(result["versions"][0]["changes"]["changed"], [["public", 0, 1]])
+		self.assertEqual(result["versions"][0]["changes"]["changed"], [["title", "Previous title", note.title]])
+		entry = frappe.db.get_value(
+			"Audit Event Intake", {"kind": "object.delete", "target_type": "Note", "target_name": note.name},
+			["outcome", "details"], as_dict=True,
+		)
+		self.assertEqual(entry.outcome, "success")
+		self.assertEqual(frappe.parse_json(entry.details)["snapshot_id"], snapshot_id)

@@ -11,7 +11,9 @@ class AuditTestCase(unittest.TestCase):
 			translate = patch("frappe.translate.get_all_translations", return_value={})
 			translate.start()
 			self.addCleanup(translate.stop)
-			flags = patch.object(frappe.local, "flags", frappe._dict(), create=True)
+			flags = patch.object(
+				frappe.local, "flags", frappe._dict(), create=not hasattr(frappe.local, "flags"),
+			)
 			flags.start()
 			self.addCleanup(flags.stop)
 

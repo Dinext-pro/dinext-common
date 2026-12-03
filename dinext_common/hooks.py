@@ -311,14 +311,6 @@ doc_events = {
 	"Activity Log": {"after_insert": "dinext_common.infosec.auth_events.activity_log_inserted"},
 	"File": {"after_insert": "dinext_common.infosec.output_events.capture_generated_file"},
 	"DocType": {"before_save": "dinext_common.infosec.admin_events.audit_standard_permissions"},
-	"*": {
-		"on_trash": "dinext_common.infosec.deletion.preserve_before_delete",
-		"on_update": "dinext_common.infosec.access_events.record_document_mutation",
-		"after_delete": [
-			"dinext_common.infosec.deletion.persist_snapshot",
-			"dinext_common.infosec.access_events.record_document_mutation",
-		],
-	},
 	"Report": {"validate": [
 		"dinext_common.workflow_approval.report_access.require_live_workflow_report",
 		"dinext_common.infosec.report_access.require_live_report",
@@ -369,13 +361,25 @@ doc_events = {
 		"on_update": [
 			"dinext_common.workflow_approval.lifecycle.on_source_update",
 			"dinext_common.workflow_approval.scenarios.compat.native_submission_completed",
+			"dinext_common.infosec.access_events.record_document_mutation",
 		],
 		"on_update_after_submit": [
 			"dinext_common.workflow_approval.lifecycle.on_source_update_after_submit",
 			"dinext_common.workflow_approval.scenarios.compat.native_submission_completed",
+			"dinext_common.infosec.access_events.record_document_mutation",
 		],
-		"on_cancel": ["dinext_common.workflow_approval.lifecycle.on_source_cancel"],
-		"on_trash": ["dinext_common.workflow_approval.lifecycle.on_source_trash"],
+		"on_cancel": [
+			"dinext_common.workflow_approval.lifecycle.on_source_cancel",
+			"dinext_common.infosec.access_events.record_document_mutation",
+		],
+		"on_trash": [
+			"dinext_common.workflow_approval.lifecycle.on_source_trash",
+			"dinext_common.infosec.deletion.preserve_before_delete",
+		],
+		"after_delete": [
+			"dinext_common.infosec.deletion.persist_snapshot",
+			"dinext_common.infosec.access_events.record_document_mutation",
+		],
 		"before_rename": ["dinext_common.workflow_approval.scenarios.service.before_source_rename"],
 		"after_rename": ["dinext_common.workflow_approval.scenarios.service.after_source_rename"],
 	},
@@ -434,6 +438,7 @@ override_whitelisted_methods = {
 	),
 	"frappe.desk.reportview.get": "dinext_common.workflow_approval.task_list.get",
 	"frappe.desk.form.load.getdoc": "dinext_common.infosec.report_access.get_report_document",
+	"frappe.desk.form.load.getdoctype": "dinext_common.infosec.workspace.get_doctype_meta",
 	"frappe.apps.get_apps": "dinext_common.apps.get_apps",
 	"frappe.model.workflow.apply_workflow": (
 		"dinext_common.workflow_approval.api.apply_workflow"

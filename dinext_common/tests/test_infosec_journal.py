@@ -114,7 +114,7 @@ class TestAuditLookup(AuditTestCase):
 		database = SimpleNamespace(get_value=lambda *args, **kwargs: row)
 		with (
 			patch.object(journal, "independent_transaction", return_value=nullcontext()),
-			patch.object(frappe.local, "db", database, create=True),
+			patch.object(frappe, "db", database),
 		):
 			self.assertEqual(journal.get_event(delivery.event_id), delivery)
 
@@ -153,7 +153,7 @@ class TestAuditLookup(AuditTestCase):
 			tempfile.TemporaryDirectory() as path,
 			patch.object(recorder, "_spool_path", return_value=Path(path) / "audit"),
 			patch.object(journal, "independent_transaction", return_value=nullcontext()),
-			patch.object(frappe.local, "db", database, create=True),
+			patch.object(frappe, "db", database),
 		):
 			self.assertIsNone(journal.get_event("a" * 32))
 

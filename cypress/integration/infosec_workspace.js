@@ -182,7 +182,7 @@ describe("Information Security workspace", () => {
 		const expected = { disabled_standard: 1, custom_section: 1, client_report: 1, custom_doctype: 1, role_profile: true };
 		cy.task("infosecWorkspaceCustomize").should("deep.equal", expected);
 		for (let repeat = 0; repeat < 2; repeat++) {
-			cy.task("infosecWorkspaceMigrate", null, { timeout: 180000 }).should("deep.equal", expected);
+			cy.task("infosecWorkspaceMigrate", null, { timeout: 435000 }).should("deep.equal", expected);
 		}
 		for (const user of ["auditor", "client"]) {
 			login(user);

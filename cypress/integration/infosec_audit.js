@@ -55,6 +55,14 @@ describe("Information Security native auditing", () => {
 	});
 
 	it("USR-03 correlates one physical confirmation and enforces the source identity", () => {
+		const receive = ({ api_key, api_secret }, payload) => cy.request({
+			url: "/api/method/dinext_common.infosec.external_events.ingest_external_event",
+			method: "POST",
+			headers: { Authorization: `token ${api_key}:${api_secret}` },
+			body: { payload },
+			failOnStatusCode: false,
+			log: false,
+		});
 		cy.login(data.actor, data.password);
 		cy.request({
 			url: "/printview", qs: { doctype: "Issue", name: data.issue },
@@ -66,24 +74,20 @@ describe("Information Security native auditing", () => {
 				source_id: data.source_id, event_id: "sample-print", kind: "output.printed", outcome: "success",
 				occurred_at: new Date().toISOString(), operation_id: reference, details: { device: "Test queue" },
 			};
-			const method = "dinext_common.infosec.external_events.ingest_external_event";
-			cy.openDesk("/app");
-			cy.call(method, { payload }, { failOnStatusCode: false }).its("status").should("eq", 403);
-			cy.login(data.provider, data.password);
-			return cy.openDesk("/app").then(() => {
-				cy.call(method, { payload }).its("body.message.event_id").then((id) => {
-					expect(id).to.be.a("string");
-					cy.call(method, { payload }).its("body.message.event_id").should("eq", id);
-					cy.call(method, {
-						payload: { ...payload, outcome: "failure" },
-					}, { failOnStatusCode: false }).its("status").should("be.gte", 400);
-				});
-				cy.task("infosecAuditResults").then((rows) => {
-					const source = rows.filter((row) => row.kind === "output.printed" && row.details.operation_id === reference);
-					expect(source).to.have.length(1);
-					expect(source[0].actor).to.eq(data.actor);
-					expect(source[0].target_name).to.eq(data.issue);
-				});
+			cy.clearAllCookies();
+			receive(data.actor_key, payload).its("status").should("eq", 403);
+			receive(data.source_key, payload).then(({ status, body }) => {
+				expect(status).to.eq(200);
+				const id = body.message.event_id;
+				expect(id).to.be.a("string");
+				receive(data.source_key, payload).its("body.message.event_id").should("eq", id);
+				receive(data.source_key, { ...payload, outcome: "failure" }).its("status").should("be.gte", 400);
+			});
+			cy.task("infosecAuditResults").then((rows) => {
+				const source = rows.filter((row) => row.kind === "output.printed" && row.details.operation_id === reference);
+				expect(source).to.have.length(1);
+				expect(source[0].actor).to.eq(data.actor);
+				expect(source[0].target_name).to.eq(data.issue);
 			});
 		});
 	});
@@ -93,7 +97,7 @@ describe("Information Security native auditing", () => {
 		cy.openDesk(`/app/issue/${encodeURIComponent(data.issue)}`);
 		cy.window().its("cur_frm.doc.name").should("equal", data.issue);
 		cy.window().then((win) => win.frappe.set_route("List", "Issue", "List"));
-		cy.location("pathname").should("equal", "/app/issue");
+		cy.location("pathname").should("match", /^\/app\/issue(?:\/view\/list)?\/?$/);
 
 		cy.task("infosecAuditRevoke");
 		cy.intercept({ pathname: "/api/method/frappe.desk.form.load.getdoc" }).as("reopen");

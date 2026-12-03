@@ -259,6 +259,39 @@ def get_operations_page(name: str):
 	return original(name)
 
 
+@frappe.whitelist()
+def get_doctype_meta(doctype: str, with_parent: int | bool = False, cached_timestamp: str | None = None):
+	from frappe.desk.form.load import getdoctype as original
+
+	if doctype not in {"Dinext Workspace Settings", SETTINGS}:
+		overrides = frappe.get_hooks("override_whitelisted_methods", {}).get("frappe.desk.form.load.getdoctype", [])
+		own = f"{__name__}.get_doctype_meta"
+		if len(overrides) > 1 and overrides[-1] == own and not frappe.flags.get("audit_form_metadata_delegating"):
+			frappe.flags.audit_form_metadata_delegating = True
+			try:
+				return frappe.get_attr(overrides[-2])(
+					doctype=doctype, with_parent=with_parent, cached_timestamp=cached_timestamp,
+				)
+			finally:
+				frappe.flags.pop("audit_form_metadata_delegating", None)
+		return original(doctype, with_parent, cached_timestamp)
+
+	# Frappe reports a permission message while probing optional Kanban columns.
+	# A journal reader has no Kanban grant, and neither of these forms needs a board.
+	log = frappe.local.message_log
+	start = len(log)
+	result = original(doctype, with_parent, cached_timestamp)
+	board = _("Kanban Board")
+	optional_messages = {
+		_("No permission to read {0}").format(board),
+		_("User {0} does not have doctype access via role permission for document {1}").format(
+			frappe.bold(frappe.session.user), frappe.bold(board),
+		),
+	}
+	log[start:] = [item for item in log[start:] if item.get("message") not in optional_messages]
+	return result
+
+
 def execute_journal(stream, filters=None):
 	filters = dict(frappe.parse_json(filters) or {})
 	cursor = filters.pop("cursor", None)

@@ -117,7 +117,10 @@ class TestInformationSecurityAdministration(TestCase):
 			patch.object(settings, "is_enabled", return_value=True),
 			patch.object(settings, "current_user", return_value="visitor@example.invalid"),
 			patch.object(frappe, "only_for", side_effect=frappe.PermissionError),
-			patch.object(frappe.local, "information_security_administration_observed", None, create=True),
+			patch.object(
+				frappe.local, "information_security_administration_observed", None,
+				create=not hasattr(frappe.local, "information_security_administration_observed"),
+			),
 			patch.object(recorder, "record_observation", side_effect=events.append),
 			patch.object(
 				admin_events,
@@ -141,9 +144,7 @@ class TestInformationSecurityAdministration(TestCase):
 			patch.object(settings, "is_enabled", return_value=True),
 			patch.object(settings, "current_user", return_value="administrator@example.invalid"),
 			patch.object(frappe, "only_for"),
-			patch.object(
-				frappe.local, "db", SimpleNamespace(get_value=lambda *args, **kwargs: "Project"), create=True
-			),
+			patch.object(frappe, "db", SimpleNamespace(get_value=lambda *args, **kwargs: "Project")),
 			patch.object(
 				admin_events, "_get_permission_rules", side_effect=[([rule], True), ([rule], False)]
 			),
@@ -197,7 +198,7 @@ class TestInformationSecurityAdministration(TestCase):
 
 		db = SimpleNamespace(after_commit=CallbackManager(), after_rollback=CallbackManager())
 		with (
-			patch.object(frappe.local, "db", db, create=True),
+			patch.object(frappe, "db", db),
 			patch.object(settings, "is_enabled", return_value=True),
 			patch.object(settings, "current_user", return_value="administrator@example.invalid"),
 			patch.object(admin_events, "_user_permission_rows", return_value={}),
