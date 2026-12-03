@@ -691,3 +691,173 @@ Could not load approval history,Не удалось загрузить исто�
 Invalid workflow history page,Неверная страница истории согласования,
 Entered States,Пройденные статусы,
 Retry,Повторить,
+Information Security,Информационная безопасность
+Information Security Hub,Навигация по информационной безопасности
+Information Security Settings,Настройки информационной безопасности
+Audit Journals,Журналы аудита
+Accounts and Permissions,Учётные записи и права
+Security Policies,Политики безопасности
+Storage and Delivery,Хранение и доставка
+Application Audit Journal,Прикладной журнал аудита
+Administrative Audit Journal,Административный журнал аудита
+Application Audit Event,Событие прикладного аудита
+Administrative Audit Event,Событие административного аудита
+Deletion Snapshots,Снимки удалённых документов
+Audit Export,Экспорт журнала
+Audit Rotation,Архивирование журнала
+Workspace Layout,Настройка рабочего места
+Role Profiles,Профили ролей
+Investigate application activity and access decisions.,Поиск событий приложения и решений о доступе.
+"Review changes to accounts, permissions and security settings.","Просмотр изменений учётных записей, прав и настроек безопасности."
+Open a preserved document and its version history by snapshot ID.,Просмотр удалённого документа и истории его изменений по идентификатору снимка.
+"Configure audit coverage, sources, retention and integrity checks.","Настройка области аудита, источников, сроков хранения и контроля целостности."
+"Edit the sections, order and visibility of workspace cards.","Настройка разделов, порядка и видимости карточек."
+Download an authorized selection of audit events.,Скачивание событий аудита в пределах выданных прав.
+Check journal storage and request archival of a generation.,Проверка состояния журнала и запрос архивирования поколения.
+Occurred At (UTC),Время события (UTC)
+Outcome,Результат
+Actor,Исполнитель
+Target Type,Тип объекта
+Target Name,Объект
+Session ID,Идентификатор сеанса
+Request ID,Идентификатор запроса
+Event ID,Идентификатор события
+Generation,Поколение
+Snapshot ID,Идентификатор снимка
+First Page,Первая страница
+Next Page,Следующая страница
+Audit Journal,Журнал аудита
+No audit events match these filters.,По этим фильтрам события аудита не найдены.
+Audit events downloaded: {0},Скачано событий аудита — {0}
+Download Next Page,Скачать следующую страницу
+Download JSON,Скачать JSON
+Archive Receipt,Подтверждение архива
+Archive Digest,Контрольная сумма архива
+Request Rotation,Запросить архивирование
+Open Snapshot,Открыть снимок
+Denied,Отказано
+Sealed,Закрыто
+Event Count,Число событий
+Archived Generation,Архивное поколение
+Archive Event Count Mismatch,Число событий в архиве не совпадает
+Archive Unavailable,Архив недоступен
+Archive Confirmation Pending,Ожидается подтверждение архива
+Archive Adapter Missing,Адаптер архива не настроен
+Security audit is temporarily unavailable.,Аудит безопасности временно недоступен.
+User is being signed in. Try deletion again.,Пользователь сейчас входит в систему. Повторите удаление.
+User is unavailable for sign-in.,Вход для этого пользователя сейчас недоступен.
+Security snapshots are maintained by the audit service.,Снимками объектов управляет служба аудита.
+Audit event details are too large.,Превышен объём сведений о событии аудита.
+Invalid audit changes.,Некорректные изменения в событии аудита.
+Invalid audit count.,Некорректное число событий аудита.
+Invalid audit event details.,Некорректные сведения о событии аудита.
+Invalid audit event source.,Некорректный источник события аудита.
+Invalid audit event.,Некорректное событие аудита.
+Invalid audit identifier.,Некорректный идентификатор аудита.
+Invalid audit stream.,Некорректный поток аудита.
+Invalid audit text value.,Некорректное текстовое значение для аудита.
+Invalid audit timestamp.,Некорректное время события аудита.
+Invalid integrity components.,Некорректный перечень компонентов контроля целостности.
+Too many audit change values.,Слишком много значений в изменении.
+Unexpected audit change field.,Поле изменения отсутствует в разрешённом составе.
+Unexpected audit event detail.,Реквизит события отсутствует в разрешённом составе.
+Unknown audit event kind.,Тип события аудита не зарегистрирован.
+The output operation has no confirmed delivery.,Выдача результата для этой операции ещё не подтверждена.
+This source cannot submit the audit event.,У источника нет права передать это событие.
+Audit storage is unavailable.,Хранилище аудита недоступно.
+Conflicting audit event identifier.,С этим идентификатором уже зарегистрировано другое событие.
+Invalid audit journal cursor.,Некорректный указатель страницы журнала.
+Invalid audit journal filters.,Некорректные фильтры журнала.
+Invalid audit journal page size.,Некорректный размер страницы журнала.
+Unknown audit journal stream.,Поток журнала не зарегистрирован.
+Configure a registered audit archive adapter before rotating a journal.,Перед архивированием выберите зарегистрированный адаптер архива.
+The audit snapshot does not exist.,Снимок в архиве не найден.
+You do not have permission for this audit operation.,У вас нет права на эту операцию с аудитом.
+Audit read and export permission are required for the selected journal.,Для выбранного журнала нужны права чтения и экспорта.
+An audit reserve entry has an invalid identifier.,У резервной записи аудита некорректный идентификатор.
+Audit session correlation is unavailable.,Связь событий аудита с сеансом недоступна.
+Audit storage and reserve are unavailable.,Хранилище и резерв аудита недоступны.
+The audit identifier already belongs to an observation.,Идентификатор аудита уже связан с наблюдением.
+An audit generation must allow between 2 and 50000 events.,Поколение журнала должно вмещать от 2 до 50 000 событий.
+An audit source needs at least one event kind.,Добавьте источнику хотя бы один разрешённый тип события.
+Audit retention must be between 1 and 36500 days.,Укажите срок хранения аудита от 1 до 36 500 дней.
+Audit scope target does not exist.,Объект области аудита не найден.
+Duplicate audit scope rule.,Такое правило охвата аудита уже есть.
+Integrity checks must be 5 to 10080 minutes apart.,Укажите интервал контроля целостности от 5 до 10 080 минут.
+Invalid audit configuration values.,Некорректные значения настроек аудита.
+Invalid audit scope operation.,Операция недоступна для настройки охвата.
+Invalid audit scope target kind.,Недопустимый вид объекта области аудита.
+Invalid or duplicate audit source.,Источник аудита некорректен или уже добавлен.
+Invalid or duplicate client audit event kind.,Некорректный или повторный клиентский тип события.
+Select a registered integrity verifier.,Выберите зарегистрированный адаптер контроля целостности.
+Select an application or an audit scope target.,Выберите приложение или объект области аудита.
+Select at least one registered integrity component.,Выберите хотя бы один зарегистрированный компонент.
+The audit adapter is unavailable or ambiguous.,Адаптер аудита недоступен или зарегистрирован неоднозначно.
+The audit scope application is not installed.,"Приложение, указанное в области аудита, не установлено."
+The audit scope target belongs to another application.,Объект области аудита относится к другому приложению.
+Too many audit configuration rows.,Слишком много строк в настройках аудита.
+Audit Enabled,Включить аудит
+Audit Scope,Область аудита
+Archive DocTypes,Типы документов для архивирования
+External Sources,Внешние источники
+Retention (Days),Срок хранения в днях
+Generation Limit,Лимит событий в поколении
+Archive Adapter,Адаптер архива
+Collector Adapter,Адаптер сборщика
+Integrity Adapter,Адаптер контроля целостности
+Integrity Components,Контролируемые компоненты
+Integrity Interval (Minutes),Интервал контроля в минутах
+This document type cannot be preserved in the audit archive.,Этот тип документов нельзя сохранять в архиве аудита.
+Audit Event Intake,Очередь событий аудита
+Audit Journal Generation,Поколение журнала аудита
+Audit Journal State,Состояние журнала аудита
+Information Security Archive Type,Тип архивируемых документов ИБ
+Information Security Event Type,Тип событий ИБ
+Information Security Scope,Область аудита ИБ
+Information Security Source,Источник аудита ИБ
+Enable Information Security Audit,Включить аудит информационной безопасности
+Protected Access Rules,Правила аудита доступа
+Preserve Deletions For,Сохранять историю при удалении документов
+Client Event Types,Типы клиентских событий
+External Audit Sources,Внешние источники аудита
+Retention Days,Срок хранения в днях
+Maximum Events Per Generation,Лимит событий в одном поколении
+Integrity Verifier,Адаптер проверки целостности
+Integrity Check Interval (Minutes),Интервал проверки целостности в минутах
+Target Kind,Вид объекта
+Source ID,Идентификатор источника
+Integration User,Пользователь интеграции
+Allowed Event Kinds,Разрешённые типы событий
+Client Event Kind,Тип клиентского события
+Allowed Detail Fields,Разрешённые реквизиты
+Received At (UTC),Время приёма (UTC)
+Accepted At (UTC),Время постановки в очередь (UTC)
+Collected At (UTC),Время доставки сборщику (UTC)
+Opened At (UTC),Время открытия (UTC)
+Sealed At (UTC),Время закрытия (UTC)
+Last Event At (UTC),Время последнего события (UTC)
+Archived At (UTC),Время архивирования (UTC)
+Checked At (UTC),Время проверки (UTC)
+Event Kind,Тип события
+Source,Источник
+Session Reference,Идентификатор сеанса аудита
+Request Reference,Идентификатор запроса
+Workstation ID,Идентификатор рабочего места
+External Event ID,Внешний идентификатор события
+Schema Version,Версия схемы
+Source Timestamp,Время передано источником
+Journal Generation,Поколение журнала
+Event Sequence,Порядковый номер события
+Site,Сайт
+Installation ID,Идентификатор экземпляра
+Source Node,Узел приёма
+Application Version,Версия приложения
+Journal Stream,Поток журнала
+Event Fingerprint,Контрольная сумма события
+Processing Status,Состояние обработки
+Generation Number,Номер поколения
+Rotation Reason,Причина смены поколения
+Requested By,Инициатор запроса
+Application,Приложение
+Operation,Операция
+Role,Роль

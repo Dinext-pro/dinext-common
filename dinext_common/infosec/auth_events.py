@@ -1,0 +1,264 @@
+# Copyright (c) 2026, Dinext and contributors
+# For license information, please see license.txt
+
+from dataclasses import dataclass
+from datetime import datetime
+from threading import Lock
+from zoneinfo import ZoneInfo
+
+import frappe
+from frappe import _
+from frappe.sessions import Session, delete_session
+from frappe.twofactor import get_verification_method
+from frappe.utils import get_system_timezone
+
+from dinext_common.infosec.access_events import route_command, selector, suppress_response
+from dinext_common.infosec import journal
+from dinext_common.infosec.events import digest
+from dinext_common.infosec.recorder import (
+	AuditUnavailable,
+	make_event,
+	record_change,
+	record_observation,
+	session_reference,
+)
+from dinext_common.infosec.settings import is_enabled
+
+_FACTORS = {"SMS", "OTP App", "Email"}
+_LDAP_LOGIN = "frappe.integrations.doctype.ldap_settings.ldap_settings.login"
+_SESSION_ADAPTER_LOCK = Lock()
+_session_adapter_installed = False
+
+
+@dataclass
+class LoginTransaction:
+	terminal_event: object | None = None
+
+
+class AuthenticationAuditUnavailable(frappe.AuthenticationError):
+	http_status_code = 503
+
+
+def is_login(path, params):
+	return route_command(path, params) in {"login", _LDAP_LOGIN}
+
+
+def login_details(params, user, factor=None, *, mechanism="password"):
+	details = {"login": selector(params.get("usr")) or selector(user) or "unknown", "method": mechanism}
+	if factor in _FACTORS:
+		details["factor"] = factor
+		details["phase"] = "verification" if params.get("otp") else "challenge"
+	return details
+
+
+def login_result(status, body):
+	if status >= 400:
+		return "session.login", "denied" if status in {401, 403, 417} else "failure"
+	if body.get("verification") and body.get("tmp_id"):
+		return "session.second_factor", "pending"
+	if body.get("message") == "Password Reset":
+		return "session.login", "pending"
+	return None
+
+
+def _login_event(user, outcome, *, kind="session.login", session_id=None, external_id=None):
+	form = getattr(frappe.local, "form_dict", None) or {}
+	request = getattr(frappe.local, "request", None)
+	interactive = request is not None and is_login(request.path, form)
+	factor = get_verification_method() if interactive and form.get("otp") else None
+	verification = (getattr(frappe.local, "response", None) or {}).get("verification")
+	if isinstance(verification, dict) and not factor:
+		factor = verification.get("method")
+	mechanism = "delegated"
+	if interactive:
+		mechanism = "ldap" if route_command(request.path, form) == _LDAP_LOGIN else "password"
+	details = login_details(form, user, factor, mechanism=mechanism)
+	return make_event(
+		kind,
+		outcome,
+		actor=user if user and outcome in {"pending", "success"} else "Guest",
+		target_type="User",
+		target_name=details["login"],
+		source="auth",
+		session_id=session_id,
+		external_id=external_id,
+		details=details,
+	)
+
+
+def unavailable():
+	frappe.throw(_("Security audit is temporarily unavailable."), AuthenticationAuditUnavailable)
+
+
+def _session_transaction():
+	return getattr(frappe.local, "information_security_login", None)
+
+
+def _insert_session_with_audit(native, session):
+	state = _session_transaction()
+	if not state or not (reference := session_reference(session.sid)):
+		return native(session)
+	success = _login_event(session.user, "success", session_id=reference, external_id=f"login:{reference}")
+	try:
+		# Frappe commits this write together with Sessions inside Session.start.
+		record_change(success)
+	except AuditUnavailable:
+		record_observation(
+			_login_event(session.user, "pending", session_id=reference, external_id=f"login-pending:{reference}")
+		)
+		state.terminal_event = success
+	return native(session)
+
+
+def _install_session_adapter():
+	global _session_adapter_installed
+	with _SESSION_ADAPTER_LOCK:
+		if _session_adapter_installed:
+			return
+		native = Session.insert_session_record
+
+		def insert_session_record(session):
+			return _insert_session_with_audit(native, session)
+
+		Session.insert_session_record = insert_session_record
+		_session_adapter_installed = True
+
+
+def before_login(login_manager):
+	if login_manager.user in {"Guest", None} or not is_enabled():
+		return
+	try:
+		record_observation(_login_event(login_manager.user, "pending"))
+	except AuditUnavailable:
+		unavailable()
+	from dinext_common.infosec.admin_events import install_native_adapters
+	from dinext_common.infosec.deletion import guard_session_admission
+
+	install_native_adapters()
+	guard_session_admission(login_manager)
+	_install_session_adapter()
+	frappe.local.information_security_login = LoginTransaction()
+
+
+def session_created(login_manager):
+	if login_manager.user in {"Guest", None} or not is_enabled():
+		return
+	sid = frappe.session.sid
+	try:
+		state = _session_transaction()
+		if state is None:
+			record_observation(_login_event(login_manager.user, "success", session_id=session_reference(sid)))
+		elif state.terminal_event is not None:
+			record_observation(state.terminal_event)
+	except AuditUnavailable:
+		# Frappe has committed the session already. Remove it before returning any credentials.
+		try:
+			delete_session(sid, user=login_manager.user, reason="Security audit unavailable")
+		finally:
+			login_manager.clear_cookies()
+			unavailable()
+	finally:
+		from dinext_common.infosec.deletion import release_session_admission
+
+		if getattr(frappe.local, "request", None) is None:
+			release_session_admission(login_manager)
+	frappe.local.infosec_login_final = True
+
+
+def reconcile_login_intents():
+	"""Confirm reserve admissions that reached native storage before a worker stopped."""
+	for table in (journal.INTAKE, journal.JOURNALS["application"]):
+		cursor_key = f"information_security_login_recovery:{table}"
+		filters = {"kind": "session.login", "outcome": "pending", "external_id": ["like", "login-pending:%"]}
+		if cursor := frappe.cache.get_value(cursor_key):
+			filters["name"] = [">", cursor]
+		batch = frappe.get_all(
+			table,
+			filters=filters,
+			fields=["name", "actor", "session_id"],
+			limit=250,
+			order_by="name asc",
+		)
+		for row in batch:
+			reference = row.session_id
+			if journal.get_event(digest(["auth", f"login:{reference}"])):
+				continue
+			session_ids = frappe.get_all("Sessions", filters={"user": row.actor}, pluck="sid")
+			if not any(session_reference(sid) == reference for sid in session_ids):
+				continue
+			pending = journal.get_event(row.name)
+			if pending:
+				record_observation(make_event(
+					"session.login", "success", actor=pending.actor, source="auth",
+					target_type=pending.target_type, target_name=pending.target_name, details=pending.details,
+					session_id=reference, external_id=f"login:{reference}", request_id=pending.request_id,
+				), force=True)
+		if len(batch) == 250:
+			frappe.cache.set_value(cursor_key, batch[-1].name, expires_in_sec=900)
+		else:
+			frappe.cache.delete_value(cursor_key)
+
+
+def activity_log_inserted(doc, method=None):
+	if doc.operation != "Login" or doc.status != "Failed" or not is_enabled():
+		return
+	try:
+		record_observation(_login_event(doc.user, "denied"))
+		frappe.local.infosec_login_final = True
+	except AuditUnavailable:
+		# Authentication has already been denied. The request callback can retry the observation.
+		pass
+
+
+def before_logout(login_manager):
+	session = getattr(frappe.local, "session", None)
+	if not session or session.user in {"Guest", None} or not is_enabled():
+		return
+	from dinext_common.infosec.admin_events import forced_logout_in_progress
+
+	if forced_logout_in_progress():
+		return
+	frappe.local.infosec_logout = (session.user, session.sid, (session.data or {}).get("creation"))
+
+
+def after_request(request, response=None):
+	if logout := getattr(frappe.local, "infosec_logout", None):
+		user, sid, created = logout
+		outcome = "failure" if frappe.db.exists("Sessions", {"sid": sid}) else "success"
+		details = {"login": user}
+		if created:
+			created_time = datetime.fromisoformat(str(created))
+			if created_time.tzinfo is None:
+				created_time = created_time.replace(tzinfo=ZoneInfo(get_system_timezone()))
+			details["started_at"] = created_time.isoformat()
+		try:
+			record_observation(
+				make_event(
+					"session.logout",
+					outcome,
+					actor=user,
+					target_type="User",
+					target_name=user,
+					source="auth",
+					session_id=session_reference(sid),
+					details=details,
+				)
+			)
+		except AuditUnavailable:
+			pass  # Logging out is still available when the audit path fails.
+	form = getattr(frappe.local, "form_dict", None) or {}
+	if not is_login(request.path, form) or getattr(frappe.local, "infosec_login_final", False):
+		return
+	if not is_enabled():
+		return
+	body = getattr(frappe.local, "response", None) or {}
+	result = login_result(getattr(response, "status_code", 500), body)
+	if not result:
+		return
+	kind, outcome = result
+	manager = getattr(frappe.local, "login_manager", None)
+	try:
+		record_observation(_login_event(getattr(manager, "user", None), outcome, kind=kind))
+	except AuditUnavailable:
+		if outcome == "pending" and response is not None:
+			suppress_response(response)

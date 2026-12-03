@@ -1,0 +1,110 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "stream",
+  "generation_number",
+  "status",
+  "opened_at",
+  "sealed_at",
+  "last_occurred_at",
+  "archived_at",
+  "event_count",
+  "digest",
+  "archive_receipt",
+  "reason",
+  "originator",
+  "archive_adapter"
+ ],
+ "fields": [
+  {
+   "fieldname": "stream",
+   "fieldtype": "Data",
+   "label": "Journal Stream",
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "generation_number",
+   "fieldtype": "Int",
+   "label": "Generation Number",
+   "read_only": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Data",
+   "label": "Processing Status",
+   "read_only": 1
+  },
+  {
+   "fieldname": "opened_at",
+   "fieldtype": "Datetime",
+   "label": "Opened At (UTC)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sealed_at",
+   "fieldtype": "Datetime",
+   "label": "Sealed At (UTC)",
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_occurred_at",
+   "fieldtype": "Datetime",
+   "label": "Last Event At (UTC)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "archived_at",
+   "fieldtype": "Datetime",
+   "label": "Archived At (UTC)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "event_count",
+   "fieldtype": "Int",
+   "label": "Event Count",
+   "read_only": 1
+  },
+  {
+   "fieldname": "digest",
+   "fieldtype": "Data",
+   "label": "Digest",
+   "read_only": 1
+  },
+  {
+   "fieldname": "archive_receipt",
+   "fieldtype": "Data",
+   "label": "Archive Receipt",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Rotation Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "originator",
+   "fieldtype": "Data",
+   "label": "Requested By",
+   "read_only": 1
+  },
+  {
+   "fieldname": "archive_adapter",
+   "fieldtype": "Data",
+   "label": "Archive Adapter",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "module": "Dinext Common",
+ "name": "Audit Journal Generation",
+ "permissions": [],
+ "states": [],
+ "autoname": "Prompt",
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

@@ -1,0 +1,30 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "event_kind",
+  "detail_fields"
+ ],
+ "fields": [
+  {
+   "fieldname": "event_kind",
+   "fieldtype": "Data",
+   "label": "Client Event Kind",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "detail_fields",
+   "fieldtype": "Small Text",
+   "label": "Allowed Detail Fields"
+  }
+ ],
+ "links": [],
+ "module": "Dinext Common",
+ "name": "Information Security Event Type",
+ "permissions": [],
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}

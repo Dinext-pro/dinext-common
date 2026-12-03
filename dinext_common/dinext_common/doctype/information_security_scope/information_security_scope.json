@@ -1,0 +1,62 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "target_kind",
+  "application",
+  "target_type",
+  "target_name",
+  "operation",
+  "role"
+ ],
+ "fields": [
+  {
+   "fieldname": "target_kind",
+   "fieldtype": "Select",
+   "label": "Target Kind",
+   "options": "DocType\nPage\nReport",
+   "default": "DocType",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "application",
+   "fieldtype": "Data",
+   "label": "Application"
+  },
+  {
+   "fieldname": "target_type",
+   "fieldtype": "Data",
+   "label": "Target Type",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "target_name",
+   "fieldtype": "Data",
+   "label": "Target Name",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "operation",
+   "fieldtype": "Select",
+   "label": "Operation",
+   "options": "\nread\nlist\nwrite\ncreate\ndelete\nexecute\nprint\nexport\ndownload\npage\nreport",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "role",
+   "fieldtype": "Link",
+   "label": "Role",
+   "options": "Role",
+   "in_list_view": 1
+  }
+ ],
+ "links": [],
+ "module": "Dinext Common",
+ "name": "Information Security Scope",
+ "permissions": [],
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}

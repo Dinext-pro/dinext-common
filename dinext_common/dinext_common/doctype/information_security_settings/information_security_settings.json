@@ -1,0 +1,104 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "scope",
+  "archive_doctypes",
+  "event_types",
+  "sources",
+  "retention_days",
+  "generation_max_events",
+  "archive_adapter",
+  "collector_adapter",
+  "integrity_adapter",
+  "integrity_components",
+  "integrity_interval_minutes"
+ ],
+ "fields": [
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enable Information Security Audit",
+   "default": "0"
+  },
+  {
+   "fieldname": "scope",
+   "fieldtype": "Table",
+   "label": "Protected Access Rules",
+   "options": "Information Security Scope"
+  },
+  {
+   "fieldname": "archive_doctypes",
+   "fieldtype": "Table MultiSelect",
+   "label": "Preserve Deletions For",
+   "options": "Information Security Archive Type"
+  },
+  {
+   "fieldname": "event_types",
+   "fieldtype": "Table",
+   "label": "Client Event Types",
+   "options": "Information Security Event Type"
+  },
+  {
+   "fieldname": "sources",
+   "fieldtype": "Table",
+   "label": "External Audit Sources",
+   "options": "Information Security Source"
+  },
+  {
+   "fieldname": "retention_days",
+   "fieldtype": "Int",
+   "label": "Retention Days",
+   "default": "180",
+   "reqd": 1
+  },
+  {
+   "fieldname": "generation_max_events",
+   "fieldtype": "Int",
+   "label": "Maximum Events Per Generation",
+   "default": "5000",
+   "reqd": 1
+  },
+  {
+   "fieldname": "archive_adapter",
+   "fieldtype": "Data",
+   "label": "Archive Adapter"
+  },
+  {
+   "fieldname": "collector_adapter",
+   "fieldtype": "Data",
+   "label": "Collector Adapter"
+  },
+  {
+   "fieldname": "integrity_adapter",
+   "fieldtype": "Data",
+   "label": "Integrity Verifier"
+  },
+  {
+   "fieldname": "integrity_components",
+   "fieldtype": "Small Text",
+   "label": "Integrity Components"
+  },
+  {
+   "fieldname": "integrity_interval_minutes",
+   "fieldtype": "Int",
+   "label": "Integrity Check Interval (Minutes)",
+   "default": "60",
+   "reqd": 1
+  }
+ ],
+ "links": [],
+ "module": "Dinext Common",
+ "name": "Information Security Settings",
+ "permissions": [
+  {
+   "role": "Information Security Policy Manager",
+   "read": 1,
+   "write": 1
+  }
+ ],
+ "states": [],
+ "issingle": 1
+}

@@ -1,0 +1,145 @@
+"""Fixtures for native audit endpoints on the local and CI benches."""
+
+import frappe
+
+SETTINGS = "Information Security Settings"
+CACHE_KEY = "information_security_test_native_audit"
+DOMAIN = "security-audit-test.invalid"
+
+
+def _guard():
+	if frappe.session.user != "Administrator" or frappe.local.site not in {"localhost", "ci.test"}:
+		raise frappe.PermissionError("Native audit fixtures require the test administrator")
+
+
+def _clear_config_cache():
+	frappe.clear_document_cache(SETTINGS, SETTINGS)
+	frappe.clear_cache(doctype=SETTINGS)
+
+
+def _user(email, password, roles):
+	user = frappe.get_doc({
+		"doctype": "User",
+		"email": email,
+		"first_name": "Security Audit Fixture",
+		"user_type": "System User",
+		"language": "en",
+		"enabled": 1,
+		"send_welcome_email": 0,
+		"new_password": password,
+		"roles": [{"role": role} for role in roles],
+	})
+	user.insert(ignore_permissions=True)
+
+
+def _save_policy(settings, actor):
+	previous = frappe.session.user
+	frappe.set_user(actor)
+	try:
+		settings.save(ignore_permissions=True)
+	finally:
+		frappe.set_user(previous)
+	_clear_config_cache()
+
+
+def seed():
+	_guard()
+	cleanup()
+	settings = frappe.get_single(SETTINGS)
+	tag = frappe.generate_hash(length=10)
+	password = frappe.generate_hash(length=34)
+	fixture = {
+		"actor": f"{tag}.support@{DOMAIN}", "ordinary": f"{tag}.ordinary@{DOMAIN}",
+		"provider": f"{tag}.provider@{DOMAIN}", "issue": None, "password": password,
+	}
+	state = {
+		"users": [fixture["actor"], fixture["ordinary"], fixture["provider"], f"{tag}.policy@{DOMAIN}"],
+		"enabled": settings.enabled,
+		"issue": None,
+		"source_id": "test-print-provider-" + tag,
+	}
+	state["policy"] = state["users"][-1]
+	frappe.cache.set_value(CACHE_KEY, state, expires_in_sec=14_400)
+	_user(fixture["actor"], password, ["Support Team"])
+	_user(fixture["ordinary"], password, [])
+	_user(fixture["provider"], password, [])
+	_user(state["policy"], password, ["Information Security Policy Manager"])
+	issue = frappe.get_doc({
+		"doctype": "Issue", "subject": "Security audit test " + tag, "raised_by": fixture["actor"],
+	}).insert(ignore_permissions=True).name
+	fixture["source_id"] = state["source_id"]
+	state["issue"] = fixture["issue"] = issue
+	frappe.cache.set_value(CACHE_KEY, state, expires_in_sec=14_400)
+	settings.append("scope", {"target_kind": "DocType", "target_type": "Issue", "target_name": issue, "operation": "read"})
+	settings.append("sources", {
+		"source_id": state["source_id"], "principal": fixture["provider"],
+		"allowed_kinds": "output.printed\noutput.written", "workstation_id": "Test print host",
+	})
+	settings.enabled = 1
+	_save_policy(settings, state["policy"])
+	frappe.db.commit()
+	return fixture
+
+
+def results():
+	_guard()
+	state = frappe.cache.get_value(CACHE_KEY) or {}
+	targets = [state["issue"], *state["users"]]
+	fields = ["name", "kind", "outcome", "actor", "target_name", "session_id", "details"]
+	rows = {}
+	for doctype in ("Application Audit Event", "Administrative Audit Event", "Audit Event Intake"):
+		for row in frappe.get_all(doctype, filters={"target_name": ["in", targets]}, fields=fields):
+			if isinstance(row.details, str):
+				row.details = frappe.parse_json(row.details)
+			rows[row.name] = row
+	return list(rows.values())
+
+
+def revoke_support():
+	_guard()
+	actor = frappe.cache.get_value(CACHE_KEY)["users"][0]
+	user = frappe.get_doc("User", actor)
+	user.roles = [row for row in user.roles if row.role != "Support Team"]
+	user.save(ignore_permissions=True)
+	frappe.clear_cache(user=actor)
+	frappe.db.commit()
+	return True
+
+
+def grant_support():
+	_guard()
+	actor = frappe.cache.get_value(CACHE_KEY)["users"][0]
+	user = frappe.get_doc("User", actor)
+	user.add_roles("Support Team")
+	frappe.clear_cache(user=actor)
+	frappe.db.commit()
+	return True
+
+
+def cleanup():
+	_guard()
+	state = frappe.cache.get_value(CACHE_KEY)
+	if not state:
+		return {"cleaned": True}
+	users = state["users"]
+	if any(not user.endswith("@" + DOMAIN) for user in users):
+		raise frappe.ValidationError("The audit fixture state contains non-test users.")
+	issue = state["issue"]
+	if state.get("policy") and frappe.db.exists("User", state["policy"]):
+		settings = frappe.get_single(SETTINGS)
+		settings.set("scope", [row for row in settings.scope if not issue or row.target_name != issue])
+		settings.set("sources", [row for row in settings.sources if row.source_id != state["source_id"]])
+		settings.enabled = state["enabled"]
+		_save_policy(settings, state["policy"])
+	if issue and frappe.db.exists("Issue", issue):
+		frappe.delete_doc("Issue", issue, ignore_permissions=True)
+	from frappe.sessions import delete_session
+
+	for user in users:
+		for sid in frappe.get_all("Sessions", filters={"user": user}, pluck="sid"):
+			delete_session(sid=sid, user=user, reason="Test fixture cleanup")
+		if frappe.db.exists("User", user):
+			frappe.delete_doc("User", user, ignore_permissions=True)
+	frappe.cache.delete_value(CACHE_KEY)
+	frappe.db.commit()
+	return {"cleaned": True}

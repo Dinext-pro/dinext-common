@@ -1,0 +1,313 @@
+"""Information Security navigation and native journal reports."""
+
+import json
+from html import escape
+from urllib.parse import quote, urlencode
+
+import frappe
+from frappe import _
+from frappe.utils.data import get_absolute_url
+
+from dinext_common.infosec.management import read_audit_events
+from dinext_common.infosec.settings import ACTION_ROLES, ROLES, SETTINGS, can, current_roles, ensure_roles
+from dinext_common.setup.hub_catalog import ensure_workspace_settings, register_hub_items, register_hub_sections
+
+WORKSPACE = "Information Security"
+HUB_BLOCK = "Information Security Hub"
+HUB_WIDGET = "information-security-hub"
+LAYOUT_ROLES = ("System Manager", "Workspace Manager")
+WORKSPACE_ROLES = (*ROLES, *LAYOUT_ROLES)
+REPORTS = {
+	"application": "Application Audit Journal",
+	"administrative": "Administrative Audit Journal",
+}
+REPORT_STREAMS = {name: stream for stream, name in REPORTS.items()}
+EVENT_DOCTYPES = {
+	"Application Audit Event": "application",
+	"Administrative Audit Event": "administrative",
+}
+OPERATION_PAGES = {
+	"audit-export": "export",
+	"audit-rotation": "rotation",
+	"audit-snapshots": "snapshot",
+}
+LAYOUT_URL = "/app/dinext-workspace-settings/Information%20Security"
+
+SECTIONS = ("Audit Journals", "Accounts and Permissions", "Security Policies", "Storage and Delivery")
+CARDS = (
+	("Audit Journals", "Report", REPORTS["application"], REPORTS["application"],
+		"Investigate application activity and access decisions.", "file", "application"),
+	("Audit Journals", "Report", REPORTS["administrative"], REPORTS["administrative"],
+		"Review changes to accounts, permissions and security settings.", "file", "administrative"),
+	("Audit Journals", "Page", "audit-snapshots", "Deletion Snapshots",
+		"Open a preserved document and its version history by snapshot ID.", "file", "snapshot"),
+	("Accounts and Permissions", "DocType", "User", "Users", "", "users", None),
+	("Accounts and Permissions", "DocType", "Role", "Roles", "", "share", None),
+	("Accounts and Permissions", "DocType", "Role Profile", "Role Profiles", "", "users", None),
+	("Accounts and Permissions", "DocType", "User Permission", "User Permissions", "", "lock", None),
+	("Accounts and Permissions", "Page", "permission-manager", "Role Permissions Manager", "", "lock", None),
+	("Accounts and Permissions", "DocType", "Permission Inspector", "Permission Inspector", "", "search", None),
+	("Accounts and Permissions", "Report", "Permitted Documents For User", "Permitted Documents For User",
+		"", "file", None),
+	("Security Policies", "DocType", SETTINGS, SETTINGS,
+		"Configure audit coverage, sources, retention and integrity checks.", "setting", "policy"),
+	("Security Policies", "DocType", "System Settings", "System Settings", "", "setting", None),
+	("Security Policies", "URL", LAYOUT_URL, "Workspace Layout",
+		"Edit the sections, order and visibility of workspace cards.", "setting", None),
+	("Storage and Delivery", "Page", "audit-export", "Audit Export",
+		"Download an authorized selection of audit events.", "download", "export"),
+	("Storage and Delivery", "Page", "audit-rotation", "Audit Rotation",
+		"Check journal storage and request archival of a generation.", "archive", "rotation"),
+)
+CARD_ACTIONS = {(element, target): action for _, element, target, _, _, _, action in CARDS if action}
+
+JOURNAL_COLUMNS = (
+	("occurred_at", "Occurred At (UTC)", "Data", 180),
+	("kind", "Event Type", "Data", 190),
+	("outcome", "Outcome", "Data", 100),
+	("actor", "Actor", "Data", 190),
+	("target_type", "Target Type", "Data", 150),
+	("target_name", "Target Name", "Data", 190),
+	("session_id", "Session ID", "Data", 210),
+	("request_id", "Request ID", "Data", 210),
+	("event_id", "Event ID", "Data", 220),
+	("source", "Source", "Data", 150),
+	("generation", "Generation", "Data", 160),
+	("details", "Details", "Data", 300),
+)
+
+
+def ensure_workspace():
+	"""Install defaults once while preserving the site's layout and local cards."""
+	ensure_roles()
+	_ensure_hub_block()
+	_ensure_workspace_document()
+	if not frappe.db.exists("Dinext Workspace Settings", WORKSPACE):
+		catalog = ensure_workspace_settings(WORKSPACE, roles=WORKSPACE_ROLES)
+		if not catalog or catalog.meta.issingle:
+			return
+		catalog.show_frequent_pages = 0
+		catalog.show_recent_pages = 0
+		catalog.save(ignore_permissions=True)
+
+	register_hub_sections(
+		[{"section": section, "card_columns": 3} for section in SECTIONS],
+		source_app="dinext_common",
+		settings_name=WORKSPACE,
+	)
+	register_hub_items(
+		[
+			{
+				"section": section,
+				"element_type": element,
+				"target": target,
+				"label": label,
+				"description": description,
+				"icon": icon,
+				"required_role": ACTION_ROLES.get(action),
+			}
+			for section, element, target, label, description, icon, action in CARDS
+		],
+		source_app="dinext_common",
+		settings_name=WORKSPACE,
+	)
+
+
+def _ensure_hub_block():
+	values = {
+		"html": '<div class="dinext-workspace-hub" data-settings-name="Information Security"></div>',
+		"script": (
+			'frappe.require("/assets/dinext_common/js/workspace_hub.js", () => '
+			'dinext_common.workspace_hub.mount(root_element, "Information Security"));'
+		),
+	}
+	if not frappe.db.exists("Custom HTML Block", HUB_BLOCK):
+		frappe.get_doc({"doctype": "Custom HTML Block", "name": HUB_BLOCK, **values}).insert(
+			ignore_permissions=True,
+		)
+		return
+
+	block = frappe.get_doc("Custom HTML Block", HUB_BLOCK)
+	if any(block.get(field) != value for field, value in values.items()):
+		block.update(values)
+		block.save(ignore_permissions=True)
+
+
+def _ensure_workspace_document():
+	if frappe.db.exists("Workspace", WORKSPACE):
+		return
+
+	roles = [{"role": role} for role in WORKSPACE_ROLES]
+	widget = {"id": HUB_WIDGET, "type": "custom_block", "data": {"custom_block_name": HUB_BLOCK, "col": 12}}
+	workspace = frappe.get_doc({
+		"doctype": "Workspace", "label": WORKSPACE, "title": WORKSPACE, "module": "Dinext Common",
+		"content": json.dumps([widget]), "icon": "lock", "indicator_color": "blue", "sequence_id": 5,
+		"public": 1, "is_hidden": 0, "roles": roles,
+		"custom_blocks": [{"custom_block_name": HUB_BLOCK, "label": HUB_BLOCK}],
+	})
+	workspace.insert(ignore_permissions=True)
+
+
+def can_edit_layout():
+	if frappe.session.user == "Administrator":
+		return True
+	return bool(set(LAYOUT_ROLES).intersection(current_roles()))
+
+
+def can_open_workspace():
+	return can("workspace") or can_edit_layout()
+
+
+def _allowed_export_streams():
+	return [stream for stream in REPORTS if can(stream)]
+
+
+@frappe.whitelist()
+def get_export_streams():
+	from dinext_common.infosec.management import authorize
+
+	authorize("export")
+	return _allowed_export_streams()
+
+
+def can_view_hub_item(element_type, target):
+	"""Check the operation grant and the destination's own Desk permissions."""
+	action = CARD_ACTIONS.get((element_type, target))
+	if action and not can(action):
+		return False
+	if action == "export" and not _allowed_export_streams():
+		return False
+
+	if element_type == "Report":
+		return _can_run_report(target)
+	if element_type == "DocType":
+		return bool(frappe.db.exists("DocType", target) and frappe.has_permission(target, "read"))
+	if element_type == "Page":
+		return bool(frappe.db.exists("Page", target) and frappe.get_doc("Page", target).is_permitted())
+	if element_type == "Workspace":
+		from frappe.desk.desktop import Workspace as DeskWorkspace
+
+		if target == WORKSPACE and not can_open_workspace():
+			return False
+		try:
+			workspace = DeskWorkspace({"name": target}, minimal=True)
+			return bool(workspace.doc.public and not workspace.doc.is_hidden and workspace.is_permitted())
+		except (frappe.PermissionError, frappe.DoesNotExistError):
+			return False
+	if element_type == "URL" and target == LAYOUT_URL:
+		return can_edit_layout() and frappe.has_permission("Dinext Workspace Settings", "write", WORKSPACE)
+	return True
+
+
+def hub_item_route(element_type, target):
+	from dinext_common.workspace_hub import _desk_route, _get_route
+
+	if not can_view_hub_item(element_type, target):
+		return None
+	if element_type == "Report":
+		report = frappe.get_cached_doc("Report", target)
+		if report.report_type == "Report Builder":
+			return f"{_desk_route(report.ref_doctype)}/view/report/{quote(target, safe='')}"
+		return _desk_route(target, "query-report")
+	if element_type in {"DocType", "Page"}:
+		return _desk_route(target)
+	return _get_route(element_type, target)
+
+
+def _can_run_report(name):
+	target = name
+	seen = set()
+	while name and name not in seen and frappe.db.exists("Report", name):
+		seen.add(name)
+		report = frappe.get_doc("Report", name)
+		stream = REPORT_STREAMS.get(report.name)
+		if report.disabled or report.ref_doctype in EVENT_DOCTYPES or not report.is_permitted():
+			return False
+		if stream:
+			return report.name == target and can(stream) and frappe.has_permission(report.ref_doctype, "report")
+		if not report.has_permission("read"):
+			return False
+		if report.report_type != "Custom Report":
+			return frappe.has_permission(report.ref_doctype, "report")
+		name = report.reference_report
+	return False
+
+
+@frappe.whitelist()
+def get_desktop_page(page: str):
+	"""Apply Workspace roles to the direct Desk page endpoint as well as the sidebar."""
+	from frappe.desk.desktop import get_desktop_page as original
+
+	check_desktop_page_access(page)
+	return original(page)
+
+
+def check_desktop_page_access(page):
+	parsed = frappe.parse_json(page)
+	name = parsed.get("name") if isinstance(parsed, dict) else None
+	if name and (name == WORKSPACE or frappe.db.exists("Workspace", name) == WORKSPACE) and not can_open_workspace():
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+
+
+@frappe.whitelist(allow_guest=True)
+def get_operations_page(name: str):
+	from frappe.desk.desk_page import getpage as original
+
+	action = OPERATION_PAGES.get(frappe.db.exists("Page", name))
+	if action and (not can(action) or (action == "export" and not _allowed_export_streams())):
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	return original(name)
+
+
+def execute_journal(stream, filters=None):
+	filters = dict(frappe.parse_json(filters) or {})
+	cursor = filters.pop("cursor", None)
+	filters.pop("translate_data", None)
+	frappe.local.audit_report_read_invoked = True
+	result = read_audit_events(stream, filters, cursor)
+	columns = [
+		{"fieldname": field, "label": _(label), "fieldtype": fieldtype, "width": width}
+		for field, label, fieldtype, width in JOURNAL_COLUMNS
+	]
+	show_snapshots = can("snapshot")
+	rows = [_journal_row(row, show_snapshots) for row in result["rows"]]
+	if any(row.get("snapshot_id") for row in rows):
+		columns.append({"fieldname": "snapshot_id", "label": _("Snapshot ID"), "fieldtype": "Data", "width": 190})
+	status = _journal_pagination(REPORTS[stream], filters, cursor, result["next_cursor"])
+	return columns, rows, status
+
+
+def _journal_row(event, show_snapshots):
+	row = {field: event[field] for field, *_ in JOURNAL_COLUMNS if field in event}
+	details = row.get("details")
+	if isinstance(details, dict):
+		row["details"] = json.dumps(details, ensure_ascii=False, separators=(",", ":"))
+		if show_snapshots and event.get("kind") == "object.delete" and details.get("snapshot_id"):
+			row["snapshot_id"] = details["snapshot_id"]
+
+	doctype, name = event.get("target_type"), event.get("target_name")
+	if doctype and name and frappe.db.exists("DocType", doctype) and frappe.has_permission(doctype, "read"):
+		try:
+			if frappe.has_permission(doctype, "read", name):
+				row["target_route"] = get_absolute_url(doctype, name)
+		except frappe.DoesNotExistError:
+			frappe.clear_last_message()
+	return row
+
+
+def _journal_pagination(report, filters, cursor, next_cursor):
+	if not cursor and not next_cursor:
+		return None
+
+	base = "/app/query-report/" + quote(report, safe="")
+
+	def link(label, query):
+		url = base + ("?" + urlencode(query) if query else "")
+		return f'<a class="btn btn-default btn-xs" href="{escape(url)}">{escape(label)}</a>'
+
+	links = []
+	if cursor:
+		links.append(link(_("First Page"), filters))
+	if next_cursor:
+		links.append(link(_("Next Page"), {**filters, "cursor": next_cursor}))
+	return " ".join(links)

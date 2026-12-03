@@ -134,6 +134,16 @@
   {
    "read": 1,
    "role": "Desk User"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Information Security Audit Reader"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Information Security Admin Audit Reader"
   }
  ],
  "row_format": "Dynamic",

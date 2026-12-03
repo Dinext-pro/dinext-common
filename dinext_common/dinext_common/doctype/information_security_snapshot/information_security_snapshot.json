@@ -1,0 +1,87 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "target_type",
+  "target_name",
+  "document_created_at",
+  "deleted_at",
+  "deleted_by",
+  "snapshot_json",
+  "versions_json",
+  "history_json"
+ ],
+ "fields": [
+  {
+   "fieldname": "target_type",
+   "fieldtype": "Data",
+   "label": "Target Type",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "target_name",
+   "fieldtype": "Data",
+   "label": "Target Name",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "document_created_at",
+   "fieldtype": "Datetime",
+   "label": "Document Created At",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "deleted_at",
+   "fieldtype": "Datetime",
+   "label": "Deleted At",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "deleted_by",
+   "fieldtype": "Data",
+   "label": "Deleted By",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "snapshot_json",
+   "fieldtype": "Long Text",
+   "label": "Snapshot",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "versions_json",
+   "fieldtype": "Long Text",
+   "label": "Versions",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "history_json",
+   "fieldtype": "Long Text",
+   "label": "History",
+   "read_only": 1,
+   "reqd": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-03 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Dinext Common",
+ "name": "Information Security Snapshot",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "deleted_at",
+ "sort_order": "DESC",
+ "states": []
+}

@@ -22,7 +22,7 @@ module.exports = {
 			const site = process.env.FRAPPE_SITE || "localhost";
 			const run = (method, args = []) => {
 				const output = execFileSync("bench", ["--site", site, "execute", method, ...args], {
-					cwd: path.resolve(__dirname, "../.."), encoding: "utf8", timeout: 120000,
+					cwd: path.resolve(__dirname, "../.."), encoding: "utf8", timeout: 180000,
 				});
 				return JSON.parse(output.trim().split("\n").at(-1));
 			};
@@ -34,6 +34,16 @@ module.exports = {
 				return run(`dinext_common.tests.${module}.${method}`);
 			};
 			on("task", {
+				infosecAuditSeed: () => runFixture("seed", "infosec_audit_ui"),
+				infosecAuditCleanup: () => runFixture("cleanup", "infosec_audit_ui"),
+				infosecAuditResults: () => runFixture("results", "infosec_audit_ui"),
+				infosecAuditRevoke: () => runFixture("revoke_support", "infosec_audit_ui"),
+				infosecAuditGrant: () => runFixture("grant_support", "infosec_audit_ui"),
+				infosecWorkspaceSeed: () => runFixture("seed", "infosec_workspace_ui"),
+				infosecWorkspaceCleanup: () => runFixture("cleanup", "infosec_workspace_ui"),
+				infosecWorkspaceRevoke: () => runFixture("revoke", "infosec_workspace_ui"),
+				infosecWorkspaceCustomize: () => runFixture("customize", "infosec_workspace_ui"),
+				infosecWorkspaceMigrate: () => runFixture("migrate", "infosec_workspace_ui"),
 				emailLayoutSeed: () => runFixture("seed", "workflow_email_refinement_ui"),
 				emailLayoutCleanup: () => runFixture("cleanup", "workflow_email_refinement_ui"),
 				emailLayoutPreviews: () => runFixture("previews", "workflow_email_refinement_ui"),

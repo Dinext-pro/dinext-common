@@ -1,0 +1,240 @@
+"""Synthetic browser fixtures for the Information Security workspace."""
+
+import json
+from datetime import timedelta
+
+import frappe
+from frappe import defaults
+
+from dinext_common.infosec import journal, settings, workspace
+from dinext_common.infosec.recorder import make_event
+from dinext_common.tests.ui_test_helpers import PASSWORD, _ensure_user
+
+PREFIX = "Audit Workspace Acceptance"
+CUSTOM_DOCTYPE = f"{PREFIX} Object"
+CLIENT_REPORT = f"{PREFIX} Report"
+ROLE_PROFILE = f"{PREFIX} Reviewer"
+GENERATION = "application-acceptance-workspace"
+ADMIN_GENERATION = "administrative-acceptance-workspace"
+SESSION = "acceptance-workspace-session"
+REQUEST = "acceptance-workspace-request"
+CATALOG_CHANGE = "infosec_workspace_acceptance_catalog_change"
+USERS = {
+	role: f"audit-workspace.{role}@example.invalid"
+	for role in ("auditor", "russian", "application", "administrative", "policy", "rotation", "layout", "ordinary", "exporter", "snapshots", "client")
+}
+USER_ROLES = {
+	"auditor": (settings.APP_READER, settings.ADMIN_READER),
+	"russian": (settings.APP_READER, settings.ADMIN_READER),
+	"application": (settings.APP_READER,),
+	"administrative": (settings.ADMIN_READER,),
+	"policy": (settings.POLICY_ROLE,),
+	"rotation": (settings.ARCHIVE_ROLE,),
+	"layout": ("Workspace Manager",),
+	"ordinary": (),
+	"exporter": (settings.EXPORT_ROLE, settings.APP_READER),
+	"snapshots": (settings.SNAPSHOT_ROLE,),
+	"client": (),
+}
+
+
+def _guard():
+	# bench execute has no HTTP caller. Do not expose fixture writers as Desk RPCs.
+	local_test = frappe.local.site in {"localhost", "test_site"}
+	ci_test = frappe.local.site == "ci.test" and frappe.conf.get("allow_tests")
+	if not (local_test or ci_test) or frappe.session.user != "Administrator" or getattr(frappe.local, "request", None):
+		raise frappe.PermissionError("Audit workspace fixtures require the local test administrator")
+
+
+def _require_fixtures():
+	_guard()
+	if not frappe.db.exists("User", USERS["layout"]):
+		raise frappe.DoesNotExistError("Seed audit workspace fixtures first")
+
+
+def _save_policy(policy):
+	original_user = frappe.session.user
+	frappe.set_user(USERS["policy"])
+	try:
+		policy.save(ignore_permissions=True)
+	finally:
+		frappe.set_user(original_user)
+
+
+def _cleanup_customization():
+	policy = settings.get_settings()
+	previous_scope_count = len(policy.scope)
+	policy.scope = [row for row in policy.scope if row.target_type != CUSTOM_DOCTYPE]
+	if len(policy.scope) != previous_scope_count:
+		_save_policy(policy)
+
+	catalog = frappe.get_doc("Dinext Workspace Settings", workspace.WORKSPACE)
+	previous = json.loads(defaults.get_global_default(CATALOG_CHANGE) or "{}")
+	if previous or any(row.target == CLIENT_REPORT for row in catalog.items):
+		catalog.items = [row for row in catalog.items if row.target != CLIENT_REPORT]
+		for target, changes in previous.items():
+			row = next((row for row in catalog.items if row.target == target), None)
+			if row:
+				for key, (old, fixture) in changes.items():
+					if row.get(key) == fixture:
+						row.set(key, old)
+		catalog.save(ignore_permissions=True)
+	defaults.clear_default(key=CATALOG_CHANGE, parent="__default")
+
+
+def cleanup():
+	_guard()
+	_cleanup_customization()
+	for user in USERS.values():
+		if frappe.db.exists("User", user):
+			frappe.delete_doc("User", user, force=True, ignore_permissions=True)
+		frappe.clear_cache(user=user)
+	for doctype, name in [("Role Profile", ROLE_PROFILE), ("Report", CLIENT_REPORT), ("DocType", CUSTOM_DOCTYPE)]:
+		if frappe.db.exists(doctype, name):
+			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
+	for doctype in (journal.INTAKE, *journal.JOURNALS.values()):
+		frappe.db.delete(doctype, {"generation": ["in", [GENERATION, ADMIN_GENERATION]]})
+	frappe.db.delete(journal.GENERATION, {"name": ["in", [GENERATION, ADMIN_GENERATION]]})
+	frappe.db.commit()
+	return {"cleaned": True}
+
+
+def _seed_events():
+	when = journal.utc_now().replace(microsecond=0, tzinfo=None)
+	journal.insert_row(journal.GENERATION, GENERATION, {
+		"stream": "application", "generation_number": 2_000_000_001, "status": "Archived",
+		"event_count": 2, "opened_at": when - timedelta(days=1), "sealed_at": when,
+		"last_occurred_at": when, "archived_at": when,
+	})
+	application = make_event(
+		"session.login", "denied", actor=USERS["application"], target_type="User", target_name=USERS["application"],
+		occurred_at=when, request_id=REQUEST, session_id=SESSION, details={"method": "password"},
+	)
+	application_next = make_event(
+		"object.access", "success", actor=USERS["application"], target_type="User", target_name=USERS["application"],
+		occurred_at=when + timedelta(seconds=1), request_id=REQUEST, session_id=SESSION, details={"operation": "read"},
+	)
+	administrative = make_event(
+		"identity.role", "success", actor=USERS["administrative"], target_type="User",
+		target_name=USERS["application"], occurred_at=when, request_id=REQUEST, session_id=SESSION,
+		details={"operation": "update"},
+	)
+	# Separate generations leave the site's active generation untouched.
+	journal.insert_row(journal.GENERATION, ADMIN_GENERATION, {
+		"stream": "administrative", "generation_number": 2_000_000_001, "status": "Archived",
+		"event_count": 1, "opened_at": when - timedelta(days=1), "sealed_at": when,
+		"last_occurred_at": when, "archived_at": when,
+	})
+	for event, generation, sequence in (
+		(application, GENERATION, 1),
+		(application_next, GENERATION, 2),
+		(administrative, ADMIN_GENERATION, 1),
+	):
+		journal.accept(event)
+		journal.publish(event, generation, sequence)
+	return {
+		"application": application.event_id,
+		"related": application_next.event_id,
+		"administrative": administrative.event_id,
+		"generation": GENERATION,
+		"session_id": SESSION,
+		"request_id": REQUEST,
+	}
+
+
+def seed():
+	_guard()
+	cleanup()
+	for key, user in USERS.items():
+		_ensure_user(user, f"Audit Workspace {key.title()}", ["Desk User", *USER_ROLES[key]])
+		if key == "russian":
+			frappe.db.set_value("User", user, "language", "ru")
+			frappe.clear_cache(user=user)
+
+	lifecycle = _seed_events()
+	frappe.db.commit()
+	return {
+		"users": USERS, "password": PASSWORD, "lifecycle": lifecycle,
+		"custom_doctype": CUSTOM_DOCTYPE, "client_report": CLIENT_REPORT,
+	}
+
+
+def revoke():
+	_require_fixtures()
+	user = frappe.get_doc("User", USERS["application"])
+	user.roles = [row for row in user.roles if row.role != settings.APP_READER]
+	user.save(ignore_permissions=True)
+	frappe.db.commit()
+	return {"revoked": True}
+
+
+def customize():
+	_require_fixtures()
+	_cleanup_customization()
+	if not frappe.db.exists("DocType", CUSTOM_DOCTYPE):
+		frappe.get_doc({
+			"doctype": "DocType", "name": CUSTOM_DOCTYPE, "module": "Dinext Common", "custom": 1,
+			"fields": [{"fieldname": "title", "fieldtype": "Data", "label": "Title"}],
+			"permissions": [{"role": settings.APP_READER, "read": 1, "report": 1}],
+		}).insert(ignore_permissions=True)
+	if not frappe.db.exists("Report", CLIENT_REPORT):
+		frappe.get_doc({
+			"doctype": "Report", "report_name": CLIENT_REPORT, "ref_doctype": CUSTOM_DOCTYPE,
+			"report_type": "Report Builder", "is_standard": "No", "module": "Dinext Common",
+			"roles": [{"role": settings.APP_READER}],
+		}).insert(ignore_permissions=True)
+	if not frappe.db.exists("Role Profile", ROLE_PROFILE):
+		frappe.get_doc({
+			"doctype": "Role Profile", "role_profile": ROLE_PROFILE,
+			"roles": [{"role": settings.APP_READER}],
+		}).insert(ignore_permissions=True)
+
+	client = frappe.get_doc("User", USERS["client"])
+	client.role_profile_name = ROLE_PROFILE
+	client.save(ignore_permissions=True)
+
+	policy = settings.get_settings()
+	policy.append("scope", {"target_kind": "DocType", "target_type": CUSTOM_DOCTYPE, "operation": "read"})
+	_save_policy(policy)
+
+	catalog = frappe.get_doc("Dinext Workspace Settings", workspace.WORKSPACE)
+	changes = {
+		workspace.REPORTS["administrative"]: {"enabled": 0},
+		workspace.REPORTS["application"]: {"section": PREFIX},
+	}
+	previous = {}
+	for target, fields in changes.items():
+		row = next(row for row in catalog.items if row.target == target)
+		previous[target] = {key: (row.get(key), fixture) for key, fixture in fields.items()}
+		row.update(fields)
+	catalog.append("items", {
+		"section": PREFIX, "target": CLIENT_REPORT, "element_type": "Report", "label": CLIENT_REPORT,
+		"required_role": settings.APP_READER, "enabled": 1,
+	})
+	catalog.save(ignore_permissions=True)
+	defaults.set_global_default(CATALOG_CHANGE, json.dumps(previous))
+	frappe.db.commit()
+	return _customization_state()
+
+
+def _customization_state():
+	catalog = frappe.get_doc("Dinext Workspace Settings", workspace.WORKSPACE)
+	return {
+		"disabled_standard": len([row for row in catalog.items if row.target == workspace.REPORTS["administrative"] and not row.enabled]),
+		"custom_section": len([row for row in catalog.items if row.target == workspace.REPORTS["application"] and row.section == PREFIX]),
+		"client_report": len([row for row in catalog.items if row.target == CLIENT_REPORT and row.required_role == settings.APP_READER]),
+		"custom_doctype": len([row for row in settings.get_settings().scope if row.target_type == CUSTOM_DOCTYPE]),
+		"role_profile": frappe.db.get_value("User", USERS["client"], "role_profile_name") == ROLE_PROFILE
+		and settings.can("application", USERS["client"]),
+	}
+
+
+def migrate():
+	_require_fixtures()
+	from frappe.migrate import SiteMigration
+
+	site = frappe.local.site
+	SiteMigration(skip_search_index=True).run(site)
+	frappe.init(site=site)
+	frappe.connect()
+	return _customization_state()

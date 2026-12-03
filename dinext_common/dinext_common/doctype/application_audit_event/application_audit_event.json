@@ -1,0 +1,170 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "occurred_at",
+  "actor",
+  "kind",
+  "outcome",
+  "target_type",
+  "target_name",
+  "source",
+  "session_id",
+  "request_id",
+  "workstation_id",
+  "external_id",
+  "details",
+  "schema_version",
+  "occurrence_supplied",
+  "generation",
+  "event_sequence",
+  "received_at",
+  "site",
+  "instance_id",
+  "node",
+  "app_version"
+ ],
+ "fields": [
+  {
+   "fieldname": "occurred_at",
+   "fieldtype": "Datetime",
+   "label": "Occurred At (UTC)",
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "actor",
+   "fieldtype": "Data",
+   "label": "Actor",
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "kind",
+   "fieldtype": "Data",
+   "label": "Event Kind",
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "outcome",
+   "fieldtype": "Data",
+   "label": "Outcome",
+   "read_only": 1
+  },
+  {
+   "fieldname": "target_type",
+   "fieldtype": "Data",
+   "label": "Target Type",
+   "read_only": 1
+  },
+  {
+   "fieldname": "target_name",
+   "fieldtype": "Data",
+   "label": "Target Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Data",
+   "label": "Source",
+   "read_only": 1
+  },
+  {
+   "fieldname": "session_id",
+   "fieldtype": "Data",
+   "label": "Session Reference",
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "request_id",
+   "fieldtype": "Data",
+   "label": "Request Reference",
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "workstation_id",
+   "fieldtype": "Data",
+   "label": "Workstation ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "external_id",
+   "fieldtype": "Data",
+   "label": "External Event ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "details",
+   "fieldtype": "Long Text",
+   "label": "Details",
+   "read_only": 1
+  },
+  {
+   "fieldname": "schema_version",
+   "fieldtype": "Int",
+   "label": "Schema Version",
+   "read_only": 1
+  },
+  {
+   "fieldname": "occurrence_supplied",
+   "fieldtype": "Check",
+   "label": "Source Timestamp",
+   "read_only": 1
+  },
+  {
+   "fieldname": "generation",
+   "fieldtype": "Data",
+   "label": "Journal Generation",
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "event_sequence",
+   "fieldtype": "Int",
+   "label": "Event Sequence",
+   "read_only": 1
+  },
+  {
+   "fieldname": "received_at",
+   "label": "Received At (UTC)",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "site",
+   "label": "Site",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "instance_id",
+   "label": "Installation ID",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "node",
+   "label": "Source Node",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "app_version",
+   "label": "Application Version",
+   "fieldtype": "Data",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "module": "Dinext Common",
+ "name": "Application Audit Event",
+ "permissions": [],
+ "states": [],
+ "autoname": "Prompt",
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

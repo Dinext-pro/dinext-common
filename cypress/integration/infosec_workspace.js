@@ -1,0 +1,191 @@
+describe("Information Security workspace", () => {
+	const workspace = "/app/information-security";
+	const application = "Application Audit Journal";
+	const administrative = "Administrative Audit Journal";
+	const card = ".dinext-workspace-hub__card";
+	const sidebar = `.sidebar-item-container a[href="${workspace}"]`;
+	const query = "frappe.desk.query_report.run";
+	const management = "dinext_common.infosec.management";
+	let fixture;
+
+	before(() => cy.task("infosecWorkspaceSeed", null, { timeout: 180000 }).then((data) => { fixture = data; }));
+	after(() => cy.task("infosecWorkspaceCleanup", null, { timeout: 180000 }));
+
+	function login(role) {
+		return cy.login(fixture.users[role], fixture.password);
+	}
+
+	function reportPath(name) {
+		return `/app/query-report/${encodeURIComponent(name)}`;
+	}
+
+	function openWorkspace() {
+		cy.openDesk("/app/dinext");
+		cy.get(sidebar).scrollIntoView().click();
+		cy.location("pathname").should("eq", workspace);
+	}
+
+	function report(name, eventIds) {
+		cy.window().should((win) => {
+			const journal = win.frappe.query_report;
+			expect(journal?.report_name).to.equal(name);
+			expect(journal?.data?.map((row) => row.event_id)).to.have.members(eventIds);
+		});
+	}
+
+	function filter(name, value) {
+		cy.window().should((win) => {
+			expect(win.frappe.query_report?.filters?.some((field) => field.df.fieldname === name)).to.be.true;
+		}).then((win) => win.frappe.query_report.set_filter_value(name, value));
+	}
+
+	function denied(method, args) {
+		return cy.call(method, args, { failOnStatusCode: false }).then((response) => {
+			expect(response.status).to.be.oneOf([403, 417]);
+			expect(response.body.message).to.be.undefined;
+		});
+	}
+
+	it("UI-01 investigates events and correlates results from an archived generation", () => {
+		const events = fixture.lifecycle;
+		login("auditor");
+		openWorkspace();
+		cy.contains(card, application).click();
+		cy.location("pathname").should("eq", reportPath(application));
+		filter("generation", events.generation);
+		report(application, [events.application, events.related]);
+		filter("outcome", "denied");
+		report(application, [events.application]);
+		cy.get(".report-wrapper a").contains(events.session_id).scrollIntoView().click();
+		cy.location("search").should("include", `session_id=${events.session_id}`);
+		report(application, [events.application, events.related]);
+		filter("event_id", "ffffffffffffffffffffffffffffffff");
+		report(application, []);
+		cy.contains(".msg-box", "Nothing to show").should("be.visible");
+
+		cy.window().then((win) => win.frappe.set_route("information-security"));
+		cy.contains(card, administrative).click();
+		filter("request_id", events.request_id);
+		report(administrative, [events.administrative]);
+		cy.noPermissionDialog();
+	});
+
+	it("UI-02 enforces each operational role and rejects the next operation after revocation", () => {
+		const events = fixture.lifecycle;
+		const search = { filters: { event_id: events.application }, report_name: application };
+		const request = { stream: "application", filters: search.filters };
+
+		login("application");
+		openWorkspace();
+		cy.contains(card, application).should("be.visible");
+		for (const label of [administrative, "Information Security Settings", "Audit Rotation", "Audit Export", "Deletion Snapshots", "Workspace Layout"]) {
+			cy.contains(card, label).should("not.exist");
+		}
+		cy.call(query, search).its("body.message.result.0.event_id").should("eq", events.application);
+		denied(query, { ...search, report_name: administrative });
+		denied(`${management}.export_audit_events`, request);
+		denied(`${management}.read_snapshot`, { snapshot_id: events.application });
+		denied("frappe.desk.query_report.export_query", { ...search, file_format_type: "CSV" });
+		denied("frappe.desk.desk_page.getpage", { name: "audit-rotation" });
+		cy.task("infosecWorkspaceRevoke");
+		denied(query, search);
+		denied("dinext_common.workspace_hub.get_workspace_hub", { settings_name: "Information Security" });
+
+		login("administrative");
+		openWorkspace();
+		cy.contains(card, administrative).should("be.visible");
+		cy.contains(card, application).should("not.exist");
+		denied(query, search);
+
+		login("policy");
+		openWorkspace();
+		cy.contains(card, "Information Security Settings").click();
+		cy.window().should((win) => expect(win.cur_frm?.doctype).to.equal("Information Security Settings"));
+		denied(query, search);
+
+		login("rotation");
+		openWorkspace();
+		cy.contains(card, "Audit Rotation").click();
+		cy.contains("button", "Request Rotation").should("be.visible");
+		cy.contains("dt", "Generation").should("be.visible");
+		denied(query, search);
+		denied(`${management}.export_audit_events`, request);
+
+		login("layout");
+		openWorkspace();
+		cy.contains(card, "Workspace Layout").click();
+		cy.window().should((win) => expect(win.cur_frm?.doc.name).to.equal("Information Security"));
+		cy.contains("button", "Save").should("not.be.disabled");
+		denied(query, search);
+
+		login("snapshots");
+		openWorkspace();
+		cy.contains(card, "Deletion Snapshots").click();
+		cy.contains("button", "Open Snapshot").should("be.visible");
+		denied(query, search);
+
+		login("exporter");
+		openWorkspace();
+		cy.contains(card, "Audit Export").click();
+		cy.get("[data-fieldname='event_id'] input").type(events.application);
+		cy.intercept("POST", `**/api/method/${management}.export_audit_events`).as("downloadAudit");
+		cy.contains("button", "Download JSON").click();
+		cy.wait("@downloadAudit").its("response.body.message.rows.0.event_id").should("eq", events.application);
+		cy.readFile(`${Cypress.config("downloadsFolder")}/application-audit-${events.application}.json`).its("0.event_id").should("eq", events.application);
+		cy.get('[data-fieldname="stream"] select option').should("have.length", 1);
+		denied(`${management}.export_audit_events`, { ...request, stream: "administrative" });
+
+		login("ordinary");
+		cy.openDesk("/app/dinext");
+		cy.get(sidebar).should("not.exist");
+		denied("frappe.desk.desktop.get_desktop_page", { page: JSON.stringify({ name: "Information Security", title: "Information Security", public: 1 }) });
+		denied(query, search);
+		denied(`${management}.get_rotation_status`, { stream: "application" });
+	});
+
+	it("UI-03 keeps workspace actions and both journals readable in both languages and themes", () => {
+		for (const [user, language, title, journalLabel, outcome] of [
+			["auditor", "en", "Information Security", application, "Outcome"],
+			["russian", "ru", "Информационная безопасность", "Прикладной журнал аудита", "Результат"],
+		]) {
+			login(user);
+			openWorkspace();
+			cy.window().its("frappe.boot.lang").should("eq", language);
+			cy.get(sidebar).should("contain.text", title);
+			for (const theme of ["dark", "light"]) {
+				cy.window().then((win) => win.frappe.ui.set_theme(theme));
+				cy.get("html").should("have.attr", "data-theme", theme);
+				cy.contains(card, journalLabel).should("be.visible");
+			}
+			cy.contains(card, journalLabel).click();
+			filter("event_id", fixture.lifecycle.application);
+			report(application, [fixture.lifecycle.application]);
+			for (const theme of ["dark", "light"]) {
+				cy.window().then((win) => win.frappe.ui.set_theme(theme));
+				cy.get("html").should("have.attr", "data-theme", theme);
+				cy.contains(".dt-cell", outcome).should("exist");
+				cy.get(".report-wrapper").should("be.visible");
+			}
+			cy.noPermissionDialog();
+		}
+	});
+
+	it("UI-04 retains site layout, client metadata and role profiles after two migrations", () => {
+		const expected = { disabled_standard: 1, custom_section: 1, client_report: 1, custom_doctype: 1, role_profile: true };
+		cy.task("infosecWorkspaceCustomize").should("deep.equal", expected);
+		for (let repeat = 0; repeat < 2; repeat++) {
+			cy.task("infosecWorkspaceMigrate", null, { timeout: 180000 }).should("deep.equal", expected);
+		}
+		for (const user of ["auditor", "client"]) {
+			login(user);
+			openWorkspace();
+			cy.contains("h3", "Audit Workspace Acceptance").parent().within(() => {
+				cy.contains(card, application).should("be.visible");
+				cy.contains(card, fixture.client_report).should("be.visible");
+			});
+			cy.contains(card, administrative).should("not.exist");
+			cy.contains(card, fixture.client_report).click();
+			cy.window().should((win) => expect(win.frappe.get_route()).to.include(fixture.custom_doctype));
+		}
+	});
+});

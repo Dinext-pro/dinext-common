@@ -1,0 +1,47 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "source_id",
+  "principal",
+  "allowed_kinds",
+  "workstation_id"
+ ],
+ "fields": [
+  {
+   "fieldname": "source_id",
+   "fieldtype": "Data",
+   "label": "Source ID",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "principal",
+   "fieldtype": "Link",
+   "label": "Integration User",
+   "options": "User",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "allowed_kinds",
+   "fieldtype": "Small Text",
+   "label": "Allowed Event Kinds",
+   "reqd": 1
+  },
+  {
+   "fieldname": "workstation_id",
+   "fieldtype": "Data",
+   "label": "Workstation ID",
+   "in_list_view": 1
+  }
+ ],
+ "links": [],
+ "module": "Dinext Common",
+ "name": "Information Security Source",
+ "permissions": [],
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}

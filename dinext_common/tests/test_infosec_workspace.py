@@ -1,0 +1,209 @@
+"""Permission and migration contracts for the Information Security workspace."""
+
+import json
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import patch
+
+import frappe
+from frappe.tests.utils import FrappeTestCase
+
+from dinext_common import workspace_hub
+from dinext_common.infosec import workspace
+from dinext_common.setup.workspace import filter_workspace_navigation
+
+
+class LocalContextTestCase(TestCase):
+	def patch_local(self, field, value):
+		patcher = patch.object(frappe.local, field, value, create=not hasattr(frappe.local, field))
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
+
+class TestInformationSecurityWorkspace(LocalContextTestCase):
+	def setUp(self):
+		self.patch_local("flags", frappe._dict(in_test=True))
+		self.patch_local("audit_report_read_invoked", False)
+
+	def test_navigation_requires_current_workspace_access(self):
+		pages = [{"name": "Dinext"}, {"name": workspace.WORKSPACE}]
+		database = SimpleNamespace(exists=lambda doctype, name: name)
+		with (
+			patch.object(frappe, "db", database),
+			patch.object(frappe, "throw", side_effect=frappe.PermissionError),
+			patch.object(workspace, "_", str),
+			patch.object(workspace_hub, "_", str),
+			patch.object(workspace, "can_open_workspace", return_value=False),
+		):
+			self.assertEqual(filter_workspace_navigation(pages), pages[:1])
+			with self.assertRaises(frappe.PermissionError):
+				workspace.get_desktop_page(json.dumps(pages[1]))
+			with self.assertRaises(frappe.PermissionError):
+				workspace_hub.get_workspace_hub(workspace.WORKSPACE)
+
+	def test_standard_security_cards_enforce_purpose_even_without_configured_role(self):
+		with (
+			patch.object(workspace, "can", side_effect=lambda action: action == "application"),
+			patch.object(workspace, "_can_run_report", return_value=True) as check_report,
+		):
+			self.assertTrue(workspace.can_view_hub_item("Report", "Application Audit Journal"))
+			for element_type, target in (
+				("Report", "Administrative Audit Journal"),
+				("Page", "audit-export"),
+				("Page", "audit-rotation"),
+				("Page", "audit-snapshots"),
+				("DocType", "Information Security Settings"),
+			):
+				with self.subTest(target=target):
+					self.assertFalse(workspace.can_view_hub_item(element_type, target))
+			check_report.assert_called_once_with("Application Audit Journal")
+
+	def test_operation_pages_require_current_grant(self):
+		database = SimpleNamespace(exists=lambda doctype, name: name.casefold())
+		with (
+			patch.object(frappe, "db", database),
+			patch.object(frappe, "throw", side_effect=frappe.PermissionError),
+			patch.object(workspace, "_", str),
+			patch.object(workspace, "can", return_value=False) as can,
+		):
+			with self.assertRaises(frappe.PermissionError):
+				workspace.get_operations_page("AUDIT-ROTATION")
+			can.assert_called_once_with("rotation")
+
+	def test_report_requeries_the_current_scope_and_passes_the_cursor(self):
+		from dinext_common.dinext_common.report.application_audit_journal.application_audit_journal import execute
+
+		row = {"event_id": "audit-test", "generation": "closed-generation", "details": {"action": "view"}}
+		filters = {"generation": "closed-generation", "cursor": "current"}
+		with (
+			patch.object(workspace, "can", return_value=False),
+			patch.object(workspace, "_", str),
+			patch.object(workspace, "read_audit_events", return_value={"rows": [row], "next_cursor": "next"}) as read,
+		):
+			columns, rows, status = execute(filters)
+		read.assert_called_once_with("application", {"generation": "closed-generation"}, "current")
+		self.assertEqual(filters, {"generation": "closed-generation", "cursor": "current"})
+		self.assertIn("event_id", {column["fieldname"] for column in columns})
+		self.assertEqual(rows, [dict(row, details='{"action":"view"}')])
+		self.assertIn("generation=closed-generation", status)
+		self.assertIn("cursor=next", status)
+
+
+class TestInformationSecurityCatalogMigration(FrappeTestCase):
+	def test_provision_missing_workspace_without_replacing_existing_layout(self):
+		name = "Security Workspace Acceptance"
+		with patch.object(workspace, "WORKSPACE", name):
+			self.assertFalse(frappe.db.exists("Workspace", name))
+			workspace._ensure_workspace_document()
+			page = frappe.get_doc("Workspace", name)
+			self.assertEqual({row.role for row in page.roles}, set(workspace.WORKSPACE_ROLES))
+			self.assertEqual(page.custom_blocks[0].custom_block_name, workspace.HUB_BLOCK)
+			frappe.db.set_value("Workspace", name, "content", "[]")
+			workspace._ensure_workspace_document()
+			self.assertEqual(frappe.db.get_value("Workspace", name, "content"), "[]")
+
+	def test_default_catalog_registration_preserves_site_customizations(self):
+		workspace.ensure_workspace()
+		catalog = frappe.get_doc("Dinext Workspace Settings", workspace.WORKSPACE)
+		card = next(row for row in catalog.items if row.target == "Application Audit Journal")
+		card.enabled = 0
+		card.label = "Site audit report"
+		card.section = "Site records"
+		card.required_role = "Workspace Manager"
+		catalog.save(ignore_permissions=True)
+		for _ in range(2):
+			workspace.ensure_workspace()
+		catalog.reload()
+		cards = [row for row in catalog.items if row.target == "Application Audit Journal"]
+		self.assertEqual(len(cards), 1)
+		self.assertEqual(
+			(cards[0].enabled, cards[0].label, cards[0].section, cards[0].required_role),
+			(0, "Site audit report", "Site records", "Workspace Manager"),
+		)
+
+
+class TestAuditReportDelivery(LocalContextTestCase):
+	def setUp(self):
+		for field, value in (
+			("flags", frappe._dict(in_test=True)),
+			("session", SimpleNamespace(user="test-reader@example.invalid")),
+			("form_dict", {"report_name": "Audit Report Alias"}),
+			("audit_private_response", False),
+			("audit_report_read_invoked", False),
+		):
+			self.patch_local(field, value)
+
+	@staticmethod
+	def _report_value(doctype, filters, fields, as_dict=False):
+		if filters["name"] == "Application Audit Journal":
+			return SimpleNamespace(name=filters["name"], ref_doctype="Dinext Workspace Settings", reference_report=None)
+		if filters["name"] == "Audit Report Alias":
+			return SimpleNamespace(name=filters["name"], ref_doctype="Note", reference_report="Application Audit Journal")
+
+	def test_native_run_uses_session_user_and_never_prepared_data(self):
+		from dinext_common.infosec import report_access
+
+		database = SimpleNamespace(get_value=self._report_value)
+		with (
+			patch.object(frappe, "db", database),
+			patch.object(report_access, "authorize") as authorize,
+			patch.object(report_access.query_report, "run", return_value={"result": []}) as original,
+		):
+			result = report_access.run("Application Audit Journal", user="another@example.invalid")
+		self.assertEqual(result, {"result": []})
+		authorize.assert_called_once_with("application", target_type="Report", target_name="Application Audit Journal")
+		self.assertEqual(original.call_args.args[2:4], ("test-reader@example.invalid", True))
+
+	def test_native_alias_and_export_are_denied_before_result(self):
+		from dinext_common.infosec import report_access
+
+		database = SimpleNamespace(get_value=self._report_value)
+		with (
+			patch.object(frappe, "db", database),
+			patch.object(report_access, "_reject_delivery", side_effect=frappe.PermissionError) as reject,
+			patch.object(report_access.query_report, "run") as original,
+			patch.object(report_access.query_report, "export_query") as export,
+		):
+			with self.assertRaises(frappe.PermissionError):
+				report_access.run("Audit Report Alias")
+			reject.assert_called_with("Audit Report Alias", "report")
+			with self.assertRaises(frappe.PermissionError):
+				report_access.export_query()
+			reject.assert_called_with("Audit Report Alias", "export")
+		original.assert_not_called()
+		export.assert_not_called()
+
+	def test_report_form_metadata_has_its_own_gate_and_projection(self):
+		from dinext_common.infosec import report_access
+
+		metadata = {"doctype": "Report", "name": "Application Audit Journal", "ref_doctype": "Dinext Workspace Settings"}
+		record = {**metadata, "query": "internal report details", "owner": "Administrator"}
+		response = frappe._dict(docs=[])
+		self.patch_local("response", response)
+		database = SimpleNamespace(get_value=self._report_value)
+		with (
+			patch.object(frappe, "db", database),
+			patch.object(report_access, "authorize") as authorize,
+			patch.object(report_access.query_report, "get_report_doc", return_value=record) as original,
+		):
+			report_access.get_report_document("Report", "Application Audit Journal")
+		authorize.assert_called_once_with("application", target_type="Report", target_name="Application Audit Journal")
+		original.assert_called_once_with("Application Audit Journal")
+		self.assertEqual(response.docs[0]["ref_doctype"], "Dinext Workspace Settings")
+		self.assertNotIn("query", response.docs[0])
+		self.assertNotIn("owner", response.docs[0])
+
+	def test_authentication_guard_enforces_another_app_export_override(self):
+		from dinext_common.infosec import report_access
+
+		method = "example_app.reports.export_query"
+		self.patch_local("request", SimpleNamespace(path=f"/api/v2/method/{method}", method="POST"))
+		database = SimpleNamespace(get_value=self._report_value)
+		with (
+			patch.object(frappe, "db", database),
+			patch.object(frappe, "get_hooks", return_value={"frappe.desk.query_report.export_query": [method]}),
+			patch.object(report_access, "_reject_delivery", side_effect=frappe.PermissionError) as reject,
+		):
+			with self.assertRaises(frappe.PermissionError):
+				report_access.guard_native_route()
+		reject.assert_called_once_with("Audit Report Alias", "export")
