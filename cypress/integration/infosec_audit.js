@@ -100,6 +100,7 @@ describe("Information Security native auditing", () => {
 		cy.location("pathname").should("match", /^\/app\/issue(?:\/view\/list)?\/?$/);
 
 		cy.task("infosecAuditRevoke");
+		cy.request("/api/method/frappe.auth.get_logged_user").its("body.message").should("eq", data.actor);
 		cy.intercept({ pathname: "/api/method/frappe.desk.form.load.getdoc" }).as("reopen");
 		cy.window().then((win) => win.frappe.set_route("Form", "Issue", data.issue));
 		cy.wait("@reopen").its("response.statusCode").should("equal", 403);
