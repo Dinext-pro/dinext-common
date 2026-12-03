@@ -223,6 +223,7 @@ class TestAuditReportDelivery(LocalContextTestCase):
 		method = "frappe.core.doctype.prepared_report.prepared_report.download_attachment"
 		self.patch_local("request", SimpleNamespace(path=f"/api/method/{method}", method="GET"))
 		self.patch_local("form_dict", {"dn": "legacy-cached-journal"})
+		self.patch_local("session", SimpleNamespace(user="Administrator"))
 		database = SimpleNamespace(get_value=lambda *_: "Application Audit Journal")
 		with (
 			patch.object(frappe, "db", database),

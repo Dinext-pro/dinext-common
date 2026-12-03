@@ -155,7 +155,8 @@ describe("Information Security workspace", () => {
 		denied(query, search);
 		denied(`${management}.get_rotation_status`, { stream: "application" });
 
-		cy.login();
+		// The disposable CI site supplies Administrator credentials.
+		if (Cypress.env("sid") || Cypress.env("adminPassword")) cy.login();
 		cy.request({
 			url: "/api/resource/Audit%20Journal%20State/application", failOnStatusCode: false,
 		}).its("status").should("eq", 403);
