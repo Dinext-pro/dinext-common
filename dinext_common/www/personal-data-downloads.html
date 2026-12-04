@@ -18,18 +18,4 @@
 	</tbody>
 </table>
 {% endif %}
-<script>
-frappe.ready(() => {
-	const button = document.getElementById("request-personal-export");
-	button.addEventListener("click", async () => {
-		button.disabled = true;
-		try {
-			await frappe.call({ method: "dinext_common.infosec.privacy_export.request_export", type: "POST" });
-			location.reload();
-		} finally {
-			button.disabled = false;
-		}
-	});
-});
-</script>
 {% endblock %}

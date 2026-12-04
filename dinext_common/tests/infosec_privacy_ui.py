@@ -125,7 +125,11 @@ def generate_request(request_name):
 	state = json.loads(defaults.get_global_default(STATE))
 	if frappe.db.get_value(REQUEST, request_name, "user") != state["users"]["subject"]:
 		raise frappe.PermissionError
-	generate(request_name)
+	frappe.set_user(state["users"]["subject"])
+	try:
+		generate(request_name)
+	finally:
+		frappe.set_user("Administrator")
 	return True
 
 
