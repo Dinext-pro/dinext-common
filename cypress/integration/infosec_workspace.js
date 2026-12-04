@@ -70,8 +70,13 @@ describe("Information Security workspace", () => {
 		report(application, []);
 		cy.contains(".msg-box", "Nothing to show").should("be.visible");
 
+		cy.intercept({ method: "GET", pathname: `/api/method/${query}`, query: { report_name: administrative } })
+			.as("openAdministrativeJournal");
 		cy.window().then((win) => win.frappe.set_route("information-security"));
 		cy.contains(card, administrative).click();
+		cy.get("@openAdministrativeJournal.all").should((requests) => {
+			expect(requests.some(({ response }) => response?.statusCode === 200)).to.be.true;
+		});
 		filter(administrative, "request_id", events.request_id);
 		report(administrative, [events.administrative]);
 		cy.noPermissionDialog();
