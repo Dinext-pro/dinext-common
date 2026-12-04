@@ -449,8 +449,9 @@ scope, external event sources, retention, archiving and integrity checks for
 the site. Set snapshot retention separately. Use **Workspace Layout** to
 reorder or hide cards and add site-specific links through Desk.
 
-Once configured, the HTTPS collector receives events in the same JSON format
-as the audit journal and archive, including investigation context.
+Once configured, the HTTPS collector receives the complete audit event.
+Its identifier, schema version and investigation context are also available in
+the audit journal export and archive.
 
 [Information Security setup and integration guide](docs/information-security.md)
 

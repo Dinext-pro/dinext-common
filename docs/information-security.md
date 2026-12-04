@@ -59,7 +59,7 @@ Set these deployment options in the site's server configuration before selecting
 | `https_collector` | `information_security_collector_url` points to the HTTPS event endpoint. `information_security_collector_token` is an optional bearer credential. The collector acknowledges durable receipt with HTTP 200 and the matching `event_id`. |
 | `configured_files` | `information_security_integrity_files` maps approved component identifiers to absolute `path` and expected `sha256`. Select those identifiers and set the check interval. The result records which components failed validation without exposing the path or file contents. |
 
-Journal export, archives, the reserve and the collector use one JSON format. Each event has `schema_version` set to `2` and an investigation `context`. Acknowledgments and retries use the original `event_id`.
+Events in the journal export, archive, reserve and collector share `schema_version: 2`, the investigation `context` and the original `event_id`. The journal exports the fields available to an authorized journal query. The reserve and the collector carry the full event envelope. Archived records include their generation and sequence in addition to the event envelope. Acknowledgments and retries use the original `event_id`.
 
 Audit maintenance queues delivery on Frappe's `long` queue by default. To dedicate worker capacity to delivery, set `information_security_collector_queue` to a queue registered in the bench's `workers` configuration and give it a separate worker. Keep the application's workers subscribed to their own queues.
 

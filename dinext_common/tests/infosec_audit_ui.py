@@ -1,11 +1,14 @@
 """Fixtures for native audit endpoints on the local and CI benches."""
 
 import frappe
+from frappe import defaults
 from frappe.core.doctype.user.user import generate_keys
 from frappe.share import add_docshare
 
+from dinext_common.infosec.events import validate_event_context
+
 SETTINGS = "Information Security Settings"
-CACHE_KEY = "information_security_test_native_audit"
+STATE_KEY = "information_security_test_native_audit"
 DOMAIN = "security-audit-test.invalid"
 
 
@@ -17,6 +20,13 @@ def _guard():
 def _clear_config_cache():
 	frappe.clear_document_cache(SETTINGS, SETTINGS)
 	frappe.clear_cache(doctype=SETTINGS)
+
+
+def _fixture_state():
+	state = defaults.get_global_default(STATE_KEY)
+	if not state:
+		raise frappe.DoesNotExistError("Seed native audit fixtures first")
+	return frappe.parse_json(state)
 
 
 def _user(email, password, roles):
@@ -65,7 +75,7 @@ def seed():
 		"source_id": "test-print-provider-" + tag,
 	}
 	state["policy"] = state["users"][-1]
-	frappe.cache.set_value(CACHE_KEY, state, expires_in_sec=14_400)
+	defaults.set_global_default(STATE_KEY, frappe.as_json(state))
 	# The actor keeps a Desk session when the test revokes access to issues.
 	_user(fixture["actor"], password, ["Desk User", "Support Team"])
 	_user(fixture["ordinary"], password, [])
@@ -79,7 +89,7 @@ def seed():
 	add_docshare("Issue", issue, user=fixture["actor"], flags={"ignore_share_permission": True})
 	fixture["source_id"] = state["source_id"]
 	state["issue"] = fixture["issue"] = issue
-	frappe.cache.set_value(CACHE_KEY, state, expires_in_sec=14_400)
+	defaults.set_global_default(STATE_KEY, frappe.as_json(state))
 	settings.append("scope", {"target_kind": "DocType", "target_type": "Issue", "target_name": issue, "operation": "read"})
 	settings.append("sources", {
 		"source_id": state["source_id"], "principal": fixture["provider"],
@@ -93,9 +103,8 @@ def seed():
 
 def results():
 	_guard()
-	from dinext_common.infosec.journal import _stored_context
 
-	state = frappe.cache.get_value(CACHE_KEY) or {}
+	state = _fixture_state()
 	targets = [state["issue"], *state["users"]]
 	fields = ["name", "kind", "outcome", "actor", "target_name", "session_id", "details", "schema_version",
 		"investigation_context"]
@@ -104,14 +113,15 @@ def results():
 		for row in frappe.get_all(doctype, filters={"target_name": ["in", targets]}, fields=fields):
 			if isinstance(row.details, str):
 				row.details = frappe.parse_json(row.details)
-			row.context = _stored_context(row.schema_version, row.pop("investigation_context"))
+			raw_context = frappe.parse_json(row.pop("investigation_context"))
+			row.context = validate_event_context(row.schema_version, raw_context)
 			rows[row.name] = row
 	return list(rows.values())
 
 
 def revoke_support():
 	_guard()
-	state = frappe.cache.get_value(CACHE_KEY)
+	state = _fixture_state()
 	actor = state["users"][0]
 	user = frappe.get_doc("User", actor)
 	user.roles = [row for row in user.roles if row.role != "Support Team"]
@@ -124,7 +134,7 @@ def revoke_support():
 
 def grant_support():
 	_guard()
-	state = frappe.cache.get_value(CACHE_KEY)
+	state = _fixture_state()
 	actor = state["users"][0]
 	user = frappe.get_doc("User", actor)
 	user.add_roles("Support Team")
@@ -136,9 +146,10 @@ def grant_support():
 
 def cleanup():
 	_guard()
-	state = frappe.cache.get_value(CACHE_KEY)
-	if not state:
+	raw_state = defaults.get_global_default(STATE_KEY)
+	if not raw_state:
 		return {"cleaned": True}
+	state = frappe.parse_json(raw_state)
 	users = state["users"]
 	if any(not user.endswith("@" + DOMAIN) for user in users):
 		raise frappe.ValidationError("The audit fixture state contains non-test users.")
@@ -159,6 +170,6 @@ def cleanup():
 			delete_session(sid=sid, user=user, reason="Test fixture cleanup")
 		if frappe.db.exists("User", user):
 			frappe.delete_doc("User", user, ignore_permissions=True)
-	frappe.cache.delete_value(CACHE_KEY)
+	defaults.clear_default(key=STATE_KEY, parent="__default")
 	frappe.db.commit()
 	return {"cleaned": True}

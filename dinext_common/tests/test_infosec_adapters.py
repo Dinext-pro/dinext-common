@@ -82,7 +82,7 @@ class TestStandardAuditAdapters(TestCase):
 					record.assert_not_called()
 
 	def test_signed_ingest_requires_durable_evidence_and_keeps_the_first_envelope(self):
-		from contextlib import nullcontext
+		from contextlib import ExitStack, nullcontext
 
 		from werkzeug.test import EnvironBuilder
 		from werkzeug.wrappers import Request
@@ -90,6 +90,7 @@ class TestStandardAuditAdapters(TestCase):
 		from frappe.handler import execute_cmd
 
 		from dinext_common.infosec import external_events, identity, journal, recorder
+		from dinext_common.tests.test_infosec_journal import _patch_local
 
 		method = "dinext_common.infosec.external_events.ingest_external_event"
 		request = Request(EnvironBuilder(method="POST", path=f"/api/method/{method}").get_environ())
@@ -99,21 +100,16 @@ class TestStandardAuditAdapters(TestCase):
 			"source_id": "synthetic-provider", "event_id": "health-1", "kind": "source.health",
 			"outcome": "success", "occurred_at": "2026-12-03T08:30:00+00:00", "actor": "synthetic-monitor",
 		}
+		absent = object()
+		active_context = {
+			field: getattr(frappe.local, field, absent)
+			for field in ("flags", "db", "request", "form_dict", "site", "session", "conf")
+		}
 		for initial, retry in ((None, "a" * 64), ("a" * 64, None)):
 			with (
 				self.subTest(initial=initial),
 				tempfile.TemporaryDirectory() as directory,
-				patch.multiple(
-					frappe.local,
-					create=True,
-					flags=frappe._dict(in_test=True),
-					db=object(),
-					request=request,
-					form_dict=frappe._dict(payload=payload),
-					site="synthetic.test",
-					session=frappe._dict(user="source@example.invalid"),
-					conf=frappe._dict(information_security_spool_path=directory, encryption_key="synthetic"),
-				),
+				ExitStack() as local_patches,
 				patch.object(frappe, "override_whitelisted_method", side_effect=lambda command: command),
 				patch.object(frappe, "get_installed_apps", return_value=["dinext_common"]),
 				patch("frappe.handler.get_server_script_map", return_value={}),
@@ -125,6 +121,17 @@ class TestStandardAuditAdapters(TestCase):
 				patch.object(identity, "_document_id", side_effect=[initial or ConnectionError, retry or ConnectionError]),
 				patch.object(recorder, "_write_independently", side_effect=ConnectionError),
 			):
+				fixture_context = {
+					"flags": frappe._dict(in_test=True),
+					"db": object(),
+					"request": request,
+					"form_dict": frappe._dict(payload=payload),
+					"site": "synthetic.test",
+					"session": frappe._dict(user="source@example.invalid"),
+					"conf": frappe._dict(information_security_spool_path=directory, encryption_key="synthetic"),
+				}
+				for field, value in fixture_context.items():
+					local_patches.enter_context(_patch_local(field, value))
 				first = execute_cmd(method)["event_id"]
 				original = recorder.reserve_event(first)
 				if initial:
@@ -135,6 +142,9 @@ class TestStandardAuditAdapters(TestCase):
 					self.assertEqual(unavailable.exception.http_status_code, 503)
 				self.assertEqual(recorder.reserve_event(first), original)
 				self.assertEqual(original.context.get("reporter_id"), initial)
+			for field, original_value in active_context.items():
+				self.assertTrue(getattr(frappe.local, field, absent) is original_value, f"Changed frappe.local.{field}")
+
 
 	def test_archive_is_durable_by_identity_and_cannot_be_replaced(self):
 		from dinext_common.infosec import adapters, events
