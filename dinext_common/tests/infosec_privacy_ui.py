@@ -184,7 +184,8 @@ def cleanup():
 		frappe.db.sql("DELETE FROM `__Auth` WHERE doctype = %s AND name = %s", ("User", email))
 		frappe.clear_cache(user=email)
 	for role in state["roles"]:
-		frappe.delete_doc_if_exists("Role", role, ignore_permissions=True, force=True)
+		if frappe.db.exists("Role", role):
+			frappe.delete_doc("Role", role, ignore_permissions=True, force=True)
 	defaults.clear_default(STATE, parent="__global")
 	frappe.db.commit()
 	invalidate_resources()
