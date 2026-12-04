@@ -6,11 +6,11 @@ from dinext_common.infosec.settings import record_settings_change, validate_sett
 
 class InformationSecuritySettings(Document):
 	def insert(self, *args, **kwargs):
-		lock_membership()
+		lock_membership(policy=True)
 		return super().insert(*args, **kwargs)
 
 	def _save(self, *args, **kwargs):
-		lock_membership()
+		lock_membership(policy=True)
 		return super()._save(*args, **kwargs)
 
 	def validate(self):
@@ -21,4 +21,8 @@ class InformationSecuritySettings(Document):
 		validate_activation(self)
 
 	def on_update(self):
+		if self.has_value_changed("enable_privacy_controls"):
+			from dinext_common.infosec.privacy_access import invalidate_resources
+
+			invalidate_resources()
 		record_settings_change(self)

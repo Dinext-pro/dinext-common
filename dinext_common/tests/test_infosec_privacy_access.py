@@ -46,6 +46,21 @@ class TestPrivacyAccess(TestCase):
 		self.assertEqual(len(matches), 1)
 		self.assertEqual(matches[0].evidence_kind, "native")
 
+	def test_native_web_form_operations_bind_to_the_form_doc_type(self):
+		with patch.object(access.frappe, "get_cached_value", return_value="Contact"):
+			for endpoint, params, expected in (
+				("get_web_form_list", {"web_form": "contacts"}, "list"),
+				("accept", {"web_form": "contacts", "data": '{"name":"C1"}'}, "write"),
+				("accept", {"web_form": "contacts", "data": "{}"}, "create"),
+				("delete_multiple", {"web_form_name": "contacts"}, "delete"),
+			):
+				path = "/api/method/frappe.website.doctype.web_form.web_form." + endpoint
+				self.assertEqual([m.operation for m in access.match_request(path, "POST", params, [resource()])],
+					[expected])
+			rule = resource(web_form_routes=["/contact-lookup"])
+			matches = access.match_request("/contact-lookup/view", "GET", {}, [rule])
+			self.assertEqual([(match.operation, match.channel) for match in matches], [("read", "website")])
+
 	def test_mixed_returned_rows_have_no_object_or_owner_id(self):
 		answer = access.row_evidence([{"name":"C1","first_name":"One"}, {"name":"C2","first_name":"Two","last_name":"Three"}], {"first_name"}, {"C1":"me", "C2":"them"}, "me")
 		self.assertEqual(answer, {"disclosed": True, "fields": ("first_name",), "relation": "mixed"})

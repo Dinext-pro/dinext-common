@@ -26,6 +26,7 @@ POLICY = "custom_privacy_export_policy"
 FILE_ID = "custom_privacy_export_file"
 _REQUEST_ID = re.compile(r"pdx-[0-9a-f]{32}\Z")
 _FILE_PREFIX = "subject-export-pdx-"
+_NATIVE_EXPORT_URL_PREFIX = "/private/files/Personal-Data-"
 _INTERNAL = object()
 MAX_BYTES = 4 * 1024 * 1024
 MAX_ROWS = 25000
@@ -150,15 +151,26 @@ def _request(request_name, lock=False):
 
 
 def is_export_attachment(doc):
-	return bool(
-		(doc.get("attached_to_doctype") == REQUEST and managed_name(doc.get("attached_to_name")))
+	is_request_attachment = doc.get("attached_to_doctype") == REQUEST
+	url = doc.get("file_url") or ""
+	if (
+		(is_request_attachment and managed_name(doc.get("attached_to_name")))
 		or (doc.get("file_name") or "").startswith(_FILE_PREFIX)
-		or (doc.get("file_url") or "").startswith("/private/files/" + _FILE_PREFIX)
-	)
+		or url.startswith("/private/files/" + _FILE_PREFIX)
+	):
+		return True
+	return (is_request_attachment or url.startswith(_NATIVE_EXPORT_URL_PREFIX)) and enabled()
 
 
 def file_query_conditions(user=None, doctype=None):
 	"""Exclude reserved native File rows from permission-aware lists and get_value."""
+	if enabled():
+		return (
+			"COALESCE(`tabFile`.`file_name`, '') NOT LIKE 'subject-export-pdx-%'"
+			" AND COALESCE(`tabFile`.`file_url`, '') NOT LIKE '/private/files/subject-export-pdx-%'"
+			" AND COALESCE(`tabFile`.`file_url`, '') NOT LIKE '/private/files/Personal-Data-%'"
+			" AND COALESCE(`tabFile`.`attached_to_doctype`, '') != 'Personal Data Download Request'"
+		)
 	return (
 		"COALESCE(`tabFile`.`file_name`, '') NOT LIKE 'subject-export-pdx-%'"
 		" AND COALESCE(`tabFile`.`file_url`, '') NOT LIKE '/private/files/subject-export-pdx-%'"

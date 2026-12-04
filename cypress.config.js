@@ -42,6 +42,7 @@ module.exports = {
 				infosecPrivacySeed: () => runFixture("seed", "infosec_privacy_ui"),
 				infosecPrivacyCleanup: () => runFixture("cleanup", "infosec_privacy_ui"),
 				infosecPrivacyEvents: () => runFixture("access_events", "infosec_privacy_ui"),
+				infosecPrivacyRace: () => runFixture("role_assignment_race", "infosec_privacy_ui"),
 				infosecPrivacyGenerate: (request) => run("dinext_common.tests.infosec_privacy_ui.generate_request",
 					["--args", JSON.stringify([request])]),
 				infosecWorkspaceSeed: () => runFixture("seed", "infosec_workspace_ui"),

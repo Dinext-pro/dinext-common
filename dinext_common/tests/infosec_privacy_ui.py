@@ -146,6 +146,62 @@ def access_events():
 	return list(result.values())
 
 
+def role_assignment_race():
+	from concurrent.futures import ThreadPoolExecutor
+	from threading import Barrier
+
+	_guard()
+	state = json.loads(defaults.get_global_default(STATE))
+	subject = state["users"]["subject"]
+	manager = state["users"]["manager"]
+	first, second = state["roles"][0], f"Privacy Conflict {state['tag']}"
+	site, sites_path = frappe.local.site, frappe.local.sites_path
+	_insert("Role", role_name=second, desk_access=0)
+	frappe.db.commit()
+	barrier = Barrier(2, timeout=30)
+
+	def write(is_policy):
+		frappe.init(site, sites_path=sites_path)
+		frappe.connect()
+		frappe.set_user(manager if is_policy else "Administrator")
+		try:
+			doc = frappe.get_single(SETTINGS) if is_policy else frappe.get_doc("User", subject)
+			if is_policy:
+				doc.append("incompatible_roles", {"first_role": first, "second_role": second})
+			else:
+				doc.append_roles(second)
+			barrier.wait()
+			doc.save()
+			frappe.db.commit()
+			return True
+		except frappe.ValidationError:
+			frappe.db.rollback()
+			return False
+		finally:
+			frappe.destroy()
+
+	try:
+		with ThreadPoolExecutor(max_workers=2) as workers:
+			assigned, policy = workers.map(write, (False, True))
+		pair_exists = any(row.second_role == second for row in frappe.get_single(SETTINGS).incompatible_roles)
+		role_exists = second in {row.role for row in frappe.get_doc("User", subject).roles}
+		assert assigned != policy and pair_exists == policy and role_exists == assigned
+		return True
+	finally:
+		frappe.db.rollback()
+		frappe.set_user(manager)
+		settings = frappe.get_single(SETTINGS)
+		if any(row.second_role == second for row in settings.incompatible_roles):
+			settings.set("incompatible_roles", [row for row in settings.incompatible_roles if row.second_role != second])
+			settings.save()
+		frappe.set_user("Administrator")
+		user = frappe.get_doc("User", subject)
+		if any(row.role == second for row in user.roles):
+			user.remove_roles(second)
+		frappe.delete_doc("Role", second, ignore_permissions=True, force=True)
+		frappe.db.commit()
+
+
 def cleanup():
 	_guard()
 	raw = defaults.get_global_default(STATE)

@@ -977,6 +977,7 @@ Use the generated personal data source identifier.,"Используйте ид�
 "Review the DocType, user links and allowed fields in Personal Data Source.","Проверьте тип документа, связи с пользователем и разрешённые поля в источнике ПДн."
 The personal data export exceeds the configured size limit.,Выгрузка персональных данных превышает допустимый размер.
 Request a new personal data export.,Запросите новую выгрузку персональных данных.
+Export this protected list without background delivery.,Выгрузите защищённый список без фоновой доставки.
 Request a JSON copy of your personal data. Return to this page to download the file when it is ready.,"Запросите копию своих персональных данных в JSON. Когда файл будет готов, скачайте его на этой странице."
 Download JSON,Скачать JSON
 Download my personal data,Выгрузить мои персональные данные

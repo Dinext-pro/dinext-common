@@ -15,6 +15,7 @@ from dinext_common.infosec.access_events import request_target, route_command, s
 RESOURCE = "Privacy Resource"
 _FILE_SOURCES = "custom_privacy_print_sources"
 _INDEX = "dinext_privacy_resource_index"
+_REQUEST_INDEX = "dinext_enabled_privacy_request_index"
 _KEY = re.compile(r"[a-z][a-z0-9_-]{0,47}\Z")
 _FIELD = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*\Z")
 _WEBSITE = re.compile(r"/(?:[a-zA-Z0-9_-]+|\{name\})(?:/(?:[a-zA-Z0-9_-]+|\{name\}))*\Z")
@@ -34,6 +35,14 @@ _NATIVE_JSON = {
 	"frappe.client.get", "frappe.client.get_value", "frappe.client.get_list",
 }
 _WEBFORM = "frappe.website.doctype.web_form.web_form."
+_WEBFORM_OPERATIONS = {
+	_WEBFORM + "get_web_form_list": ("web_form", "list"),
+	_WEBFORM + "accept": ("web_form", "write"),
+	_WEBFORM + "delete": ("web_form_name", "delete"),
+	_WEBFORM + "delete_multiple": ("web_form_name", "delete"),
+}
+_IMPORT_TEMPLATE = "frappe.core.doctype.data_import.data_import.download_template"
+_BUILDER_JOB = "frappe.desk.reportview.run_report_view_export_job"
 
 
 @dataclass(frozen=True)
@@ -54,9 +63,18 @@ def _load_index():
 		source_names = list({rule.personal_data_source for rule in rules})
 		doctypes = dict(frappe.get_all("Personal Data Source", filters={"name": ["in", source_names]},
 			fields=["name", "source_doctype"], as_list=True))
+		native_types = {doctypes.get(rule.personal_data_source) for rule in rules if rule.protect_native} - {None}
+		form_routes = {}
+		if native_types:
+			for row in frappe.get_all("Web Form", filters={
+				"doc_type": ["in", sorted(native_types)], "published": 1,
+			}, fields=["doc_type", "route"]):
+				if row.route:
+					form_routes.setdefault(row.doc_type, []).append("/" + row.route.strip("/"))
 		overrides = frappe.get_hooks("override_whitelisted_methods", default={})
 		for rule in rules:
 			rule.source_doctype = doctypes.get(rule.personal_data_source)
+			rule.web_form_routes = form_routes.get(rule.source_doctype, []) if rule.protect_native else []
 			rule.rpc_aliases = [key for key, methods in overrides.items() if methods and methods[-1] == rule.rpc_method]
 	return rules
 
@@ -66,8 +84,10 @@ def resource_index():
 
 
 def invalidate_resources(doc=None, method=None):
-	frappe.cache.delete_value(_INDEX)
-	frappe.db.after_commit.add(lambda: frappe.cache.delete_value(_INDEX))
+	keys = (_INDEX, _REQUEST_INDEX)
+	frappe.cache.delete_value(keys)
+	frappe.db.after_commit.add(lambda: frappe.cache.delete_value(keys))
+	frappe.db.after_rollback.add(lambda: frappe.cache.delete_value(keys))
 
 
 def _require_private_files(doctype):
@@ -226,6 +246,11 @@ def attachment_doctypes(filters):
 
 
 def guard_queued_print(method=None, kwargs=None, **ignore):
+	if method == _BUILDER_JOB:
+		doctype = (kwargs or {}).get("form_params", {}).get("doctype")
+		if doctype:
+			_guard_background_export(doctype)
+		return
 	if method not in {"frappe.utils.print_format._download_multi_pdf", "dinext_common.infosec.output_events.run_queued_pdf_batch"}:
 		return
 	from dinext_common.infosec.privacy_consent import enforce_consent
@@ -239,7 +264,19 @@ def guard_queued_print(method=None, kwargs=None, **ignore):
 				enforce_consent(rule.name)
 
 
+def _guard_background_export(doctype):
+	from dinext_common.infosec.privacy_settings import resources_enabled
+
+	if resources_enabled() and any(
+		rule.protect_native and rule.source_doctype == doctype for rule in resource_index()
+	):
+		raise frappe.PermissionError(_("Export this protected list without background delivery."))
+
+
 def _native_channels(path, method, params, command, types):
+	from dinext_common.infosec.export_context import BUILDER_EXPORT, DATA_EXPORT
+	from dinext_common.infosec.output_events import output_target
+
 	channels = {}
 	target = request_target(path, "GET" if method == "HEAD" else method, params)
 	if target and target.kind == "DocType":
@@ -265,6 +302,14 @@ def _native_channels(path, method, params, command, types):
 		for dt in value if isinstance(value, dict) else [value]:
 			if isinstance(dt, str):
 				channels[dt] = ("download", "rest", "unknown")
+	elif command in {BUILDER_EXPORT, DATA_EXPORT}:
+		if output := output_target(path, params):
+			channels[output[0]] = ("export", "desk", "unknown")
+		if parent := selector(params.get("parent_doctype")):
+			channels[parent] = ("export", "desk", "unknown")
+	elif command == _IMPORT_TEMPLATE and params.get("export_records") != "blank_template":
+		if dt := selector(params.get("doctype")):
+			channels[dt] = ("export", "desk", "unknown")
 	elif (not command and path == "/printview") or command == "frappe.www.printview.get_html_and_style":
 		doc = _json(params.get("doc"))
 		dt = doc.get("doctype") if isinstance(doc, dict) else (doc or params.get("doctype"))
@@ -278,9 +323,14 @@ def _native_channels(path, method, params, command, types):
 	elif command == "frappe.core.api.file.get_attached_images" or command == _WEBFORM + "get_form_data":
 		if dt := selector(params.get("doctype")):
 			channels[dt] = ("read", "rest", "unknown")
-	elif command == _WEBFORM + "get_web_form_list" and selector(params.get("web_form_name")):
-		dt = frappe.db.get_value("Web Form", params["web_form_name"], "doc_type")
-		channels[dt] = ("list", "rest", "unknown")
+	elif command in _WEBFORM_OPERATIONS:
+		field, operation = _WEBFORM_OPERATIONS[command]
+		if name := selector(params.get(field)):
+			dt = frappe.get_cached_value("Web Form", name, "doc_type")
+			data = _json(params.get("data"))
+			if operation == "write" and not (isinstance(data, dict) and data.get("name")):
+				operation = "create"
+			channels[dt] = (operation, "rest", "unknown")
 	return channels
 
 
@@ -315,6 +365,10 @@ def match_request(path, method, params, rules):
 	for rule in rules:
 		if rule.protect_native and rule.source_doctype and (native := channels.get(rule.source_doctype.casefold())):
 			result.append(Match(rule, *native))
+		elif not command and any(
+			path == route or path.startswith(route + "/") for route in rule.get("web_form_routes") or ()
+		):
+			result.append(Match(rule, "read", "website", "unknown"))
 		elif command and rule.rpc_method and commands.intersection({rule.rpc_method, *(rule.get("rpc_aliases") or [])}):
 			target = request_target(path, method, params)
 			native = command in _NATIVE_JSON and target and target.type == rule.source_doctype
@@ -331,12 +385,12 @@ def match_request(path, method, params, rules):
 def _matches(request):
 	from dinext_common.infosec.privacy_settings import resources_enabled
 
-	if resources_enabled():
-		return match_request(request.path, request.method, getattr(frappe.local, "form_dict", {}) or {}, resource_index())
-	return []
+	rules = frappe.cache.get_value(_REQUEST_INDEX, generator=lambda: resource_index() if resources_enabled() else [])
+	return match_request(request.path, request.method, getattr(frappe.local, "form_dict", {}) or {}, rules)
 
 
 def after_authentication():
+	from dinext_common.infosec.export_context import BUILDER_EXPORT
 	from dinext_common.infosec.privacy_consent import enforce_consent
 
 	request = getattr(frappe.local, "request", None)
@@ -348,6 +402,9 @@ def after_authentication():
 			except frappe.PermissionError:
 				frappe.local.privacy_consent_denied = True
 				raise
+			if match.operation == "export" and route_command(request.path, frappe.form_dict) == BUILDER_EXPORT:
+				if str(frappe.form_dict.get("export_in_background") or 0) != "0":
+					_guard_background_export(match.resource.source_doctype)
 		for match in matches:
 			if match.evidence_kind == "upload" and not cint(frappe.form_dict.get("is_private")):
 				raise frappe.PermissionError(_("Attachments to this protected document type must be private."))

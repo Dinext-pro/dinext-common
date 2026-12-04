@@ -20,14 +20,25 @@ def ensure_membership_lock():
 	insert_row(STATE, _LOCK_NAME, {}, once=True)
 
 
-def lock_membership():
+def _shared_read(sql, values):
+	return frappe.db.multisql({
+		"mariadb": sql + " LOCK IN SHARE MODE",
+		"postgres": sql.replace("`", '"') + " FOR SHARE",
+	}, values)
+
+
+def lock_membership(*, policy=False):
 	from dinext_common.infosec.journal import STATE
 
 	if not frappe.db.table_exists(TABLE) or not frappe.db.table_exists(STATE):
 		return
-	# All writers take this row before checking or locking memberships. Its
-	# lifetime is the transaction, independent of DocType metadata updates.
-	if not frappe.db.get_value(STATE, _LOCK_NAME, "name", for_update=True, order_by=None):
+	# Account writers can proceed together. A policy change takes the exclusive
+	# lock and checks committed assignments before publishing the rule.
+	if policy:
+		exists = frappe.db.get_value(STATE, _LOCK_NAME, "name", for_update=True, order_by=None)
+	else:
+		exists = _shared_read("SELECT name FROM `tabAudit Journal State` WHERE name = %s", (_LOCK_NAME,))
+	if not exists:
 		ensure_membership_lock()
 
 
@@ -35,8 +46,11 @@ def active_pairs():
 	# Use a current read after taking the lock, also on REPEATABLE READ sites.
 	if not frappe.db.table_exists(TABLE):
 		return ()
-	return tuple(frappe.db.get_values(TABLE, _PARENT, ["first_role", "second_role"],
-		for_update=True, order_by=None))
+	return tuple(_shared_read(
+		"SELECT first_role, second_role FROM `tabInformation Security Role Conflict`"
+		" WHERE parent = %s AND parenttype = %s AND parentfield = %s",
+		tuple(_PARENT.values()),
+	))
 
 
 def normalized_pairs(pairs):
@@ -136,6 +150,7 @@ def validate_child_membership(doc, method=None):
 	pairs = active_pairs()
 	if not pairs:
 		return
+	frappe.db.get_value(doc.parenttype, doc.parent, "name", for_update=True, order_by=None)
 	filters = {
 		"parent": doc.parent, "parenttype": doc.parenttype,
 		"name": ["!=", doc.name or ""],

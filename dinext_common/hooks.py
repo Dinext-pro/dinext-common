@@ -330,6 +330,11 @@ doc_events = {
 		"on_update": "dinext_common.infosec.privacy_access.invalidate_resources",
 		"after_delete": "dinext_common.infosec.privacy_access.invalidate_resources",
 	},
+	"Web Form": {
+		"on_update": "dinext_common.infosec.privacy_access.invalidate_resources",
+		"after_delete": "dinext_common.infosec.privacy_access.invalidate_resources",
+		"after_rename": "dinext_common.infosec.privacy_access.invalidate_resources",
+	},
 	"DocType": {
 		"before_save": "dinext_common.infosec.admin_events.audit_standard_permissions",
 		"before_import": "dinext_common.infosec.identity.prepare_definition_import",

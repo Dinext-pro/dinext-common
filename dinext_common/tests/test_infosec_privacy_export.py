@@ -6,6 +6,16 @@ import frappe
 
 
 class TestPrivacyExport(unittest.TestCase):
+	def test_native_prior_file_is_closed_when_the_managed_policy_is_active(self):
+		from dinext_common.infosec import privacy_export as exports
+
+		native_url = "/private/files/Personal-Data-Example-8d5a7f1.json"
+		alias = frappe._dict(file_url=native_url, attached_to_doctype="Issue")
+		with patch.object(exports, "enabled", return_value=True):
+			self.assertTrue(exports.is_export_attachment(alias))
+		with patch.object(exports, "enabled", return_value=False):
+			self.assertFalse(exports.is_export_attachment(alias))
+
 	def test_only_nonsecret_physical_scalars_can_be_selected(self):
 		from dinext_common.infosec import privacy_sources
 

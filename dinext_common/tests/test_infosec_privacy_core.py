@@ -20,6 +20,19 @@ class PrivacyCoreTestCase(TestCase):
 
 
 class TestPrivacyEvents(PrivacyCoreTestCase):
+	def test_warmed_request_uses_one_rule_lookup_without_loading_the_settings_document(self):
+		from types import SimpleNamespace
+
+		from dinext_common.infosec import privacy_access, privacy_settings
+
+		request = SimpleNamespace(path="/api/method/ping", method="GET")
+		cache = Mock()
+		cache.get_value.return_value = []
+		with patch.object(frappe, "cache", cache), patch.object(privacy_settings, "resources_enabled") as enabled:
+			self.assertEqual(privacy_access._matches(request), [])
+			cache.get_value.assert_called_once()
+			enabled.assert_not_called()
+
 	def test_access_schema_accepts_field_names_and_opaque_data_owner(self):
 		_, allowed = events.event_definition("privacy.access")
 		evidence = {

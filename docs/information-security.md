@@ -42,6 +42,8 @@ An audited CSV, XLSX or JSON export can record `context.export`, which identifie
 4. Create a **Privacy Consent Policy**. Create a **Privacy Consent Version** for it with terms, audience roles and protected resources. Submit the version and enable **Privacy Controls** in **Information Security Settings**. The account's **Privacy consents** page shows the current conditions and lets the person accept or withdraw them. Publish a new version to change the terms.
 5. Under **Incompatible Roles**, choose two assignable roles per row. To activate a new pair, resolve any conflicts in existing users or profiles and save again.
 
+Use the authenticated account page to issue a fresh copy of personal data after enabling managed downloads. Protected lists use synchronous native exports so the current consent can be verified at delivery.
+
 The application journal records privacy access and deliveries when auditing is enabled. Policy changes and consent decisions appear in the administrative journal. A privacy access event includes the outcome, the relationship to the data owner and confirmed field names where available. The investigation context can contain a separate opaque `data_owner_id` for the person whose record was requested.
 
 ### Security metrics

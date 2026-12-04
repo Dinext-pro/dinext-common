@@ -130,4 +130,8 @@ describe("Configurable privacy controls", () => {
 			});
 		});
 	});
+
+	it("R3 serializes a new role conflict rule against a concurrent native assignment", () => {
+		cy.task("infosecPrivacyRace", null, { timeout: 180000 }).should("eq", true);
+	});
 });
