@@ -4,6 +4,10 @@ from unittest.mock import patch
 import frappe
 
 
+def _patch_local(field, value):
+	return patch.object(frappe.local, field, value, create=not hasattr(frappe.local, field))
+
+
 class TestDecisionRevision(unittest.TestCase):
 	def setUp(self):
 		if not getattr(frappe.local, "site", None):
@@ -35,7 +39,7 @@ class TestDecisionRevision(unittest.TestCase):
 		from dinext_common.infosec import privacy_consent
 
 		session = frappe._dict(user="subject@example.test", data={"impersonated_by": "manager@example.test"})
-		with patch.object(frappe.local, "session", session, create=True), self.assertRaises(frappe.PermissionError):
+		with _patch_local("session", session), self.assertRaises(frappe.PermissionError):
 			privacy_consent.require_subject()
 
 
@@ -53,7 +57,7 @@ class TestFirstVisit(unittest.TestCase):
 			with self.subTest(path=path):
 				request = Request(EnvironBuilder(path=path, headers={"Cookie": "dinext_consent_notice=1"}).get_environ())
 				response = Response("page", mimetype=content_type)
-				with patch.object(frappe.local, "session", frappe._dict(user="example"), create=True):
+				with _patch_local("session", frappe._dict(user="example")):
 					privacy_consent.after_request(request, response)
 				self.assertEqual(response.status_code, status)
 				if status == 303:
@@ -73,9 +77,9 @@ class TestFirstVisit(unittest.TestCase):
 		}).get_environ())
 		response = Response("consent required", status=403, mimetype="text/html")
 		with (
-			patch.object(frappe.local, "session", frappe._dict(user="subject"), create=True),
-			patch.object(frappe.local, "privacy_consent_denied", True, create=True),
-			patch.object(frappe.local, "privacy_matches", ["me"], create=True),
+			_patch_local("session", frappe._dict(user="subject")),
+			_patch_local("privacy_consent_denied", True),
+			_patch_local("privacy_matches", ["me"]),
 		):
 			privacy_consent.after_request(request, response)
 		self.assertEqual(response.status_code, 303)

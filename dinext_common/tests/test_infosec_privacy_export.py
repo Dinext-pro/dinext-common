@@ -64,12 +64,11 @@ class TestPrivacyExportOnSite(unittest.TestCase):
 			user_type="Website User", email="other-" + self.key + "@example.invalid").name
 		self.addCleanup(frappe.clear_cache, user=self.actor)
 		self.addCleanup(frappe.clear_cache, user=self.other)
-		self.addCleanup(patch.stopall)
-		patch.object(privacy_export, "enabled", return_value=True).start()
+		self.enterContext(patch.object(privacy_export, "enabled", return_value=True))
 		# Observe the native queue boundary and prevent an external worker from seeing uncommitted fixtures.
-		self.queue = patch.object(frappe, "enqueue", autospec=True).start()
-		patch("dinext_common.infosec.privacy_events.settings.is_enabled", return_value=False).start()
-		self.record = patch("dinext_common.infosec.privacy_events.record_export", autospec=True).start()
+		self.queue = self.enterContext(patch.object(frappe, "enqueue", autospec=True))
+		self.enterContext(patch("dinext_common.infosec.privacy_events.settings.is_enabled", return_value=False))
+		self.record = self.enterContext(patch("dinext_common.infosec.privacy_events.record_export", autospec=True))
 
 	def seed(self, doctype, name, **fields):
 		return self._insert(frappe.get_doc({"doctype": doctype, "name": name, "owner": "Administrator", **fields}))
