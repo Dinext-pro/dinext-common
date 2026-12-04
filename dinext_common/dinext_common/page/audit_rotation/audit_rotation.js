@@ -9,6 +9,7 @@ frappe.pages["audit-rotation"].on_page_load = (wrapper) => {
 		open: __("Open"),
 		sealed: __("Sealed"),
 		archive_count_mismatch: __("Archive Event Count Mismatch"),
+		archive_corrupt_record: __("Invalid Records in Sealed Generation"),
 		archive_unavailable: __("Archive Unavailable"),
 		archive_unconfirmed: __("Archive Confirmation Pending"),
 		archive_unconfigured: __("Archive Adapter Missing"),

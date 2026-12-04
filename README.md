@@ -444,18 +444,13 @@ Standard Frappe permissions apply to the linked account, role and permissions
 tools. Layout editing uses the native `System Manager` and `Workspace Manager`
 roles.
 
-On upgrade, existing user and Role Profile assignments to earlier roles retain
-their original grants. Dinext removes unreferenced earlier role definitions.
-Assign the Auditor role explicitly to grant combined access to both journals
-and deletion snapshots.
-
 Enable auditing in **Information Security Settings** and choose the audit
 scope, external event sources, retention, archiving and integrity checks for
 the site. Set snapshot retention separately. Use **Workspace Layout** to
 reorder or hide cards and add site-specific links through Desk.
 
-Once configured, the HTTPS collector receives audit events with investigation
-context.
+Once configured, the HTTPS collector receives events in the same JSON format
+as the audit journal and archive, including investigation context.
 
 [Information Security setup and integration guide](docs/information-security.md)
 

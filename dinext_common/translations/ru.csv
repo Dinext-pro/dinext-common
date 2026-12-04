@@ -695,13 +695,9 @@ Information Security,Информационная безопасность
 Information Security Hub,Навигация по информационной безопасности
 Information Security Settings,Настройки информационной безопасности
 Information Security Auditor,Аудитор информационной безопасности
-Information Security User,Доступ к рабочему месту ИБ
-Information Security Audit Reader,Чтение прикладного журнала аудита
-Information Security Admin Audit Reader,Чтение административного журнала аудита
 Information Security Policy Manager,Управление политикой аудита ИБ
 Information Security Archive Operator,Архивирование журнала аудита
 Information Security Audit Exporter,Экспорт событий аудита
-Information Security Snapshot Reader,Чтение снимков удалённых документов
 Audit Journals,Журналы аудита
 Accounts and Permissions,Учётные записи и права
 Security Policies,Политики безопасности
@@ -834,7 +830,6 @@ An audit generation must allow between 2 and 50000 events.,Поколение ж
 An audit source needs at least one event kind.,Добавьте источнику хотя бы один разрешённый тип события.
 Audit retention must be between 1 and 36500 days.,Укажите срок хранения аудита от 1 до 36 500 дней.
 Audit scope target does not exist.,Объект области аудита не найден.
-Target Type and Target Name must match for a page or report.,Для страницы или отчёта поля «Тип объекта» и «Объект» должны совпадать.
 Duplicate audit scope rule.,Такое правило охвата аудита уже есть.
 Integrity checks must be 5 to 10080 minutes apart.,Укажите интервал контроля целостности от 5 до 10 080 минут.
 Invalid audit configuration values.,Некорректные значения настроек аудита.
@@ -936,3 +931,9 @@ execute,Выполнение
 export,Экспорт
 report,Запуск отчёта
 Role,Роль
+Target Name is only available for DocType rules.,Имя документа можно указать только в правиле для типа документов.
+Invalid audit record.,Некорректная запись аудита.
+The selected audit page contains invalid records.,Выбранная страница журнала аудита содержит некорректные записи.
+The audit journal skipped invalid records on this page.,На этой странице журнала аудита пропущены некорректные записи.
+Invalid Records in Sealed Generation,Некорректные записи в закрытом поколении
+External Retry Identity,Идентификаторы для сверки повторной отправки

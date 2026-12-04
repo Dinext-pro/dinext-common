@@ -12,7 +12,6 @@ from dinext_common.infosec.deletion import SNAPSHOT
 from dinext_common.infosec.management import can_read_journal, read_audit_events
 from dinext_common.infosec.settings import (
 	ACTION_ROLES,
-	LEGACY_ACTION_ROLES,
 	ROLES,
 	SETTINGS,
 	can,
@@ -138,12 +137,13 @@ def ensure_workspace():
 				"label": label,
 				"description": description,
 				"icon": icon,
-				"required_role": None if action in LEGACY_ACTION_ROLES else ACTION_ROLES.get(action),
+				"required_role": ACTION_ROLES.get(action),
 			}
 			for section, element, target, label, description, icon, action in CARDS
 		],
 		source_app="dinext_common",
 		settings_name=WORKSPACE,
+		backfill_icons=False,
 	)
 
 
@@ -339,6 +339,9 @@ def execute_journal(stream, filters=None):
 	if any(row.get("snapshot_id") for row in rows):
 		columns.append({"fieldname": "snapshot_id", "label": _("Snapshot ID"), "fieldtype": "Data", "width": 190})
 	status = _journal_pagination(REPORTS[stream], filters, cursor, result["next_cursor"])
+	if result.get("skipped_invalid"):
+		warning = escape(_("The audit journal skipped invalid records on this page."))
+		status = " ".join(part for part in (warning, status) if part)
 	return columns, rows, status
 
 

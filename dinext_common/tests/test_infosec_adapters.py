@@ -46,7 +46,7 @@ class TestStandardAuditAdapters(TestCase):
 		delivery = {
 			"kind": "output.delivered", "outcome": "success", "actor": "original@example.invalid",
 			"target_type": "Issue", "target_name": "CASE-1", "session_id": "original-session",
-			"schema_version": 2, "context": {**delivery_identity, "http_status": 206},
+			"schema_version": 2, "context": {**delivery_identity, "http_status": 206, "result_code": "success"},
 		}
 		payload = {
 			"source_id": "synthetic-workstation", "event_id": "print-1", "kind": "output.printed",
@@ -56,6 +56,7 @@ class TestStandardAuditAdapters(TestCase):
 		}
 		source = SimpleNamespace(source_id="synthetic-workstation", allowed_kinds="output.printed", workstation_id=None)
 		with (
+			patch("frappe.translate.get_all_translations", return_value={}),
 			patch.object(frappe.local, "session", frappe._dict(user="reporter@example.invalid"), create=not hasattr(frappe.local, "session")),
 			patch.object(frappe.local, "flags", frappe._dict(in_test=True), create=not hasattr(frappe.local, "flags")),
 			patch.object(external_events, "get_external_source", return_value=source),
@@ -68,13 +69,72 @@ class TestStandardAuditAdapters(TestCase):
 			self.assertEqual({key: event.context.get(key) for key in delivery_identity}, delivery_identity)
 			self.assertIsNone(event.context.get("http_status"))
 
-			delivery["schema_version"] = 1
-			delivery.pop("context")
-			external_events.ingest_external_event(payload)
-			legacy = record.call_args.args[0]
-			self.assertEqual(legacy.context["subject_type"], "unknown")
-			self.assertNotIn("subject_id", legacy.context)
-			self.assertNotIn("target_id", legacy.context)
+			for invalid in (
+				{"schema_version": 1}, {"schema_version": "2"}, {"context": None},
+				{"context": {"raw_headers": {}, "result_code": "success"}},
+			):
+				with self.subTest(invalid=invalid):
+					record.reset_mock()
+					with patch.object(external_events, "get_event", return_value=SimpleNamespace(
+						envelope=lambda: delivery | invalid,
+					)), self.assertRaises(frappe.ValidationError):
+						external_events.ingest_external_event(payload)
+					record.assert_not_called()
+
+	def test_signed_ingest_requires_durable_evidence_and_keeps_the_first_envelope(self):
+		from contextlib import nullcontext
+
+		from werkzeug.test import EnvironBuilder
+		from werkzeug.wrappers import Request
+
+		from frappe.handler import execute_cmd
+
+		from dinext_common.infosec import external_events, identity, journal, recorder
+
+		method = "dinext_common.infosec.external_events.ingest_external_event"
+		request = Request(EnvironBuilder(method="POST", path=f"/api/method/{method}").get_environ())
+
+		source = SimpleNamespace(source_id="synthetic-provider", allowed_kinds="source.health", workstation_id=None)
+		payload = {
+			"source_id": "synthetic-provider", "event_id": "health-1", "kind": "source.health",
+			"outcome": "success", "occurred_at": "2026-12-03T08:30:00+00:00", "actor": "synthetic-monitor",
+		}
+		for initial, retry in ((None, "a" * 64), ("a" * 64, None)):
+			with (
+				self.subTest(initial=initial),
+				tempfile.TemporaryDirectory() as directory,
+				patch.multiple(
+					frappe.local,
+					create=True,
+					flags=frappe._dict(in_test=True),
+					db=object(),
+					request=request,
+					form_dict=frappe._dict(payload=payload),
+					site="synthetic.test",
+					session=frappe._dict(user="source@example.invalid"),
+					conf=frappe._dict(information_security_spool_path=directory, encryption_key="synthetic"),
+				),
+				patch.object(frappe, "override_whitelisted_method", side_effect=lambda command: command),
+				patch.object(frappe, "get_installed_apps", return_value=["dinext_common"]),
+				patch("frappe.handler.get_server_script_map", return_value={}),
+				patch("frappe.translate.get_all_translations", return_value={}),
+				patch.object(external_events, "get_external_source", return_value=source),
+				patch.object(identity, "_registry_installed", return_value=True),
+				patch.object(identity, "savepoint", side_effect=nullcontext),
+				patch.object(journal, "independent_transaction", side_effect=nullcontext),
+				patch.object(identity, "_document_id", side_effect=[initial or ConnectionError, retry or ConnectionError]),
+				patch.object(recorder, "_write_independently", side_effect=ConnectionError),
+			):
+				first = execute_cmd(method)["event_id"]
+				original = recorder.reserve_event(first)
+				if initial:
+					self.assertEqual(execute_cmd(method)["event_id"], first)
+				else:
+					with self.assertRaises(recorder.AuditUnavailable) as unavailable:
+						execute_cmd(method)
+					self.assertEqual(unavailable.exception.http_status_code, 503)
+				self.assertEqual(recorder.reserve_event(first), original)
+				self.assertEqual(original.context.get("reporter_id"), initial)
 
 	def test_archive_is_durable_by_identity_and_cannot_be_replaced(self):
 		from dinext_common.infosec import adapters, events

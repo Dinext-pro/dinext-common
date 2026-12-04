@@ -2,7 +2,7 @@ import frappe
 from frappe import _
 
 from dinext_common.infosec import journal, rotation, settings
-from dinext_common.infosec.events import STREAMS, value_text
+from dinext_common.infosec.events import STREAMS, AuditUnavailable, value_text
 from dinext_common.infosec.export_context import selection_id
 from dinext_common.infosec.journal import JournalPage
 from dinext_common.infosec.recorder import make_event, record_change, record_observation
@@ -70,6 +70,8 @@ def _journal_page(action, stream, filters, cursor):
 			if reference:
 				export["selection_id"] = reference
 		page = journal.read_page(stream, filters=filters, cursor=cursor)
+		if action == "export" and page.get("skipped_invalid"):
+			raise AuditUnavailable(_("The selected audit page contains invalid records."))
 	except Exception:
 		record_observation(_event(
 			action, "failure", target_type=journal.JOURNALS[stream], export=export, **details,

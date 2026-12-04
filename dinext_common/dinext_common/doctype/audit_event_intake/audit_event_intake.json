@@ -26,6 +26,7 @@
   "event_sequence",
   "stream",
   "fingerprint",
+  "retry_identity",
   "status",
   "accepted_at",
   "collected_at",
@@ -187,6 +188,13 @@
    "fieldname": "fingerprint",
    "fieldtype": "Data",
    "label": "Event Fingerprint",
+   "read_only": 1
+  },
+  {
+   "fieldname": "retry_identity",
+   "fieldtype": "Small Text",
+   "label": "External Retry Identity",
+   "hidden": 1,
    "read_only": 1
   },
   {

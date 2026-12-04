@@ -1,7 +1,6 @@
 """Synthetic browser fixtures for the Information Security workspace."""
 
 import json
-from dataclasses import replace
 from datetime import timedelta
 
 import frappe
@@ -10,7 +9,6 @@ from frappe.desk.doctype.form_tour.form_tour import get_onboarding_ui_tours
 
 from dinext_common.infosec import journal, settings, workspace
 from dinext_common.infosec.deletion import SNAPSHOT
-from dinext_common.infosec.events import LEGACY_SCHEMA_VERSION
 from dinext_common.infosec.recorder import make_event
 from dinext_common.tests.ui_test_helpers import PASSWORD, _ensure_user
 
@@ -138,7 +136,6 @@ def _seed_events():
 		"object.access", "success", actor=USERS["auditor"], target_type="User", target_name=USERS["auditor"],
 		occurred_at=when + timedelta(seconds=1), request_id=REQUEST, session_id=SESSION, details={"operation": "read"},
 	)
-	application_next = replace(application_next, schema_version=LEGACY_SCHEMA_VERSION, context=None)
 	administrative = make_event(
 		"identity.role", "success", actor=USERS["policy"], target_type="User",
 		target_name=USERS["auditor"], occurred_at=when, request_id=REQUEST, session_id=SESSION,

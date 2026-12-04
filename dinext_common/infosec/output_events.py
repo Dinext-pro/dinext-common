@@ -17,7 +17,7 @@ from frappe.desk import query_report
 from frappe.utils import print_format
 
 from dinext_common.infosec.access_events import response_outcome, route_command, selector, suppress_response
-from dinext_common.infosec.events import SCHEMA_VERSION, digest
+from dinext_common.infosec.events import validate_event_context, digest
 from dinext_common.infosec.export_context import BUILDER_EXPORT, DATA_EXPORT, QUERY_EXPORT, start_export
 from dinext_common.infosec.journal import get_event
 from dinext_common.infosec.recorder import make_event, record_change, record_observation, session_reference
@@ -350,7 +350,7 @@ def after_request(request, response=None):
 	elif generated := getattr(frappe.local, "infosec_pdf_file", None):
 		outcome = response_outcome(response)
 		try:
-			stored = (generated.context or {}) if generated.schema_version == SCHEMA_VERSION else {}
+			stored = validate_event_context(generated.schema_version, generated.context)
 			context = {key: stored[key] for key in ("target_kind", "target_id") if key in stored}
 			delivered = make_event(
 				"output.delivered", outcome, target_type=generated.target_type,

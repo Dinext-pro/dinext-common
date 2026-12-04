@@ -85,7 +85,7 @@ describe("Information Security workspace", () => {
 		cy.contains(card, application).click();
 		filter(application, "generation", events.generation);
 		report(application, [events.application, events.related]);
-		cy.get(contextButton(events.related)).should("not.exist");
+		cy.get(contextButton(events.related)).should("be.visible");
 		for (const name of ["subject_id", "target_id", "trace_id", "gateway_request_id"]) {
 			filter(application, name, context[name]);
 			report(application, [events.application]);
@@ -133,15 +133,23 @@ describe("Information Security workspace", () => {
 		for (const streamRequest of [request, adminRequest]) {
 			denied(`${management}.export_audit_events`, streamRequest);
 		}
-		denied("frappe.desk.query_report.export_query", { ...search, file_format_type: "CSV" });
-		denied("frappe.core.doctype.prepared_report.prepared_report.make_prepared_report", search);
-		cy.request({
-			url: `/api/resource/Application%20Audit%20Event/${events.application}`,
-			failOnStatusCode: false,
-		}).then((response) => {
-			expect(response.status).to.eq(403);
-			expect(response.body.data).to.be.undefined;
-		});
+		for (const reportRequest of [search, adminSearch]) {
+			denied("frappe.desk.query_report.export_query", { ...reportRequest, file_format_type: "CSV" });
+			denied("frappe.core.doctype.prepared_report.prepared_report.make_prepared_report", reportRequest);
+		}
+		for (const [doctype, eventId] of [
+			["Application Audit Event", events.application], ["Administrative Audit Event", events.administrative],
+		]) {
+			for (const api of ["/api/v1/resource", "/api/v2/document"]) {
+				cy.request({
+					url: `${api}/${encodeURIComponent(doctype)}/${eventId}`,
+					failOnStatusCode: false,
+				}).then((response) => {
+					expect(response.status).to.eq(403);
+					expect(response.body.data).to.be.undefined;
+				});
+			}
+		}
 		denied("frappe.desk.desk_page.getpage", { name: "audit-rotation" });
 
 		cy.contains(card, "Deletion Snapshots").click();
@@ -213,7 +221,7 @@ describe("Information Security workspace", () => {
 		cy.get(streamSelect).find("option").should("have.length", 2);
 		for (const stream of ["application", "administrative"]) {
 			const eventId = events[stream];
-			const expected = { event_id: eventId, context: events.contexts[stream] };
+			const expected = { event_id: eventId, schema_version: 2, context: events.contexts[stream] };
 			cy.get(streamSelect).select(stream);
 			cy.get('[data-fieldname="trace_id"] input').clear().type(expected.context.trace_id);
 			cy.contains("button", "Download JSON").click();
@@ -315,7 +323,7 @@ describe("Information Security workspace", () => {
 		}
 	});
 
-	it("REV-02 suggests available targets from metadata using the selected role", () => {
+	it("UI-05 uses canonical scope fields and filters target suggestions by role", () => {
 		const metadata = "dinext_common.infosec.settings.search_scope_metadata";
 		const scope = '[data-fieldname="scope"]';
 		const row = `${scope} .form-in-grid:visible`;
@@ -344,12 +352,28 @@ describe("Information Security workspace", () => {
 		cy.contains(`${field("role")} [role="option"]`, rotationRole).click();
 		cy.get(`${field("target_type")} input:visible`).type(target);
 		cy.contains(`${field("target_type")} .awesomplete li`, target).click();
+		cy.get(`${field("operation")} select:visible`).select("read");
+		cy.get(`${field("operation")} select`).find("option").then(($options) => {
+			const operations = [...$options].map((option) => option.value);
+			expect(operations).to.include("read");
+			expect(operations).to.not.include("page");
+			expect(operations).to.not.include("report");
+		});
+		cy.get(`${field("target_name")} input:visible`).should("not.exist");
 		cy.window().should((win) => {
 			const rule = win.cur_frm.doc.scope.at(-1);
-			expect(rule).to.include({ target_kind: "Page", application, role: rotationRole, target_type: target });
+			expect(rule).to.include({
+				target_kind: "Page", application, role: rotationRole, target_type: target, operation: "read",
+			});
 		});
 		cy.call(metadata, {
 			doctype: "Page", txt: target, filters: { application, role: "Information Security Policy Manager" },
 		}).its("body.message").should("deep.equal", []);
+
+		cy.get(`${field("target_kind")} select:visible`).select("Report");
+		cy.get(`${field("target_name")} input:visible`).should("not.exist");
+		cy.get(`${field("operation")} select:visible`).should("have.value", "read");
+		cy.get(`${field("target_kind")} select:visible`).select("DocType");
+		cy.get(`${field("target_name")} input:visible`).should("be.visible");
 	});
 });

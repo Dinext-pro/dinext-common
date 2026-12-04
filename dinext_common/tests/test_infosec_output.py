@@ -358,13 +358,11 @@ class TestAuditOutput(TestCase):
 		from dinext_common.infosec import identity, output_events
 
 		historical_id = "11111111-1111-4111-8111-111111111111"
-		for version, context in (
-			(1, None),
-			(2, {"target_kind": "document", "target_id": historical_id}),
-		):
-			with self.subTest(version=version):
+		context = {"target_kind": "document", "target_id": historical_id, "result_code": "success"}
+		for version, stored, expected in ((2, context, 200), (1, None, 503), (2, None, 503)):
+			with self.subTest(version=version, context=stored):
 				generated = SimpleNamespace(
-					target_type="Issue", target_name="ISSUE-1", schema_version=version, context=context,
+					target_type="Issue", target_name="ISSUE-1", schema_version=version, context=stored,
 					details={"operation": "download", "format": "PDF", "operation_id": "print-batch"},
 				)
 				local = SimpleNamespace(infosec_pdf_file=generated)
@@ -375,10 +373,13 @@ class TestAuditOutput(TestCase):
 					patch.object(output_events, "record_observation") as record,
 				):
 					output_events.after_request(None, response)
-				self.assertEqual(response.status_code, 200)
-				event = record.call_args.args[0]
-				self.assertEqual(event.context["target_kind"], "document" if context else "other")
-				self.assertEqual(event.context.get("target_id"), historical_id if context else None)
+				self.assertEqual(response.status_code, expected)
+				if expected == 200:
+					event = record.call_args.args[0]
+					self.assertEqual(event.context["target_kind"], "document")
+					self.assertEqual(event.context["target_id"], historical_id)
+				else:
+					record.assert_not_called()
 
 	def test_native_print_uses_the_document_incarnation_at_render_start(self):
 		from dinext_common.infosec import identity, output_events
@@ -453,7 +454,8 @@ class TestAuditOutput(TestCase):
 
 		delivery = {"kind": "output.delivered", "outcome": "success", "actor": "viewer",
 			"target_type": "Issue", "target_name": "CASE-1", "session_id": "safe-session",
-			"details": {"operation": "download", "format": "PDF"}}
+			"details": {"operation": "download", "format": "PDF"},
+			"schema_version": 2, "context": {"result_code": "success"}}
 		correlation = confirmation_fields("output.written", delivery)
 		self.assertEqual(
 			correlation,

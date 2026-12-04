@@ -15,8 +15,6 @@ Assign one or more of the four standard Frappe roles directly or through a Role 
 
 Standard forms and reports apply their own permissions. Layout editing uses the native `System Manager` and `Workspace Manager` roles. Journal access is governed by the journal's own permissions.
 
-On upgrade, existing user and Role Profile assignments to earlier roles retain their original grants. Dinext removes unreferenced earlier role definitions. Assign the Auditor role explicitly to grant combined access to both journals and deletion snapshots.
-
 When audit is enabled, Frappe requires the user's active sessions to end before account deletion. The administrative journal records a denied deletion and a later confirmed deletion separately.
 
 ## Investigate an event
@@ -25,16 +23,16 @@ In either audit journal, choose **Open Context** on the event. The dialog shows 
 
 Filter on an exact **Subject ID**, **Target ID**, **Trace ID** or **Gateway Request ID** to find related events. You can also search by the displayed event, local request or session ID. Entity IDs survive native renames. A merge keeps the receiving entity's ID, and an entity created under a previously used name receives a new ID.
 
-Use **Audit Export** to download permitted results as JSON. Journal searches and JSON exports apply the current journal permissions. The JSON rows include `context` on v2 events. Existing v1 events and closed generations remain searchable for the configured retention period.
+Use **Audit Export** to download permitted results as JSON. Journal searches and JSON exports apply the current journal permissions. Each JSON event includes its investigation `context`. Search closed generations during the configured retention period.
 
 An audited CSV, XLSX or JSON export can record `context.export`, which identifies the report type, format, number of returned rows and opaque `selection_id`. The site computes this ID from the normalized authorized selection and effective user. Each JSON journal page has its own row count and shares the selection ID with the other pages in that selection.
 
 ## Configure the site
 
-1. Open **Information Security Settings**. Add coverage for supported Frappe DocTypes, Pages or Reports. Scope can be restricted to an app, document, operation or role. Choose the document types whose deletion history the site preserves. These are separate settings.
+1. Open **Information Security Settings**. Add coverage for supported Frappe DocTypes, Pages or Reports. To audit reads of a Page or Report, choose its name in **Target Type** and set the operation to `read`. Use **Target Name** to restrict a DocType rule to one document. Scope can also be restricted by app or role. Choose the document types whose deletion history the site preserves in the separate archive settings.
 2. Set the event limit for a generation and retention in days. To rotate generations, configure a verified archive adapter. Set the desired collector and integrity checker, then enable security audit. Verify that the scheduled `maintain_audit` job is running.
 3. Set document types and routes that apply to the site. Sign-in, administrative and output events are included by the matching adapters while auditing is enabled. For protected forms, the Desk boot payload selects cached forms that must reload from the server when opened again. Reopen existing Desk tabs after a scope change to load the new coverage.
-4. To customize navigation, open the named **Information Security** record in **Dinext Workspace Settings**. Reorder cards, hide a default by disabling it and add the site's own reports or forms. Grants remain in the associated roles. The catalog preserves these changes across upgrades.
+4. To customize navigation, open the named **Information Security** record in **Dinext Workspace Settings**. Reorder cards, hide a default by disabling it and add the site's own reports or forms. Associated roles control access. The catalog preserves these choices when standard site setup runs again.
 
 ### Request provenance
 
@@ -61,11 +59,13 @@ Set these deployment options in the site's server configuration before selecting
 | `https_collector` | `information_security_collector_url` points to the HTTPS event endpoint. `information_security_collector_token` is an optional bearer credential. The collector acknowledges durable receipt with HTTP 200 and the matching `event_id`. |
 | `configured_files` | `information_security_integrity_files` maps approved component identifiers to absolute `path` and expected `sha256`. Select those identifiers and set the check interval. The result records which components failed validation without exposing the path or file contents. |
 
-The collector receives a single JSON schema with `schema_version` set to `2` and investigation fields in `context`. When Dinext sends an earlier audit record, it puts the recorded outcome in `context.result_code` and keeps the original `event_id` for acknowledgment and retry.
+Journal export, archives, the reserve and the collector use one JSON format. Each event has `schema_version` set to `2` and an investigation `context`. Acknowledgments and retries use the original `event_id`.
 
 Audit maintenance queues delivery on Frappe's `long` queue by default. To dedicate worker capacity to delivery, set `information_security_collector_queue` to a queue registered in the bench's `workers` configuration and give it a separate worker. Keep the application's workers subscribed to their own queues.
 
 Each job can send up to 250 events. It stops starting HTTPS requests after five seconds and has a 20-second worker timeout. Later jobs retry outstanding events with the same `event_id`. The receiver should acknowledge the same ID after it has already stored the event.
+
+Dinext retains invalid queue entries for investigation and continues processing valid entries. The journal warns when a result page skips an invalid record. JSON export returns an error if the requested page contains an invalid record. Rotation keeps a generation with invalid records sealed and reports **Invalid Records in Sealed Generation**. Investigate the reported failure before retrying the archive.
 
 | Information | Fields in `context` |
 | --- | --- |
@@ -90,15 +90,17 @@ The `context` object of a denied API request can contain these fields along with
 }
 ```
 
-Receipts and failures appear in the journal and the rotation status. The archive worker closes a generation only after verifying the count, digest and receipt. Keep its destination and the local reserve on separate storage when required by the site's availability policy. The site configuration key `information_security_spool_path` can point to the private durable reserve. Protect this directory as you would the database. On loss of both paths for audit observations, new sign-ins and protected reads pause until a durable path is restored. Critical administrative changes require the database audit transaction.
+Receipts and failures appear in the journal and the rotation status. The archive worker closes a generation only after verifying the count, digest and receipt. Keep its destination and the local reserve on separate storage when required by the site's availability policy. Set `information_security_spool_path` to a private base directory for the reserve. Dinext creates a separate subdirectory for each site. When the option is unset, each site uses its own private `audit-intake` directory. Protect the reserve as you would the database. If both paths for audit observations become unavailable, new sign-ins and protected reads pause until a durable path is restored. Critical administrative changes require the database audit transaction.
 
 ## Integrate a source or extend the workspace
 
-Register an **External Source** in Settings. Use one service user per source and give it only the allowed event types. Send a POST to `dinext_common.infosec.external_events.ingest_external_event` through the native authenticated Frappe RPC route. Pass `payload` with the configured `source_id`, the source's stable `event_id`, a `kind`, an `outcome`, an ISO 8601 `occurred_at` and allowed `details`. The context records the authenticated account as `reporter_id` and classifies a source's declared subject as `external_claim`.
+Register an **External Source** in Settings. Use one service user per source and give it only the allowed event types. Send a POST to `dinext_common.infosec.external_events.ingest_external_event` through the native authenticated Frappe RPC route. Pass `payload` with the configured `source_id`, the source's stable `event_id`, a `kind`, an `outcome`, an ISO 8601 `occurred_at` and allowed `details`. The context records the authenticated account as `reporter_id` when its identity is resolved and classifies a source's declared subject as `external_claim`. Retries with the same logical event return the original event identifier and preserve its accepted context.
+
+If a retry returns HTTP 503 because newly resolved identity information could not be stored, resend the same payload after storage recovers. The reserved event retains its original identifier and context.
 
 For physical output, capture the `X-Dinext-Audit-Operation` header on the standard download or print view. For `output.printed` and `output.written`, pass that value as `operation_id`. The application inherits the subject, target and session from verified server delivery. The request provenance describes the confirmation. Supply a printer or device identifier for successful printing, and the permitted device, directory and filename for successful writing. Retry the same payload until receipt is confirmed. Retries preserve the context on the first accepted event.
 
-A client app may add a report through the native Dinext catalog and read permitted audit data through `read_audit_events(stream, filters, cursor)`. Use `subject_id`, `target_id`, `trace_id` and `gateway_request_id` as exact-match filters in this method and in `export_audit_events`. Pass the returned `next_cursor` with the same filters for the next page. Define a site extension event with a `client.` prefix in **Information Security Settings**, or register an app-specific event schema through `information_security_event_types`. Approve the event kind for each source before sending it. Deployments can also register approved archive, collector and verifier callables through the `information_security_adapters` Frappe hook. The worker compares archive receipts with the emitted manifest and collector receipts with the event ID.
+A client app may add a report through the native Dinext catalog and read permitted audit data through `read_audit_events(stream, filters, cursor)`. Use `subject_id`, `target_id`, `trace_id` and `gateway_request_id` as exact-match filters in this method and in `export_audit_events`. Pass the returned `next_cursor` with the same filters for the next page. When a page omits invalid records, the read response reports their count in `skipped_invalid`. Define a site extension event with a `client.` prefix in **Information Security Settings**, or register an app-specific event schema through `information_security_event_types`. Approve the event kind for each source before sending it. Deployments can also register approved archive, collector and verifier callables through the `information_security_adapters` Frappe hook. The worker compares archive receipts with the emitted manifest and collector receipts with the event ID.
 
 ## Verify operation
 

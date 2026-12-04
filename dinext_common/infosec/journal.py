@@ -7,25 +7,23 @@ from typing import TypedDict
 import frappe
 from frappe import _
 from frappe.database import get_db
-from frappe.query_builder import DocType, Order
+from frappe.query_builder import Case, DocType, Order
 
-from dinext_common.infosec.context import ID_FILTERS, valid_correlation, validate_context
+from dinext_common.infosec.context import ID_FILTERS, valid_correlation
 from dinext_common.infosec.events import (
 	ADMINISTRATIVE,
 	APPLICATION,
 	EVENT_ID,
-	LEGACY_SCHEMA_VERSION,
-	SCHEMA_VERSION,
 	STREAMS,
 	AuditConflict,
 	AuditEvent,
 	AuditUnavailable,
-	clean_details,
 	digest,
-	event_definition,
 	packed,
+	retry_evidence,
 	utc,
 	utc_now,
+	validate,
 	value_text,
 )
 
@@ -43,14 +41,23 @@ _FILTER_FIELDS = frozenset({
 	"event_id", "actor", "kind", "outcome", "target_type", "target_name", "source", "session_id",
 	"request_id", "generation", *ID_FILTERS,
 })
-_PROJECTION_FIELDS = ("occurred_at", "actor", "kind", "outcome", "target_type", "target_name", "source",
-	"session_id", "request_id", "details", "generation", "received_at", "site", "instance_id", "node",
-	"app_version", "schema_version", "workstation_id", "investigation_context")
+_PUBLIC_FIELDS = (
+	"actor", "kind", "outcome", "target_type", "target_name", "source", "session_id", "request_id",
+	"site", "instance_id", "node", "app_version", "schema_version", "workstation_id",
+)
 
 
-class JournalPage(TypedDict):
+class CorruptAuditRow(frappe.ValidationError):
+	pass
+
+
+class _JournalRows(TypedDict):
 	rows: list[dict]
 	next_cursor: str | None
+
+
+class JournalPage(_JournalRows, total=False):
+	skipped_invalid: int
 
 
 @contextmanager
@@ -113,9 +120,8 @@ def _event_values(event):
 	values["occurred_at"] = _db_time(event.occurred_at)
 	values["received_at"] = _db_time(event.received_at)
 	values["details"] = packed(event.details)
-	context = event.context or {}
-	values["investigation_context"] = packed(context) if context else None
-	values.update({field: _context_index(field, context.get(field)) for field in ID_FILTERS})
+	values["investigation_context"] = packed(event.context)
+	values.update({field: _context_index(field, event.context.get(field)) for field in ID_FILTERS})
 	return {field: values[field] for field in _EVENT_FIELDS}
 
 
@@ -124,37 +130,53 @@ def _context_index(field, value):
 	return digest(value) if field == "gateway_request_id" and value else value
 
 
-def _stored_context(version, value):
-	if version == LEGACY_SCHEMA_VERSION:
-		return None
-	if version == SCHEMA_VERSION:
-		return validate_context(json.loads(value or "null"))
-	raise frappe.ValidationError(_("Invalid audit event."))
+def _stored_json(value):
+	decoded = json.loads(value)
+	if value != packed(decoded):
+		raise ValueError
+	return decoded
 
 
-def accept(event):
+def accept(event, *, retry=None):
+	validate(event, replay=True)
+	evidence = event.retry_identity if event.external_id else {}
+	if retry is not None:
+		evidence = retry_evidence(retry, event.fingerprint, evidence)
 	row = _event_values(event) | {
 		"stream": event.stream, "fingerprint": event.fingerprint, "status": "Pending",
-		"accepted_at": _db_time(utc_now()),
+		"accepted_at": _db_time(utc_now()), "retry_identity": packed(evidence) if evidence else None,
 	}
 	if not insert_row(INTAKE, event.event_id, row, once=True):
-		prior = frappe.db.get_value(INTAKE, event.event_id, "fingerprint", for_update=True)
-		if prior != event.fingerprint:
-			raise AuditConflict(_("Conflicting audit event identifier."))
+		prior = frappe.db.get_value(INTAKE, event.event_id, ["fingerprint", "retry_identity"],
+			as_dict=True, for_update=True)
+		try:
+			known = _stored_json(prior.retry_identity) if prior.retry_identity else {}
+			if not isinstance(known, dict):
+				raise ValueError
+		except (ValueError, TypeError, RecursionError):
+			raise AuditConflict(_("Conflicting audit event identifier.")) from None
+		merged = retry_evidence(event, prior.fingerprint, known)
+		if retry is not None:
+			merged = retry_evidence(retry, prior.fingerprint, merged)
+		if merged != known:
+			frappe.db.set_value(INTAKE, event.event_id, "retry_identity", packed(merged), update_modified=False)
 	return event.event_id
 
 
 def _row_event(row, stream):
-	fields = {field: row[field] for field in _EVENT_FIELDS if field not in ("details", *_CONTEXT_COLUMNS)}
-	_, allowed = event_definition(fields["kind"], replay=True)
-	return AuditEvent(
-		**(fields | {"occurred_at": utc(fields["occurred_at"]), "received_at": utc(fields["received_at"]),
-			"occurrence_supplied": bool(
-			fields["occurrence_supplied"]
-		)}),
-		event_id=row["name"], stream=stream, details=clean_details(json.loads(row["details"]), allowed),
-		context=_stored_context(fields["schema_version"], row["investigation_context"]),
-	)
+	try:
+		fields = {field: row[field] for field in _EVENT_FIELDS if field not in ("details", *_CONTEXT_COLUMNS)}
+		occurred_at, received_at = utc(fields["occurred_at"]), utc(fields["received_at"])
+		supplied = fields["occurrence_supplied"]
+		if type(supplied) not in (int, bool) or supplied not in (0, 1):
+			raise ValueError
+		return validate(AuditEvent(
+			**(fields | {"occurred_at": occurred_at, "received_at": received_at, "occurrence_supplied": bool(supplied)}),
+			event_id=row["name"], stream=stream, details=_stored_json(row["details"]),
+			context=_stored_json(row["investigation_context"]),
+		), replay=True)
+	except (ValueError, TypeError, KeyError, RecursionError, frappe.ValidationError):
+		raise CorruptAuditRow(_("Invalid audit record.")) from None
 
 
 def _database_event(event_id):
@@ -162,13 +184,14 @@ def _database_event(event_id):
 		row = frappe.db.get_value(
 			INTAKE, event_id, ["status", "stream", *_EVENT_FIELDS], as_dict=True,
 		)
-		if row:
-			if row["status"] == "Published":
-				stored = frappe.db.get_value(JOURNALS[row["stream"]], event_id, list(_EVENT_FIELDS), as_dict=True)
-				if stored:
-					return _row_event(stored | {"name": event_id}, row["stream"])
+		if row and row["status"] in ("Pending", "Published", "Quarantined"):
 			if row["status"] == "Pending":
 				return _row_event(row | {"name": event_id}, row["stream"])
+			if row["status"] == "Published" and (doctype := JOURNALS.get(row["stream"])):
+				stored = frappe.db.get_value(doctype, event_id, list(_EVENT_FIELDS), as_dict=True)
+				if stored:
+					return _row_event(stored | {"name": event_id}, row["stream"])
+			raise CorruptAuditRow(_("Invalid audit record."))
 	return None
 
 
@@ -180,6 +203,8 @@ def get_event(event_id):
 	database_error = None
 	try:
 		event = _database_event(event_id)
+	except CorruptAuditRow:
+		raise AuditUnavailable(_("Audit storage is unavailable.")) from None
 	except Exception as error:
 		database_error = error
 	else:
@@ -194,42 +219,63 @@ def get_event(event_id):
 	return event
 
 
-def pending_collection(limit):
-	"""Read both delivery states before contacting the receiver."""
+def _quarantine(event_id, status):
+	table = DocType(INTAKE)
+	(
+		frappe.qb.update(table).set(table.status, "Quarantined")
+		.where(table.name == event_id).where(table.status == status).run()
+	)
+
+
+def _collection_batch(limit, seen):
 	table = DocType(INTAKE)
 	candidates = (
 		frappe.qb.from_(table).select(table.name, table.status, table.stream, table.accepted_at,
 			*(table[field] for field in _EVENT_FIELDS))
 		.where(table.collected_at.isnull()).orderby(table.accepted_at, table.name).limit(limit)
 	)
-	with independent_transaction():
-		waiting = {}
-		for status in ("Pending", "Published"):
-			rows = candidates.where(table.status == status).run(as_dict=True)
-			waiting.update((row.name, row) for row in rows)
-		queue = sorted(waiting.values(),
-			key=lambda row: (row.accepted_at is not None, row.accepted_at, row.name))[:limit]
-		published = {}
-		for stream, doctype in JOURNALS.items():
-			names = [row.name for row in queue if row.status == "Published" and row.stream == stream]
-			if names:
-				rows = frappe.db.get_values(doctype, {"name": ["in", names]}, ["name", *_EVENT_FIELDS],
-					as_dict=True, order_by=None)
-				published.update((row.name, row) for row in rows)
+	if seen:
+		candidates = candidates.where(table.name.notin(sorted(seen)))
 
-	for candidate in queue:
-		row = candidate if candidate.status == "Pending" else published.get(candidate.name)
-		if row is not None:
-			try:
-				event = _row_event(row, candidate.stream)
-			except (TypeError, ValueError, KeyError, frappe.ValidationError):
-				pass
-			else:
-				yield event
-				continue
-		event = get_event(candidate.name)
-		if event is not None:
-			yield event
+	waiting = {}
+	for status in ("Pending", "Published"):
+		rows = candidates.where(table.status == status).run(as_dict=True)
+		waiting.update((row.name, row) for row in rows)
+	queue = sorted(waiting.values(),
+		key=lambda row: (row.accepted_at is not None, row.accepted_at, row.name))[:limit]
+	published = {}
+	for stream, doctype in JOURNALS.items():
+		names = [row.name for row in queue if row.status == "Published" and row.stream == stream]
+		if names:
+			rows = frappe.db.get_values(doctype, {"name": ["in", names]}, ["name", *_EVENT_FIELDS],
+				as_dict=True, order_by=None)
+			published.update((row.name, row) for row in rows)
+	return queue, published
+
+
+def pending_collection(limit):
+	"""Read both delivery states before contacting the receiver."""
+	events = []
+	seen = set()
+	with independent_transaction():
+		# Refill once only when confirmed corruption occupied part of a full batch.
+		for _attempt in range(2):
+			remaining = limit - len(events)
+			queue, published = _collection_batch(remaining, seen)
+			for candidate in queue:
+				seen.add(candidate.name)
+				row = candidate if candidate.status == "Pending" else published.get(candidate.name)
+				try:
+					if row is None:
+						raise CorruptAuditRow(_("Invalid audit record."))
+					event = _row_event(row, candidate.stream)
+				except CorruptAuditRow:
+					_quarantine(candidate.name, candidate.status)
+				else:
+					events.append(event)
+			if len(events) == limit or len(queue) < remaining:
+				break
+	return events
 
 
 def mark_collected(event_ids):
@@ -239,7 +285,8 @@ def mark_collected(event_ids):
 	with independent_transaction():
 		(
 			frappe.qb.update(table).set(table.collected_at, _db_time(utc_now()))
-			.where(table.name.isin(event_ids)).where(table.collected_at.isnull()).run()
+			.where(table.name.isin(event_ids)).where(table.collected_at.isnull())
+			.where(table.status.isin(("Pending", "Published"))).run()
 		)
 
 
@@ -269,6 +316,11 @@ def generation_state(stream, *, lock=False):
 
 
 def publish(event, generation, sequence):
+	validate(event, replay=True)
+	_publish(event, generation, sequence)
+
+
+def _publish(event, generation, sequence):
 	insert_row(JOURNALS[event.stream], event.event_id, _event_values(event) | {
 		"generation": generation, "event_sequence": sequence,
 	})
@@ -284,26 +336,37 @@ def drain(stream, *, limit=250, capacity=None):
 		return 0
 	count = generation["event_count"]
 	batch = max(0, min(limit, capacity - count)) if capacity is not None else limit
-	if not batch:
+	if batch <= 0:
 		return 0
 	table = DocType(INTAKE)
-	rows = (
+	pending = (
 		frappe.qb.from_(table).select(table.name, *(table[field] for field in _EVENT_FIELDS))
 		.where(table.stream == stream).where(table.status == "Pending")
-		.orderby(table.accepted_at, table.name).limit(batch).run(as_dict=True)
+		.orderby(table.accepted_at, table.name).for_update()
 	)
 	last = generation["last_occurred_at"]
-	for row in rows:
-		publish(_row_event(row, stream), generation["name"], count + 1)
-		count += 1
-		retention_time = max(row["occurred_at"], row["received_at"])
-		if last is None or retention_time > last:
-			last = retention_time
-	if rows:
+	published = 0
+	for _attempt in range(2):
+		remaining = batch - published
+		rows = pending.limit(remaining).run(as_dict=True)
+		for row in rows:
+			try:
+				event = _row_event(row, stream)
+			except CorruptAuditRow:
+				_quarantine(row["name"], "Pending")
+				continue
+			published += 1
+			_publish(event, generation["name"], count + published)
+			retention_time = max(row["occurred_at"], row["received_at"])
+			if last is None or retention_time > last:
+				last = retention_time
+		if published == batch or len(rows) < remaining:
+			break
+	if published:
 		frappe.db.set_value(GENERATION, generation["name"], {
-			"event_count": count, "last_occurred_at": last,
+			"event_count": count + published, "last_occurred_at": last,
 		}, update_modified=False)
-	return len(rows)
+	return published
 
 
 def _date_bound(value, *, upper=False):
@@ -319,15 +382,15 @@ def _decode_cursor(cursor):
 	if not cursor:
 		return None
 	try:
-		if not isinstance(cursor, str) or len(cursor) > 240:
+		if not isinstance(cursor, str) or len(cursor) > 1280:
 			raise ValueError
 		value = json.loads(base64.b64decode(cursor, altchars=b"-_", validate=True))
 		if not isinstance(value, list) or len(value) != 2 or not isinstance(value[1], str):
 			raise ValueError
-		if not EVENT_ID.fullmatch(value[1]):
+		if not 0 < len(value[1]) <= 140:
 			raise ValueError
-		return _db_time(value[0]), value[1]
-	except (ValueError, TypeError):
+		return (_db_time(value[0]) if value[0] is not None else None), value[1]
+	except (ValueError, TypeError, frappe.ValidationError):
 		raise frappe.ValidationError(_("Invalid audit journal cursor.")) from None
 
 
@@ -356,14 +419,10 @@ def _filters(filters):
 	return equality, lower, upper, limit
 
 
-def _project(row):
-	_, allowed = event_definition(row["kind"], replay=True)
-	context = _stored_context(row["schema_version"], row.pop("investigation_context"))
-	return {
-		**row, "occurred_at": utc(row["occurred_at"]).isoformat(),
-		"received_at": utc(row["received_at"]).isoformat(),
-		"details": clean_details(json.loads(row["details"]), allowed),
-		**({"context": context} if context is not None else {}),
+def _project(event, generation):
+	return {field: getattr(event, field) for field in _PUBLIC_FIELDS} | {
+		"event_id": event.event_id, "generation": generation, "occurred_at": event.occurred_at.isoformat(),
+		"received_at": event.received_at.isoformat(), "details": event.details, "context": event.context,
 	}
 
 
@@ -376,7 +435,8 @@ def read_page(stream, filters=None, cursor=None) -> JournalPage:
 
 	def select(table):
 		query = frappe.qb.from_(table).select(
-			table.name.as_("event_id"), *(table[field] for field in _PROJECTION_FIELDS),
+			table.name, table.generation, *(table[field] for field in _EVENT_FIELDS),
+			Case().when(table.occurred_at.isnull(), 1).else_(0).as_("missing_timestamp"),
 		)
 		for name, value in equality.items():
 			if value is not None:
@@ -386,18 +446,38 @@ def read_page(stream, filters=None, cursor=None) -> JournalPage:
 		if upper:
 			query = query.where(table.occurred_at <= upper[0] if upper[1] else table.occurred_at < upper[0])
 		if anchor:
-			query = query.where(
-				(table.occurred_at < anchor[0]) | ((table.occurred_at == anchor[0]) & (table.name < anchor[1]))
-			)
+			at, name = anchor
+			if at is None:
+				query = query.where(table.occurred_at.isnull() & (table.name < name))
+			else:
+				query = query.where(table.occurred_at.isnull() | (table.occurred_at < at)
+					| ((table.occurred_at == at) & (table.name < name)))
 		return query
 
-	pending = select(intake).where(intake.stream == stream).where(intake.status == "Pending")
-	# A single read snapshot prevents the same event moving between sources mid-page.
+	pending = select(intake).where(intake.stream == stream).where(
+		(intake.status == "Pending") | ((intake.status == "Quarantined") & intake.generation.isnull())
+	)
+	# One snapshot prevents duplicates when events move from intake to the journal.
 	union = select(journal).union_all(pending)
-	results = union.orderby("occurred_at", "event_id", order=Order.desc).limit(limit + 1).run(as_dict=True)
-	rows = [_project(row) for row in results[:limit]]
+	results = (
+		union.orderby("missing_timestamp").orderby("occurred_at", "name", order=Order.desc)
+		.limit(limit + 1).run(as_dict=True)
+	)
+	rows = []
+	skipped = 0
+	for row in results[:limit]:
+		try:
+			event = _row_event(row, stream)
+		except CorruptAuditRow:
+			skipped += 1
+		else:
+			rows.append(_project(event, row["generation"]))
 	next_cursor = None
 	if len(results) > limit:
-		last = rows[-1]
-		next_cursor = base64.urlsafe_b64encode(packed([last["occurred_at"], last["event_id"]]).encode()).decode()
-	return {"rows": rows, "next_cursor": next_cursor}
+		last = results[limit - 1]
+		at = utc(last["occurred_at"]).isoformat() if last["occurred_at"] is not None else None
+		next_cursor = base64.urlsafe_b64encode(packed([at, last["name"]]).encode()).decode()
+	page = {"rows": rows, "next_cursor": next_cursor}
+	if skipped:
+		page["skipped_invalid"] = skipped
+	return page

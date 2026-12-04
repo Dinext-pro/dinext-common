@@ -10,8 +10,7 @@ from frappe.utils import cint
 from rq.timeouts import JobTimeoutException
 
 from dinext_common.infosec import adapters, journal, settings
-from dinext_common.infosec.context import result_fields
-from dinext_common.infosec.events import LEGACY_SCHEMA_VERSION, SCHEMA_VERSION, STREAMS, digest, utc, utc_now, value_text
+from dinext_common.infosec.events import STREAMS, digest, utc, utc_now, value_text
 from dinext_common.infosec.recorder import make_event, record_change, replay_reserve
 
 COLLECTOR_BATCH_SIZE = 250
@@ -188,14 +187,21 @@ def _archive(stream):
 		generation = journal.generation_state(stream)
 		if generation["status"] != "Sealed":
 			return False
-		records = _records(generation)
-		if len(records) != generation["event_count"]:
-			manifest = None
+		failure = None
+		try:
+			records = _records(generation)
+		except journal.CorruptAuditRow:
+			failure = "archive_corrupt_record"
 		else:
-			manifest = _manifest(generation, records)
-	if manifest is None:
-		_archive_failed(generation, "archive_count_mismatch")
+			if len(records) != generation["event_count"]:
+				failure = "archive_count_mismatch"
+			elif any(record["event_sequence"] != sequence for sequence, record in enumerate(records, start=1)):
+				failure = "archive_corrupt_record"
+	if failure:
+		_archive_failed(generation, failure)
 		return False
+	manifest = _manifest(generation, records)
+
 	try:
 		archive = settings.adapter("archive", generation["archive_adapter"])
 		if not callable(archive):
@@ -239,8 +245,6 @@ def collect(adapter_name, *, limit=COLLECTOR_BATCH_SIZE):
 		for event in journal.pending_collection(min(limit, COLLECTOR_BATCH_SIZE)):
 			if monotonic() >= deadline:
 				break
-			if event.schema_version == LEGACY_SCHEMA_VERSION:
-				event = replace(event, schema_version=SCHEMA_VERSION, context=result_fields(event.outcome, None))
 			try:
 				acknowledgment = send(event.envelope())
 			except JobTimeoutException:

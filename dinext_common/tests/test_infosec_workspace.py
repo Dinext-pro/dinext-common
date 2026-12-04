@@ -1,4 +1,4 @@
-"""Permission and migration contracts for the Information Security workspace."""
+"""Permission and provisioning contracts for the Information Security workspace."""
 
 import csv
 import json
@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
+from uuid import uuid4
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -134,168 +135,57 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 		self.assertIn("generation=closed-generation", status)
 		self.assertIn("cursor=next", status)
 
-	def test_journals_offer_context_only_for_enriched_events(self):
+	def test_both_journals_offer_context_without_exposing_it_in_rows(self):
 		context = {
+			"result_code": "success",
 			"subject_id": "00000000-0000-4000-8000-000000000001",
 			"target_id": "00000000-0000-4000-8000-000000000002",
 			"trace_id": "0123456789abcdef0123456789abcdef",
 			"gateway_request_id": "synthetic-gateway-request",
 		}
 		enriched = {"event_id": "current", "details": {}, "context": context}
-		legacy = {"event_id": "legacy", "details": {}}
+		minimal = {"event_id": "minimal", "details": {}, "context": {"result_code": "denied"}}
 		for stream in workspace.REPORTS:
 			with (
 				self.subTest(stream=stream),
 				patch.object(workspace, "can", return_value=False),
 				patch.object(workspace, "_", str),
-				patch.object(workspace, "read_audit_events", return_value={"rows": [enriched, legacy], "next_cursor": None}) as read,
+				patch.object(workspace, "read_audit_events", return_value={"rows": [enriched, minimal], "next_cursor": None}) as read,
 			):
 				columns, rows, _ = workspace.execute_journal(stream)
 				self.assertIn("has_investigation_context", {column["fieldname"] for column in columns})
 				self.assertIs(rows[0]["has_investigation_context"], True)
 				self.assertNotIn("context", rows[0])
-				self.assertNotIn("has_investigation_context", rows[1])
+				self.assertIs(rows[1]["has_investigation_context"], True)
 				read.assert_called_once_with(stream, {}, None)
 
 
-class TestInformationSecurityCatalogMigration(FrappeTestCase):
-	def test_upgrade_refreshes_only_previous_default_descriptions(self):
-		from dinext_common.patches.v1_0 import refresh_information_security_card_descriptions
+	def test_standard_provisioning_registers_current_card_roles_descriptions_and_icons(self):
+		from dinext_common.infosec import integration, settings
+		from dinext_common.infosec import deletion, journal
 
-		name = "Security Card Copy Acceptance"
-		previous_rows = (
-			(
-				"Report", "Application Audit Journal",
-				"Investigate application activity and access decisions.", "dinext_common",
-			),
-			("DocType", "User", None, "dinext_common"),
-			("DocType", "User Permission", "", "dinext_common"),
-			("DocType", "Role", "Site role guidance", "dinext_common"),
-			("DocType", "Role Profile", "", "custom_app"),
-			("Report", "Administrative Audit Journal", "", "dinext_common"),
-			("DocType", "Note", "Site card", "dinext_common"),
-		)
-		catalog = frappe.get_doc({
-			"doctype": "Dinext Workspace Settings",
-			"settings_name": name,
-			"items": [
-				{
-					"section": "Site records",
-					"element_type": element,
-					"target": target,
-					"label": f"Site label for {target}",
-					"description": description,
-					"enabled": 0,
-					"source_app": source,
-				}
-				for element, target, description, source in previous_rows
-			],
-		}).insert(ignore_permissions=True)
-		defaults = {
-			(element, target): description for _, element, target, _, description, _, _ in workspace.CARDS
-		}
-		before = [(row.name, row.label, row.enabled, row.description) for row in catalog.reload().items]
-
-		with patch.object(workspace, "WORKSPACE", name):
-			for _ in range(2):
-				refresh_information_security_card_descriptions.execute()
-				after = [(row.name, row.label, row.enabled, row.description) for row in catalog.reload().items]
-				self.assertEqual([row[:3] for row in after], [row[:3] for row in before])
-				self.assertEqual([row[3] for row in after[:3]], [
-					defaults[element, target] for element, target, _, _ in previous_rows[:3]
-				])
-				self.assertEqual(after[3:], before[3:])
-
-	def test_provision_missing_workspace_without_replacing_existing_layout(self):
-		name = "Security Workspace Acceptance"
-		with patch.object(workspace, "WORKSPACE", name):
-			self.assertFalse(frappe.db.exists("Workspace", name))
-			workspace._ensure_workspace_document()
-			page = frappe.get_doc("Workspace", name)
-			self.assertEqual({row.role for row in page.roles}, set(workspace.WORKSPACE_ROLES))
-			self.assertEqual(page.custom_blocks[0].custom_block_name, workspace.HUB_BLOCK)
-			self.assertEqual(page.icon, "es-line-lock")
-			frappe.db.set_value("Workspace", name, "content", "[]")
-			workspace._ensure_workspace_document()
-			self.assertEqual(frappe.db.get_value("Workspace", name, "content"), "[]")
-
-	def test_upgrade_refreshes_only_previous_default_icons(self):
-		from dinext_common.patches.v1_0 import use_theme_aware_information_security_icons
-
-		name = "Security Icon Acceptance"
-		with patch.object(workspace, "WORKSPACE", name):
-			workspace._ensure_workspace_document()
-			frappe.db.set_value("Workspace", name, "icon", "lock")
-			catalog = frappe.get_doc({
-				"doctype": "Dinext Workspace Settings",
-				"settings_name": name,
-				"items": [
-					{
-						"section": "Storage and Delivery",
-						"element_type": "Page",
-						"target": target,
-						"label": target,
-						"icon": icon,
-						"source_app": "dinext_common",
-					}
-					for target, icon in (("audit-export", "download"), ("audit-rotation", "file"))
-				],
-			}).insert(ignore_permissions=True)
-
-			use_theme_aware_information_security_icons.execute()
-			self.assertEqual(frappe.db.get_value("Workspace", name, "icon"), "es-line-lock")
-			self.assertEqual([row.icon for row in catalog.reload().items], ["es-line-download", "file"])
-
-			frappe.db.set_value("Workspace", name, "icon", "share")
-			use_theme_aware_information_security_icons.execute()
-			self.assertEqual(frappe.db.get_value("Workspace", name, "icon"), "share")
-			self.assertEqual([row.icon for row in catalog.reload().items], ["es-line-download", "file"])
-
-	def test_role_upgrade_preserves_narrow_assignments_and_custom_card_restrictions(self):
-		from dinext_common.infosec import settings
-		from dinext_common.patches.v1_0 import consolidate_information_security_roles
-
-		name = "Security Role Acceptance"
-		legacy = {action: f"{name} {action}" for action in settings.LEGACY_ACTION_ROLES}
-		for role in legacy.values():
-			frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(ignore_permissions=True)
-		profile = frappe.get_doc({
-			"doctype": "Role Profile",
-			"role_profile": name,
-			"roles": [{"role": legacy["application"]}],
-		}).insert(ignore_permissions=True)
-		reports = {"application": f"{name} Application", "administrative": f"{name} Administrative"}
-		catalog = frappe.get_doc({
-			"doctype": "Dinext Workspace Settings",
-			"settings_name": name,
-			"roles": [{"role": role} for role in (*legacy.values(), "System Manager")],
-			"items": [
-				{
-					"section": "Audit Journals", "element_type": "Report", "target": target, "label": target,
-					"source_app": "dinext_common", "required_role": role,
-				}
-				for target, role in (
-					(reports["application"], legacy["application"]),
-					(reports["administrative"], "Workspace Manager"),
-				)
-			],
-		}).insert(ignore_permissions=True)
 		with (
-			patch.object(workspace, "WORKSPACE", name),
-			patch.object(workspace, "REPORTS", reports),
-			patch.object(settings, "LEGACY_ACTION_ROLES", legacy),
+			patch.object(deletion, "ensure_session_index"),
+			patch.object(journal, "ensure_storage"),
+			patch.object(settings, "ensure_roles") as roles,
+			patch.object(workspace, "ensure_roles"),
+			patch.object(workspace, "_ensure_hub_block"),
+			patch.object(workspace, "_ensure_workspace_document"),
+			patch.object(workspace, "register_hub_sections"),
+			patch.object(workspace, "register_hub_items") as register,
+			patch.object(frappe, "db", SimpleNamespace(exists=lambda *args: True)),
 		):
-			for _ in range(2):
-				consolidate_information_security_roles.execute()
-				self.assertEqual(
-					{row.role for row in catalog.reload().roles},
-					{legacy["application"], settings.AUDITOR_ROLE, "System Manager"},
-				)
-				self.assertEqual([row.required_role for row in catalog.items], [None, "Workspace Manager"])
-				self.assertEqual([row.role for row in profile.reload().roles], [legacy["application"]])
-				self.assertTrue(frappe.db.exists("Role", legacy["application"]))
-				self.assertFalse(frappe.db.exists("Role", legacy["administrative"]))
+			integration.provision()
+		roles.assert_called_once_with()
+		registered = {(row["element_type"], row["target"]): row for row in register.call_args.args[0]}
+		for _, element, target, _, description, icon, action in workspace.CARDS:
+			with self.subTest(target=target):
+				row = registered[element, target]
+				self.assertEqual(row["required_role"], settings.ACTION_ROLES.get(action))
+				self.assertEqual((row["description"], row["icon"]), (description, icon))
 
+
+class TestInformationSecurityCatalogProvision(FrappeTestCase):
 	def test_raw_storage_and_prepared_results_deny_native_access(self):
 		from dinext_common.infosec import journal
 
@@ -309,23 +199,53 @@ class TestInformationSecurityCatalogMigration(FrappeTestCase):
 		self.assertFalse(cached.has_permission("read", user="Guest"))
 
 	def test_default_catalog_registration_preserves_site_customizations(self):
-		workspace.ensure_workspace()
-		catalog = frappe.get_doc("Dinext Workspace Settings", workspace.WORKSPACE)
-		card = next(row for row in catalog.items if row.target == "Application Audit Journal")
-		card.enabled = 0
-		card.label = "Site audit report"
-		card.section = "Site records"
-		card.required_role = "Workspace Manager"
-		catalog.save(ignore_permissions=True)
-		for _ in range(2):
-			workspace.ensure_workspace()
-		catalog.reload()
-		cards = [row for row in catalog.items if row.target == "Application Audit Journal"]
-		self.assertEqual(len(cards), 1)
-		self.assertEqual(
-			(cards[0].enabled, cards[0].label, cards[0].section, cards[0].required_role),
-			(0, "Site audit report", "Site records", "Workspace Manager"),
-		)
+		from dinext_common.infosec import integration, settings
+
+		name = f"Security Provisioning {uuid4().hex[:8]}"
+		with patch.object(workspace, "WORKSPACE", name):
+			self.assertFalse(frappe.db.exists("Workspace", name))
+			integration.provision()
+			page = frappe.get_doc("Workspace", name)
+			self.assertEqual({row.role for row in page.roles}, set(workspace.WORKSPACE_ROLES))
+			self.assertEqual(page.custom_blocks[0].custom_block_name, workspace.HUB_BLOCK)
+			self.assertEqual(page.icon, "es-line-lock")
+
+			catalog = frappe.get_doc("Dinext Workspace Settings", name)
+			self.assertEqual({row.role for row in catalog.roles}, set(workspace.WORKSPACE_ROLES))
+			cards = {(row.element_type, row.target): row for row in catalog.items}
+			self.assertEqual(len(catalog.items), len(workspace.CARDS))
+			for _, element, target, _, description, icon, action in workspace.CARDS:
+				with self.subTest(target=target):
+					row = cards[element, target]
+					self.assertEqual(row.required_role or None, settings.ACTION_ROLES.get(action))
+					self.assertEqual((row.description, row.icon), (description, icon))
+
+			card = cards["Report", "Application Audit Journal"]
+			card.enabled = 0
+			card.label = "Site audit report"
+			card.description = "Site description"
+			card.icon = ""
+			card.section = "Site records"
+			card.required_role = "Workspace Manager"
+			catalog.set("roles", [{"role": "Workspace Manager"}])
+			catalog.save(ignore_permissions=True)
+
+			frappe.db.set_value("Workspace", name, {"content": "[]", "icon": "share"})
+			for _ in range(2):
+				integration.provision()
+
+			page.reload()
+			self.assertEqual((page.content, page.icon), ("[]", "share"))
+			catalog.reload()
+			self.assertEqual([row.role for row in catalog.roles], ["Workspace Manager"])
+			self.assertEqual(len(catalog.items), len(workspace.CARDS))
+			registered = [row for row in catalog.items if row.target == card.target]
+			self.assertEqual([row.name for row in registered], [card.name])
+			self.assertEqual(
+				(registered[0].enabled, registered[0].label, registered[0].section,
+				registered[0].required_role, registered[0].description, registered[0].icon or ""),
+				(0, "Site audit report", "Site records", "Workspace Manager", "Site description", ""),
+			)
 
 
 class TestAuditReportDelivery(LocalContextTestCase):

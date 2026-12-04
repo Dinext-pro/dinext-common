@@ -26,16 +26,9 @@ ACTION_ROLES = {
 	"policy": POLICY_ROLE, "rotation": ARCHIVE_ROLE, "export": EXPORT_ROLE,
 }
 ROLES = (AUDITOR_ROLE, POLICY_ROLE, ARCHIVE_ROLE, EXPORT_ROLE)
-LEGACY_ACTION_ROLES = {
-	"workspace": "Information Security User",
-	"application": "Information Security Audit Reader",
-	"administrative": "Information Security Admin Audit Reader",
-	"snapshot": "Information Security Snapshot Reader",
-}
-WORKSPACE_ACCESS_ROLES = (*ROLES, *LEGACY_ACTION_ROLES.values())
 SCOPE_TARGETS = frozenset({"DocType", "Page", "Report"})
 SCOPE_OPERATIONS = frozenset({
-	"read", "list", "write", "create", "delete", "execute", "print", "export", "download", "page", "report",
+	"read", "list", "write", "create", "delete", "execute", "print", "export", "download",
 })
 _SCOPE_REPORT_FIELDS = ["name", "report_type", "ref_doctype", "reference_report", "disabled"]
 ADAPTER_FIELDS = {"archive": "archive_adapter", "collector": "collector_adapter", "integrity": "integrity_adapter"}
@@ -94,19 +87,13 @@ def current_roles(user=None):
 def can(action, user=None):
 	roles = _roles(user)
 	if action == "workspace":
-		return not roles.isdisjoint(WORKSPACE_ACCESS_ROLES)
-	return ACTION_ROLES.get(action) in roles or LEGACY_ACTION_ROLES.get(action) in roles
+		return not roles.isdisjoint(ROLES)
+	return ACTION_ROLES.get(action) in roles
 
 
 def _target_application(target_kind, target_type):
 	module = frappe.get_cached_value(target_kind, target_type, "module")
 	return frappe.get_cached_value("Module Def", module, "app_name") if module else None
-
-
-def _scope_operation(target_kind, operation):
-	if target_kind != "DocType" and operation == target_kind.lower():
-		return "read"
-	return operation
 
 
 def matches_scope(target_kind, target_type, target_name, operation, *, user=None):
@@ -115,15 +102,12 @@ def matches_scope(target_kind, target_type, target_name, operation, *, user=None
 	policy = get_settings()
 	if not cint(policy.enabled):
 		return False
-	if target_kind != "DocType":
-		target_name = target_type
-	operation = _scope_operation(target_kind, operation)
 	roles = None
 	for rule in policy.scope:
 		if (
 			rule.target_kind != target_kind or (rule.target_type and rule.target_type != target_type)
-			or (rule.target_name and rule.target_name != target_name)
-			or (rule.operation and _scope_operation(target_kind, rule.operation) != operation)
+			or (rule.target_name and (target_kind != "DocType" or rule.target_name != target_name))
+			or (rule.operation and rule.operation != operation)
 		):
 			continue
 		application = getattr(rule, "application", None)
@@ -326,9 +310,7 @@ def _validate_scope(doc):
 		rule.application = value_text(rule.application)
 		target = rule.target_type
 		if rule.target_kind != "DocType" and rule.target_name:
-			if target and target != rule.target_name:
-				raise frappe.ValidationError(_("Target Type and Target Name must match for a page or report."))
-			target = rule.target_name
+			raise frappe.ValidationError(_("Target Name is only available for DocType rules."))
 		if not target and not rule.application:
 			raise frappe.ValidationError(_("Select an application or an audit scope target."))
 		if rule.application and rule.application not in frappe.get_installed_apps():

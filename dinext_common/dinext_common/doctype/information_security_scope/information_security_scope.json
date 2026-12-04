@@ -34,7 +34,7 @@
   {
    "fieldname": "target_name",
    "fieldtype": "Data",
-   "depends_on": "eval:doc.target_kind === 'DocType' || doc.target_name",
+   "depends_on": "eval:doc.target_kind === 'DocType'",
    "label": "Target Name",
    "in_list_view": 1
   },
@@ -42,7 +42,7 @@
    "fieldname": "operation",
    "fieldtype": "Select",
    "label": "Operation",
-   "options": "\nread\nlist\nwrite\ncreate\ndelete\nexecute\nprint\nexport\ndownload\npage\nreport",
+   "options": "\nread\nlist\nwrite\ncreate\ndelete\nexecute\nprint\nexport\ndownload",
    "in_list_view": 1
   },
   {

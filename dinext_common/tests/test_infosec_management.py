@@ -34,15 +34,16 @@ class TestAuditPermissions(AuditTestCase):
 			with self.subTest(role=role), patch.object(settings, "_roles", return_value={role}):
 				self.assertEqual({action for action in ("workspace", *settings.ACTION_ROLES) if settings.can(action)}, actions)
 
-	def test_legacy_roles_keep_only_their_original_grants(self):
+	def test_prerelease_roles_grant_no_audit_actions(self):
 		from dinext_common.infosec import settings
 
-		for action, role in settings.LEGACY_ACTION_ROLES.items():
+		roles = (
+			"Information Security User", "Information Security Audit Reader",
+			"Information Security Admin Audit Reader", "Information Security Snapshot Reader",
+		)
+		for role in roles:
 			with self.subTest(role=role), patch.object(settings, "_roles", return_value={role}):
-				self.assertEqual(
-					{candidate for candidate in ("workspace", *settings.ACTION_ROLES) if settings.can(candidate)},
-					{"workspace", action},
-				)
+				self.assertFalse(any(settings.can(action) for action in ("workspace", *settings.ACTION_ROLES)))
 
 	def test_scope_matches_document_name_operation_and_role(self):
 		from dinext_common.infosec import settings
@@ -75,17 +76,31 @@ class TestAuditPermissions(AuditTestCase):
 			("Report", "Synthetic Report", "frappe.desk.query_report.run", "report_name"),
 		):
 			target = request_target(f"/api/method/{method}", "POST", {parameter: name})
-			for target_type, target_name, operation in (
-				(name, None, "read"), (name, name, kind.lower()), (None, name, kind.lower()),
-			):
-				with self.subTest(kind=kind, target_type=target_type, target_name=target_name, operation=operation):
-					policy = SimpleNamespace(enabled=1, scope=[SimpleNamespace(
-						target_kind=kind, target_type=target_type, target_name=target_name, operation=operation, role=None,
-					)])
-					with patch.object(settings, "get_settings", return_value=policy):
-						self.assertTrue(settings.matches_scope(target.kind, target.type, target.name, target.operation))
-						self.assertFalse(settings.matches_scope(kind, "Another", None, "read"))
-						self.assertFalse(settings.matches_scope(kind, name, None, "export"))
+			rule = SimpleNamespace(target_kind=kind, target_type=name, target_name=None, operation="read", role=None)
+			policy = SimpleNamespace(enabled=1, scope=[rule])
+			with self.subTest(kind=kind), patch.object(settings, "get_settings", return_value=policy):
+				self.assertTrue(settings.matches_scope(target.kind, target.type, target.name, target.operation))
+				self.assertFalse(settings.matches_scope(kind, "Another", None, "read"))
+				self.assertFalse(settings.matches_scope(kind, name, None, "export"))
+				self.assertFalse(settings.matches_scope(kind, name, name, kind.lower()))
+				rule.operation = kind.lower()
+				self.assertFalse(settings.matches_scope(kind, name, name, "read"))
+				rule.operation = "read"
+				rule.target_name = name
+				self.assertFalse(settings.matches_scope(kind, name, name, "read"))
+
+	def test_application_scoped_page_rule_matches_only_its_application(self):
+		from dinext_common.infosec import settings
+
+		rule = SimpleNamespace(target_kind="Page", target_type=None, target_name=None, operation="read",
+			role=None, application="synthetic")
+		policy = SimpleNamespace(enabled=1, scope=[rule])
+		with (
+			patch.object(settings, "get_settings", return_value=policy),
+			patch.object(settings, "_target_application", side_effect=lambda kind, target: target.split("-")[0]),
+		):
+			self.assertTrue(settings.matches_scope("Page", "synthetic-page", None, "read"))
+			self.assertFalse(settings.matches_scope("Page", "other-page", None, "read"))
 
 	def test_scope_accepts_native_automatic_roles_without_granting_audit_actions(self):
 		from dinext_common.infosec import settings
@@ -110,18 +125,21 @@ class TestAuditPermissions(AuditTestCase):
 			self.assertFalse(settings.can("workspace", "desk@example.invalid"))
 			self.assertFalse(settings.can("policy", "desk@example.invalid"))
 
-	def test_scope_accepts_an_existing_report_named_in_the_legacy_field(self):
+	def test_scope_rejects_noncanonical_page_and_report_fields(self):
 		from dinext_common.infosec import settings
 
-		rule = SimpleNamespace(
-			target_kind="Report", application=None, target_type=None, target_name="Synthetic Report",
-			operation="report", role=None,
-		)
-		with patch.object(frappe, "db", SimpleNamespace(exists=lambda kind, name: (kind, name) == ("Report", "Synthetic Report"))):
-			settings._validate_scope(SimpleNamespace(scope=[rule]))
-			rule.target_name = "Missing report"
-			with self.assertRaises(frappe.ValidationError):
+		for kind in ("Page", "Report"):
+			rule = SimpleNamespace(target_kind=kind, application=None, target_type="Synthetic",
+				target_name=None, operation="read", role=None)
+			with self.subTest(kind=kind), patch.object(frappe, "db", SimpleNamespace(exists=lambda *args: True)):
 				settings._validate_scope(SimpleNamespace(scope=[rule]))
+				rule.target_name = "Synthetic"
+				with self.subTest(field="target_name"), self.assertRaises(frappe.ValidationError):
+					settings._validate_scope(SimpleNamespace(scope=[rule]))
+				rule.target_name = None
+				rule.operation = kind.lower()
+				with self.subTest(field="operation"), self.assertRaises(frappe.ValidationError):
+					settings._validate_scope(SimpleNamespace(scope=[rule]))
 
 	def test_scope_metadata_is_unavailable_without_policy_role_and_settings_write(self):
 		from dinext_common.infosec import settings

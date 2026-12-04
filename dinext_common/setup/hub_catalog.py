@@ -59,12 +59,13 @@ def register_hub_items(
 	*,
 	source_app: str | None = None,
 	settings_name: str = DINEXT_HUB_SETTINGS,
+	backfill_icons: bool = True,
 ) -> None:
 	"""Append missing hub cards into a named Dinext Workspace Settings record.
 
 	Match key is ``(element_type, target)`` within that record. Existing rows keep
 	admin edits (label, description, icon, section, enabled, required_role). Empty
-	icons on existing rows are backfilled from the registration payload when provided.
+	icons on existing rows are backfilled when requested and defaults are provided.
 	"""
 	settings = ensure_workspace_settings(settings_name)
 	if settings is None:
@@ -82,7 +83,7 @@ def register_hub_items(
 		key = (element_type, target)
 		if key in existing:
 			row = existing[key]
-			if not row.icon and raw.get("icon"):
+			if backfill_icons and not row.icon and raw.get("icon"):
 				row.icon = raw["icon"]
 				changed = True
 			if source_app and not getattr(row, "source_app", None):

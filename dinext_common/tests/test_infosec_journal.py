@@ -76,6 +76,11 @@ class TestAuditReserve(AuditTestCase):
 		session.start()
 		self.addCleanup(session.stop)
 
+		if not getattr(frappe.local, "site", None):
+			site = _patch_local("site", "reserve.example.invalid")
+			site.start()
+			self.addCleanup(site.stop)
+
 	def test_configured_reserve_is_per_site_even_for_identical_event_ids(self):
 		from dinext_common.infosec import recorder
 
@@ -106,7 +111,7 @@ class TestAuditReserve(AuditTestCase):
 				self.assertEqual(recorder.reserve_event(first.event_id), first)
 			self.assertEqual(list(Path(directory).glob("*.json")), [])
 
-	def test_legacy_reserve_replays_only_entries_for_the_current_site(self):
+	def test_configured_reserve_ignores_the_unscoped_directory(self):
 		from dinext_common.infosec import recorder
 
 		with (
@@ -115,28 +120,30 @@ class TestAuditReserve(AuditTestCase):
 			_patch_local("site", "current.example.invalid"),
 			patch.object(recorder, "_write_independently") as recovered,
 		):
-			own = recorder.make_event("object.access", "denied", actor="Guest")
-			new = recorder.make_event("object.access", "denied", actor="Guest", external_id="legacy-shared-id")
-			foreign = replace(new, site="foreign.example.invalid", instance_id="foreign.example.invalid")
-			unattributed = replace(own, site=None, event_id="b" * 32)
-			for event in (own, foreign, unattributed):
-				entry = Path(directory) / f"{event.event_id}.json"
-				entry.write_text(recorder.packed(event.envelope()), encoding="utf-8")
-			self.assertEqual(recorder.reserve_event(own.event_id), own)
-			self.assertIsNone(recorder.reserve_event(foreign.event_id))
-			self.assertIsNone(recorder.reserve_event(unattributed.event_id))
-			with patch.object(recorder, "_write_independently", side_effect=OSError):
-				recorder.record_observation(new, force=True)
-			self.assertEqual(recorder.reserve_event(foreign.event_id), new)
-			self.assertEqual(recorder.replay_reserve(), 2)
-			self.assertEqual([call.args[0] for call in recovered.call_args_list], [new, own])
-			self.assertEqual({entry.stem for entry in Path(directory).glob("*.json")}, {
-				foreign.event_id, unattributed.event_id,
-			})
-			self.assertEqual(
-				(Path(directory) / f"{foreign.event_id}.json").read_text(encoding="utf-8"),
-				recorder.packed(foreign.envelope()),
-			)
+			event = recorder.make_event("object.access", "denied", actor="Guest")
+			entry = Path(directory) / f"{event.event_id}.json"
+			envelope = recorder.packed(event.envelope())
+			entry.write_text(envelope, encoding="utf-8")
+			self.assertIsNone(recorder.reserve_event(event.event_id))
+			self.assertEqual(recorder.replay_reserve(), 0)
+			recovered.assert_not_called()
+			self.assertEqual(entry.read_text(encoding="utf-8"), envelope)
+
+	def test_reserve_syncs_new_base_and_scoped_directories(self):
+		from dinext_common.infosec import recorder
+
+		with (
+			tempfile.TemporaryDirectory() as directory,
+			_patch_local("conf", frappe._dict(information_security_spool_path=str(Path(directory) / "reserve"))),
+			_patch_local("site", "current.example.invalid"),
+			patch.object(recorder, "_write_independently", side_effect=OSError),
+			patch.object(recorder, "_fsync_directory", wraps=recorder._fsync_directory) as fsync,
+		):
+			event = recorder.make_event("object.access", "denied", actor="Guest")
+			recorder.record_observation(event, force=True)
+			path = recorder._spool_path()
+			self.assertEqual([call.args[0] for call in fsync.call_args_list], [path, path.parent, path.parent.parent])
+			self.assertEqual(recorder.reserve_event(event.event_id), event)
 
 	def test_replay_recovers_a_limited_batch_past_invalid_and_conflicting_entries(self):
 		from dinext_common.infosec import recorder
@@ -215,11 +222,68 @@ class TestAuditReserve(AuditTestCase):
 					self.assertEqual(recorder.replay_reserve(), 0)
 				self.assertEqual([saved.event_id for saved in replayed], [event.event_id])
 
+	def test_database_outage_cannot_confirm_unstored_retry_evidence(self):
+		from dinext_common.infosec import recorder
+
+		first = recorder.make_event("output.printed", "success", actor="Guest", external_id="reserve-evidence")
+		with (
+			tempfile.TemporaryDirectory() as directory,
+			patch.object(recorder, "_spool_path", return_value=Path(directory) / "audit"),
+			patch.object(recorder, "_write_independently", side_effect=ConnectionError),
+		):
+			self.assertEqual(recorder.record_observation(first, force=True), first.event_id)
+			reserve = recorder._spool_path() / f"{first.event_id}.json"
+			original = reserve.read_bytes()
+			for identity in ("a" * 64, "a" * 64, "b" * 64):
+				with self.subTest(identity=identity):
+					retry = replace(first, context=first.context | {"target_id": identity})
+					with self.assertRaises(recorder.AuditUnavailable) as unavailable:
+						recorder.record_observation(retry, force=True)
+					self.assertEqual(unavailable.exception.http_status_code, 503)
+					self.assertEqual(reserve.read_bytes(), original)
+			self.assertEqual(recorder.record_observation(first, force=True), first.event_id)
+
+	def test_atomic_reserve_race_cannot_confirm_evidence_absent_from_the_winning_file(self):
+		from dinext_common.infosec import recorder
+
+		first = recorder.make_event("output.printed", "success", actor="Guest", external_id="reserve-evidence-race")
+		enriched = replace(first, context=first.context | {"target_id": "a" * 64})
+		conflict = replace(first, context=first.context | {"target_id": "b" * 64})
+		for winner, contender, error in (
+			(first, enriched, recorder.AuditUnavailable),
+			(enriched, enriched, None),
+			(enriched, first, None),
+			(enriched, conflict, recorder.AuditConflict),
+		):
+			with (
+				self.subTest(winner=winner.context, contender=contender.context),
+				tempfile.TemporaryDirectory() as directory,
+				patch.object(recorder, "_spool_path", return_value=Path(directory) / "audit"),
+				patch.object(recorder, "_write_independently", side_effect=ConnectionError),
+			):
+				winning_bytes = recorder.packed(winner.envelope()).encode()
+
+				def create_competing_file(staged, destination):
+					with destination.open("xb") as existing:
+						existing.write(winning_bytes)
+					raise FileExistsError
+
+				with patch.object(recorder.os, "link", side_effect=create_competing_file):
+					if error:
+						with self.assertRaises(error):
+							recorder.record_observation(contender, force=True)
+					else:
+						self.assertEqual(recorder.record_observation(contender, force=True), winner.event_id)
+				reserve = recorder._spool_path() / f"{winner.event_id}.json"
+				self.assertEqual(reserve.read_bytes(), winning_bytes)
+				self.assertEqual(list(reserve.parent.iterdir()), [reserve])
+
 	def test_conflicting_reserve_retry_and_both_paths_unavailable(self):
 		from dinext_common.infosec import recorder
 
-		first = recorder.make_event("object.access", "denied", actor="Guest", external_id="observation-2")
-		conflict = recorder.make_event("object.access", "success", actor="Guest", external_id="observation-2")
+		first = recorder.make_event("object.access", "denied", actor="Guest", external_id="observation-2",
+			context={"target_id": "a" * 64})
+		conflict = replace(first, context=first.context | {"target_id": "b" * 64})
 		with tempfile.TemporaryDirectory() as directory:
 			with patch.object(recorder, "_spool_path", return_value=Path(directory) / "audit"):
 				with patch.object(recorder, "_write_independently", side_effect=OSError):
@@ -237,6 +301,13 @@ class TestAuditReserve(AuditTestCase):
 
 
 class TestAuditLookup(AuditTestCase):
+	def setUp(self):
+		super().setUp()
+		if not getattr(frappe.local, "site", None):
+			site = _patch_local("site", "lookup.example.invalid")
+			site.start()
+			self.addCleanup(site.stop)
+
 	def test_committed_delivery_is_returned_by_database_lookup(self):
 		from dinext_common.infosec import journal, recorder
 

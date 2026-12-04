@@ -17,8 +17,12 @@ SOURCES = frozenset({"application", "desk", "rest", "auth", "directory", "system
 SOURCE_ID = re.compile(r"[a-z][a-z0-9_-]{0,47}\Z")
 CLIENT_KIND = re.compile(r"client\.[a-z][a-z0-9_-]{0,47}(?:\.[a-z][a-z0-9_-]{0,47})?\Z")
 EVENT_ID = re.compile(r"[a-f0-9]{32}(?:[a-f0-9]{32})?\Z")
-LEGACY_SCHEMA_VERSION = 1
 SCHEMA_VERSION = 2
+
+# Resolution may fail during one attempt, so compare these fields only when both know them.
+_RETRY_IDENTITY_FIELDS = (
+	"subject_id", "initiator_id", "effective_user_id", "reporter_id", "target_kind", "target_id", "export",
+)
 
 ADMIN_DETAILS = frozenset({"operation", "changes", "mechanism", "initiator", "session_count"})
 EVENTS = {
@@ -227,6 +231,8 @@ class AuditEvent:
 	stream: str
 	source: str
 	details: dict
+	schema_version: int
+	context: dict
 	target_type: str | None = None
 	target_name: str | None = None
 	external_id: str | None = None
@@ -238,11 +244,9 @@ class AuditEvent:
 	node: str | None = None
 	app_version: str | None = None
 	occurrence_supplied: bool = False
-	schema_version: int = LEGACY_SCHEMA_VERSION
-	context: dict | None = None
 
 	def envelope(self):
-		payload = {
+		return {
 			"event_id": self.event_id, "occurred_at": self.occurred_at.isoformat(), "actor": self.actor,
 			"kind": self.kind, "outcome": self.outcome, "stream": self.stream, "source": self.source,
 			"received_at": self.received_at.isoformat(), "site": self.site, "instance_id": self.instance_id,
@@ -250,19 +254,18 @@ class AuditEvent:
 			"target_type": self.target_type, "target_name": self.target_name,
 			"external_id": self.external_id, "session_id": self.session_id, "request_id": self.request_id,
 			"workstation_id": self.workstation_id, "occurrence_supplied": self.occurrence_supplied,
-			"schema_version": self.schema_version,
+			"schema_version": self.schema_version, "context": self.context,
 		}
-		if self.schema_version == SCHEMA_VERSION:
-			payload["context"] = self.context
-		return payload
+
+	@property
+	def retry_identity(self):
+		return {field: digest(self.context[field]) for field in _RETRY_IDENTITY_FIELDS if field in self.context}
 
 	@property
 	def fingerprint(self):
 		envelope = self.envelope()
 		if self.external_id:
-			# Preserve the fingerprints of external submissions accepted before context was added.
-			envelope["schema_version"] = LEGACY_SCHEMA_VERSION
-			envelope.pop("context", None)
+			del envelope["context"]
 			for field in ("request_id", "received_at", "node", "app_version"):
 				del envelope[field]
 			if not self.occurrence_supplied:
@@ -270,12 +273,24 @@ class AuditEvent:
 		return digest(envelope)
 
 
+def retry_evidence(event, fingerprint, known):
+	current = event.retry_identity if event.external_id else {}
+	if fingerprint != event.fingerprint or any(known[field] != current[field] for field in known.keys() & current.keys()):
+		raise AuditConflict(_("Conflicting audit event identifier."))
+	return known | current
+
+
+def validate_event_context(schema_version, context):
+	if type(schema_version) is not int or schema_version != SCHEMA_VERSION:
+		raise frappe.ValidationError(_("Invalid audit event."))
+	return validate_context(context)
+
+
 def validate(event, *, replay=False):
 	if (
-		not isinstance(event, AuditEvent) or type(event.schema_version) is not int
-		or event.schema_version not in {LEGACY_SCHEMA_VERSION, SCHEMA_VERSION}
-		or not isinstance(event.event_id, str) or not EVENT_ID.fullmatch(event.event_id)
+		not isinstance(event, AuditEvent) or not isinstance(event.event_id, str) or not EVENT_ID.fullmatch(event.event_id)
 		or not isinstance(event.outcome, str) or event.outcome not in OUTCOMES or event.stream not in STREAMS
+		or type(event.occurrence_supplied) is not bool
 	):
 		raise frappe.ValidationError(_("Invalid audit event."))
 	if not isinstance(event.source, str) or (event.source not in SOURCES and not (
@@ -289,10 +304,7 @@ def validate(event, *, replay=False):
 		raise frappe.ValidationError(_("Invalid audit identifier."))
 	if event.details != clean_details(event.details, allowed):
 		raise frappe.ValidationError(_("Invalid audit event details."))
-	if event.schema_version == SCHEMA_VERSION:
-		validate_context(event.context)
-	elif event.context is not None:
-		raise frappe.ValidationError(_("Invalid audit investigation context."))
+	validate_event_context(event.schema_version, event.context)
 	for field in ("actor", "target_type", "target_name", "external_id", "session_id", "request_id", "workstation_id",
 		"site", "instance_id", "node", "app_version",
 	):

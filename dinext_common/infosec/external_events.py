@@ -8,7 +8,7 @@ import frappe
 from frappe import _
 
 from dinext_common.infosec.access_events import selector
-from dinext_common.infosec.events import SCHEMA_VERSION
+from dinext_common.infosec.events import validate_event_context
 from dinext_common.infosec.journal import get_event
 from dinext_common.infosec.recorder import make_event, record_observation
 from dinext_common.infosec.settings import get_external_source
@@ -32,8 +32,8 @@ def confirmation_fields(kind, delivery):
 
 
 def _confirmation_context(delivery):
-	stored = delivery.get("context") if delivery.get("schema_version") == SCHEMA_VERSION else None
-	return {"subject_type": "unknown", **{key: stored[key] for key in _DELIVERY_IDENTITY if stored and key in stored}}
+	stored = validate_event_context(delivery.get("schema_version"), delivery.get("context"))
+	return {key: stored[key] for key in _DELIVERY_IDENTITY if key in stored}
 
 
 def _payload(value):
