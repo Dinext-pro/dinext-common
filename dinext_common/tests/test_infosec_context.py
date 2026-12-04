@@ -252,3 +252,85 @@ class TestInvestigationStorage(AuditTestCase):
 					self.assertEqual(self.journal.get_event(stored.event_id).envelope(), stored.envelope())
 				self.assertEqual(received, [expected])
 				self.assertIsNotNone(frappe.db.get_value(self.journal.INTAKE, stored.event_id, "collected_at"))
+
+	def test_collector_reads_both_statuses_in_order_and_commits_only_matching_receipts(self):
+		from contextlib import nullcontext
+
+		from dinext_common.infosec import recorder, rotation
+
+		events = [recorder.make_event("object.access", "denied", actor="Guest") for _ in range(4)]
+		for index, event in enumerate(events):
+			self.journal.accept(event)
+			frappe.db.set_value(self.journal.INTAKE, event.event_id, "accepted_at", f"1800-01-01 00:00:0{index}")
+		self.journal.publish(events[1], "synthetic-collector-generation", 1)
+		frappe.db.set_value(self.journal.INTAKE, events[0].event_id, "status", "Expired")
+		attempts = []
+
+		def acknowledge(payload):
+			attempts.append(payload["event_id"])
+			return {"event_id": events[1].event_id}
+
+		with (
+			patch.object(self.journal, "independent_transaction", side_effect=nullcontext) as transaction,
+			patch.object(rotation.settings, "adapter", return_value=acknowledge),
+		):
+			self.assertEqual(rotation.collect("synthetic", limit=3), 1)
+
+		self.assertEqual(attempts, [events[1].event_id, events[2].event_id])
+		self.assertEqual(transaction.call_count, 2)
+		self.assertIsNotNone(frappe.db.get_value(self.journal.INTAKE, events[1].event_id, "collected_at"))
+		for event in (events[0], *events[2:]):
+			self.assertIsNone(frappe.db.get_value(self.journal.INTAKE, event.event_id, "collected_at"))
+
+	def test_collector_stops_starting_deliveries_after_the_time_budget(self):
+		from contextlib import nullcontext
+
+		from dinext_common.infosec import recorder, rotation
+
+		events = [recorder.make_event("object.access", "denied", actor="Guest") for _ in range(2)]
+		for index, event in enumerate(events):
+			self.journal.accept(event)
+			frappe.db.set_value(self.journal.INTAKE, event.event_id, "accepted_at", f"1800-01-01 00:00:0{index}")
+
+		with (
+			patch.object(rotation, "monotonic", side_effect=[0, 1, 6], create=True),
+			patch.object(self.journal, "independent_transaction", side_effect=nullcontext),
+			patch.object(rotation.settings, "adapter", return_value=lambda payload: {"event_id": payload["event_id"]}),
+		):
+			self.assertEqual(rotation.collect("synthetic", limit=2), 1)
+
+		self.assertIsNotNone(frappe.db.get_value(self.journal.INTAKE, events[0].event_id, "collected_at"))
+		self.assertIsNone(frappe.db.get_value(self.journal.INTAKE, events[1].event_id, "collected_at"))
+
+	def test_collector_sends_an_event_once_when_its_status_changes_between_reads(self):
+		from contextlib import nullcontext
+
+		from dinext_common.infosec import recorder, rotation
+
+		event = recorder.make_event("object.access", "denied", actor="Guest")
+		self.journal.accept(event)
+		frappe.db.set_value(self.journal.INTAKE, event.event_id, "accepted_at", "1800-01-01 00:00:00")
+		native_query = frappe.db.sql
+		published = False
+
+		def publish_between_reads(query, *args, **kwargs):
+			nonlocal published
+			rows = native_query(query, *args, **kwargs)
+			text = str(query).lower()
+			if text.startswith("select") and "accepted_at" in text and "collected_at" in text:
+				rows = [row for row in rows if row.name == event.event_id]
+				if not published:
+					published = True
+					self.journal.publish(event, "synthetic-collector-generation", 1)
+			return rows
+
+		receiver = Mock(side_effect=lambda payload: {"event_id": payload["event_id"]})
+		with (
+			patch.object(self.journal, "independent_transaction", side_effect=nullcontext),
+			patch.object(frappe.db, "sql", side_effect=publish_between_reads),
+			patch.object(rotation.settings, "adapter", return_value=receiver),
+		):
+			self.assertEqual(rotation.collect("synthetic", limit=2), 1)
+
+		self.assertTrue(published)
+		receiver.assert_called_once_with(event.envelope())

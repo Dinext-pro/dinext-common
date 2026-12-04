@@ -409,6 +409,52 @@ class TestAuditMaintenance(AuditTestCase):
 		), "receipt-1")
 
 
+class TestAuditCollectorDispatch(AuditTestCase):
+	def test_maintenance_dispatches_collection_without_waiting_for_the_receiver(self):
+		from dinext_common.infosec import rotation, settings
+
+		for adapter, queue in ((None, None), ("https_collector", None), ("custom", "audit_delivery")):
+			with self.subTest(adapter=adapter, queue=queue):
+				policy = frappe._dict(collector_adapter=adapter)
+				conf = frappe._dict(information_security_collector_queue=queue)
+				with (
+					patch.object(frappe.local, "conf", conf, create=not hasattr(frappe.local, "conf")),
+					patch.object(settings, "get_settings", return_value=policy),
+					patch.object(rotation, "replay_reserve"),
+					patch.object(rotation, "_maintain_stream"),
+					patch.object(rotation, "check_integrity") as integrity,
+					patch.object(rotation, "purge_retained_generations"),
+					patch.object(rotation, "_purge_snapshots"),
+					patch.object(rotation, "collect") as collect,
+					patch.object(frappe, "enqueue") as enqueue,
+				):
+					rotation.maintain_audit()
+				collect.assert_not_called()
+				integrity.assert_called_once()
+				if adapter:
+					enqueue.assert_called_once_with(
+						rotation.collect_configured_events, queue=queue or "long", timeout=20,
+						job_id="information_security.collector", deduplicate=True, enqueue_after_commit=True,
+					)
+				else:
+					enqueue.assert_not_called()
+
+	def test_collector_worker_reloads_the_adapter_setting(self):
+		from dinext_common.infosec import rotation, settings
+
+		for configured in (None, "new-adapter"):
+			with (
+				self.subTest(configured=configured),
+				patch.object(settings, "get_settings", return_value=frappe._dict(collector_adapter=configured)),
+				patch.object(rotation, "collect") as collect,
+			):
+				rotation.collect_configured_events()
+				if configured:
+					collect.assert_called_once_with(configured)
+				else:
+					collect.assert_not_called()
+
+
 class TestAuditMaintenanceSite(unittest.TestCase):
 	def setUp(self):
 		from contextlib import nullcontext

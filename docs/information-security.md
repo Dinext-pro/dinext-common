@@ -63,6 +63,10 @@ Set these deployment options in the site's server configuration before selecting
 
 The collector receives a single JSON schema with `schema_version` set to `2` and investigation fields in `context`. When Dinext sends an earlier audit record, it puts the recorded outcome in `context.result_code` and keeps the original `event_id` for acknowledgment and retry.
 
+Audit maintenance queues delivery on Frappe's `long` queue by default. To dedicate worker capacity to delivery, set `information_security_collector_queue` to a queue registered in the bench's `workers` configuration and give it a separate worker. Keep the application's workers subscribed to their own queues.
+
+Each job can send up to 250 events. It stops starting HTTPS requests after five seconds and has a 20-second worker timeout. Later jobs retry outstanding events with the same `event_id`. The receiver should acknowledge the same ID after it has already stored the event.
+
 | Information | Fields in `context` |
 | --- | --- |
 | Subject and target | `subject_type`, `subject_id`, `target_kind`, `target_id` |

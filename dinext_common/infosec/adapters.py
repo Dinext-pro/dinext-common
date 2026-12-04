@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 from stat import S_ISREG
@@ -76,7 +77,16 @@ def archive_to_directory(manifest, records):
 	return {"count": manifest["count"], "digest": manifest["digest"], "receipt": path.name}
 
 
-def send_to_collector(event):
+@contextmanager
+def collector_transport(handler):
+	if handler is not send_to_collector:
+		yield handler
+		return
+	with requests.Session() as session:
+		yield partial(handler, session=session)
+
+
+def send_to_collector(event, *, session=None):
 	"""Send one event and read the collector's bounded durable receipt."""
 	url = _site_option("information_security_collector_url")
 	parts = urlsplit(url or "")
@@ -86,7 +96,10 @@ def send_to_collector(event):
 	headers = {"Accept": "application/json"}
 	if token:
 		headers["Authorization"] = f"Bearer {token}"
-	with requests.post(url, json=event, headers=headers, timeout=(3, 8), allow_redirects=False, stream=True) as response:
+	client = session if session is not None else requests
+	if session is not None:
+		session.cookies.clear()
+	with client.post(url, json=event, headers=headers, timeout=(3, 8), allow_redirects=False, stream=True) as response:
 		response.raise_for_status()
 		if response.status_code != 200:
 			raise ValueError("Collector did not return an audit receipt")

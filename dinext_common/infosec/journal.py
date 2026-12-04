@@ -194,6 +194,55 @@ def get_event(event_id):
 	return event
 
 
+def pending_collection(limit):
+	"""Read both delivery states before contacting the receiver."""
+	table = DocType(INTAKE)
+	candidates = (
+		frappe.qb.from_(table).select(table.name, table.status, table.stream, table.accepted_at,
+			*(table[field] for field in _EVENT_FIELDS))
+		.where(table.collected_at.isnull()).orderby(table.accepted_at, table.name).limit(limit)
+	)
+	with independent_transaction():
+		waiting = {}
+		for status in ("Pending", "Published"):
+			rows = candidates.where(table.status == status).run(as_dict=True)
+			waiting.update((row.name, row) for row in rows)
+		queue = sorted(waiting.values(),
+			key=lambda row: (row.accepted_at is not None, row.accepted_at, row.name))[:limit]
+		published = {}
+		for stream, doctype in JOURNALS.items():
+			names = [row.name for row in queue if row.status == "Published" and row.stream == stream]
+			if names:
+				rows = frappe.db.get_values(doctype, {"name": ["in", names]}, ["name", *_EVENT_FIELDS],
+					as_dict=True, order_by=None)
+				published.update((row.name, row) for row in rows)
+
+	for candidate in queue:
+		row = candidate if candidate.status == "Pending" else published.get(candidate.name)
+		if row is not None:
+			try:
+				event = _row_event(row, candidate.stream)
+			except (TypeError, ValueError, KeyError, frappe.ValidationError):
+				pass
+			else:
+				yield event
+				continue
+		event = get_event(candidate.name)
+		if event is not None:
+			yield event
+
+
+def mark_collected(event_ids):
+	if not event_ids:
+		return
+	table = DocType(INTAKE)
+	with independent_transaction():
+		(
+			frappe.qb.update(table).set(table.collected_at, _db_time(utc_now()))
+			.where(table.name.isin(event_ids)).where(table.collected_at.isnull()).run()
+		)
+
+
 def open_generation(stream, number, *, now=None):
 	name = f"{stream}-{number:020d}"
 	insert_row(GENERATION, name, {
@@ -204,6 +253,7 @@ def open_generation(stream, number, *, now=None):
 
 
 def ensure_storage():
+	frappe.db.add_index(INTAKE, ["collected_at", "status", "accepted_at", "name"], "audit_intake_collector_index")
 	for stream in STREAMS:
 		name = open_generation(stream, 1)
 		insert_row(STATE, stream, {"generation": name}, once=True)

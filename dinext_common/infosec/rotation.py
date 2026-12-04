@@ -1,16 +1,23 @@
 from dataclasses import replace
 from datetime import timedelta
+from time import monotonic
 from typing import TypedDict
 
 import frappe
 from frappe import _
 from frappe.query_builder import DocType
 from frappe.utils import cint
+from rq.timeouts import JobTimeoutException
 
-from dinext_common.infosec import journal, settings
+from dinext_common.infosec import adapters, journal, settings
 from dinext_common.infosec.context import result_fields
 from dinext_common.infosec.events import LEGACY_SCHEMA_VERSION, SCHEMA_VERSION, STREAMS, digest, utc, utc_now, value_text
 from dinext_common.infosec.recorder import make_event, record_change, replay_reserve
+
+COLLECTOR_BATCH_SIZE = 250
+COLLECTOR_SEND_BUDGET_SECONDS = 5
+COLLECTOR_JOB_TIMEOUT_SECONDS = 20
+COLLECTOR_RECEIPT_BATCH_SIZE = 50
 
 
 class RotationStatus(TypedDict):
@@ -203,34 +210,51 @@ def _archive(stream):
 	return _confirm_archive(generation, manifest, receipt)
 
 
-def collect(adapter_name, *, limit=250):
-	"""Replay collector delivery from local records and verify each acknowledgment."""
-	if not adapter_name:
-		return 0
-	handler = settings.adapter("collector", adapter_name)
-	table = DocType(journal.INTAKE)
-	with journal.independent_transaction():
-		ids = (
-			frappe.qb.from_(table).select(table.name).where(table.status != "Expired")
-			.where(table.collected_at.isnull()).orderby(table.accepted_at, table.name).limit(limit).run(pluck=True)
+def _enqueue_collection(adapter_name):
+	if adapter_name:
+		frappe.enqueue(
+			collect_configured_events,
+			queue=frappe.conf.get("information_security_collector_queue") or "long",
+			timeout=COLLECTOR_JOB_TIMEOUT_SECONDS,
+			job_id="information_security.collector",
+			deduplicate=True,
+			enqueue_after_commit=True,
 		)
+
+
+def collect_configured_events():
+	adapter_name = settings.get_settings().collector_adapter
+	return collect(adapter_name) if adapter_name else 0
+
+
+def collect(adapter_name, *, limit=COLLECTOR_BATCH_SIZE):
+	"""Replay collector delivery from local records and verify each acknowledgment."""
+	if not adapter_name or limit <= 0:
+		return 0
+	deadline = monotonic() + COLLECTOR_SEND_BUDGET_SECONDS
+	handler = settings.adapter("collector", adapter_name)
 	delivered = 0
-	for event_id in ids:
-		event = journal.get_event(event_id)
-		if event is None:
-			continue
-		if event.schema_version == LEGACY_SCHEMA_VERSION:
-			event = replace(event, schema_version=SCHEMA_VERSION, context=result_fields(event.outcome, None))
-		try:
-			acknowledgment = handler(event.envelope())
-		except Exception:
-			break
-		if not isinstance(acknowledgment, dict) or acknowledgment.get("event_id") != event_id:
-			break
-		with journal.independent_transaction():
-			frappe.db.set_value(journal.INTAKE, event_id, "collected_at", journal._db_time(utc_now()),
-				update_modified=False)
-		delivered += 1
+	receipt_ids = []
+	with adapters.collector_transport(handler) as send:
+		for event in journal.pending_collection(min(limit, COLLECTOR_BATCH_SIZE)):
+			if monotonic() >= deadline:
+				break
+			if event.schema_version == LEGACY_SCHEMA_VERSION:
+				event = replace(event, schema_version=SCHEMA_VERSION, context=result_fields(event.outcome, None))
+			try:
+				acknowledgment = send(event.envelope())
+			except JobTimeoutException:
+				raise
+			except Exception:
+				break
+			if not isinstance(acknowledgment, dict) or acknowledgment.get("event_id") != event.event_id:
+				break
+			receipt_ids.append(event.event_id)
+			delivered += 1
+			if len(receipt_ids) == COLLECTOR_RECEIPT_BATCH_SIZE:
+				journal.mark_collected(receipt_ids)
+				receipt_ids.clear()
+	journal.mark_collected(receipt_ids)
 	return delivered
 
 
@@ -352,10 +376,10 @@ def maintain_audit():
 	tasks = (
 		replay_reserve,
 		*(_stream_task(stream, policy, now) for stream in STREAMS),
-		lambda: collect(policy.collector_adapter),
 		lambda: check_integrity(policy, now=now),
 		lambda: purge_retained_generations(days, collector_required=bool(policy.collector_adapter), now=now),
 		lambda: _purge_snapshots(snapshot_days, now),
+		lambda: _enqueue_collection(policy.collector_adapter),
 	)
 	for task in tasks:
 		try:
