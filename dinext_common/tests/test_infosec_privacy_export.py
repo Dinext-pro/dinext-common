@@ -111,7 +111,9 @@ class TestPrivacyExportOnSite(unittest.TestCase):
 		req = self.export.request_export()
 		generation_jobs = [entry for entry in self.queue.call_args_list if entry.args == ("dinext_common.infosec.privacy_export.generate",)]
 		self.assertEqual(len(generation_jobs), 1)
-		self.assertEqual(generation_jobs[0].kwargs, {"request_name": req, "queue": "long", "enqueue_after_commit": True})
+		self.assertEqual(generation_jobs[0].kwargs, {
+			"request_name": req, "queue": "long", "job_id": req, "enqueue_after_commit": True,
+		})
 		self.export.generate(req)
 		self.export.generate(req)
 		attachments = frappe.get_all("File", filters={"attached_to_doctype": self.export.REQUEST, "attached_to_name": req}, pluck="name")

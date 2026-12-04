@@ -113,7 +113,7 @@ class SubjectDataRequest(PersonalDataDownloadRequest):
 		record_export("request")
 		frappe.enqueue(
 			"dinext_common.infosec.privacy_export.generate", request_name=self.name,
-			queue="long", enqueue_after_commit=True,
+			queue="long", job_id=self.name, enqueue_after_commit=True,
 		)
 
 	def generate_file_and_send_mail(self, personal_data=None):

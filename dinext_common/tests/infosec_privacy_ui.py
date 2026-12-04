@@ -6,6 +6,7 @@ from uuid import uuid4
 import frappe
 from frappe import defaults
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from frappe.utils.background_jobs import get_job
 
 from dinext_common.infosec.privacy_access import invalidate_resources
 from dinext_common.infosec.privacy_export import REQUEST, generate
@@ -226,6 +227,8 @@ def cleanup():
 		frappe.db.delete("Personal Data Source", {"name": profile["source"]})
 
 	for request_name in frappe.get_all(REQUEST, {"user": ["in", list(users.values())]}, pluck="name"):
+		if job := get_job(request_name):
+			job.delete()
 		for file_name in frappe.get_all("File", {
 			"attached_to_doctype": REQUEST, "attached_to_name": request_name,
 		}, pluck="name"):
@@ -246,7 +249,7 @@ def cleanup():
 	for role in state["roles"]:
 		if frappe.db.exists("Role", role):
 			frappe.delete_doc("Role", role, ignore_permissions=True, force=True)
-	defaults.clear_default(STATE, parent="__global")
+	defaults.clear_default(STATE, parent="__default")
 	frappe.db.commit()
 	invalidate_resources()
 	return True
