@@ -53,7 +53,7 @@ describe("Configurable privacy controls", () => {
 		cy.visit("/request-data");
 		cy.location("pathname").should("eq", "/personal-data-downloads");
 		cy.contains("h1", "Personal Data Downloads");
-		cy.intercept("POST", url(requestMethod)).as("subjectRequest");
+		cy.intercept({ method: "POST", pathname: "/", headers: { "x-frappe-cmd": requestMethod } }).as("subjectRequest");
 		cy.get("#request-personal-export").click();
 		cy.wait("@subjectRequest").then(({ response }) => {
 			expect(response.statusCode).to.eq(200);
