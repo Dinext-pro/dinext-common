@@ -142,6 +142,11 @@ def _use_registry(resolve, *, independent=False):
 	return None
 
 
+def document_reference(doctype, name, *, independent=False):
+	"""Resolve the ID of an existing document without exposing its native name."""
+	return _use_registry(lambda: _document_id(doctype, name), independent=independent)
+
+
 def _native_key(doc, *, name=None, allocate=False):
 	if doc.doctype == REGISTRY or not _selector(doc.name):
 		return None

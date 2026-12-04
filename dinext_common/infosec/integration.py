@@ -15,12 +15,13 @@ def provision():
 
 
 def after_request(request, response=None):
-	from dinext_common.infosec import access_events, admin_events, auth_events, deletion, output_events
+	from dinext_common.infosec import access_events, admin_events, auth_events, deletion, output_events, privacy_access
 
 	try:
 		auth_events.after_request(request, response)
 	finally:
 		try:
+			privacy_access.after_request(request, response)
 			access_events.after_request(request, response)
 		finally:
 			try:

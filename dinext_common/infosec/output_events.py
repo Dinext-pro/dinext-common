@@ -85,7 +85,7 @@ def output_target(path, params):
 
 def capture_request():
 	request = getattr(frappe.local, "request", None)
-	if request is None or request.method not in {"GET", "POST"}:
+	if request is None or request.method not in {"GET", "POST"} or getattr(frappe.local, "privacy_matches", None):
 		return
 	params = frappe.form_dict
 	target = output_target(request.path, params)
@@ -259,6 +259,11 @@ def _record_batch_items(batch, record, source):
 
 
 def capture_generated_file(doc, method=None):
+	# The privacy audit uses stable resource identifiers, including for detached background PDFs.
+	from dinext_common.infosec.privacy_access import is_protected_print_file
+
+	if is_protected_print_file(doc):
+		return
 	if batch := getattr(frappe.local, "infosec_pdf_render", None):
 		if not batch.rendering and doc.is_private and _pdf_task_id(doc.file_name) == batch.task_id:
 			_record_batch_items(batch, record_change, "system")

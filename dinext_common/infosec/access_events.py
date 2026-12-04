@@ -246,7 +246,7 @@ def record_document_mutation(doc, method=None):
 def after_authentication():
 	"""Resolve audit scope after Desk session and REST credentials have been evaluated."""
 	request = getattr(frappe.local, "request", None)
-	if request is None:
+	if request is None or getattr(frappe.local, "privacy_matches", None):
 		return
 	target = request_target(request.path, request.method, frappe.form_dict)
 	if target and _is_covered(target):
@@ -258,6 +258,8 @@ def _is_covered(target):
 
 
 def after_request(request, response=None):
+	if getattr(frappe.local, "privacy_matches", None):
+		return
 	target = getattr(frappe.local, "infosec_access_target", None)
 	if not target and response_outcome(response) == "denied":
 		# Native credential and CSRF failures can precede the authenticated hook.

@@ -22,6 +22,7 @@ SCHEMA_VERSION = 2
 # Resolution may fail during one attempt, so compare these fields only when both know them.
 _RETRY_IDENTITY_FIELDS = (
 	"subject_id", "initiator_id", "effective_user_id", "reporter_id", "target_kind", "target_id", "export",
+	"data_owner_id",
 )
 
 ADMIN_DETAILS = frozenset({"operation", "changes", "mechanism", "initiator", "session_count"})
@@ -31,6 +32,9 @@ EVENTS = {
 	"session.second_factor": (APPLICATION, "login method factor phase"),
 	"session.terminate": (ADMINISTRATIVE, "operation started_at mechanism initiator session_count"),
 	"object.access": (APPLICATION, "operation channel document_created_at"),
+	"privacy.access": (APPLICATION, "operation channel relation fields categories disclosed"),
+	"privacy.export": (APPLICATION, "operation format count disclosed resources"),
+	"privacy.consent": (ADMINISTRATIVE, "operation policy_version"),
 	"object.delete": (ADMINISTRATIVE, "operation snapshot_id"),
 	"output.generated": (APPLICATION, "operation operation_id format count"),
 	"output.delivered": (APPLICATION, "operation operation_id format"),
@@ -65,7 +69,8 @@ CLIENT_DETAIL_FIELDS = frozenset({
 POLICY_FIELDS = frozenset({
 	"enabled", "retention_days", "snapshot_retention_days", "generation_max_events", "archive_adapter",
 	"collector_adapter", "integrity_adapter", "integrity_components", "integrity_interval_minutes", "scope",
-	"archive_doctypes", "sources", "event_types",
+	"archive_doctypes", "sources", "event_types", "enable_privacy_controls", "enable_subject_exports",
+	"incompatible_roles",
 })
 _CHANGE_FIELDS = POLICY_FIELDS | frozenset("""
 	name username email first_name middle_name last_name user_type role_profile_name module_profile
@@ -84,10 +89,12 @@ _CHANGE_FIELDS = POLICY_FIELDS | frozenset("""
 """.split())
 _CONFIG_CHILD_FIELDS = frozenset("""
 	target_kind application target_type target_name operation role document_type source_id principal
-	allowed_kinds workstation_id event_kind detail_fields
+	allowed_kinds workstation_id event_kind detail_fields first_role second_role
 """.split())
 _NUMBER_FIELDS = frozenset({"count", "session_count"})
 _TIME_FIELDS = frozenset({"started_at", "sealed_at"})
+_PRIVACY_EVIDENCE = re.compile(r"[a-zA-Z_][a-zA-Z0-9_-]{0,63}")
+_PRIVACY_RELATIONS = frozenset({"own", "foreign", "mixed", "unknown"})
 
 
 class AuditConflict(frappe.ValidationError):
@@ -194,6 +201,26 @@ def _changes(value):
 
 
 def _detail(key, value):
+	if key == "resources":
+		if not isinstance(value, (tuple, list)) or len(value) > 256 or any(
+			not isinstance(item, str) or not SOURCE_ID.fullmatch(item) for item in value
+		):
+			raise frappe.ValidationError(_("Invalid personal data audit evidence."))
+		return sorted(set(value))
+	if key in {"fields", "categories"}:
+		if not isinstance(value, (tuple, list)) or len(value) > 64 or any(
+			not isinstance(item, str) or not _PRIVACY_EVIDENCE.fullmatch(item) for item in value
+		):
+			raise frappe.ValidationError(_("Invalid personal data audit evidence."))
+		return sorted(set(value))
+	if key == "disclosed":
+		if type(value) is not bool:
+			raise frappe.ValidationError(_("Invalid personal data audit evidence."))
+		return value
+	if key == "relation":
+		if not isinstance(value, str) or value not in _PRIVACY_RELATIONS:
+			raise frappe.ValidationError(_("Invalid personal data audit evidence."))
+		return value
 	if key == "changes":
 		return _changes(value)
 	if key in _TIME_FIELDS:

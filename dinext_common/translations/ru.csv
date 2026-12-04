@@ -937,3 +937,128 @@ The selected audit page contains invalid records.,Выбранная стран�
 The audit journal skipped invalid records on this page.,На этой странице журнала аудита пропущены некорректные записи.
 Invalid Records in Sealed Generation,Некорректные записи в закрытом поколении
 External Retry Identity,Идентификаторы для сверки повторной отправки
+Privacy and Role Policy,Политика обработки ПДн и назначения ролей
+Audit Policy,Политика аудита
+Enable Privacy Controls,Включить управление согласиями и аудит ПДн
+Apply published consent policies and classify access to configured privacy resources.,Применяйте опубликованные условия согласия и классифицируйте доступ к настроенным ресурсам с ПДн.
+Enable Managed Personal Data Downloads,Включить управляемую выгрузку персональных данных
+Require an authenticated subject and use the configured Personal Data Sources for JSON requests.,Выгрузка JSON доступна вошедшему пользователю и использует настроенные источники ПДн.
+Incompatible Roles,Несовместимые роли
+Information Security Role Conflict,Пара несовместимых ролей
+First Role,Первая роль
+Second Role,Вторая роль
+Change incompatible roles through Information Security Settings.,Меняйте несовместимые роли через настройки информационной безопасности.
+Select two different assignable roles.,Выберите две разные назначаемые роли.
+The incompatible role pair is already configured.,Эта пара несовместимых ролей уже настроена.
+Roles {0} and {1} cannot be assigned together for {2}.,Роли {0} и {1} нельзя назначить одновременно для {2}.
+Personal Data Source,Источник персональных данных
+Personal Data Sources,Источники персональных данных
+Personal Data Source Field,Поле источника персональных данных
+Personal Data Downloads,Выгрузки персональных данных
+Personal Data Export Status,Статус выгрузки персональных данных
+Personal Data Export Policy Digest,Контрольная сумма политики выгрузки ПДн
+Personal Data Export File,Файл выгрузки персональных данных
+Personal Data Export Resources,Ресурсы выгрузки персональных данных
+Source DocType,Тип документа источника
+Source Title,Название источника
+Subject Relationship,Связь с субъектом данных
+User record,Запись пользователя
+Direct User link,Прямая связь с пользователем
+Intermediate link,Связь через другой документ
+Subject Link Field,Поле связи с субъектом данных
+Intermediate DocType,Тип связанного документа
+Intermediate User Link Field,Поле связи с пользователем в связанном документе
+Allow Subject Access to Level Zero Fields,Разрешить субъекту выгрузку полей уровня 0
+Allow the linked user to download the selected level zero fields without DocType read access.,Связанный пользователь сможет получить выбранные поля уровня 0 без права читать документы этого типа.
+Allowed Fields,Разрешённые поля
+Allowed Field,Разрешённое поле
+Edit the source title to rename a personal data source.,"Чтобы переименовать источник ПДн, измените его название."
+Use the generated personal data source identifier.,"Используйте идентификатор источника ПДн, который назначила система."
+"Review the DocType, user links and allowed fields in Personal Data Source.","Проверьте тип документа, связи с пользователем и разрешённые поля в источнике ПДн."
+The personal data export exceeds the configured size limit.,Выгрузка персональных данных превышает допустимый размер.
+Request a new personal data export.,Запросите новую выгрузку персональных данных.
+Request a JSON copy of your personal data. Return to this page to download the file when it is ready.,"Запросите копию своих персональных данных в JSON. Когда файл будет готов, скачайте его на этой странице."
+Download JSON,Скачать JSON
+Download my personal data,Выгрузить мои персональные данные
+Requested On,Время запроса
+Privacy Resource,Ресурс с персональными данными
+Privacy Resources,Ресурсы с персональными данными
+Resource Identifier,Идентификатор ресурса
+Protect Native Document Access,Защитить штатный доступ к документам
+Website Route,Маршрут сайта
+Enter an exact website path or use {name} for one record segment.,Введите точный путь на сайте или используйте {name} для одного сегмента с именем записи.
+Enter an absolute website route with at most one {name} segment.,Введите абсолютный маршрут сайта с одним сегментом {name} или без него.
+Registered Server Method,Зарегистрированный серверный метод
+Website or Method Operation,Операция на сайте или в методе
+"Select a document type channel, website route or registered method.","Выберите штатный доступ к типу документов, маршрут сайта или зарегистрированный метод."
+Select an installed whitelisted server method.,"Выберите серверный метод установленного приложения, доступный через API."
+Use a permanent lowercase identifier for this privacy resource.,Введите постоянный идентификатор ресурса строчными буквами.
+Make existing attachments private before protecting this document type.,Сделайте существующие вложения приватными перед защитой этого типа документов.
+Attachments to this protected document type must be private.,Вложения защищённого типа документов должны быть приватными.
+Invalid privacy resource.,Некорректный ресурс с персональными данными.
+Privacy Consent Policy,Политика согласия
+Privacy Consent Policies,Политики согласия
+Privacy Consent Version,Версия согласия
+Privacy Consent Versions,Версии согласия
+Privacy Consent Role,Роль в политике согласия
+Privacy Consent Resource,Ресурс в политике согласия
+Privacy Consent Decision,Решение о согласии
+Privacy consents,Согласия на обработку ПДн
+Consent policy,Политика согласия
+Consent action,Действие с согласием
+Consent version,Версия согласия
+Consent withdrawn,Согласие отозвано
+Consent given,Согласие дано
+Decision revision,Номер решения
+Audience roles,Роли пользователей
+Protected resources,Защищённые ресурсы
+Policy key,Идентификатор политики
+"Use a stable lowercase key, such as portal-services.",Введите постоянный идентификатор строчными буквами. Пример — portal-services.
+Published version,Опубликованная версия
+Published revision,Номер опубликованной версии
+Processing purpose,Цель обработки
+Full consent terms,Полный текст условий
+Awaiting your decision,Ожидается ваше решение
+Give consent,Дать согласие
+Withdraw consent,Отозвать согласие
+accept,Дать согласие
+withdraw,Отозвать согласие
+Reload the terms,Обновить условия
+Version {0},Версия {0}
+No published consent terms apply to your account.,Для вашей учётной записи нет опубликованных условий согласия.
+Save the draft before publishing consent terms.,Сохраните черновик перед публикацией условий согласия.
+A new policy version is available. Reload the terms.,Опубликована новая версия политики. Обновите условия.
+The consent decision changed. Reload the terms before continuing.,Решение о согласии изменилось. Обновите условия перед продолжением.
+Your decision could not be saved.,Не удалось сохранить ваше решение.
+This privacy record is immutable.,Эту запись об обработке ПДн нельзя изменить.
+Invalid consent decision.,Некорректное решение о согласии.
+The account identity could not be verified.,Не удалось подтвердить учётную запись.
+Use your own authenticated account to manage consent.,Войдите в свою учётную запись для управления согласием.
+Select distinct audience roles and protected resources.,Выберите роли и защищённые ресурсы без повторов.
+"Enter a lowercase policy key with letters, numbers, hyphens or underscores.",Используйте в идентификаторе политики строчные буквы и цифры. Также допустимы дефисы и подчёркивания.
+Review your privacy consents at /privacy-consents before using this resource.,Откройте страницу /privacy-consents и проверьте свои согласия перед использованием ресурса.
+The Information Security Policy Manager role is required.,Требуется роль управления политикой информационной безопасности.
+Invalid personal data audit evidence.,Некорректные сведения об обращении к персональным данным.
+Data Owner ID,Идентификатор владельца данных
+Personal Data Disclosure,Выдача персональных данных
+Information Security Metrics,Показатели ИБ
+Completed Sign-in Attempts,Завершённые попытки входа
+Unsuccessful Sign-ins,Неуспешные попытки входа
+Denied Sign-ins,Отказы при входе
+Sign-in Processing Failures,Ошибки обработки входа
+Personal Data Disclosures,Выдачи персональных данных
+Events Awaiting Publication,События в очереди на публикацию
+Quarantined Events,События в карантине
+Download Metrics as Excel,Скачать показатели в Excel
+Indicator,Показатель
+Total,Итого
+Time Zone,Часовой пояс
+Select a valid date range of up to 366 days.,Выберите период до 366 дней включительно.
+Invalid security metrics filters.,Некорректные фильтры показателей ИБ.
+Dates use the site time zone {0}. Totals cover published events.,Даты указаны в часовом поясе сайта {0}. Итоги рассчитаны по опубликованным событиям.
+Totals may be incomplete because some events are quarantined.,Итоги могут быть неполными. Часть событий находится в карантине.
+Review totals for sign-ins and personal data disclosures. Download the summary in Excel with export access.,Смотрите итоги по входам и выдаче персональных данных. Для скачивания Excel нужно право экспорта.
+Select the records and fields a person can receive in a JSON download.,Выберите записи и поля для личной выгрузки в JSON.
+"Choose the Website, Desk and API operations covered by consent and personal data audit.","Выберите операции сайта, Desk и API, для которых действуют согласия и аудит персональных данных."
+Manage consent policies for selected audiences and resources.,Настройте политики согласия для выбранных ролей и ресурсов.
+Publish consent terms and require users to accept the current version.,Публикуйте условия согласия и запрашивайте у пользователей принятие действующей версии.

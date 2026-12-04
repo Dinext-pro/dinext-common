@@ -4,6 +4,11 @@
  "engine": "InnoDB",
  "field_order": [
   "enabled",
+  "privacy_controls_section",
+  "enable_privacy_controls",
+  "enable_subject_exports",
+  "incompatible_roles",
+  "audit_policy_section",
   "scope",
   "archive_doctypes",
   "event_types",
@@ -23,6 +28,36 @@
    "fieldtype": "Check",
    "label": "Enable Information Security Audit",
    "default": "0"
+  },
+  {
+   "fieldname": "privacy_controls_section",
+   "fieldtype": "Section Break",
+   "label": "Privacy and Role Policy"
+  },
+  {
+   "fieldname": "enable_privacy_controls",
+   "fieldtype": "Check",
+   "label": "Enable Privacy Controls",
+   "description": "Apply published consent policies and classify access to configured privacy resources.",
+   "default": "0"
+  },
+  {
+   "fieldname": "enable_subject_exports",
+   "fieldtype": "Check",
+   "label": "Enable Managed Personal Data Downloads",
+   "description": "Require an authenticated subject and use the configured Personal Data Sources for JSON requests.",
+   "default": "0"
+  },
+  {
+   "fieldname": "incompatible_roles",
+   "fieldtype": "Table",
+   "label": "Incompatible Roles",
+   "options": "Information Security Role Conflict"
+  },
+  {
+   "fieldname": "audit_policy_section",
+   "fieldtype": "Section Break",
+   "label": "Audit Policy"
   },
   {
    "fieldname": "scope",

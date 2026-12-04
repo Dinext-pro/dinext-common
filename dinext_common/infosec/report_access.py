@@ -9,6 +9,8 @@ from dinext_common.infosec import journal
 from dinext_common.infosec.access_events import request_target, route_command, selector
 from dinext_common.infosec.identity import REGISTRY
 from dinext_common.infosec.management import authorize
+from dinext_common.infosec.privacy_access import PrivacyAttachmentMixin
+from dinext_common.infosec.privacy_export import SubjectExportFileMixin, is_export_attachment
 from dinext_common.infosec.recorder import make_event, record_observation
 from dinext_common.infosec.workspace import EVENT_DOCTYPES, REPORT_STREAMS, check_desktop_page_access
 from dinext_common.workflow_approval.report_access import WorkflowReportAttachment
@@ -184,7 +186,7 @@ def _prepared_report_name(name):
 
 
 def has_report_attachment_permission(doc, ptype="read", user=None, debug=False):
-	if doc.attached_to_doctype in RAW_DOCTYPES:
+	if doc.attached_to_doctype in RAW_DOCTYPES or is_export_attachment(doc):
 		return False
 	if doc.attached_to_doctype == "Prepared Report" and _protected_report(_prepared_report_name(doc.attached_to_name)):
 		return False
@@ -192,7 +194,7 @@ def has_report_attachment_permission(doc, ptype="read", user=None, debug=False):
 		return False
 
 
-class AuditReportAttachment(WorkflowReportAttachment):
+class AuditReportAttachment(PrivacyAttachmentMixin, SubjectExportFileMixin, WorkflowReportAttachment):
 	def is_downloadable(self):
 		return has_report_attachment_permission(self) is not False and super().is_downloadable()
 

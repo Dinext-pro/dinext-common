@@ -14,6 +14,7 @@ frappe.provide("dinext_common.infosec_ui");
 		subject_id: __("Subject ID"),
 		target_kind: __("Target Kind"),
 		target_id: __("Target ID"),
+		data_owner_id: __("Data Owner ID"),
 		initiator_id: __("Initiator ID"),
 		effective_user_id: __("Effective User ID"),
 		reporter_id: __("Reporter ID"),

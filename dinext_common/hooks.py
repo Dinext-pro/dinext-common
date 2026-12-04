@@ -136,7 +136,12 @@ extend_bootinfo = [
 	"dinext_common.infosec.access_events.boot_protected_forms",
 ]
 boot_session = ["dinext_common.apps.configure_boot_app_filter"]
-update_website_context = ["dinext_common.apps.update_website_context"]
+update_website_context = [
+	"dinext_common.apps.update_website_context",
+	"dinext_common.infosec.privacy_consent.account_menu",
+	"dinext_common.infosec.privacy_access.website_context",
+]
+page_renderer = ["dinext_common.infosec.privacy_export.SubjectRequestPage"]
 
 # include js, css files in header of web template
 web_include_css = ["/assets/dinext_common/css/public_auth_header.css"]
@@ -201,6 +206,8 @@ doctype_list_js = {
 # before_install = "dinext_common.install.before_install"
 after_install = "dinext_common.install.after_install"
 after_sync = [
+	"dinext_common.infosec.privacy_export.install_request_fields",
+	"dinext_common.infosec.privacy_access.install_file_field",
 	"dinext_common.infosec.integration.provision",
 	"dinext_common.workflow_approval.migration.retire_legacy_script_apis",
 	"dinext_common.workflow_approval.email_preferences.migrate_preferences",
@@ -230,6 +237,8 @@ after_migrate = [
 	"dinext_common.workflow_approval.metadata.ensure_transition_identity",
 	"dinext_common.workflow_approval.localization.migrate_workflow_labels",
 	"dinext_common.workflow_approval.metadata.ensure_workflow_approval_desk_records",
+	"dinext_common.infosec.privacy_export.install_request_fields",
+	"dinext_common.infosec.privacy_access.install_file_field",
 	"dinext_common.infosec.integration.provision",
 ]
 
@@ -296,6 +305,9 @@ has_permission = {
 override_doctype_class = {
 	"Auto Email Report": "dinext_common.infosec.report_access.AuditAutoEmailReport",
 	"User": "dinext_common.infosec.admin_events.AuditUser",
+	"Role Profile": "dinext_common.infosec.role_conflicts.ProtectedRoleProfile",
+	"LDAP Settings": "dinext_common.infosec.role_conflicts.ProtectedLDAPSettings",
+	"Personal Data Download Request": "dinext_common.infosec.privacy_export.SubjectDataRequest",
 	"File": "dinext_common.infosec.report_access.AuditReportAttachment",
 	"Email Queue": "dinext_common.workflow_approval.email_queue.DinextWorkflowEmailQueue",
 	"Submission Queue": "dinext_common.workflow_approval.queued_submission.DinextSubmissionQueue",
@@ -310,7 +322,14 @@ override_doctype_class = {
 
 doc_events = {
 	"Activity Log": {"after_insert": "dinext_common.infosec.auth_events.activity_log_inserted"},
-	"File": {"after_insert": "dinext_common.infosec.output_events.capture_generated_file"},
+	"File": {
+		"after_insert": "dinext_common.infosec.output_events.capture_generated_file",
+	},
+	"Personal Data Source": {
+		"validate": "dinext_common.infosec.privacy_access.validate_source",
+		"on_update": "dinext_common.infosec.privacy_access.invalidate_resources",
+		"after_delete": "dinext_common.infosec.privacy_access.invalidate_resources",
+	},
 	"DocType": {
 		"before_save": "dinext_common.infosec.admin_events.audit_standard_permissions",
 		"before_import": "dinext_common.infosec.identity.prepare_definition_import",
@@ -562,10 +581,13 @@ after_request = [
 	"dinext_common.workflow_approval.scenarios.compat.cleanup",
 	"dinext_common.infosec.integration.after_request",
 	"dinext_common.infosec.report_access.set_private_response_headers",
+	"dinext_common.infosec.privacy_consent.after_request",
+	"dinext_common.infosec.privacy_export.audit_download_response",
 ]
 before_job = [
 	"dinext_common.workflow_approval.scenarios.compat.initialize",
 	"dinext_common.infosec.admin_events.install_native_adapters",
+	"dinext_common.infosec.privacy_access.guard_queued_print",
 ]
 after_job = ["dinext_common.workflow_approval.scenarios.compat.cleanup"]
 before_tests = "dinext_common.workflow_approval.scenarios.compat.initialize"
@@ -573,11 +595,15 @@ before_tests = "dinext_common.workflow_approval.scenarios.compat.initialize"
 auth_hooks = [
 	"dinext_common.infosec.report_access.guard_native_route",
 	"dinext_common.infosec.report_access.guard_native_storage",
+	"dinext_common.infosec.privacy_access.after_authentication",
 	"dinext_common.infosec.access_events.after_authentication",
 	"dinext_common.infosec.output_events.capture_request",
 ]
 on_login = ["dinext_common.infosec.auth_events.before_login"]
-on_session_creation = ["dinext_common.infosec.auth_events.session_created"]
+on_session_creation = [
+	"dinext_common.infosec.auth_events.session_created",
+	"dinext_common.infosec.privacy_consent.prompt_after_login",
+]
 on_logout = ["dinext_common.infosec.auth_events.before_logout"]
 
 information_security_adapters = {
@@ -594,6 +620,7 @@ for _doctype in ("Role", "Role Profile", "Has Role", "User Permission", "Custom 
 for _doctype in ("Role", "Role Profile"):
 	doc_events[_doctype]["after_rename"] = "dinext_common.infosec.admin_events.document_renamed"
 doc_events["Role"]["before_validate"] = "dinext_common.infosec.admin_events.capture_role_disablement"
+doc_events["Has Role"]["validate"] = "dinext_common.infosec.role_conflicts.validate_child_membership"
 
 _audit_storage_doctypes = (
 	"Application Audit Event",
@@ -616,6 +643,7 @@ final_permission_query_conditions = {
 	doctype: "dinext_common.infosec.report_access.deny_raw_query"
 	for doctype in _audit_storage_doctypes
 }
+final_permission_query_conditions["File"] = "dinext_common.infosec.privacy_export.file_query_conditions"
 permission_query_conditions.update(final_permission_query_conditions)
 for _doctype in _audit_storage_doctypes:
 	has_permission[_doctype] = "dinext_common.infosec.report_access.deny_raw_document"

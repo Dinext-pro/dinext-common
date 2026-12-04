@@ -34,7 +34,7 @@ AUTH_METHODS = frozenset({"password", "ldap", "delegated", "session_cookie", "ap
 SUBJECT_TYPES = frozenset({"user", "service", "system", "anonymous", "external_claim", "unknown"})
 TARGET_KINDS = frozenset({"document", "doctype", "report", "page", "other"})
 EXPORT_TYPES = frozenset({"query_report", "script_report", "custom_report", "report_builder", "data_export",
-	"audit_journal"})
+	"audit_journal", "security_metrics"})
 EXPORT_FORMATS = frozenset({"CSV", "XLSX", "JSON"})
 
 
@@ -107,6 +107,7 @@ _VALIDATORS = {
 	"initiator_id": _identity,
 	"effective_user_id": _identity,
 	"reporter_id": _identity,
+	"data_owner_id": _identity,
 	"auth_method": lambda value: _one_of(value, AUTH_METHODS),
 	"http_method": lambda value: _one_of(value, HTTP_METHODS),
 	"route": lambda value: _one_of(value, ROUTES),

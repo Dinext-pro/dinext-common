@@ -1,0 +1,25 @@
+{
+ "doctype": "DocType",
+ "name": "Privacy Consent Resource",
+ "module": "Dinext Common",
+ "engine": "InnoDB",
+ "field_order": [
+  "resource"
+ ],
+ "fields": [
+  {
+   "fieldname": "resource",
+   "fieldtype": "Link",
+   "label": "Privacy Resource",
+   "options": "Privacy Resource",
+   "reqd": 1,
+   "in_list_view": 1
+  }
+ ],
+ "permissions": [],
+ "actions": [],
+ "links": [],
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}

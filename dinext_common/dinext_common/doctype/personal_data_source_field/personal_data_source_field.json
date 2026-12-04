@@ -1,0 +1,21 @@
+{
+ "doctype": "DocType",
+ "name": "Personal Data Source Field",
+ "module": "Dinext Common",
+ "engine": "InnoDB",
+ "field_order": [
+  "source_field"
+ ],
+ "fields": [
+  {
+   "fieldname": "source_field",
+   "label": "Allowed Field",
+   "fieldtype": "Autocomplete",
+   "in_list_view": 1,
+   "reqd": 1
+  }
+ ],
+ "istable": 1,
+ "editable_grid": 1,
+ "permissions": []
+}

@@ -165,7 +165,7 @@ def _acting_user():
 
 def _record(
 	kind, doctype, name, operation, *, changes=None, actor=None, source=None, outcome="success",
-	target_creation=None, context=None, response_status=None, **details,
+	target_creation=None, context=None, response_status=None, force=False, **details,
 ):
 	from dinext_common.infosec import recorder
 
@@ -191,7 +191,7 @@ def _record(
 		return recorder.record_change(event)
 	frappe.local.information_security_administration_observed = True
 	try:
-		return recorder.record_observation(event)
+		return recorder.record_observation(event, force=True) if force else recorder.record_observation(event)
 	except recorder.AuditUnavailable:
 		# Keep Frappe's denial when neither audit path is available.
 		return None
@@ -458,6 +458,24 @@ def _session_context(mechanism, actor=None, *, transactional=True, initiator="ac
 
 
 class AuditUser(User):
+	def insert(self, *args, **kwargs):
+		from dinext_common.infosec.role_conflicts import lock_membership
+
+		lock_membership()
+		return super().insert(*args, **kwargs)
+
+	def _save(self, *args, **kwargs):
+		from dinext_common.infosec.role_conflicts import lock_membership
+
+		lock_membership()
+		return super()._save(*args, **kwargs)
+
+	def validate(self):
+		from dinext_common.infosec.role_conflicts import validate_membership
+
+		super().validate()
+		validate_membership(self)
+
 	def check_enable_disable(self):
 		if cint(self.enabled) or self.name in frappe.STANDARD_USERS or not settings.is_enabled():
 			return super().check_enable_disable()

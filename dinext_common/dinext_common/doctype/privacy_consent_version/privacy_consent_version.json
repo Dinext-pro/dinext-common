@@ -1,0 +1,77 @@
+{
+ "doctype": "DocType",
+ "name": "Privacy Consent Version",
+ "module": "Dinext Common",
+ "engine": "InnoDB",
+ "field_order": [
+  "policy",
+  "revision",
+  "purpose",
+  "terms",
+  "audience",
+  "resources"
+ ],
+ "fields": [
+  {
+   "fieldname": "policy",
+   "fieldtype": "Link",
+   "label": "Consent policy",
+   "options": "Privacy Consent Policy",
+   "reqd": 1,
+   "in_list_view": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "revision",
+   "fieldtype": "Int",
+   "label": "Published revision",
+   "read_only": 1,
+   "in_list_view": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "purpose",
+   "fieldtype": "Data",
+   "label": "Processing purpose",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "terms",
+   "fieldtype": "Long Text",
+   "label": "Full consent terms",
+   "reqd": 1
+  },
+  {
+   "fieldname": "audience",
+   "fieldtype": "Table MultiSelect",
+   "label": "Audience roles",
+   "options": "Privacy Consent Role",
+   "reqd": 1
+  },
+  {
+   "fieldname": "resources",
+   "fieldtype": "Table MultiSelect",
+   "label": "Protected resources",
+   "options": "Privacy Consent Resource",
+   "reqd": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Information Security Policy Manager",
+   "read": 1,
+   "create": 1,
+   "write": 1,
+   "submit": 1,
+   "delete": 1
+  }
+ ],
+ "actions": [],
+ "links": [],
+ "states": [],
+ "is_submittable": 1,
+ "autoname": "hash",
+ "title_field": "purpose",
+ "show_title_field_in_link": 1
+}

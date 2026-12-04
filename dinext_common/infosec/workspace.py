@@ -10,6 +10,7 @@ from frappe.utils.data import get_absolute_url, get_datetime
 
 from dinext_common.infosec.deletion import SNAPSHOT
 from dinext_common.infosec.management import can_read_journal, read_audit_events
+from dinext_common.infosec.privacy_metrics import REPORT as METRICS_REPORT
 from dinext_common.infosec.settings import (
 	ACTION_ROLES,
 	ROLES,
@@ -34,7 +35,7 @@ REPORTS = {
 	"application": "Application Audit Journal",
 	"administrative": "Administrative Audit Journal",
 }
-REPORT_STREAMS = {name: stream for stream, name in REPORTS.items()}
+REPORT_STREAMS = {name: stream for stream, name in REPORTS.items()} | {METRICS_REPORT: "application"}
 EVENT_DOCTYPES = {
 	"Application Audit Event": "application",
 	"Administrative Audit Event": "administrative",
@@ -54,6 +55,9 @@ CARDS = (
 	("Audit Journals", "Report", REPORTS["administrative"], REPORTS["administrative"],
 		"Review changes to accounts, roles, permissions and security settings. "
 		"See who made each change and which fields changed.", "file", "administrative"),
+	("Audit Journals", "Report", METRICS_REPORT, METRICS_REPORT,
+		"Review totals for sign-ins and personal data disclosures. Download the summary in Excel with export access.",
+		"file", "application"),
 	("Audit Journals", "Page", "audit-snapshots", "Deletion Snapshots",
 		"Open a saved copy of a deleted document and its version history. Find the snapshot ID in the deletion event.",
 		"file", "snapshot"),
@@ -78,6 +82,15 @@ CARDS = (
 	("Security Policies", "DocType", SETTINGS, SETTINGS,
 		"Choose what to audit, which sources can send events and how long to keep records. "
 		"Configure journal integrity checks.", "setting", "policy"),
+	("Security Policies", "DocType", "Personal Data Source", "Personal Data Sources",
+		"Select the records and fields a person can receive in a JSON download.", WORKSPACE_ICON, "policy"),
+	("Security Policies", "DocType", "Privacy Resource", "Privacy Resources",
+		"Choose the Website, Desk and API operations covered by consent and personal data audit.",
+		WORKSPACE_ICON, "policy"),
+	("Security Policies", "DocType", "Privacy Consent Policy", "Privacy Consent Policies",
+		"Manage consent policies for selected audiences and resources.", WORKSPACE_ICON, "policy"),
+	("Security Policies", "DocType", "Privacy Consent Version", "Privacy Consent Versions",
+		"Publish consent terms and require users to accept the current version.", WORKSPACE_ICON, "policy"),
 	("Security Policies", "DocType", "System Settings", "System Settings",
 		"Manage site-wide sign-in options, session timeouts, password rules and two-factor authentication.",
 		"setting", None),

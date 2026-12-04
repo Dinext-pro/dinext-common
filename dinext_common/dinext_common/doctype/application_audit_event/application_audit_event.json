@@ -3,6 +3,8 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "privacy_disclosure",
+  "privacy_export_resources",
   "occurred_at",
   "actor",
   "kind",
@@ -31,6 +33,20 @@
   "app_version"
  ],
  "fields": [
+  {
+   "fieldname": "privacy_disclosure",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Personal Data Disclosure",
+   "read_only": 1
+  },
+  {
+   "fieldname": "privacy_export_resources",
+   "fieldtype": "Small Text",
+   "hidden": 1,
+   "label": "Personal Data Export Resources",
+   "read_only": 1
+  },
   {
    "fieldname": "occurred_at",
    "fieldtype": "Datetime",

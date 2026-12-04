@@ -424,6 +424,9 @@ provides these tools.
   for document types selected in the site policy.
 - **Audit Export** downloads filtered events as JSON. **Audit Rotation** shows
   the state of journal generations and requests archival through a configured adapter.
+- **Information Security Metrics** summarizes sign-ins and personal data
+  disclosures. An auditor with export access can download Excel or use the
+  authenticated aggregate API.
 
 Choose **Open Context** in either journal to see the identities, request
 provenance, outcome code and export metadata recorded for an event. Filter by
@@ -436,7 +439,7 @@ Profiles. Each role opens the workspace.
 | Role | Access |
 | --- | --- |
 | `Information Security Auditor` | Read both audit journals and view deletion snapshots. |
-| `Information Security Policy Manager` | Edit audit settings and view integrity status. |
+| `Information Security Policy Manager` | Manage audit, consent, personal data sources and incompatible role pairs. View integrity status. |
 | `Information Security Archive Operator` | View journal generation status and request archival. |
 | `Information Security Audit Exporter` | Export events from a journal the user currently has permission to read. |
 
@@ -448,6 +451,16 @@ Enable auditing in **Information Security Settings** and choose the audit
 scope, external event sources, retention, archiving and integrity checks for
 the site. Set snapshot retention separately. Use **Workspace Layout** to
 reorder or hide cards and add site-specific links through Desk.
+
+Configure **Personal Data Sources** to select documents, subject links and
+individual fields included in a personal JSON download. With managed downloads
+enabled, the existing Request Data entry opens the authenticated downloads page
+and creates a standard Frappe request for the signed-in user.
+
+Use **Privacy Resources** and **Privacy Consent Versions** to apply terms to
+selected operations and audiences. The user can withdraw consent in their
+account. The next protected request uses the current decision. Add
+**Incompatible Roles** to prevent the same user from receiving both roles in a pair.
 
 Once configured, the HTTPS collector receives the complete audit event.
 Its identifier, schema version and investigation context are also available in

@@ -9,7 +9,7 @@ Assign one or more of the four standard Frappe roles directly or through a Role 
 | Role | Access |
 | --- | --- |
 | Information Security Auditor | Read both audit journals and view deletion snapshots. |
-| Information Security Policy Manager | Edit audit settings and view integrity status. |
+| Information Security Policy Manager | Manage audit, consent, personal data sources and role conflicts. View integrity status. |
 | Information Security Archive Operator | View journal generation status and request archival. |
 | Information Security Audit Exporter | Export events from a journal the user currently has permission to read. |
 
@@ -33,6 +33,22 @@ An audited CSV, XLSX or JSON export can record `context.export`, which identifie
 2. Set the event limit for a generation and retention in days. To rotate generations, configure a verified archive adapter. Set the desired collector and integrity checker, then enable security audit. Verify that the scheduled `maintain_audit` job is running.
 3. Set document types and routes that apply to the site. Sign-in, administrative and output events are included by the matching adapters while auditing is enabled. For protected forms, the Desk boot payload selects cached forms that must reload from the server when opened again. Reopen existing Desk tabs after a scope change to load the new coverage.
 4. To customize navigation, open the named **Information Security** record in **Dinext Workspace Settings**. Reorder cards, hide a default by disabling it and add the site's own reports or forms. Associated roles control access. The catalog preserves these choices when standard site setup runs again.
+
+### Consent and personal data
+
+1. In **Personal Data Sources**, choose the DocType and how its record belongs to a user. Choose the User record itself, a direct Link to User, or one intermediate Link followed by a Link to User. Select the fields to disclose. Standard Frappe row and field permissions apply unless you explicitly allow the linked subject to receive permitted level-zero fields without document read access.
+2. Enable **Managed Personal Data Downloads** in **Information Security Settings**. The standard Request Data link opens **Personal Data Downloads** for the authenticated account. Its requests use the Frappe **Personal Data Download Request** DocType. The worker prepares a private JSON file, and the subject downloads it from the same page. If policy or permission changes invalidate an existing file, request a new copy.
+3. Create a **Privacy Resource** for the data source. Select native document access, a Website route or a registered whitelisted method. Website paths can include one `{name}` segment for a record key. Use private attachments for protected DocTypes. For custom handlers, the journal marks unverifiable owners and fields as unknown. A trusted server handler can confirm its actual response projection by calling `confirm_returned_rows(doctype, rows)` in `dinext_common.infosec.privacy_access` after applying native permissions.
+4. Create a **Privacy Consent Policy**. Create a **Privacy Consent Version** for it with terms, audience roles and protected resources. Submit the version and enable **Privacy Controls** in **Information Security Settings**. The account's **Privacy consents** page shows the current conditions and lets the person accept or withdraw them. Publish a new version to change the terms.
+5. Under **Incompatible Roles**, choose two assignable roles per row. To activate a new pair, resolve any conflicts in existing users or profiles and save again.
+
+The application journal records privacy access and deliveries when auditing is enabled. Policy changes and consent decisions appear in the administrative journal. A privacy access event includes the outcome, the relationship to the data owner and confirmed field names where available. The investigation context can contain a separate opaque `data_owner_id` for the person whose record was requested.
+
+### Security metrics
+
+Open **Information Security Metrics** and select a date range in the site's time zone. Add a **Privacy Resource** to narrow the number of disclosures. Counts include published events across retained journal generations. The report shows pending and quarantined events so the auditor can identify an incomplete total.
+
+Users who can currently read the Application Audit Journal and have **Information Security Audit Exporter** can download the summary with **Download Metrics as Excel**. Analytics clients with the same permissions can POST to `dinext_common.infosec.privacy_metrics.export_security_metrics` with a `filters` object containing `from_date`, `to_date` and an optional `resource` key. Dates use `YYYY-MM-DD` and include both dates. The response contains totals and publication status.
 
 ### Request provenance
 
@@ -69,7 +85,7 @@ Dinext retains invalid queue entries for investigation and continues processing 
 
 | Information | Fields in `context` |
 | --- | --- |
-| Subject and target | `subject_type`, `subject_id`, `target_kind`, `target_id` |
+| Subject and target | `subject_type`, `subject_id`, `target_kind`, `target_id`, `data_owner_id` |
 | Authenticated identities | `initiator_id`, `effective_user_id`, `reporter_id`, `auth_method` |
 | Request and outcome | `http_method`, `route`, `http_status`, `result_code` |
 | Network path | `peer_ip`, `client_ip`, `destination_ip` |

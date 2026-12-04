@@ -300,11 +300,16 @@ def open_generation(stream, number, *, now=None):
 
 
 def ensure_storage():
+	from dinext_common.infosec.role_conflicts import ensure_membership_lock
+
 	frappe.db.add_index(INTAKE, ["collected_at", "status", "accepted_at", "name"], "audit_intake_collector_index")
+	frappe.db.add_index(INTAKE, ["stream", "status", "occurred_at"], "audit_intake_publication_index")
+	frappe.db.add_index(JOURNALS[APPLICATION], ["kind", "occurred_at"], "application_audit_metric_index")
 	for stream in STREAMS:
 		name = open_generation(stream, 1)
 		insert_row(STATE, stream, {"generation": name}, once=True)
 	insert_row(STATE, "integrity", {}, once=True)
+	ensure_membership_lock()
 
 
 def generation_state(stream, *, lock=False):
@@ -321,9 +326,16 @@ def publish(event, generation, sequence):
 
 
 def _publish(event, generation, sequence):
-	insert_row(JOURNALS[event.stream], event.event_id, _event_values(event) | {
+	from dinext_common.infosec.privacy_events import is_disclosure
+
+	row = _event_values(event) | {
 		"generation": generation, "event_sequence": sequence,
-	})
+	}
+	if is_disclosure(event):
+		row["privacy_disclosure"] = 1
+		if resources := event.details.get("resources"):
+			row["privacy_export_resources"] = "|" + "|".join(resources) + "|"
+	insert_row(JOURNALS[event.stream], event.event_id, row)
 	frappe.db.set_value(INTAKE, event.event_id, {
 		**dict.fromkeys(_EVENT_FIELDS), "generation": generation, "status": "Published",
 		"occurrence_supplied": 0, "schema_version": 0,

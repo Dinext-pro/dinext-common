@@ -1,0 +1,48 @@
+{
+ "doctype": "DocType",
+ "name": "Privacy Consent Policy",
+ "module": "Dinext Common",
+ "engine": "InnoDB",
+ "field_order": [
+  "policy_key",
+  "active_version",
+  "revision"
+ ],
+ "fields": [
+  {
+   "fieldname": "policy_key",
+   "fieldtype": "Data",
+   "label": "Policy key",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "description": "Use a stable lowercase key, such as portal-services."
+  },
+  {
+   "fieldname": "active_version",
+   "fieldtype": "Link",
+   "label": "Published version",
+   "options": "Privacy Consent Version",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "revision",
+   "fieldtype": "Int",
+   "label": "Published revision",
+   "read_only": 1,
+   "in_list_view": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Information Security Policy Manager",
+   "read": 1,
+   "create": 1
+  }
+ ],
+ "actions": [],
+ "links": [],
+ "states": [],
+ "autoname": "field:policy_key"
+}

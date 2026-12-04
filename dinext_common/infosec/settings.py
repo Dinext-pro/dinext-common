@@ -42,6 +42,7 @@ _CHILD_FIELDS = {
 	"archive_doctypes": ("document_type",),
 	"sources": ("source_id", "principal", "allowed_kinds", "workstation_id"),
 	"event_types": ("event_kind", "detail_fields"),
+	"incompatible_roles": ("first_role", "second_role"),
 }
 
 
@@ -369,7 +370,7 @@ def policy_values(doc):
 	values = {}
 	for name in sorted(POLICY_FIELDS - _CHILD_FIELDS.keys()):
 		value = doc.get(name)
-		if name == "snapshot_retention_days":
+		if name in {"snapshot_retention_days", "enable_privacy_controls", "enable_subject_exports"}:
 			value = cint(value)
 		values[name] = ", ".join(split_values(value)) if name == "integrity_components" else value
 	for name, fields in _CHILD_FIELDS.items():

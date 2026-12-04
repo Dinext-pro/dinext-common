@@ -1,0 +1,94 @@
+{
+ "doctype": "DocType",
+ "name": "Personal Data Source",
+ "module": "Dinext Common",
+ "engine": "InnoDB",
+ "field_order": [
+  "source_title",
+  "enabled",
+  "source_doctype",
+  "relation_type",
+  "link_field",
+  "intermediate_doctype",
+  "user_link_field",
+  "allow_self_service",
+  "allowed_fields"
+ ],
+ "fields": [
+  {
+   "fieldname": "source_title",
+   "label": "Source Title",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "enabled",
+   "label": "Enabled",
+   "fieldtype": "Check",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "source_doctype",
+   "label": "Source DocType",
+   "fieldtype": "Link",
+   "options": "DocType",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "relation_type",
+   "label": "Subject Relationship",
+   "fieldtype": "Select",
+   "options": "User record\nDirect User link\nIntermediate link",
+   "reqd": 1
+  },
+  {
+   "fieldname": "link_field",
+   "label": "Subject Link Field",
+   "fieldtype": "Autocomplete",
+   "depends_on": "eval:doc.relation_type && doc.relation_type !== 'User record'"
+  },
+  {
+   "fieldname": "intermediate_doctype",
+   "label": "Intermediate DocType",
+   "fieldtype": "Link",
+   "options": "DocType",
+   "depends_on": "eval:doc.relation_type === 'Intermediate link'"
+  },
+  {
+   "fieldname": "user_link_field",
+   "label": "Intermediate User Link Field",
+   "fieldtype": "Autocomplete",
+   "depends_on": "eval:doc.relation_type === 'Intermediate link'"
+  },
+  {
+   "fieldname": "allow_self_service",
+   "label": "Allow Subject Access to Level Zero Fields",
+   "fieldtype": "Check",
+   "default": "0",
+   "description": "Allow the linked user to download the selected level zero fields without DocType read access."
+  },
+  {
+   "fieldname": "allowed_fields",
+   "label": "Allowed Fields",
+   "fieldtype": "Table",
+   "options": "Personal Data Source Field",
+   "reqd": 1
+  }
+ ],
+ "autoname": "format:PDS-{#####}",
+ "title_field": "source_title",
+ "show_title_field_in_link": 1,
+ "permissions": [
+  {
+   "role": "Information Security Policy Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1
+  }
+ ]
+}
