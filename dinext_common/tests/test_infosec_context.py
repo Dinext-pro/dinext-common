@@ -299,7 +299,8 @@ class TestInvestigationStorage(AuditTestCase):
 					recorder.make_event("object.access", "denied", actor="Guest"),
 				]
 				good = recorder.make_event("object.access", "denied", actor="Guest")
-				for index, event in enumerate([*bad, good]):
+				sentinel = recorder.make_event("object.access", "success", actor="Guest")
+				for index, event in enumerate([*bad, good, sentinel]):
 					journal.accept(event)
 					frappe.db.set_value(journal.INTAKE, event.event_id, "accepted_at", f"1700-01-01 00:00:0{index}")
 				damage = ({"investigation_context": '{"result_code":"denied","payload":"private"}'},
@@ -309,7 +310,9 @@ class TestInvestigationStorage(AuditTestCase):
 
 				if stage == "drain":
 					generation = journal.generation_state("application")
-					self.assertEqual(journal.drain("application", limit=2), 1)
+					self.assertEqual(journal.drain("application", limit=1), 0)
+					self.assertEqual(journal.generation_state("application")["event_count"], generation["event_count"])
+					self.assertEqual(journal.drain("application", limit=1), 1)
 					self.assertEqual(
 						journal.generation_state("application")["event_count"], generation["event_count"] + 1,
 					)
@@ -321,9 +324,15 @@ class TestInvestigationStorage(AuditTestCase):
 						patch.object(journal, "independent_transaction", side_effect=nullcontext),
 						patch.object(rotation.settings, "adapter", return_value=receiver),
 					):
-						self.assertEqual(rotation.collect("synthetic", limit=2), 1)
+						self.assertEqual(rotation.collect("synthetic", limit=1), 0)
+						receiver.assert_not_called()
+						self.assertEqual(rotation.collect("synthetic", limit=1), 1)
 					receiver.assert_called_once_with(good.envelope())
 					self.assertIsNotNone(frappe.db.get_value(journal.INTAKE, good.event_id, "collected_at"))
+
+				sentinel_state = frappe.db.get_value(journal.INTAKE, sentinel.event_id,
+					["status", "collected_at"], as_dict=True)
+				self.assertEqual(dict(sentinel_state), {"status": "Pending", "collected_at": None})
 				for event, fields in zip(bad, damage, strict=True):
 					row = frappe.db.get_value(journal.INTAKE, event.event_id,
 						["status", "collected_at", *fields], as_dict=True)
