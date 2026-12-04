@@ -144,9 +144,7 @@ def _check_private(doc, *, inserting=False):
 		return
 	is_public = not cint(doc.is_private)
 	if inserting and doc.file_url:
-		from frappe.core.doctype.file.managed import is_managed_file_url
-
-		is_public = not (unquote(doc.file_url).startswith("/private/") or is_managed_file_url(doc.file_url))
+		is_public = not unquote(doc.file_url).startswith("/private/")
 	if is_public and (_private_type(doc.attached_to_doctype) or is_protected_print_file(doc)):
 		raise frappe.ValidationError(_("Attachments to this protected document type must be private."))
 
