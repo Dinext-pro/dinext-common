@@ -121,7 +121,10 @@ describe("Information Security workspace", () => {
 	it("creates a consent policy and changes the terms by publishing a new version", () => {
 		const policy = fixture.new_consent_policy;
 		const openPolicy = () => cy.window().then((win) => win.frappe.set_route("Form", "Privacy Consent Policy", policy));
-		const primaryAction = (label) => cy.contains(".page-head .primary-action:visible", label);
+		const primaryAction = (label) => {
+			cy.scrollTo("top", {ensureScrollable: false});
+			return cy.contains(".page-head .primary-action:visible", label);
+		};
 		const field = (name) => `[data-fieldname="${name}"]`;
 		const choose = (name, value) => {
 			cy.get(`${field(name)} input:visible`).type(value);
