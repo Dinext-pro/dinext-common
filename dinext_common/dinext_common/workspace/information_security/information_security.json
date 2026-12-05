@@ -1,0 +1,53 @@
+{
+ "charts": [],
+ "content": "[{\"id\":\"information-security-hub\",\"type\":\"custom_block\",\"data\":{\"custom_block_name\":\"Information Security Hub\",\"col\":12}}]",
+ "creation": "2026-12-03 04:00:00",
+ "custom_blocks": [
+  {
+   "custom_block_name": "Information Security Hub",
+   "label": "Information Security Hub"
+  }
+ ],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "es-line-lock",
+ "idx": 0,
+ "indicator_color": "blue",
+ "is_hidden": 0,
+ "label": "Information Security",
+ "links": [],
+ "modified": "2026-12-03 04:00:00",
+ "modified_by": "Administrator",
+ "module": "Dinext Common",
+ "name": "Information Security",
+ "number_cards": [],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "roles": [
+  {
+   "role": "Information Security Auditor"
+  },
+  {
+   "role": "Information Security Policy Manager"
+  },
+  {
+   "role": "Information Security Archive Operator"
+  },
+  {
+   "role": "Information Security Audit Exporter"
+  },
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Workspace Manager"
+  }
+ ],
+ "sequence_id": 5.0,
+ "shortcuts": [],
+ "title": "Information Security"
+}

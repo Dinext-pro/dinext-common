@@ -1,0 +1,23 @@
+{
+ "content": null,
+ "creation": "2026-12-03 04:00:00",
+ "docstatus": 0,
+ "doctype": "Page",
+ "idx": 0,
+ "modified": "2026-12-03 04:00:00",
+ "modified_by": "Administrator",
+ "module": "Dinext Common",
+ "name": "audit-export",
+ "owner": "Administrator",
+ "page_name": "audit-export",
+ "roles": [
+  {
+   "role": "Information Security Audit Exporter"
+  }
+ ],
+ "script": null,
+ "standard": "Yes",
+ "style": null,
+ "system_page": 0,
+ "title": "Audit Export"
+}

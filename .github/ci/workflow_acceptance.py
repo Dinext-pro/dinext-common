@@ -43,6 +43,10 @@ SPECS = {
         "workflow_request_receipts.js",
         "workflow_deadline_delivery_retention.js",
         "my_approvals_workspace.js",
+        "infosec_workspace.js",
+        "infosec_audit.js",
+        "infosec_privacy.js",
+        "infosec_privacy_consent.js",
     ),
     "dinext_timesheets": (
         "timesheet_team_lead.js", "worker_calendar_deadlines.js", "ut_form_workflow_position_failures.js",
@@ -53,6 +57,20 @@ SPECS = {
 }
 SERVER_TESTS = {
     "dinext_common": {
+        "test_infosec_journal": (),
+        "test_infosec_context": (),
+        "test_infosec_identity": (),
+        "test_infosec_adapters": (),
+        "test_infosec_management": (),
+        "test_infosec_access": (),
+        "test_infosec_output": (),
+        "test_infosec_admin": (),
+        "test_infosec_deletion": (),
+        "test_infosec_workspace": (),
+        "test_infosec_privacy_core": (),
+        "test_infosec_privacy_consent": (),
+        "test_infosec_privacy_export": (),
+        "test_infosec_privacy_access": (),
         "test_workflow_request_receipt": (),
         "dinext_common.dinext_common.doctype.workflow_deadline_delivery.test_workflow_deadline_delivery": (),
         "test_workflow_approval_api": (),

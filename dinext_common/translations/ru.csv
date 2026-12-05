@@ -691,3 +691,437 @@ Could not load approval history,Не удалось загрузить исто�
 Invalid workflow history page,Неверная страница истории согласования,
 Entered States,Пройденные статусы,
 Retry,Повторить,
+Information Security,Информационная безопасность
+Information Security Hub,Навигация по информационной безопасности
+Information Security Settings,Настройки информационной безопасности
+Information Security Auditor,Аудитор информационной безопасности
+Information Security Policy Manager,Управление политикой аудита ИБ
+Information Security Archive Operator,Архивирование журнала аудита
+Information Security Audit Exporter,Экспорт событий аудита
+Audit Journals,Журналы аудита
+Accounts and Permissions,Учётные записи и права
+Security Policies,Политики безопасности
+Storage and Delivery,Хранение и доставка
+Application Audit Journal,Прикладной журнал аудита
+Administrative Audit Journal,Административный журнал аудита
+Application Audit Event,Событие прикладного аудита
+Administrative Audit Event,Событие административного аудита
+Deletion Snapshots,Снимки удалённых документов
+Audit Export,Экспорт журнала
+Audit Rotation,Архивирование журнала
+Workspace Layout,Настройка рабочего места
+Role Profiles,Профили ролей
+Permission Inspector,Проверка прав доступа
+Investigate application activity and access decisions.,Поиск событий приложения и решений о доступе.
+"Review changes to accounts, permissions and security settings.","Просмотр изменений учётных записей, прав и настроек безопасности."
+Open a preserved document and its version history by snapshot ID.,Просмотр удалённого документа и истории его изменений по идентификатору снимка.
+"Configure audit coverage, sources, retention and integrity checks.","Настройка области аудита, источников, сроков хранения и контроля целостности."
+"Edit the sections, order and visibility of workspace cards.","Настройка разделов, порядка и видимости карточек."
+Download an authorized selection of audit events.,Скачивание событий аудита в пределах выданных прав.
+Check journal storage and request archival of a generation.,Проверка состояния журнала и запрос архивирования поколения.
+"Review sign-in attempts, access denials and file downloads. Find related events by session or request.","Просматривайте попытки входа, отказы в доступе и скачивание файлов. Находите связанные события по сеансу или запросу."
+"Review changes to accounts, roles, permissions and security settings. See who made each change and which fields changed.","Просматривайте изменения учётных записей, ролей, прав и настроек ИБ. Проверяйте, кто выполнил операцию и какие поля изменились."
+Open a saved copy of a deleted document and its version history. Find the snapshot ID in the deletion event.,Откройте копию удалённого документа и историю его версий. Идентификатор снимка указан в событии удаления.
+Check whether an account is active and which roles or role profile are assigned. Enable or disable accounts.,"Проверяйте, активна ли учётная запись и какие роли или профиль ей назначены. Включайте или отключайте учётные записи."
+Create and manage roles. Check which roles are active and which grant access to Desk.,"Создавайте и настраивайте роли. Проверяйте, какие роли активны и какие дают доступ к Desk."
+Group roles into a profile so you can assign the same set of roles to multiple users.,Соберите роли в профиль и используйте его для назначения одинакового набора ролей нескольким пользователям.
+Restrict a user's access to records by linked values such as company or project.,"Ограничивайте доступ пользователя к документам по связанным значениям, например по компании или проекту."
+"Set what each role can do for a document type, including reading, creating, editing and deleting records.","Укажите, какие действия роль разрешает для типа документа, включая чтение, создание, изменение и удаление записей."
+Check a user's permission for a document type or a specific record. See how the system made its access decision.,"Проверьте, есть ли у пользователя нужное право для типа документа или конкретной записи. Посмотрите результат и детали проверки."
+List the records of a selected document type that a user can access. Show their permissions for each record.,"Получите список записей выбранного типа документа, доступных пользователю. Посмотрите его права на каждую запись."
+"Choose what to audit, which sources can send events and how long to keep records. Configure journal integrity checks.","Выберите, какие действия записывать в аудит, от каких источников принимать события и сколько хранить записи. Настройте проверку целостности."
+"Manage site-wide sign-in options, session timeouts, password rules and two-factor authentication.","Настраивайте параметры входа, длительность сеансов, требования к паролям и двухфакторную аутентификацию для всего сайта."
+"Arrange cards into sections, set their order and choose which to show. Add links to forms, pages and reports.","Распределяйте карточки по разделам, задавайте порядок и видимость. Добавляйте ссылки на формы, страницы и отчёты."
+"Filter events in an available journal by date, actor or event type. Download the results as JSON.","Отберите события доступного журнала по периоду, пользователю или типу события. Скачайте результаты в JSON."
+"Check the current journal generation, request archival and track whether the archive was confirmed.","Проверьте состояние текущего поколения журнала, запросите архивирование и отследите подтверждение архива."
+Occurred At (UTC),Время события (UTC)
+Outcome,Результат
+Actor,Исполнитель
+Target Type,Тип объекта
+Target Name,Объект
+Session ID,Идентификатор сеанса
+Request ID,Идентификатор запроса
+Event ID,Идентификатор события
+Investigation Context,Контекст расследования
+Open Context,Открыть контекст
+Open Context for event {0},Открыть контекст события {0}
+Investigation context is unavailable for this event.,Для этого события контекст расследования недоступен.
+Subject Type,Тип субъекта
+Subject ID,ID субъекта
+Target ID,ID объекта
+Initiator ID,ID инициатора
+Effective User ID,ID эффективного пользователя
+Reporter ID,ID отправителя
+Authentication Method,Способ аутентификации
+HTTP Method,Метод HTTP
+Request Route,Маршрут запроса
+HTTP Status,Статус HTTP
+Result Code,Код результата
+Peer IP Address,IP-адрес узла соединения
+Client IP Address,IP-адрес клиента
+Destination IP Address,IP-адрес назначения
+Trace ID,ID трассировки
+Gateway Request ID,ID запроса шлюза
+Export Format,Формат экспорта
+Exported Row Count,Число выгруженных строк
+Selection ID,ID выборки
+Audit Entity Identity,Идентификатор сущности аудита
+Entity ID,ID сущности
+Generation,Поколение
+Snapshot ID,Идентификатор снимка
+First Page,Первая страница
+Next Page,Следующая страница
+Audit Journal,Журнал аудита
+No audit events match these filters.,По этим фильтрам события аудита не найдены.
+Audit events downloaded: {0},Скачано событий аудита — {0}
+Download Next Page,Скачать следующую страницу
+Download JSON,Скачать JSON
+Archive Receipt,Подтверждение архива
+Archive Digest,Контрольная сумма архива
+Request Rotation,Запросить архивирование
+Open Snapshot,Открыть снимок
+Denied,Отказано
+Sealed,Закрыто
+Event Count,Число событий
+Archived Generation,Архивное поколение
+Archive Event Count Mismatch,Число событий в архиве не совпадает
+Archive Unavailable,Архив недоступен
+Archive Confirmation Pending,Ожидается подтверждение архива
+Archive Adapter Missing,Адаптер архива не настроен
+Security audit is temporarily unavailable.,Аудит безопасности временно недоступен.
+User is being signed in. Try deletion again.,Пользователь сейчас входит в систему. Повторите удаление.
+End the active sessions before deleting this user.,Завершите активные сеансы этого пользователя перед удалением.
+User is unavailable for sign-in.,Вход для этого пользователя сейчас недоступен.
+Security snapshots are maintained by the audit service.,Снимками объектов управляет служба аудита.
+Audit event details are too large.,Превышен объём сведений о событии аудита.
+Invalid audit changes.,Некорректные изменения в событии аудита.
+Invalid audit count.,Некорректное число событий аудита.
+Invalid audit event details.,Некорректные сведения о событии аудита.
+Invalid audit event source.,Некорректный источник события аудита.
+Invalid audit event.,Некорректное событие аудита.
+Invalid audit investigation context.,Некорректный контекст расследования.
+Invalid audit context filter.,Некорректный фильтр по контексту расследования.
+Invalid audit identifier.,Некорректный идентификатор аудита.
+Invalid audit stream.,Некорректный поток аудита.
+Invalid audit text value.,Некорректное текстовое значение для аудита.
+Invalid audit timestamp.,Некорректное время события аудита.
+Invalid integrity components.,Некорректный перечень компонентов контроля целостности.
+Too many audit change values.,Слишком много значений в изменении.
+Unexpected audit change field.,Поле изменения отсутствует в разрешённом составе.
+Unexpected audit event detail.,Реквизит события отсутствует в разрешённом составе.
+Unknown audit event kind.,Тип события аудита не зарегистрирован.
+The output operation has no confirmed delivery.,Выдача результата для этой операции ещё не подтверждена.
+This source cannot submit the audit event.,У источника нет права передать это событие.
+Audit storage is unavailable.,Хранилище аудита недоступно.
+Conflicting audit event identifier.,С этим идентификатором уже зарегистрировано другое событие.
+Invalid audit journal cursor.,Некорректный указатель страницы журнала.
+Invalid audit journal filters.,Некорректные фильтры журнала.
+Invalid audit journal page size.,Некорректный размер страницы журнала.
+Unknown audit journal stream.,Поток журнала не зарегистрирован.
+Configure a registered audit archive adapter before rotating a journal.,Перед архивированием выберите зарегистрированный адаптер архива.
+The audit snapshot does not exist.,Снимок в архиве не найден.
+You do not have permission for this audit operation.,У вас нет права на эту операцию с аудитом.
+Audit read and export permission are required for the selected journal.,Для выбранного журнала нужны права чтения и экспорта.
+An audit reserve entry has an invalid identifier.,У резервной записи аудита некорректный идентификатор.
+Audit session correlation is unavailable.,Связь событий аудита с сеансом недоступна.
+Audit storage and reserve are unavailable.,Хранилище и резерв аудита недоступны.
+The audit identifier already belongs to an observation.,Идентификатор аудита уже связан с наблюдением.
+An audit generation must allow between 2 and 50000 events.,Поколение журнала должно вмещать от 2 до 50 000 событий.
+An audit source needs at least one event kind.,Добавьте источнику хотя бы один разрешённый тип события.
+Audit retention must be between 1 and 36500 days.,Укажите срок хранения аудита от 1 до 36 500 дней.
+Audit scope target does not exist.,Объект области аудита не найден.
+Duplicate audit scope rule.,Такое правило охвата аудита уже есть.
+Integrity checks must be 5 to 10080 minutes apart.,Укажите интервал контроля целостности от 5 до 10 080 минут.
+Invalid audit configuration values.,Некорректные значения настроек аудита.
+Invalid audit scope operation.,Операция недоступна для настройки охвата.
+Invalid audit scope target kind.,Недопустимый вид объекта области аудита.
+Invalid or duplicate audit source.,Источник аудита некорректен или уже добавлен.
+Invalid or duplicate client audit event kind.,Некорректный или повторный клиентский тип события.
+Select a registered integrity verifier.,Выберите зарегистрированный адаптер контроля целостности.
+Select an application or an audit scope target.,Выберите приложение или объект области аудита.
+Select at least one registered integrity component.,Выберите хотя бы один зарегистрированный компонент.
+The audit adapter is unavailable or ambiguous.,Адаптер аудита недоступен или зарегистрирован неоднозначно.
+The audit scope application is not installed.,"Приложение, указанное в области аудита, не установлено."
+The audit scope target belongs to another application.,Объект области аудита относится к другому приложению.
+Too many audit configuration rows.,Слишком много строк в настройках аудита.
+Audit Enabled,Включить аудит
+Audit Scope,Область аудита
+Archive DocTypes,Типы документов для архивирования
+External Sources,Внешние источники
+Retention (Days),Срок хранения в днях
+Generation Limit,Лимит событий в поколении
+Archive Adapter,Адаптер архива
+Collector Adapter,Адаптер сборщика
+Integrity Adapter,Адаптер контроля целостности
+Integrity Components,Контролируемые компоненты
+Integrity Interval (Minutes),Интервал контроля в минутах
+This document type cannot be preserved in the audit archive.,Этот тип документов нельзя сохранять в архиве аудита.
+Audit Event Intake,Очередь событий аудита
+Audit Journal Generation,Поколение журнала аудита
+Audit Journal State,Состояние журнала аудита
+Information Security Archive Type,Тип архивируемых документов ИБ
+Information Security Event Type,Тип событий ИБ
+Information Security Scope,Область аудита ИБ
+Information Security Source,Источник аудита ИБ
+Enable Information Security Audit,Включить аудит информационной безопасности
+Protected Access Rules,Правила аудита доступа
+Preserve Deletions For,Сохранять историю при удалении документов
+Client Event Types,Типы клиентских событий
+External Audit Sources,Внешние источники аудита
+Retention Days,Срок хранения в днях
+Snapshot Retention Days,Срок хранения снимков (дни)
+Set to 0 to keep deletion snapshots indefinitely.,"Укажите 0, чтобы хранить снимки удалённых документов бессрочно."
+Snapshot retention must be a whole number between 0 and 36500 days.,Срок хранения снимков должен быть целым числом от 0 до 36500 дней.
+Archive Adapter Revision,Версия настройки адаптера архива
+Maximum Events Per Generation,Лимит событий в одном поколении
+Integrity Verifier,Адаптер проверки целостности
+Integrity Check Interval (Minutes),Интервал проверки целостности в минутах
+Waiting for the first integrity check.,Ожидается первая проверка целостности.
+The integrity check failed on {0}.,Проверка целостности завершилась с ошибкой ({0}).
+The integrity check succeeded on {0}.,Проверка целостности прошла успешно ({0}).
+Open the Information Security workspace to use this audit operation.,Откройте рабочее место «Информационная безопасность» для выполнения этой операции аудита.
+Information Security Snapshot,Снимок удалённого документа
+Document Created At,Дата и время создания документа
+Deleted At,Дата и время удаления
+Deleted By,Кто удалил
+Snapshot,Снимок
+Versions,Версии
+History,История
+Target Kind,Вид объекта
+Source ID,Идентификатор источника
+Integration User,Пользователь интеграции
+Allowed Event Kinds,Разрешённые типы событий
+Client Event Kind,Тип клиентского события
+Allowed Detail Fields,Разрешённые реквизиты
+Received At (UTC),Время приёма (UTC)
+Accepted At (UTC),Время постановки в очередь (UTC)
+Collected At (UTC),Время доставки сборщику (UTC)
+Opened At (UTC),Время открытия (UTC)
+Sealed At (UTC),Время закрытия (UTC)
+Last Event At (UTC),Время последнего события (UTC)
+Archived At (UTC),Время архивирования (UTC)
+Checked At (UTC),Время проверки (UTC)
+Event Kind,Тип события
+Source,Источник
+Session Reference,Идентификатор сеанса аудита
+Request Reference,Идентификатор запроса
+Workstation ID,Идентификатор рабочего места
+External Event ID,Внешний идентификатор события
+Schema Version,Версия схемы
+Source Timestamp,Время передано источником
+Journal Generation,Поколение журнала
+Event Sequence,Порядковый номер события
+Site,Сайт
+Installation ID,Идентификатор экземпляра
+Source Node,Узел приёма
+Application Version,Версия приложения
+Journal Stream,Поток журнала
+Event Fingerprint,Контрольная сумма события
+Processing Status,Состояние обработки
+Generation Number,Номер поколения
+Rotation Reason,Причина смены поколения
+Requested By,Инициатор запроса
+Application,Приложение
+Operation,Операция
+read,Чтение
+write,Изменение
+create,Создание
+delete,Удаление
+execute,Выполнение
+export,Экспорт
+report,Запуск отчёта
+Role,Роль
+Target Name is only available for DocType rules.,Имя документа можно указать только в правиле для типа документов.
+Invalid audit record.,Некорректная запись аудита.
+The selected audit page contains invalid records.,Выбранная страница журнала аудита содержит некорректные записи.
+The audit journal skipped invalid records on this page.,На этой странице журнала аудита пропущены некорректные записи.
+Invalid Records in Sealed Generation,Некорректные записи в закрытом поколении
+External Retry Identity,Идентификаторы для сверки повторной отправки
+Privacy and Role Policy,Политика обработки ПДн и назначения ролей
+Audit Policy,Политика аудита
+Enable Privacy Controls,Включить управление согласиями и аудит ПДн
+Apply published consent policies and classify access to configured privacy resources.,Применяйте опубликованные условия согласия и классифицируйте доступ к настроенным ресурсам с ПДн.
+Enable Managed Personal Data Downloads,Включить управляемую выгрузку персональных данных
+Require an authenticated subject and use the configured Personal Data Sources for JSON requests.,Выгрузка JSON доступна вошедшему пользователю и использует настроенные источники ПДн.
+Incompatible Roles,Несовместимые роли
+Information Security Role Conflict,Пара несовместимых ролей
+First Role,Первая роль
+Second Role,Вторая роль
+Change incompatible roles through Information Security Settings.,Меняйте несовместимые роли через настройки информационной безопасности.
+Select two different assignable roles.,Выберите две разные назначаемые роли.
+The incompatible role pair is already configured.,Эта пара несовместимых ролей уже настроена.
+Roles {0} and {1} cannot be assigned together for {2}.,Роли {0} и {1} нельзя назначить одновременно для {2}.
+Personal Data Source,Источник персональных данных
+Personal Data Sources,Источники персональных данных
+Personal Data Source Field,Поле источника персональных данных
+Personal Data Downloads,Выгрузки персональных данных
+Personal Data Export Status,Статус выгрузки персональных данных
+Personal Data Export Policy Digest,Контрольная сумма политики выгрузки ПДн
+Personal Data Export File,Файл выгрузки персональных данных
+Personal Data Export Resources,Ресурсы выгрузки персональных данных
+Source DocType,Тип документа источника
+Source Title,Название источника
+Subject Relationship,Связь с субъектом данных
+User record,Запись пользователя
+Direct User link,Прямая связь с пользователем
+Intermediate link,Связь через другой документ
+Subject Link Field,Поле связи с субъектом данных
+Intermediate DocType,Тип связанного документа
+Intermediate User Link Field,Поле связи с пользователем в связанном документе
+Allow Subject Access to Level Zero Fields,Разрешить субъекту выгрузку полей уровня 0
+Allow the linked user to download the selected level zero fields without DocType read access.,Связанный пользователь сможет получить выбранные поля уровня 0 без права читать документы этого типа.
+Allowed Fields,Разрешённые поля
+Allowed Field,Разрешённое поле
+Edit the source title to rename a personal data source.,"Чтобы переименовать источник ПДн, измените его название."
+Use the generated personal data source identifier.,"Используйте идентификатор источника ПДн, который назначила система."
+"Review the DocType, user links and allowed fields in Personal Data Source.","Проверьте тип документа, связи с пользователем и разрешённые поля в источнике ПДн."
+The personal data export exceeds the configured size limit.,Выгрузка персональных данных превышает допустимый размер.
+Request a new personal data export.,Запросите новую выгрузку персональных данных.
+Export this protected list without background delivery.,Выгрузите защищённый список без фоновой доставки.
+Request a JSON copy of your personal data. Return to this page to download the file when it is ready.,"Запросите копию своих персональных данных в JSON. Когда файл будет готов, скачайте его на этой странице."
+Download JSON,Скачать JSON
+Download my personal data,Выгрузить мои персональные данные
+Requested On,Время запроса
+Privacy Resource,Ресурс с персональными данными
+Privacy Resources,Ресурсы с персональными данными
+Resource Identifier,Идентификатор ресурса
+Protect Native Document Access,Защитить штатный доступ к документам
+Website Route,Маршрут сайта
+Enter an exact website path or use {name} for one record segment.,Введите точный путь на сайте или используйте {name} для одного сегмента с именем записи.
+Enter an absolute website route with at most one {name} segment.,Введите абсолютный маршрут сайта с одним сегментом {name} или без него.
+Registered Server Method,Зарегистрированный серверный метод
+Website or Method Operation,Операция на сайте или в методе
+"Select a document type channel, website route or registered method.","Выберите штатный доступ к типу документов, маршрут сайта или зарегистрированный метод."
+Select an installed whitelisted server method.,"Выберите серверный метод установленного приложения, доступный через API."
+Use a permanent lowercase identifier for this privacy resource.,Введите постоянный идентификатор ресурса строчными буквами.
+Make existing attachments private before protecting this document type.,Сделайте существующие вложения приватными перед защитой этого типа документов.
+Attachments to this protected document type must be private.,Вложения защищённого типа документов должны быть приватными.
+Invalid privacy resource.,Некорректный ресурс с персональными данными.
+Privacy Consent Policy,Политика согласия
+Privacy Consent Policies,Политики согласия
+Privacy Consent Version,Версия согласия
+Privacy Consent Versions,Версии согласия
+Privacy Consent Role,Роль в политике согласия
+Privacy Consent Resource,Ресурс в политике согласия
+Privacy Consent Decision,Решение о согласии
+Privacy consents,Согласия на обработку ПДн
+Consent policy,Политика согласия
+Consent action,Действие с согласием
+Consent version,Версия согласия
+Consent withdrawn,Согласие отозвано
+Consent given,Согласие дано
+Decision revision,Номер решения
+Audience roles,Роли пользователей
+Protected resources,Защищённые ресурсы
+Policy key,Идентификатор политики
+"Use a stable lowercase key, such as portal-services.",Введите постоянный идентификатор строчными буквами. Пример — portal-services.
+Published version,Опубликованная версия
+Published revision,Номер опубликованной версии
+Processing purpose,Цель обработки
+Full consent terms,Полный текст условий
+Awaiting your decision,Ожидается ваше решение
+Give consent,Дать согласие
+Withdraw consent,Отозвать согласие
+accept,Дать согласие
+withdraw,Отозвать согласие
+Reload the terms,Обновить условия
+Version {0},Версия {0}
+No published consent terms apply to your account.,Для вашей учётной записи нет опубликованных условий согласия.
+Save the draft before publishing consent terms.,Сохраните черновик перед публикацией условий согласия.
+A new policy version is available. Reload the terms.,Опубликована новая версия политики. Обновите условия.
+The consent decision changed. Reload the terms before continuing.,Решение о согласии изменилось. Обновите условия перед продолжением.
+Your decision could not be saved.,Не удалось сохранить ваше решение.
+This privacy record is immutable.,Эту запись об обработке ПДн нельзя изменить.
+Invalid consent decision.,Некорректное решение о согласии.
+The account identity could not be verified.,Не удалось подтвердить учётную запись.
+Use your own authenticated account to manage consent.,Войдите в свою учётную запись для управления согласием.
+Select distinct audience roles and protected resources.,Выберите роли и защищённые ресурсы без повторов.
+"Enter a lowercase policy key with letters, numbers, hyphens or underscores.",Используйте в идентификаторе политики строчные буквы и цифры. Также допустимы дефисы и подчёркивания.
+Review your privacy consents at /privacy-consents before using this resource.,Откройте страницу /privacy-consents и проверьте свои согласия перед использованием ресурса.
+The Information Security Policy Manager role is required.,Требуется роль управления политикой информационной безопасности.
+Invalid personal data audit evidence.,Некорректные сведения об обращении к персональным данным.
+Data Owner ID,Идентификатор владельца данных
+Personal Data Disclosure,Выдача персональных данных
+Information Security Metrics,Показатели ИБ
+Completed Sign-in Attempts,Завершённые попытки входа
+Unsuccessful Sign-ins,Неуспешные попытки входа
+Denied Sign-ins,Отказы при входе
+Sign-in Processing Failures,Ошибки обработки входа
+Personal Data Disclosures,Выдачи персональных данных
+Events Awaiting Publication,События в очереди на публикацию
+Quarantined Events,События в карантине
+Download Metrics as Excel,Скачать показатели в Excel
+Indicator,Показатель
+Total,Итого
+Time Zone,Часовой пояс
+Select a valid date range of up to 366 days.,Выберите период до 366 дней включительно.
+Invalid security metrics filters.,Некорректные фильтры показателей ИБ.
+Dates use the site time zone {0}. Totals cover published events.,Даты указаны в часовом поясе сайта {0}. Итоги рассчитаны по опубликованным событиям.
+Totals may be incomplete because some events are quarantined.,Итоги могут быть неполными. Часть событий находится в карантине.
+Review totals for sign-ins and personal data disclosures. Download the summary in Excel with export access.,Смотрите итоги по входам и выдаче персональных данных. Для скачивания Excel нужно право экспорта.
+Select the records and fields a person can receive in a JSON download.,Выберите записи и поля для личной выгрузки в JSON.
+"Choose the Website, Desk and API operations covered by consent and personal data audit.","Выберите операции сайта, Desk и API, для которых действуют согласия и аудит персональных данных."
+Manage consent policies for selected audiences and resources.,Настройте политики согласия для выбранных ролей и ресурсов.
+Publish consent terms and require users to accept the current version.,Публикуйте условия согласия и запрашивайте у пользователей принятие действующей версии.
+"Enable recording of sign-ins, administrative changes and activity covered by the configured audit rules. For example, add a rule for reading Task, enable audit and open a test task to check the application journal.","Включите запись входов, административных изменений и действий, охваченных правилами аудита. Например, добавьте правило чтения Task, включите аудит и откройте тестовую задачу, чтобы проверить запись в прикладном журнале."
+"Set up personal data sources and privacy resources before activating consent or managed downloads. For example, link a portal profile to User and select first_name for the download.","Перед включением согласий или управляемой выгрузки настройте источники ПДн и ресурсы конфиденциальности. Например, свяжите профиль портала с User и выберите поле first_name для выгрузки."
+"Apply published consent policies to enabled privacy resources and classify protected access. For example, publish the portal-profile policy for the /me page, then turn this on to require the applicable consent.","Применяйте опубликованные политики согласия к включённым ресурсам и классифицируйте обращения к ним. Например, опубликуйте политику portal-profile для страницы /me и включите эту настройку, чтобы запрашивать применимое согласие."
+"Use the account's Request Data page to create a native Frappe request for the signed-in user. Set up an enabled Personal Data Source first. For example, choose User and first_name to include the account's first name in the private JSON.","На странице запроса данных создаётся штатная заявка Frappe для вошедшего пользователя. Сначала настройте и включите источник ПДн. Например, выберите User и first_name, чтобы имя владельца учётной записи попало в приватный JSON."
+"Add one pair per row. A new pair can be saved once existing users and role profiles satisfy it. For example, pair the site roles Report Author and Report Reviewer to prevent someone from holding both.","Добавляйте по одной паре в строку. Новую пару можно сохранить, когда назначения пользователей и профилей ей соответствуют. Например, объедините роли сайта «Автор отчёта» и «Проверяющий отчёт», чтобы одному человеку нельзя было назначить обе."
+"Set the scope of protected access, configure integrations and choose retention before enabling audit. For example, start with Task reads, 180 days of journal retention and a configured archive destination.","Перед включением аудита задайте область контроля доступа, настройте интеграции и выберите сроки хранения. Например, начните с чтения Task, 180 дней хранения журнала и настроенного места для архива."
+"Add a row for an operation to audit. For example, set Target Kind to DocType, Target Type to Task and Operation to read. Leave Target Name and Role empty to cover every task and all roles.","Добавьте строку для операции, которую требуется регистрировать. Например, выберите вид цели DocType, тип цели Task и операцию read. Оставьте имя цели и роль пустыми, чтобы включить все задачи и роли."
+"Select the document types whose records and available history should be preserved when deleted while audit is enabled. For example, add Note to keep a snapshot of a deleted note.","Выберите типы документов, для которых при удалении и включённом аудите нужно сохранять снимок и доступную историю. Например, добавьте Note, чтобы сохранить снимок удалённой заметки."
+"Declare event kinds that an external source can report. For example, add client.portal.profile_read and allow channel and operation on separate lines. Then grant that kind to the source that sends it.","Объявите виды событий, которые сможет передавать внешний источник. Например, добавьте client.portal.profile_read и разрешите поля channel и operation, каждое на отдельной строке. Затем разрешите этот вид событий у источника."
+"Bind each external reporter to its Frappe integration user and permitted event kinds. For example, register directory-sync with a dedicated account and allow identity.role for directory role changes.","Свяжите каждый внешний источник с учётной записью интеграции Frappe и разрешёнными видами событий. Например, зарегистрируйте directory-sync с отдельной учётной записью и разрешите identity.role для изменений ролей в каталоге."
+"Set 1 to 36500 days for local journal retention. For example, with 180 days, archived generations become eligible for removal 180 days after their last event, once configured collector delivery has completed.","Задайте срок хранения локального журнала от 1 до 36500 дней. Например, при 180 днях архивированное поколение можно удалить через 180 дней после последнего события, когда завершена доставка в настроенный коллектор."
+"Set 0 to keep deletion snapshots indefinitely, or enter 1 to 36500 days from deletion. For example, enter 90 to let maintenance remove snapshots older than 90 days.","Введите 0 для бессрочного хранения снимков удалённых документов или укажите срок от 1 до 36500 дней с даты удаления. Например, значение 90 позволяет фоновой очистке удалять снимки старше 90 дней."
+"Set a rotation threshold from 2 to 50000 events per journal generation. For example, with 5000 and a configured archive adapter, maintenance can close the generation when its event count reaches 5000.","Задайте порог ротации от 2 до 50000 событий на поколение журнала. Например, при значении 5000 и настроенном адаптере архивации обслуживание закрывает поколение по достижении 5000 событий."
+"Enter a registered archive adapter identifier. For example, use private_directory after setting information_security_archive_directory to an existing absolute directory outside the site. An empty value disables rotation.","Введите идентификатор зарегистрированного адаптера архивации. Например, укажите private_directory, предварительно задав в information_security_archive_directory абсолютный путь к существующему каталогу вне каталога сайта. Пустое значение отключает ротацию."
+"Enter a registered adapter to deliver events to an external collector. For example, use https_collector with information_security_collector_url set to https://collector.example.org/events. Leave the field empty to disable external delivery.","Введите идентификатор зарегистрированного адаптера для передачи событий во внешний коллектор. Например, укажите https_collector и задайте https://collector.example.org/events в information_security_collector_url. Пустое поле отключает внешнюю доставку."
+"Enter a registered verifier and select the components it checks. For example, use configured_files with file paths and expected SHA-256 checksums registered in information_security_integrity_files.","Введите идентификатор зарегистрированного средства проверки и выберите компоненты. Например, укажите configured_files и задайте пути к файлам и ожидаемые контрольные суммы SHA-256 в information_security_integrity_files."
+"Enter one identifier per line from the components approved for the selected verifier. For example, enter site-policy and proxy-config on separate lines after registering both in information_security_integrity_files for configured_files.","Укажите по одному идентификатору на строку из компонентов, доступных выбранному средству проверки. Например, введите site-policy и proxy-config на разных строках, предварительно зарегистрировав их в information_security_integrity_files для configured_files."
+"Enter 5 to 10080 minutes between checks by the selected verifier. For example, set 60 to let the maintenance job verify the selected components once per hour.","Задайте интервал между проверками от 5 до 10080 минут. Например, значение 60 позволяет фоновой задаче проверять выбранные компоненты раз в час."
+"Select a regular document type to preserve at deletion. For example, choose Note. Its saved snapshot includes the record and its available version history.","Выберите обычный тип документа, для которого нужен снимок при удалении. Например, для Note сохраняются сама запись и доступная история её версий."
+"Enter a unique lowercase identifier with the client. prefix. For example, use client.portal.profile_read to name a profile-read event reported by a portal.","Введите уникальный идентификатор в нижнем регистре с префиксом client. Например, назовите событие чтения профиля, которое отправляет портал, client.portal.profile_read."
+"Enter allowed field names one per line. The supported names are channel, device, directory, filename, format, mechanism, operation and phase. For example, enter channel and operation on separate lines for a profile-read event.","Вводите разрешённые имена полей по одному на строку. Поддерживаются channel, device, directory, filename, format, mechanism, operation и phase. Например, для чтения профиля введите channel и operation на разных строках."
+"Choose one site role. The rule treats both sides of a pair equally. For example, choose Report Author if the second role is Report Reviewer.","Выберите одну из ролей сайта. Пара учитывается в любом порядке. Например, выберите «Автор отчёта», если второй указана роль «Проверяющий отчёт»."
+"Choose the other assignable role. For example, choose Report Reviewer with Report Author to require different people for preparing and reviewing reports.","Выберите вторую назначаемую роль. Например, укажите «Проверяющий отчёт» в паре с «Автором отчёта», чтобы подготовкой и проверкой занимались разные люди."
+"Choose the kind of target to audit. For example, choose DocType for Task, Page for a Desk page, or Report for a report. Select the corresponding target in the next fields.","Выберите вид цели аудита. Например, укажите DocType для Task, Page для страницы Desk или Report для отчёта. Затем выберите нужную цель в следующих полях."
+"Narrow the rule to targets from an installed application. For example, choose erpnext to limit a DocType rule to ERPNext. Leave the field empty to choose a target from any installed app.","Ограничьте правило целями из установленного приложения. Например, выберите erpnext, чтобы правило для типов документов действовало в ERPNext. При пустом поле можно выбрать цель из любого установленного приложения."
+"Select the DocType, Page or Report for the chosen Target Kind. For example, choose Task for DocType. Set Application and leave this field empty to cover all targets of the chosen kind in that app.","Выберите тип документа, страницу или отчёт в соответствии с видом цели. Например, выберите Task для DocType. Чтобы охватить все цели выбранного вида в одном приложении, укажите приложение и оставьте это поле пустым."
+"Enter the exact record name for a DocType rule. For example, enter TASK-0001 to audit only that task. Leave the field empty to include all matching records.","В правиле для DocType введите точное имя записи. Например, укажите TASK-0001, чтобы регистрировать обращения только к этой задаче. Пустое поле охватывает все подходящие записи."
+"Select the operation to match. For example, choose read to audit opening a Task or list to audit reading its list. Leave the field empty to match every supported operation for the target.","Выберите операцию, к которой применяется правило. Например, укажите read для открытия Task или list для чтения списка задач. Пустое поле охватывает все поддерживаемые операции для выбранной цели."
+"Limit the rule to users with the selected role. For example, choose Project User for a Task rule that applies to project users. Leave the field empty to cover all roles.","Ограничьте правило пользователями с выбранной ролью. Например, выберите Project User для правила Task, которое применяется к участникам проектов. Пустое поле охватывает все роли."
+"Give the source a unique identifier of up to 48 characters. Start with a lowercase letter and use lowercase letters, digits, hyphens or underscores. For example, set directory-sync and send the same source_id with each event.","Задайте уникальный идентификатор источника длиной до 48 символов. Начните со строчной латинской буквы, далее используйте строчные латинские буквы, цифры, дефисы или подчёркивания. Например, задайте directory-sync и передавайте этот source_id с каждым событием."
+"Choose the dedicated Frappe user whose credentials authenticate the incoming events. For example, select audit-bridge@example.org for the account used by the integration.","Выберите отдельного пользователя Frappe, под учётной записью которого интеграция отправляет события. Например, укажите audit-bridge@example.org для учётной записи службы интеграции."
+"Enter at least one supported or registered event kind, one per line. For example, enter source.health and identity.role on separate lines to accept health and role events from this source.","Введите хотя бы один штатный или зарегистрированный вид событий, по одному на строку. Например, укажите source.health и identity.role на отдельных строках, чтобы принимать от этого источника сигналы о его состоянии и изменения ролей."
+"Optionally assign a fixed workstation identifier to events from this source. For example, enter workstation-07 so accepted events carry that identifier.","При необходимости укажите постоянный идентификатор рабочей станции для событий источника. Например, введите workstation-07, чтобы принятые события содержали этот идентификатор."
+"Enter a unique title that identifies this group of records in the download. For example, use Portal profile to label the User fields in the JSON.","Задайте уникальное название группы записей в выгрузке. Например, назовите источник «Профиль портала», чтобы под этим именем в JSON выводились поля User."
+"Include this source in new managed personal data downloads. For example, enable Portal profile after checking its relationship and selected fields.","Включите источник в новые управляемые выгрузки ПДн. Например, включите «Профиль портала» после проверки связи записи с пользователем и списка полей."
+"Select the DocType whose records contain the fields to include. For example, choose User for data from the account itself or Employee for data from employee records if that DocType is installed.","Выберите тип документа, в записях которого находятся нужные поля. Например, укажите User для данных учётной записи или Employee для данных сотрудников, если этот тип документа установлен."
+"Choose how a record belongs to the signed-in user. For example, choose User record for User, Direct User link for Employee.user_id, or Intermediate link for a training record linked to Employee and then User.","Укажите, как запись связана с вошедшим пользователем. Например, для User выберите запись пользователя, для Employee.user_id выберите прямую связь, а для записи об обучении со связью через Employee выберите промежуточную связь."
+"Select a Link field on the source DocType. For example, choose user_id for a direct Employee link to User, or employee for a training record that links to Employee.","Выберите поле типа Link в исходном типе документа. Например, для прямой связи Employee с User укажите user_id, а для записи об обучении со ссылкой на Employee укажите employee."
+"Select the DocType named by the source Link field when the relationship is indirect. For example, choose Employee when employee on the source record links to an employee.","Для промежуточной связи укажите тип документа, на который ссылается поле Link источника. Например, выберите Employee, если поле employee в исходной записи содержит ссылку на сотрудника."
+"Select the Link to User on the intermediate DocType. For example, choose user_id on Employee so a record linked to that employee belongs to the matching account.","Выберите поле Link на User в промежуточном типе документа. Например, для Employee укажите user_id, чтобы запись со ссылкой на сотрудника относилась к соответствующей учётной записи."
+"Allow the verified subject to download selected permission-level-zero fields even without read access to the DocType. For example, enable this for first_name if the portal user should receive that field from their own record.","Разрешите подтверждённому субъекту выгружать выбранные поля нулевого уровня прав, даже если у него нет права чтения типа документа. Например, включите настройку для first_name, если пользователь портала должен получить это поле из своей записи."
+"Add one supported field per row. For example, choose first_name and last_name on User to include those two values. The applicable Frappe permissions are checked again at download.","Добавьте по одному поддерживаемому полю в строку. Например, выберите first_name и last_name для User, чтобы выгрузка содержала имя и фамилию. При скачивании сервер снова проверяет применимые права Frappe."
+"Choose a field from the selected DocType. For example, choose first_name for User. Use one row per field to keep the export limited to the selected values.","Выберите поле из указанного типа документа. Например, для User укажите first_name. Каждое поле добавляйте отдельной строкой, чтобы выгрузка содержала только выбранные значения."
+"Enter a permanent lowercase key that consent versions and audit reports can refer to. For example, use portal-profile for the resource representing the account profile.","Введите постоянный идентификатор в нижнем регистре, по которому ресурс можно выбрать в версиях согласия и отчётах аудита. Например, задайте portal-profile для профиля учётной записи."
+"Include this resource in active privacy controls. With audit enabled, covered requests can also appear in the journal. For example, turn on portal-profile after verifying /me and assigning the resource to a published version.","Включите ресурс в правила конфиденциальности. При включённом аудите обращения к этому ресурсу могут попадать в журнал. Например, включите portal-profile после проверки /me и добавления ресурса в опубликованную версию согласия."
+"Select the source that defines the records, ownership and fields this resource covers. For example, choose Portal profile with DocType User when the resource shows account data.","Выберите источник, который определяет записи, их принадлежность и поля ресурса. Например, выберите «Профиль портала» с типом документа User для ресурса с данными учётной записи."
+"Cover standard Desk and REST access to the source DocType. For example, enable this for a Contact source to cover supported document operations. Attachments of the protected type must be private.","Включите контроль штатного доступа к исходному типу документа через Desk и REST. Например, для источника Contact настройка охватывает поддерживаемые операции с контактами. Вложения защищённого типа должны быть приватными."
+"Enter a website path starting with a slash. For example, use /me for an exact page or /portal/contact/{name} for one record segment. Select the corresponding Website or Method Operation.","Введите путь страницы сайта, начиная с косой черты. Например, укажите /me для точной страницы или /portal/contact/{name} для пути с одним сегментом имени записи. Затем выберите операцию страницы или метода."
+"Enter the full dotted name of an installed whitelisted method. For example, enter example_app.api.get_profile if your app exposes that method to return profile data.","Введите полное имя установленного метода, разрешённого для вызова через Frappe. Например, укажите example_app.api.get_profile, если приложение открывает этот метод для получения данных профиля."
+"Choose how to classify the Website route or registered method. For example, choose read for a profile page, list for a collection of records, or download for a file. Native document routes determine the operation from the request.","Выберите, как классифицировать маршрут сайта или зарегистрированный метод. Например, укажите read для страницы профиля, list для списка записей или download для файла. Для штатных маршрутов документов операция определяется по запросу."
+"Choose a stable lowercase key shared by all versions of the policy. For example, create portal-profile and select the same key when publishing new profile terms.","Задайте постоянный идентификатор в нижнем регистре для всех версий политики. Например, создайте portal-profile и выбирайте его при публикации новых условий для профиля."
+"Shows which published version is in effect. For example, submitting the second version of portal-profile makes that version appear here.","Здесь показана текущая опубликованная версия политики. Например, после публикации второй версии portal-profile в поле появится ссылка на неё."
+"Shows the sequence number of the current publication. For example, when the second version is published, this value becomes 2.","Здесь показан порядковый номер текущей публикации. Например, после публикации второй версии в поле появится число 2."
+"Select the policy this version belongs to. For example, choose portal-profile to publish revised profile terms under the same policy. Save the draft, then submit it to make the version current.","Выберите политику, к которой относится версия. Например, укажите portal-profile для публикации новых условий профиля в той же политике. Сохраните черновик и проведите документ, чтобы версия вступила в силу."
+"Frappe assigns this sequence number on publication. For example, the second published version of a policy receives the number 2.","Номер присваивается при публикации. Например, вторая опубликованная версия политики получает номер 2."
+"Briefly describe why the site processes the data. For example, enter Show account profile details so the person can identify the purpose before opening the full terms.","Кратко укажите, зачем сайт обрабатывает данные. Например, введите «Показывать сведения профиля», чтобы пользователь мог понять цель до чтения полного текста условий."
+"Enter the full text the user will read when deciding whether to give consent. For example, explain that the portal uses the person's name to display their profile and that consent can be withdrawn in their account.","Введите полный текст, который пользователь читает перед принятием решения. Например, объясните, что портал использует имя для отображения профиля, а отозвать согласие можно в личном кабинете."
+"Select the roles for which this version applies. A user is included if they have any selected role. For example, select Customer for a customer portal or All for all signed-in accounts.","Выберите роли, для которых действует эта версия. Пользователь входит в аудиторию при наличии любой из выбранных ролей. Например, укажите Customer для портала клиентов или All для всех вошедших пользователей."
+"Select the resources whose covered operations require this version of consent. For example, choose portal-profile to require consent for the configured profile access.","Укажите ресурсы, для защищённых операций с которыми требуется согласие с этой версией. Например, выберите portal-profile, чтобы запрашивать согласие для настроенного доступа к профилю."
+"Select an audience role. For example, add Customer to apply these terms to signed-in users with the Customer role.","Выберите роль аудитории. Например, добавьте Customer, чтобы эти условия применялись к вошедшим пользователям с ролью Customer."
+"Select a configured privacy resource. For example, add portal-profile to link these terms to the resource that covers profile access.","Выберите настроенный ресурс конфиденциальности. Например, добавьте portal-profile, чтобы связать эти условия с ресурсом, который охватывает доступ к профилю."
+"A policy key groups versions of the same consent. For example, select portal-profile in Privacy Consent Versions. Choose the audience and protected resources in each version, then publish it.","Ключ объединяет версии одной политики согласия. Например, ключ portal-profile выбирают в форме версии согласия. В версии укажите роли аудитории, выберите защищённые ресурсы и опубликуйте условия."

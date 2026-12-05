@@ -126,12 +126,22 @@ app_include_js = [
     "/assets/dinext_common/js/workspace_sidebar_hover.js",
     "/assets/dinext_common/js/workflow_scenarios.js?v=20261128-1",
     "/assets/dinext_common/js/workflow_approval.js?v=20261128-1",
+    "/assets/dinext_common/js/infosec-form-audit.js",
+    "/assets/dinext_common/js/infosec-report-pdf.js",
 ]
 
 # Expose site_config flags to Desk bootinfo
-extend_bootinfo = ["dinext_common.boot.extend_bootinfo"]
+extend_bootinfo = [
+	"dinext_common.boot.extend_bootinfo",
+	"dinext_common.infosec.access_events.boot_protected_forms",
+]
 boot_session = ["dinext_common.apps.configure_boot_app_filter"]
-update_website_context = ["dinext_common.apps.update_website_context"]
+update_website_context = [
+	"dinext_common.apps.update_website_context",
+	"dinext_common.infosec.privacy_consent.account_menu",
+	"dinext_common.infosec.privacy_access.website_context",
+]
+page_renderer = ["dinext_common.infosec.privacy_export.SubjectRequestPage"]
 
 # include js, css files in header of web template
 web_include_css = ["/assets/dinext_common/css/public_auth_header.css"]
@@ -196,6 +206,9 @@ doctype_list_js = {
 # before_install = "dinext_common.install.before_install"
 after_install = "dinext_common.install.after_install"
 after_sync = [
+	"dinext_common.infosec.privacy_export.install_request_fields",
+	"dinext_common.infosec.privacy_access.install_file_field",
+	"dinext_common.infosec.integration.provision",
 	"dinext_common.workflow_approval.migration.retire_legacy_script_apis",
 	"dinext_common.workflow_approval.email_preferences.migrate_preferences",
 	"dinext_common.workflow_approval.request_receipts.register_log_settings",
@@ -224,6 +237,9 @@ after_migrate = [
 	"dinext_common.workflow_approval.metadata.ensure_transition_identity",
 	"dinext_common.workflow_approval.localization.migrate_workflow_labels",
 	"dinext_common.workflow_approval.metadata.ensure_workflow_approval_desk_records",
+	"dinext_common.infosec.privacy_export.install_request_fields",
+	"dinext_common.infosec.privacy_access.install_file_field",
+	"dinext_common.infosec.integration.provision",
 ]
 
 # Uninstallation
@@ -287,7 +303,12 @@ has_permission = {
 # Override standard doctype classes
 
 override_doctype_class = {
-	"File": "dinext_common.workflow_approval.report_access.WorkflowReportAttachment",
+	"Auto Email Report": "dinext_common.infosec.report_access.AuditAutoEmailReport",
+	"User": "dinext_common.infosec.admin_events.AuditUser",
+	"Role Profile": "dinext_common.infosec.role_conflicts.ProtectedRoleProfile",
+	"LDAP Settings": "dinext_common.infosec.role_conflicts.ProtectedLDAPSettings",
+	"Personal Data Download Request": "dinext_common.infosec.privacy_export.SubjectDataRequest",
+	"File": "dinext_common.infosec.report_access.AuditReportAttachment",
 	"Email Queue": "dinext_common.workflow_approval.email_queue.DinextWorkflowEmailQueue",
 	"Submission Queue": "dinext_common.workflow_approval.queued_submission.DinextSubmissionQueue",
 	"Workflow": "dinext_common.workflow_approval.scenarios.workflow.DinextWorkflow",
@@ -300,10 +321,41 @@ override_doctype_class = {
 # Hook on document methods and events
 
 doc_events = {
-	"Report": {"validate": "dinext_common.workflow_approval.report_access.require_live_workflow_report"},
-	"Prepared Report": {"before_insert": "dinext_common.workflow_approval.report_access.stop_prepared_workflow_result"},
+	"Activity Log": {"after_insert": "dinext_common.infosec.auth_events.activity_log_inserted"},
+	"File": {
+		"after_insert": "dinext_common.infosec.output_events.capture_generated_file",
+	},
+	"Personal Data Source": {
+		"validate": "dinext_common.infosec.privacy_access.validate_source",
+		"on_update": "dinext_common.infosec.privacy_access.invalidate_resources",
+		"after_delete": "dinext_common.infosec.privacy_access.invalidate_resources",
+	},
+	"Web Form": {
+		"on_update": "dinext_common.infosec.privacy_access.invalidate_resources",
+		"after_delete": "dinext_common.infosec.privacy_access.invalidate_resources",
+		"after_rename": "dinext_common.infosec.privacy_access.invalidate_resources",
+	},
+	"DocType": {
+		"before_save": "dinext_common.infosec.admin_events.audit_standard_permissions",
+		"before_import": "dinext_common.infosec.identity.prepare_definition_import",
+		"before_reload": "dinext_common.infosec.identity.remember_definition_reload",
+		"after_insert": "dinext_common.infosec.identity.finish_definition_reload",
+	},
+	"Report": {"validate": [
+		"dinext_common.workflow_approval.report_access.require_live_workflow_report",
+		"dinext_common.infosec.report_access.require_live_report",
+	]},
+	"Prepared Report": {"before_insert": [
+		"dinext_common.workflow_approval.report_access.stop_prepared_workflow_result",
+		"dinext_common.infosec.report_access.reject_prepared_result",
+	]},
 	"DocShare": {"validate": "dinext_common.workflow_approval.permissions.validate_workflow_docshare"},
-	"Number Card": {"validate": "dinext_common.workflow_approval.permissions.set_monitoring_card_visibility"},
+	"Auto Email Report": {"validate": "dinext_common.infosec.report_access.reject_automatic_email"},
+	"Dashboard Chart": {"validate": "dinext_common.infosec.report_access.reject_aggregate"},
+	"Number Card": {"validate": [
+		"dinext_common.workflow_approval.permissions.set_monitoring_card_visibility",
+		"dinext_common.infosec.report_access.reject_aggregate",
+	]},
 	"Property Setter": {
 		"on_update": "dinext_common.workflow_approval.permissions.sanitize_tasks_after_title_permission_change",
 	},
@@ -312,6 +364,7 @@ doc_events = {
 	},
 	"Workspace": {"before_save": "dinext_common.setup.workspace.preserve_approval_control_blocks"},
 	"User": {
+		"after_rename": "dinext_common.infosec.admin_events.document_renamed",
 		"after_insert": [
 			"dinext_common.setup.workspace.set_default_workspace_for_new_user",
 			"dinext_common.apps.set_default_app_for_new_user",
@@ -338,15 +391,34 @@ doc_events = {
 		"on_update": [
 			"dinext_common.workflow_approval.lifecycle.on_source_update",
 			"dinext_common.workflow_approval.scenarios.compat.native_submission_completed",
+			"dinext_common.infosec.access_events.record_document_mutation",
 		],
 		"on_update_after_submit": [
 			"dinext_common.workflow_approval.lifecycle.on_source_update_after_submit",
 			"dinext_common.workflow_approval.scenarios.compat.native_submission_completed",
+			"dinext_common.infosec.access_events.record_document_mutation",
 		],
-		"on_cancel": ["dinext_common.workflow_approval.lifecycle.on_source_cancel"],
-		"on_trash": ["dinext_common.workflow_approval.lifecycle.on_source_trash"],
-		"before_rename": ["dinext_common.workflow_approval.scenarios.service.before_source_rename"],
-		"after_rename": ["dinext_common.workflow_approval.scenarios.service.after_source_rename"],
+		"on_cancel": [
+			"dinext_common.workflow_approval.lifecycle.on_source_cancel",
+			"dinext_common.infosec.access_events.record_document_mutation",
+		],
+		"on_trash": [
+			"dinext_common.workflow_approval.lifecycle.on_source_trash",
+			"dinext_common.infosec.deletion.preserve_before_delete",
+		],
+		"after_delete": [
+			"dinext_common.infosec.deletion.persist_snapshot",
+			"dinext_common.infosec.access_events.record_document_mutation",
+			"dinext_common.infosec.identity.after_delete",
+		],
+		"before_rename": [
+			"dinext_common.workflow_approval.scenarios.service.before_source_rename",
+			"dinext_common.infosec.identity.before_rename",
+		],
+		"after_rename": [
+			"dinext_common.infosec.identity.after_rename",
+			"dinext_common.workflow_approval.scenarios.service.after_source_rename",
+		],
 	},
 }
 
@@ -362,6 +434,8 @@ scheduler_events = {
 			"dinext_common.workflow_approval.deadlines.delivery.dispatch_due_deadlines",
 			"dinext_common.workflow_approval.notifications.dispatch_due_notifications",
 			"dinext_common.workflow_approval.finalization.repair_pending_finalizations",
+			"dinext_common.infosec.rotation.maintain_audit",
+			"dinext_common.infosec.auth_events.reconcile_login_intents",
 		],
 	},
 }
@@ -378,13 +452,33 @@ get_changelog_feed = "dinext_common.changelog_feed.get_feed"
 # ------------------------------
 #
 override_whitelisted_methods = {
+	"frappe.utils.print_format.report_to_pdf": "dinext_common.infosec.output_events.report_to_pdf",
+	"frappe.utils.print_format.download_multi_pdf": "dinext_common.infosec.output_events.download_multi_pdf",
+	"frappe.utils.print_format.download_multi_pdf_async": "dinext_common.infosec.output_events.download_multi_pdf_async",
+	"frappe.desk.doctype.dashboard_chart.dashboard_chart.get": "dinext_common.infosec.report_access.get_dashboard_chart",
+	"frappe.desk.query_report.run": "dinext_common.infosec.report_access.run",
+	"frappe.desk.query_report.get_script": "dinext_common.infosec.report_access.get_script",
+	"frappe.desk.query_report.get_print_format_data": "dinext_common.infosec.report_access.get_print_format_data",
+	"frappe.desk.query_report.export_query": "dinext_common.infosec.report_access.export_query",
+	"frappe.core.page.permission_manager.permission_manager.add": "dinext_common.infosec.admin_events.add_permission",
+	"frappe.core.page.permission_manager.permission_manager.update": "dinext_common.infosec.admin_events.update_permission",
+	"frappe.core.page.permission_manager.permission_manager.remove": "dinext_common.infosec.admin_events.remove_permission",
+	"frappe.core.page.permission_manager.permission_manager.reset": "dinext_common.infosec.admin_events.reset_permissions",
+	"frappe.core.doctype.user_permission.user_permission.add_user_permissions": "dinext_common.infosec.admin_events.add_user_permissions",
+	"frappe.core.doctype.user_permission.user_permission.clear_user_permissions": "dinext_common.infosec.admin_events.clear_user_permissions",
+	"frappe.core.doctype.user.user.update_password": "dinext_common.infosec.admin_events.update_password",
+	"frappe.integrations.doctype.ldap_settings.ldap_settings.login": "dinext_common.infosec.admin_events.login_via_directory",
+	"frappe.integrations.doctype.ldap_settings.ldap_settings.reset_password": "dinext_common.infosec.admin_events.reset_directory_password",
+	"frappe.desk.desktop.get_desktop_page": "dinext_common.infosec.workspace.get_desktop_page",
+	"frappe.desk.desk_page.getpage": "dinext_common.infosec.workspace.get_operations_page",
 	"frappe.desk.search.search_link": "dinext_common.workflow_approval.desk_access.search_link",
 	"frappe.desk.search.search_widget": "dinext_common.workflow_approval.desk_access.search_widget",
 	"frappe.desk.doctype.number_card.number_card.get_cards_for_user": (
 		"dinext_common.workflow_approval.desk_access.get_cards_for_user"
 	),
 	"frappe.desk.reportview.get": "dinext_common.workflow_approval.task_list.get",
-	"frappe.desk.form.load.getdoc": "dinext_common.workflow_approval.monitoring.get_report_document",
+	"frappe.desk.form.load.getdoc": "dinext_common.infosec.report_access.get_report_document",
+	"frappe.desk.form.load.getdoctype": "dinext_common.infosec.workspace.get_doctype_meta",
 	"frappe.apps.get_apps": "dinext_common.apps.get_apps",
 	"frappe.model.workflow.apply_workflow": (
 		"dinext_common.workflow_approval.api.apply_workflow"
@@ -483,8 +577,80 @@ default_log_clearing_doctypes = {
 
 
 # Install compatibility once, with request/job-local document selection.
-before_request = ["dinext_common.workflow_approval.scenarios.compat.initialize"]
-after_request = ["dinext_common.workflow_approval.scenarios.compat.cleanup"]
-before_job = ["dinext_common.workflow_approval.scenarios.compat.initialize"]
+before_request = [
+	"dinext_common.workflow_approval.scenarios.compat.initialize",
+	"dinext_common.infosec.admin_events.install_native_adapters",
+	"dinext_common.infosec.request_context.install_auth_adapters",
+]
+after_request = [
+	"dinext_common.workflow_approval.scenarios.compat.cleanup",
+	"dinext_common.infosec.integration.after_request",
+	"dinext_common.infosec.report_access.set_private_response_headers",
+	"dinext_common.infosec.privacy_consent.after_request",
+	"dinext_common.infosec.privacy_export.audit_download_response",
+]
+before_job = [
+	"dinext_common.workflow_approval.scenarios.compat.initialize",
+	"dinext_common.infosec.admin_events.install_native_adapters",
+	"dinext_common.infosec.privacy_access.guard_queued_print",
+]
 after_job = ["dinext_common.workflow_approval.scenarios.compat.cleanup"]
 before_tests = "dinext_common.workflow_approval.scenarios.compat.initialize"
+
+auth_hooks = [
+	"dinext_common.infosec.report_access.guard_native_route",
+	"dinext_common.infosec.report_access.guard_native_storage",
+	"dinext_common.infosec.privacy_access.after_authentication",
+	"dinext_common.infosec.access_events.after_authentication",
+	"dinext_common.infosec.output_events.capture_request",
+]
+on_login = ["dinext_common.infosec.auth_events.before_login"]
+on_session_creation = [
+	"dinext_common.infosec.auth_events.session_created",
+	"dinext_common.infosec.privacy_consent.prompt_after_login",
+]
+on_logout = ["dinext_common.infosec.auth_events.before_logout"]
+
+information_security_adapters = {
+	"archive": {"private_directory": "dinext_common.infosec.adapters.archive_to_directory"},
+	"collector": {"https_collector": "dinext_common.infosec.adapters.send_to_collector"},
+	"integrity": {"configured_files": "dinext_common.infosec.adapters.verify_components"},
+}
+
+for _doctype in ("Role", "Role Profile", "Has Role", "User Permission", "Custom DocPerm", "Custom Role", "System Settings"):
+	doc_events.setdefault(_doctype, {}).update(
+		on_update="dinext_common.infosec.admin_events.document_updated",
+		after_delete="dinext_common.infosec.admin_events.document_deleted",
+	)
+for _doctype in ("Role", "Role Profile"):
+	doc_events[_doctype]["after_rename"] = "dinext_common.infosec.admin_events.document_renamed"
+doc_events["Role"]["before_validate"] = "dinext_common.infosec.admin_events.capture_role_disablement"
+doc_events["Has Role"]["validate"] = "dinext_common.infosec.role_conflicts.validate_child_membership"
+
+_audit_storage_doctypes = (
+	"Application Audit Event",
+	"Administrative Audit Event",
+	"Audit Event Intake",
+	"Audit Entity Identity",
+	"Audit Journal Generation",
+	"Audit Journal State",
+	"Information Security Snapshot",
+)
+final_has_permission = {
+	"File": "dinext_common.infosec.report_access.has_report_attachment_permission",
+	"Prepared Report": "dinext_common.infosec.report_access.has_prepared_report_permission",
+	**{
+		doctype: "dinext_common.infosec.report_access.deny_raw_document"
+		for doctype in _audit_storage_doctypes
+	},
+}
+final_permission_query_conditions = {
+	doctype: "dinext_common.infosec.report_access.deny_raw_query"
+	for doctype in _audit_storage_doctypes
+}
+final_permission_query_conditions["File"] = "dinext_common.infosec.privacy_export.file_query_conditions"
+permission_query_conditions.update(final_permission_query_conditions)
+for _doctype in _audit_storage_doctypes:
+	has_permission[_doctype] = "dinext_common.infosec.report_access.deny_raw_document"
+for _doctype in ("File", "Prepared Report"):
+	has_permission[_doctype] = [has_permission[_doctype], final_has_permission[_doctype]]

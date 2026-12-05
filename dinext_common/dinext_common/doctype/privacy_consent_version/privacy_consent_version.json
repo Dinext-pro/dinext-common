@@ -1,0 +1,83 @@
+{
+ "doctype": "DocType",
+ "name": "Privacy Consent Version",
+ "module": "Dinext Common",
+ "engine": "InnoDB",
+ "field_order": [
+  "policy",
+  "revision",
+  "purpose",
+  "terms",
+  "audience",
+  "resources"
+ ],
+ "fields": [
+  {
+   "fieldname": "policy",
+   "fieldtype": "Link",
+   "label": "Consent policy",
+   "description": "Select the policy this version belongs to. For example, choose portal-profile to publish revised profile terms under the same policy. Save the draft, then submit it to make the version current.",
+   "options": "Privacy Consent Policy",
+   "reqd": 1,
+   "in_list_view": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "revision",
+   "fieldtype": "Int",
+   "label": "Published revision",
+   "description": "Frappe assigns this sequence number on publication. For example, the second published version of a policy receives the number 2.",
+   "read_only": 1,
+   "in_list_view": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "purpose",
+   "fieldtype": "Data",
+   "label": "Processing purpose",
+   "description": "Briefly describe why the site processes the data. For example, enter Show account profile details so the person can identify the purpose before opening the full terms.",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "terms",
+   "fieldtype": "Long Text",
+   "label": "Full consent terms",
+   "description": "Enter the full text the user will read when deciding whether to give consent. For example, explain that the portal uses the person's name to display their profile and that consent can be withdrawn in their account.",
+   "reqd": 1
+  },
+  {
+   "fieldname": "audience",
+   "fieldtype": "Table MultiSelect",
+   "label": "Audience roles",
+   "description": "Select the roles for which this version applies. A user is included if they have any selected role. For example, select Customer for a customer portal or All for all signed-in accounts.",
+   "options": "Privacy Consent Role",
+   "reqd": 1
+  },
+  {
+   "fieldname": "resources",
+   "fieldtype": "Table MultiSelect",
+   "label": "Protected resources",
+   "description": "Select the resources whose covered operations require this version of consent. For example, choose portal-profile to require consent for the configured profile access.",
+   "options": "Privacy Consent Resource",
+   "reqd": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Information Security Policy Manager",
+   "read": 1,
+   "create": 1,
+   "write": 1,
+   "submit": 1,
+   "delete": 1
+  }
+ ],
+ "actions": [],
+ "links": [],
+ "states": [],
+ "is_submittable": 1,
+ "autoname": "hash",
+ "title_field": "purpose",
+ "show_title_field_in_link": 1
+}

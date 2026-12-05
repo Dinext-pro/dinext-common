@@ -20,20 +20,36 @@ module.exports = {
 			const { execFileSync } = require("node:child_process");
 			const path = require("node:path");
 			const site = process.env.FRAPPE_SITE || "localhost";
-			const run = (method, args = []) => {
+			const run = (method, args = [], timeout = 180000) => {
 				const output = execFileSync("bench", ["--site", site, "execute", method, ...args], {
-					cwd: path.resolve(__dirname, "../.."), encoding: "utf8", timeout: 120000,
+					cwd: path.resolve(__dirname, "../.."), encoding: "utf8", timeout,
 				});
 				return JSON.parse(output.trim().split("\n").at(-1));
 			};
-			const runFixture = (method, module = "approval_workspace_ui") => {
+			const runFixture = (method, module = "approval_workspace_ui", timeout) => {
 				const url = run("frappe.utils.get_site_url", ["--args", JSON.stringify([site])]);
 				if (new URL(url).origin !== new URL(config.baseUrl).origin) {
 					throw new Error("The Cypress base URL must match the local fixture site.");
 				}
-				return run(`dinext_common.tests.${module}.${method}`);
+				return run(`dinext_common.tests.${module}.${method}`, [], timeout);
 			};
 			on("task", {
+				infosecAuditSeed: () => runFixture("seed", "infosec_audit_ui"),
+				infosecAuditCleanup: () => runFixture("cleanup", "infosec_audit_ui"),
+				infosecAuditResults: () => runFixture("results", "infosec_audit_ui"),
+				infosecAuditRevoke: () => runFixture("revoke_support", "infosec_audit_ui"),
+				infosecAuditGrant: () => runFixture("grant_support", "infosec_audit_ui"),
+				infosecPrivacySeed: () => runFixture("seed", "infosec_privacy_ui"),
+				infosecPrivacyCleanup: () => runFixture("cleanup", "infosec_privacy_ui"),
+				infosecPrivacyEvents: () => runFixture("access_events", "infosec_privacy_ui"),
+				infosecPrivacyRace: () => runFixture("role_assignment_race", "infosec_privacy_ui"),
+				infosecPrivacyGenerate: (request) => run("dinext_common.tests.infosec_privacy_ui.generate_request",
+					["--args", JSON.stringify([request])]),
+				infosecWorkspaceSeed: () => runFixture("seed", "infosec_workspace_ui"),
+				infosecWorkspaceCleanup: () => runFixture("cleanup", "infosec_workspace_ui"),
+				infosecWorkspaceRevoke: () => runFixture("revoke", "infosec_workspace_ui"),
+				infosecWorkspaceCustomize: () => runFixture("customize", "infosec_workspace_ui"),
+				infosecWorkspaceMigrate: () => runFixture("migrate", "infosec_workspace_ui", 420000),
 				emailLayoutSeed: () => runFixture("seed", "workflow_email_refinement_ui"),
 				emailLayoutCleanup: () => runFixture("cleanup", "workflow_email_refinement_ui"),
 				emailLayoutPreviews: () => runFixture("previews", "workflow_email_refinement_ui"),

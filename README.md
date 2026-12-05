@@ -25,8 +25,7 @@
 `dinext_common` is the shared Frappe application of the Dinext platform. It installs in an existing [Bench](https://github.com/frappe/bench) with Frappe and ERPNext and centralizes branding, site settings, reusable Desk behavior, configurable workspace hubs, the What's New feed, on-demand frontend libraries, data cleanup and the shared parallel Workflow approval engine.
 
 The application is installed on multiple sites together with other Dinext applications.
-Domain applications (`dinext_*`) consume its API and assets;
-`dinext_common` itself does not seed domain hub cards.
+Domain applications (`dinext_*`) consume its API and assets and register their own hub cards.
 
 ## Contents
 
@@ -60,7 +59,8 @@ In practice, the application does the following:
   load on demand;
 - provides a Desk tool for previewing and analyzing fixtures across all
   installed applications.
-- Provides the task-based parallel Workflow engine, My Approvals and standard Workflow RPC overrides.
+- provides the task-based parallel Workflow engine, My Approvals and standard Workflow RPC overrides.
+- provides the Information Security workspace and configurable site audit.
 
 Functionality is divided among applications in the Dinext ecosystem:
 
@@ -93,6 +93,8 @@ are not copied here: see [AGENTS.md](AGENTS.md).
   DocType (quick create, assigned, liked, attention).
 - **Settings Hub** on the `Settings` workspace (`System Manager` /
   `Workspace Manager` roles): child workspaces and Configuration cards.
+- [**Information Security**](#information-security) workspace for audit journals,
+  deletion snapshots, account and permission administration, and audit policy.
 - Registration of cards, section limits and DocType contributions from domain applications
   through `dinext_common.setup.hub_catalog`.
 - **Dinext News Feed**: publisher DocType, guest API and daily synchronization
@@ -328,8 +330,7 @@ There is no Recently Opened column by DocType: Frappe does not store Form routes
 ### Registering Hub cards from domain applications
 
 Domain applications (`dinext_*`) register their cards and lists from
-`after_install` / `after_migrate`. `dinext_common` does **not** seed domain
-cards — their owning apps add them.
+`after_install` / `after_migrate`.
 
 ```python
 from dinext_common.setup.hub_catalog import (
@@ -407,6 +408,72 @@ Dinext Hub catalog rules:
 - **Scope & Governance** is not populated: `dinext_project_scope`,
   `dinext_risk_management` and `dinext_project_stage_gate` no longer
   register cards. Registration does not delete rows already stored.
+
+### Information Security
+
+Open **Information Security** at `/app/information-security`. The workspace
+provides these tools.
+
+- **Application Audit Journal** records sign-in attempts, access to protected
+  documents, and file and report delivery for events covered by the audit policy.
+  Use session and request IDs to find related events.
+- **Administrative Audit Journal** records changes to accounts, roles, access
+  rules and security settings. It shows who performed the operation and the
+  recorded field changes.
+- **Deletion Snapshots** opens preserved documents and their version history
+  for document types selected in the site policy.
+- **Audit Export** downloads filtered events as JSON. **Audit Rotation** shows
+  the state of journal generations and requests archival through a configured adapter.
+- **Information Security Metrics** summarizes sign-ins and personal data
+  disclosures. An auditor with export access can download Excel or use the
+  authenticated aggregate API.
+
+Choose **Open Context** in either journal to see the identities, request
+provenance, outcome code and export metadata recorded for an event. Filter by
+subject, target, trace or gateway request ID to find related events. The
+same filters and recorded context are available in authorized JSON exports.
+
+Assign one or more of the four standard roles directly or through Frappe Role
+Profiles. Each role opens the workspace.
+
+| Role | Access |
+| --- | --- |
+| `Information Security Auditor` | Read both audit journals and view deletion snapshots. |
+| `Information Security Policy Manager` | Manage audit, consent, personal data sources and incompatible role pairs. View integrity status. |
+| `Information Security Archive Operator` | View journal generation status and request archival. |
+| `Information Security Audit Exporter` | Export events from a journal the user currently has permission to read. |
+
+Standard Frappe permissions apply to the linked account, role and permissions
+tools. Layout editing uses the native `System Manager` and `Workspace Manager`
+roles.
+
+Enable auditing in **Information Security Settings** and choose the audit
+scope, external event sources, retention, archiving and integrity checks for
+the site. Set snapshot retention separately. The settings and their table rows
+include English and Russian instructions with examples. For instance, add a
+`Task` read rule or select `first_name` in a personal data source. Use
+**Workspace Layout** to reorder or hide cards and add site-specific links
+through Desk.
+
+Configure **Personal Data Sources** to select documents, subject links and
+individual fields included in a personal JSON download. With managed downloads
+enabled, the existing Request Data entry opens the authenticated downloads page
+and creates a standard Frappe request for the signed-in user.
+
+Create a **Privacy Consent Policy** with a key such as `portal-profile`. In a
+**Privacy Consent Version**, select the policy, enter the purpose and terms,
+and select the audience roles and **Privacy Resources**. Save the draft and
+submit it to publish. To change the terms, publish a new version under the
+same policy key. The policy shows the current version and its revision number.
+The user can withdraw consent in their account. The next protected request
+uses the current decision. Add **Incompatible Roles** to prevent the same
+user from receiving both roles in a pair.
+
+Once configured, the HTTPS collector receives the complete audit event.
+Its identifier, schema version and investigation context are also available in
+the audit journal export and archive.
+
+[Information Security setup and integration guide](docs/information-security.md)
 
 ### Dinext News Feed / What's New
 

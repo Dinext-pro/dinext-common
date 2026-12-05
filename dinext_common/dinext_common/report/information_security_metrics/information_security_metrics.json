@@ -1,0 +1,15 @@
+{
+ "add_total_row": 0,
+ "disable_prepared_report_automation": 1,
+ "disabled": 0,
+ "docstatus": 0,
+ "doctype": "Report",
+ "is_standard": "Yes",
+ "module": "Dinext Common",
+ "name": "Information Security Metrics",
+ "prepared_report": 0,
+ "ref_doctype": "Dinext Workspace Settings",
+ "report_name": "Information Security Metrics",
+ "report_type": "Script Report",
+ "roles": [{"role": "Information Security Auditor"}]
+}

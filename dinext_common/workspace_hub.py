@@ -116,20 +116,27 @@ def get_workspace_hub(settings_name: str | None = None) -> dict:
 	settings_name = (
 		settings_name or frappe.form_dict.get("settings_name") or ""
 	).strip() or DINEXT_HUB_SETTINGS
+	from dinext_common.infosec.workspace import WORKSPACE, can_open_workspace, hub_item_route
+
 	if not frappe.db.exists("DocType", "Dinext Workspace Settings"):
 		return _empty_hub_payload()
-	if not frappe.db.exists("Dinext Workspace Settings", settings_name):
+	catalog = frappe.db.exists("Dinext Workspace Settings", settings_name)
+	security_hub = (catalog or settings_name) == WORKSPACE
+	if security_hub and not can_open_workspace():
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	if not catalog:
 		return _empty_hub_payload()
 
-	settings = frappe.get_cached_doc("Dinext Workspace Settings", settings_name)
+	settings = frappe.get_cached_doc("Dinext Workspace Settings", catalog)
 	_assert_record_access(settings)
 
+	get_route = hub_item_route if security_hub else _get_route
 	section_cards: dict[str, list] = {}
 	for item in settings.items:
 		if not item.enabled or not _has_required_role(item.required_role):
 			continue
 
-		route = _get_route(item.element_type, item.target)
+		route = get_route(item.element_type, item.target)
 		if not route:
 			continue
 

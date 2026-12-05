@@ -1,0 +1,51 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "source_id",
+  "principal",
+  "allowed_kinds",
+  "workstation_id"
+ ],
+ "fields": [
+  {
+   "fieldname": "source_id",
+   "fieldtype": "Data",
+   "label": "Source ID",
+   "description": "Give the source a unique identifier of up to 48 characters. Start with a lowercase letter and use lowercase letters, digits, hyphens or underscores. For example, set directory-sync and send the same source_id with each event.",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "principal",
+   "fieldtype": "Link",
+   "label": "Integration User",
+   "description": "Choose the dedicated Frappe user whose credentials authenticate the incoming events. For example, select audit-bridge@example.org for the account used by the integration.",
+   "options": "User",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "allowed_kinds",
+   "fieldtype": "Small Text",
+   "label": "Allowed Event Kinds",
+   "description": "Enter at least one supported or registered event kind, one per line. For example, enter source.health and identity.role on separate lines to accept health and role events from this source.",
+   "reqd": 1
+  },
+  {
+   "fieldname": "workstation_id",
+   "fieldtype": "Data",
+   "label": "Workstation ID",
+   "description": "Optionally assign a fixed workstation identifier to events from this source. For example, enter workstation-07 so accepted events carry that identifier.",
+   "in_list_view": 1
+  }
+ ],
+ "links": [],
+ "module": "Dinext Common",
+ "name": "Information Security Source",
+ "permissions": [],
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}

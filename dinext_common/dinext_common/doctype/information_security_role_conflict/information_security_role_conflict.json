@@ -1,0 +1,30 @@
+{
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": ["first_role", "second_role"],
+ "fields": [
+  {
+   "fieldname": "first_role",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "First Role",
+   "description": "Choose one site role. The rule treats both sides of a pair equally. For example, choose Report Author if the second role is Report Reviewer.",
+   "options": "Role",
+   "reqd": 1
+  },
+  {
+   "fieldname": "second_role",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Second Role",
+   "description": "Choose the other assignable role. For example, choose Report Reviewer with Report Author to require different people for preparing and reviewing reports.",
+   "options": "Role",
+   "reqd": 1
+  }
+ ],
+ "istable": 1,
+ "module": "Dinext Common",
+ "name": "Information Security Role Conflict",
+ "permissions": []
+}

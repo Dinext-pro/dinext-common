@@ -1,0 +1,58 @@
+{
+ "doctype": "DocType",
+ "name": "Privacy Consent Decision",
+ "module": "Dinext Common",
+ "engine": "InnoDB",
+ "field_order": [
+  "subject_id",
+  "policy",
+  "version",
+  "revision",
+  "action"
+ ],
+ "fields": [
+  {
+   "fieldname": "subject_id",
+   "fieldtype": "Data",
+   "label": "Subject ID",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "policy",
+   "fieldtype": "Link",
+   "label": "Consent policy",
+   "options": "Privacy Consent Policy",
+   "read_only": 1
+  },
+  {
+   "fieldname": "version",
+   "fieldtype": "Link",
+   "label": "Consent version",
+   "options": "Privacy Consent Version",
+   "read_only": 1
+  },
+  {
+   "fieldname": "revision",
+   "fieldtype": "Int",
+   "label": "Decision revision",
+   "read_only": 1
+  },
+  {
+   "fieldname": "action",
+   "fieldtype": "Select",
+   "label": "Consent action",
+   "options": "accept\nwithdraw",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Information Security Auditor",
+   "read": 1
+  }
+ ],
+ "actions": [],
+ "links": [],
+ "states": []
+}

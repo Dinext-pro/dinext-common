@@ -1,0 +1,59 @@
+{
+ "doctype": "DocType",
+ "name": "Privacy Consent Policy",
+ "module": "Dinext Common",
+ "engine": "InnoDB",
+ "allow_rename": 0,
+ "field_order": [
+  "policy_guidance_section",
+  "policy_key",
+  "active_version",
+  "revision"
+ ],
+ "fields": [
+  {
+   "fieldname": "policy_guidance_section",
+   "fieldtype": "Section Break",
+   "description": "A policy key groups versions of the same consent. For example, select portal-profile in Privacy Consent Versions. Choose the audience and protected resources in each version, then publish it."
+  },
+  {
+   "fieldname": "policy_key",
+   "fieldtype": "Data",
+   "label": "Policy key",
+   "reqd": 1,
+   "unique": 1,
+   "set_only_once": 1,
+   "in_list_view": 1,
+   "description": "Choose a stable lowercase key shared by all versions of the policy. For example, create portal-profile and select the same key when publishing new profile terms."
+  },
+  {
+   "fieldname": "active_version",
+   "fieldtype": "Link",
+   "label": "Published version",
+   "description": "Shows which published version is in effect. For example, submitting the second version of portal-profile makes that version appear here.",
+   "options": "Privacy Consent Version",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "revision",
+   "fieldtype": "Int",
+   "label": "Published revision",
+   "description": "Shows the sequence number of the current publication. For example, when the second version is published, this value becomes 2.",
+   "read_only": 1,
+   "in_list_view": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Information Security Policy Manager",
+   "read": 1,
+   "create": 1,
+   "write": 1
+  }
+ ],
+ "actions": [],
+ "links": [],
+ "states": [],
+ "autoname": "field:policy_key"
+}

@@ -1,0 +1,32 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "event_kind",
+  "detail_fields"
+ ],
+ "fields": [
+  {
+   "fieldname": "event_kind",
+   "fieldtype": "Data",
+   "label": "Client Event Kind",
+   "description": "Enter a unique lowercase identifier with the client. prefix. For example, use client.portal.profile_read to name a profile-read event reported by a portal.",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "detail_fields",
+   "fieldtype": "Small Text",
+   "label": "Allowed Detail Fields",
+   "description": "Enter allowed field names one per line. The supported names are channel, device, directory, filename, format, mechanism, operation and phase. For example, enter channel and operation on separate lines for a profile-read event."
+  }
+ ],
+ "links": [],
+ "module": "Dinext Common",
+ "name": "Information Security Event Type",
+ "permissions": [],
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}
