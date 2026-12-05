@@ -10,6 +10,7 @@
    "fieldname": "document_type",
    "fieldtype": "Link",
    "label": "Document Type",
+   "description": "Select a regular document type to preserve at deletion. For example, choose Note. Its saved snapshot includes the record and its available version history.",
    "options": "DocType",
    "in_list_view": 1,
    "reqd": 1

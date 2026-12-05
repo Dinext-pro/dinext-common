@@ -42,6 +42,30 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 				self.assertEqual(len(matches), 1)
 				self.assertRegex(matches[0], r"[А-Яа-яЁё]")
 
+	def test_configuration_fields_have_english_and_russian_help(self):
+		app = Path(__file__).resolve().parents[1]
+		with (app / "translations" / "ru.csv").open(encoding="utf-8", newline="") as stream:
+			translations = list(csv.reader(stream))
+
+		doctypes = [
+			workspace.SETTINGS, "Personal Data Source", "Privacy Resource", "Privacy Consent Policy",
+			"Privacy Consent Version",
+		]
+		for doctype in doctypes:
+			slug = frappe.scrub(doctype)
+			path = app / "dinext_common" / "doctype" / slug / f"{slug}.json"
+			for field in json.loads(path.read_text(encoding="utf-8"))["fields"]:
+				if field["fieldtype"] in {"Table", "Table MultiSelect"} and field["options"] not in doctypes:
+					doctypes.append(field["options"])
+				if field.get("read_only") or field.get("hidden") or field["fieldtype"] in {"Column Break", "Tab Break"}:
+					continue
+				with self.subTest(doctype=doctype, field=field["fieldname"]):
+					description = field.get("description", "").strip()
+					self.assertTrue(description, "The field needs a description and an example.")
+					matches = [row[1] for row in translations if len(row) > 1 and row[0] == description]
+					self.assertEqual(len(matches), 1)
+					self.assertRegex(matches[0], r"[А-Яа-яЁё]")
+
 	def test_navigation_requires_current_workspace_access(self):
 		pages = [{"name": "Dinext"}, {"name": workspace.WORKSPACE}]
 		database = SimpleNamespace(exists=lambda doctype, name: name)

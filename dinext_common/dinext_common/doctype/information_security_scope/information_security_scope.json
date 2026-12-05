@@ -15,6 +15,7 @@
    "fieldname": "target_kind",
    "fieldtype": "Select",
    "label": "Target Kind",
+   "description": "Choose the kind of target to audit. For example, choose DocType for Task, Page for a Desk page, or Report for a report. Select the corresponding target in the next fields.",
    "options": "DocType\nPage\nReport",
    "default": "DocType",
    "in_list_view": 1,
@@ -23,12 +24,14 @@
   {
    "fieldname": "application",
    "fieldtype": "Autocomplete",
-   "label": "Application"
+   "label": "Application",
+   "description": "Narrow the rule to targets from an installed application. For example, choose erpnext to limit a DocType rule to ERPNext. Leave the field empty to choose a target from any installed app."
   },
   {
    "fieldname": "target_type",
    "fieldtype": "Autocomplete",
    "label": "Target Type",
+   "description": "Select the DocType, Page or Report for the chosen Target Kind. For example, choose Task for DocType. Set Application and leave this field empty to cover all targets of the chosen kind in that app.",
    "in_list_view": 1
   },
   {
@@ -36,12 +39,14 @@
    "fieldtype": "Data",
    "depends_on": "eval:doc.target_kind === 'DocType'",
    "label": "Target Name",
+   "description": "Enter the exact record name for a DocType rule. For example, enter TASK-0001 to audit only that task. Leave the field empty to include all matching records.",
    "in_list_view": 1
   },
   {
    "fieldname": "operation",
    "fieldtype": "Select",
    "label": "Operation",
+   "description": "Select the operation to match. For example, choose read to audit opening a Task or list to audit reading its list. Leave the field empty to match every supported operation for the target.",
    "options": "\nread\nlist\nwrite\ncreate\ndelete\nexecute\nprint\nexport\ndownload",
    "in_list_view": 1
   },
@@ -49,6 +54,7 @@
    "fieldname": "role",
    "fieldtype": "Link",
    "label": "Role",
+   "description": "Limit the rule to users with the selected role. For example, choose Project User for a Task rule that applies to project users. Leave the field empty to cover all roles.",
    "options": "Role",
    "in_list_view": 1
   }

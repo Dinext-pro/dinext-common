@@ -27,66 +27,75 @@
    "fieldname": "enabled",
    "fieldtype": "Check",
    "label": "Enable Information Security Audit",
+   "description": "Enable recording of sign-ins, administrative changes and activity covered by the configured audit rules. For example, add a rule for reading Task, enable audit and open a test task to check the application journal.",
    "default": "0"
   },
   {
    "fieldname": "privacy_controls_section",
    "fieldtype": "Section Break",
-   "label": "Privacy and Role Policy"
+   "label": "Privacy and Role Policy",
+   "description": "Set up personal data sources and privacy resources before activating consent or managed downloads. For example, link a portal profile to User and select first_name for the download."
   },
   {
    "fieldname": "enable_privacy_controls",
    "fieldtype": "Check",
    "label": "Enable Privacy Controls",
-   "description": "Apply published consent policies and classify access to configured privacy resources.",
+   "description": "Apply published consent policies to enabled privacy resources and classify protected access. For example, publish the portal-profile policy for the /me page, then turn this on to require the applicable consent.",
    "default": "0"
   },
   {
    "fieldname": "enable_subject_exports",
    "fieldtype": "Check",
    "label": "Enable Managed Personal Data Downloads",
-   "description": "Require an authenticated subject and use the configured Personal Data Sources for JSON requests.",
+   "description": "Use the account's Request Data page to create a native Frappe request for the signed-in user. Set up an enabled Personal Data Source first. For example, choose User and first_name to include the account's first name in the private JSON.",
    "default": "0"
   },
   {
    "fieldname": "incompatible_roles",
    "fieldtype": "Table",
    "label": "Incompatible Roles",
+   "description": "Add one pair per row. A new pair can be saved once existing users and role profiles satisfy it. For example, pair the site roles Report Author and Report Reviewer to prevent someone from holding both.",
    "options": "Information Security Role Conflict"
   },
   {
    "fieldname": "audit_policy_section",
    "fieldtype": "Section Break",
-   "label": "Audit Policy"
+   "label": "Audit Policy",
+   "description": "Set the scope of protected access, configure integrations and choose retention before enabling audit. For example, start with Task reads, 180 days of journal retention and a configured archive destination."
   },
   {
    "fieldname": "scope",
    "fieldtype": "Table",
    "label": "Protected Access Rules",
+   "description": "Add a row for an operation to audit. For example, set Target Kind to DocType, Target Type to Task and Operation to read. Leave Target Name and Role empty to cover every task and all roles.",
    "options": "Information Security Scope"
   },
   {
    "fieldname": "archive_doctypes",
    "fieldtype": "Table MultiSelect",
    "label": "Preserve Deletions For",
+   "description": "Select the document types whose records and available history should be preserved when deleted while audit is enabled. For example, add Note to keep a snapshot of a deleted note.",
    "options": "Information Security Archive Type"
   },
   {
    "fieldname": "event_types",
    "fieldtype": "Table",
    "label": "Client Event Types",
+   "description": "Declare event kinds that an external source can report. For example, add client.portal.profile_read and allow channel and operation on separate lines. Then grant that kind to the source that sends it.",
    "options": "Information Security Event Type"
   },
   {
    "fieldname": "sources",
    "fieldtype": "Table",
    "label": "External Audit Sources",
+   "description": "Bind each external reporter to its Frappe integration user and permitted event kinds. For example, register directory-sync with a dedicated account and allow identity.role for directory role changes.",
    "options": "Information Security Source"
   },
   {
    "fieldname": "retention_days",
    "fieldtype": "Int",
    "label": "Retention Days",
+   "description": "Set 1 to 36500 days for local journal retention. For example, with 180 days, archived generations become eligible for removal 180 days after their last event, once configured collector delivery has completed.",
    "default": "180",
    "reqd": 1
   },
@@ -95,39 +104,45 @@
    "fieldtype": "Int",
    "label": "Snapshot Retention Days",
    "default": "0",
-   "description": "Set to 0 to keep deletion snapshots indefinitely."
+   "description": "Set 0 to keep deletion snapshots indefinitely, or enter 1 to 36500 days from deletion. For example, enter 90 to let maintenance remove snapshots older than 90 days."
   },
   {
    "fieldname": "generation_max_events",
    "fieldtype": "Int",
    "label": "Maximum Events Per Generation",
+   "description": "Set a rotation threshold from 2 to 50000 events per journal generation. For example, with 5000 and a configured archive adapter, maintenance can close the generation when its event count reaches 5000.",
    "default": "5000",
    "reqd": 1
   },
   {
    "fieldname": "archive_adapter",
    "fieldtype": "Data",
-   "label": "Archive Adapter"
+   "label": "Archive Adapter",
+   "description": "Enter a registered archive adapter identifier. For example, use private_directory after setting information_security_archive_directory to an existing absolute directory outside the site. An empty value disables rotation."
   },
   {
    "fieldname": "collector_adapter",
    "fieldtype": "Data",
-   "label": "Collector Adapter"
+   "label": "Collector Adapter",
+   "description": "Enter a registered adapter to deliver events to an external collector. For example, use https_collector with information_security_collector_url set to https://collector.example.org/events. Leave the field empty to disable external delivery."
   },
   {
    "fieldname": "integrity_adapter",
    "fieldtype": "Data",
-   "label": "Integrity Verifier"
+   "label": "Integrity Verifier",
+   "description": "Enter a registered verifier and select the components it checks. For example, use configured_files with file paths and expected SHA-256 checksums registered in information_security_integrity_files."
   },
   {
    "fieldname": "integrity_components",
    "fieldtype": "Small Text",
-   "label": "Integrity Components"
+   "label": "Integrity Components",
+   "description": "Enter one identifier per line from the components approved for the selected verifier. For example, enter site-policy and proxy-config on separate lines after registering both in information_security_integrity_files for configured_files."
   },
   {
    "fieldname": "integrity_interval_minutes",
    "fieldtype": "Int",
    "label": "Integrity Check Interval (Minutes)",
+   "description": "Enter 5 to 10080 minutes between checks by the selected verifier. For example, set 60 to let the maintenance job verify the selected components once per hour.",
    "default": "60",
    "reqd": 1
   }

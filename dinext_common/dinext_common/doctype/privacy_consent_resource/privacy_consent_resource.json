@@ -11,6 +11,7 @@
    "fieldname": "resource",
    "fieldtype": "Link",
    "label": "Privacy Resource",
+   "description": "Select a configured privacy resource. For example, add portal-profile to link these terms to the resource that covers profile access.",
    "options": "Privacy Resource",
    "reqd": 1,
    "in_list_view": 1

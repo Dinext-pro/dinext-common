@@ -16,12 +16,13 @@
    "reqd": 1,
    "unique": 1,
    "in_list_view": 1,
-   "description": "Use a stable lowercase key, such as portal-services."
+   "description": "Choose a stable lowercase key shared by all versions of the policy. For example, create portal-profile and select the same key when publishing new profile terms."
   },
   {
    "fieldname": "active_version",
    "fieldtype": "Link",
    "label": "Published version",
+   "description": "Shows which published version is in effect. For example, submitting the second version of portal-profile makes that version appear here.",
    "options": "Privacy Consent Version",
    "read_only": 1,
    "in_list_view": 1
@@ -30,6 +31,7 @@
    "fieldname": "revision",
    "fieldtype": "Int",
    "label": "Published revision",
+   "description": "Shows the sequence number of the current publication. For example, when the second version is published, this value becomes 2.",
    "read_only": 1,
    "in_list_view": 1
   }

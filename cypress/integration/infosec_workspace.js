@@ -53,6 +53,70 @@ describe("Information Security workspace", () => {
 		});
 	}
 
+	function fieldHelp(fieldname, example, container = "") {
+		const field = `${container}[data-fieldname="${fieldname}"]`;
+		cy.contains(`${field} .help-box, ${field} .grid-description`, example).should("be.visible");
+	}
+
+	it("explains audit policy and access rule values in Desk", () => {
+		login("policy");
+		openWorkspace();
+		cy.contains(card, "Information Security Settings").click();
+		cy.window().its("frappe.boot.lang").should("eq", "en");
+
+		for (const theme of ["dark", "light"]) {
+			cy.window().then((win) => win.frappe.ui.set_theme(theme));
+			cy.get("html").should("have.attr", "data-theme", theme);
+			fieldHelp("retention_days", "180 days");
+			fieldHelp("archive_adapter", "private_directory");
+		}
+
+		fieldHelp("scope", "Target Type to Task");
+		cy.contains(".form-section-description", "choose retention before enabling audit").should("be.visible");
+		fieldHelp("collector_adapter", "https_collector");
+		fieldHelp("event_types", "client.portal.profile_read");
+		const scope = '[data-fieldname="scope"]';
+		cy.get(`${scope} .grid-add-row`).click();
+		cy.get(`${scope} .grid-body .rows .grid-row`).last().find(".btn-open-row").click();
+		const row = `${scope} .grid-row-open `;
+		fieldHelp("target_name", "TASK-0001", row);
+		fieldHelp("operation", "reading its list", row);
+	});
+
+	it("shows Russian privacy instructions with the original example identifiers", () => {
+		login("policy_russian");
+		cy.openDesk("/app/information-security-settings");
+		cy.window().its("frappe.boot.lang").should("eq", "ru");
+		fieldHelp("enable_subject_exports", "Сначала настройте и включите источник ПДн.");
+		fieldHelp("incompatible_roles", "«Автор отчёта»");
+
+		for (const [doctype, examples] of [
+			["Personal Data Source", [
+				["relation_type", "Employee.user_id"],
+				["allowed_fields", "выберите first_name и last_name"],
+			]],
+			["Privacy Resource", [
+				["website_route", "/portal/contact/{name}"],
+				["rpc_method", "Введите полное имя"],
+			]],
+			["Privacy Consent Version", [
+				["policy", "Сохраните черновик и проведите документ"],
+				["audience", "укажите Customer для портала клиентов"],
+				["resources", "выберите portal-profile"],
+			]],
+		]) {
+			cy.window().then((win) => win.frappe.new_doc(doctype));
+			cy.window().its("cur_frm.doctype").should("eq", doctype);
+			for (const [fieldname, example] of examples) {
+				fieldHelp(fieldname, example);
+			}
+		}
+
+		cy.window().then((win) => win.frappe.set_route("Form", "Privacy Consent Policy", fixture.consent_policy));
+		cy.window().its("cur_frm.doc.name").should("eq", fixture.consent_policy);
+		fieldHelp("policy_key", "Например, создайте portal-profile");
+	});
+
 	it("UI-01 investigates events and correlates results from an archived generation", () => {
 		const events = fixture.lifecycle;
 		login("auditor");

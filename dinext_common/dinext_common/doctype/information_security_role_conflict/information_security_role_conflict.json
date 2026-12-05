@@ -9,6 +9,7 @@
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "First Role",
+   "description": "Choose one site role. The rule treats both sides of a pair equally. For example, choose Report Author if the second role is Report Reviewer.",
    "options": "Role",
    "reqd": 1
   },
@@ -17,6 +18,7 @@
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Second Role",
+   "description": "Choose the other assignable role. For example, choose Report Reviewer with Report Author to require different people for preparing and reviewing reports.",
    "options": "Role",
    "reqd": 1
   }

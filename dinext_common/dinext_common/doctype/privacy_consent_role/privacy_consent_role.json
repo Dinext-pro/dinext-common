@@ -11,6 +11,7 @@
    "fieldname": "role",
    "fieldtype": "Link",
    "label": "Role",
+   "description": "Select an audience role. For example, add Customer to apply these terms to signed-in users with the Customer role.",
    "options": "Role",
    "reqd": 1,
    "in_list_view": 1

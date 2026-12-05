@@ -16,6 +16,7 @@ PREFIX = "Audit Workspace Acceptance"
 CUSTOM_DOCTYPE = f"{PREFIX} Object"
 CLIENT_REPORT = f"{PREFIX} Report"
 ROLE_PROFILE = f"{PREFIX} Reviewer"
+CONSENT_POLICY = "audit-workspace-configuration"
 PREPARED = "audit-workspace-legacy-prepared"
 SNAPSHOT_ID = "audit-workspace-snapshot"
 SNAPSHOT_TITLE = f"{PREFIX} deleted note"
@@ -29,6 +30,7 @@ USER_ROLES = {
 	"auditor_revoke": (settings.AUDITOR_ROLE,),
 	"russian": (settings.AUDITOR_ROLE,),
 	"policy": (settings.POLICY_ROLE,),
+	"policy_russian": (settings.POLICY_ROLE,),
 	"rotation": (settings.ARCHIVE_ROLE,),
 	"layout": ("Workspace Manager",),
 	"ordinary": (),
@@ -87,6 +89,8 @@ def _cleanup_customization():
 def cleanup():
 	_guard()
 	_cleanup_customization()
+	if frappe.db.exists("Privacy Consent Policy", CONSENT_POLICY):
+		frappe.delete_doc("Privacy Consent Policy", CONSENT_POLICY, ignore_permissions=True)
 	frappe.db.delete("Prepared Report", {"name": PREPARED})
 	frappe.db.delete(SNAPSHOT, {"name": SNAPSHOT_ID})
 	frappe.db.commit()
@@ -176,10 +180,18 @@ def seed():
 	for key, user in USERS.items():
 		_ensure_user(user, f"Audit Workspace {key.title()}", ["Desk User", *USER_ROLES[key]])
 		preferences = {"onboarding_status": completed_tours}
-		if key == "russian":
+		if key in {"russian", "policy_russian"}:
 			preferences["language"] = "ru"
+		elif key == "policy":
+			preferences["language"] = "en"
 		frappe.db.set_value("User", user, preferences)
 		frappe.clear_cache(user=user)
+
+	frappe.set_user(USERS["policy"])
+	try:
+		frappe.get_doc({"doctype": "Privacy Consent Policy", "policy_key": CONSENT_POLICY}).insert()
+	finally:
+		frappe.set_user("Administrator")
 
 	lifecycle = _seed_events()
 	when = journal.utc_now().replace(microsecond=0, tzinfo=None)
@@ -197,6 +209,7 @@ def seed():
 		"users": USERS, "password": PASSWORD, "lifecycle": lifecycle,
 		"custom_doctype": CUSTOM_DOCTYPE, "client_report": CLIENT_REPORT, "prepared_report": PREPARED,
 		"snapshot_id": SNAPSHOT_ID, "snapshot_title": SNAPSHOT_TITLE,
+		"consent_policy": CONSENT_POLICY,
 	}
 
 
