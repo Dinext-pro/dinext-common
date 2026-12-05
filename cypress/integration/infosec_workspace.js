@@ -114,7 +114,8 @@ describe("Information Security workspace", () => {
 
 		cy.window().then((win) => win.frappe.set_route("Form", "Privacy Consent Policy", fixture.consent_policy));
 		cy.window().its("cur_frm.doc.name").should("eq", fixture.consent_policy);
-		fieldHelp("policy_key", "Например, создайте portal-profile");
+		cy.contains(".form-section-description", "ключ portal-profile выбирают в форме версии согласия").should("be.visible");
+		fieldHelp("revision", "Например, после публикации");
 	});
 
 	it("UI-01 investigates events and correlates results from an archived generation", () => {
