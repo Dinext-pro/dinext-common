@@ -159,7 +159,7 @@ describe("Information Security workspace", () => {
 			cy.contains(".modal.show .btn-primary", "Yes").click();
 			cy.window().its("cur_frm.doc.docstatus").should("eq", 1);
 			cy.window().its("cur_frm.doc.terms").should("eq", revision === 2 ? "Revised synthetic terms" : "Synthetic terms 1");
-			cy.window().its("cur_frm.doc.name").as(`published-${revision}`);
+			cy.window().its("cur_frm.doc.name").as(`published-${revision}`, {type: "static"});
 			cy.get(`${field("terms")} textarea:visible`).should("not.exist");
 			openPolicy();
 			cy.window().its("cur_frm.doc.name").should("eq", policy);
