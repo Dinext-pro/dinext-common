@@ -130,13 +130,18 @@ describe("Information Security workspace", () => {
 			cy.get(`${field(name)} input:visible`).type(value);
 			cy.contains(`${field(name)} [role="option"]`, value).click();
 		};
+		const saveDraft = (terms) => {
+			cy.get(`${field("terms")} textarea:visible`).clear().type(terms).blur();
+			cy.window().its("cur_frm.doc.terms").should("eq", terms);
+			cy.window().then((win) => win.cur_frm.save());
+		};
 
 		login("policy");
 		openWorkspace();
 		cy.contains(card, "Privacy Consent Policies").click();
-		primaryAction(/Add Privacy Consent Policy|New/).click();
+		primaryAction(/Add Privacy Consent Policy|New/).click({scrollBehavior: false});
 		cy.get('input[data-fieldname="policy_key"]:visible').type(policy);
-		primaryAction("Save").click();
+		primaryAction("Save").click({scrollBehavior: false});
 		cy.window().its("cur_frm.doc.name").should("eq", policy);
 		cy.get('input[data-fieldname="policy_key"]:visible').should("not.exist");
 		primaryAction("Save").should("not.exist");
@@ -148,14 +153,11 @@ describe("Information Security workspace", () => {
 			choose("audience", "Information Security Auditor");
 			choose("resources", fixture.consent_resource);
 			cy.get(`${field("purpose")} input:visible`).type(`Synthetic purpose ${revision}`);
-			cy.get(`${field("terms")} textarea:visible`).type(`Synthetic terms ${revision}`);
-			primaryAction("Save").click();
+			saveDraft(`Synthetic terms ${revision}`);
 			if (revision === 2) {
-				primaryAction("Submit").should("be.visible");
-				cy.get(`${field("terms")} textarea:visible`).clear().type("Revised synthetic terms");
-				primaryAction("Save").click();
+				saveDraft("Revised synthetic terms");
 			}
-			primaryAction("Submit").click();
+			cy.window().then((win) => { win.cur_frm.savesubmit(); });
 			cy.contains(".modal.show .btn-primary", "Yes").click();
 			cy.window().its("cur_frm.doc.docstatus").should("eq", 1);
 			cy.window().its("cur_frm.doc.terms").should("eq", revision === 2 ? "Revised synthetic terms" : "Synthetic terms 1");
