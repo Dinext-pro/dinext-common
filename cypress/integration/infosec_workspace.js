@@ -160,6 +160,7 @@ describe("Information Security workspace", () => {
 			cy.get(`${field("terms")} textarea:visible`).should("not.exist");
 			openPolicy();
 			cy.window().its("cur_frm.doc.name").should("eq", policy);
+			cy.window().then((win) => win.cur_frm.reload_doc());
 			cy.window().its("cur_frm.doc.revision").should("eq", revision);
 			cy.get(`@published-${revision}`).then((version) => {
 				cy.window().its("cur_frm.doc.active_version").should("eq", version);

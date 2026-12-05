@@ -208,7 +208,7 @@ def seed():
 		}).insert()
 		frappe.get_doc({
 			"doctype": "Privacy Resource", "resource_key": CONSENT_RESOURCE, "personal_data_source": source.name,
-			"protect_native": 0, "website_route": f"/{CONSENT_RESOURCE}", "enabled": 0, "operation": "read",
+			"protect_native": 0, "website_route": f"/{CONSENT_RESOURCE}", "enabled": 1, "operation": "read",
 		}).insert()
 	finally:
 		frappe.set_user("Administrator")
