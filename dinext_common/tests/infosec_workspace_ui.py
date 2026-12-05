@@ -10,6 +10,7 @@ from frappe.desk.doctype.form_tour.form_tour import get_onboarding_ui_tours
 from dinext_common.infosec import journal, settings, workspace
 from dinext_common.infosec import privacy_consent as consent
 from dinext_common.infosec.deletion import SNAPSHOT
+from dinext_common.infosec.privacy_access import invalidate_resources
 from dinext_common.infosec.recorder import make_event
 from dinext_common.tests.ui_test_helpers import PASSWORD, _ensure_user
 
@@ -100,6 +101,7 @@ def cleanup():
 		frappe.db.delete(consent.VERSION, {"name": ["in", versions]})
 	frappe.db.delete(consent.POLICY, {"name": ["in", (CONSENT_POLICY, CONSENT_POLICY_TO_CREATE)]})
 	frappe.db.delete("Privacy Resource", {"name": CONSENT_RESOURCE})
+	invalidate_resources()
 	if source := frappe.db.get_value("Personal Data Source", {"source_title": CONSENT_SOURCE_TITLE}, "name"):
 		frappe.db.delete("Personal Data Source Field", {"parent": source})
 		frappe.db.delete("Personal Data Source", {"name": source})
