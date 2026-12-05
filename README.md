@@ -449,18 +449,25 @@ roles.
 
 Enable auditing in **Information Security Settings** and choose the audit
 scope, external event sources, retention, archiving and integrity checks for
-the site. Set snapshot retention separately. Use **Workspace Layout** to
-reorder or hide cards and add site-specific links through Desk.
+the site. Set snapshot retention separately. The settings and their table rows
+include English and Russian instructions with examples. For instance, add a
+`Task` read rule or select `first_name` in a personal data source. Use
+**Workspace Layout** to reorder or hide cards and add site-specific links
+through Desk.
 
 Configure **Personal Data Sources** to select documents, subject links and
 individual fields included in a personal JSON download. With managed downloads
 enabled, the existing Request Data entry opens the authenticated downloads page
 and creates a standard Frappe request for the signed-in user.
 
-Use **Privacy Resources** and **Privacy Consent Versions** to apply terms to
-selected operations and audiences. The user can withdraw consent in their
-account. The next protected request uses the current decision. Add
-**Incompatible Roles** to prevent the same user from receiving both roles in a pair.
+Create a **Privacy Consent Policy** with a key such as `portal-profile`. In a
+**Privacy Consent Version**, select the policy, enter the purpose and terms,
+and select the audience roles and **Privacy Resources**. Save the draft and
+submit it to publish. To change the terms, publish a new version under the
+same policy key. The policy shows the current version and its revision number.
+The user can withdraw consent in their account. The next protected request
+uses the current decision. Add **Incompatible Roles** to prevent the same
+user from receiving both roles in a pair.
 
 Once configured, the HTTPS collector receives the complete audit event.
 Its identifier, schema version and investigation context are also available in

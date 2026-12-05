@@ -8,6 +8,7 @@ from frappe import defaults, sessions, share
 from frappe.desk.doctype.form_tour.form_tour import get_onboarding_ui_tours
 
 from dinext_common.infosec import journal, settings, workspace
+from dinext_common.infosec import privacy_consent as consent
 from dinext_common.infosec.deletion import SNAPSHOT
 from dinext_common.infosec.recorder import make_event
 from dinext_common.tests.ui_test_helpers import PASSWORD, _ensure_user
@@ -17,6 +18,9 @@ CUSTOM_DOCTYPE = f"{PREFIX} Object"
 CLIENT_REPORT = f"{PREFIX} Report"
 ROLE_PROFILE = f"{PREFIX} Reviewer"
 CONSENT_POLICY = "audit-workspace-configuration"
+CONSENT_POLICY_TO_CREATE = "audit-workspace-new-consent"
+CONSENT_RESOURCE = "audit-workspace-consent-resource"
+CONSENT_SOURCE_TITLE = f"{PREFIX} Consent Source"
 PREPARED = "audit-workspace-legacy-prepared"
 SNAPSHOT_ID = "audit-workspace-snapshot"
 SNAPSHOT_TITLE = f"{PREFIX} deleted note"
@@ -89,8 +93,16 @@ def _cleanup_customization():
 def cleanup():
 	_guard()
 	_cleanup_customization()
-	if frappe.db.exists("Privacy Consent Policy", CONSENT_POLICY):
-		frappe.delete_doc("Privacy Consent Policy", CONSENT_POLICY, ignore_permissions=True)
+	versions = frappe.get_all(consent.VERSION, filters={"policy": CONSENT_POLICY_TO_CREATE}, pluck="name")
+	if versions:
+		for child in (consent.ROLE, consent.RESOURCE):
+			frappe.db.delete(child, {"parent": ["in", versions]})
+		frappe.db.delete(consent.VERSION, {"name": ["in", versions]})
+	frappe.db.delete(consent.POLICY, {"name": ["in", (CONSENT_POLICY, CONSENT_POLICY_TO_CREATE)]})
+	frappe.db.delete("Privacy Resource", {"name": CONSENT_RESOURCE})
+	if source := frappe.db.get_value("Personal Data Source", {"source_title": CONSENT_SOURCE_TITLE}, "name"):
+		frappe.db.delete("Personal Data Source Field", {"parent": source})
+		frappe.db.delete("Personal Data Source", {"name": source})
 	frappe.db.delete("Prepared Report", {"name": PREPARED})
 	frappe.db.delete(SNAPSHOT, {"name": SNAPSHOT_ID})
 	frappe.db.commit()
@@ -190,6 +202,14 @@ def seed():
 	frappe.set_user(USERS["policy"])
 	try:
 		frappe.get_doc({"doctype": "Privacy Consent Policy", "policy_key": CONSENT_POLICY}).insert()
+		source = frappe.get_doc({
+			"doctype": "Personal Data Source", "source_title": CONSENT_SOURCE_TITLE, "source_doctype": "User",
+			"relation_type": "User record", "enabled": 0, "allowed_fields": [{"source_field": "first_name"}],
+		}).insert()
+		frappe.get_doc({
+			"doctype": "Privacy Resource", "resource_key": CONSENT_RESOURCE, "personal_data_source": source.name,
+			"protect_native": 0, "website_route": f"/{CONSENT_RESOURCE}", "enabled": 0, "operation": "read",
+		}).insert()
 	finally:
 		frappe.set_user("Administrator")
 
@@ -210,6 +230,7 @@ def seed():
 		"custom_doctype": CUSTOM_DOCTYPE, "client_report": CLIENT_REPORT, "prepared_report": PREPARED,
 		"snapshot_id": SNAPSHOT_ID, "snapshot_title": SNAPSHOT_TITLE,
 		"consent_policy": CONSENT_POLICY,
+		"new_consent_policy": CONSENT_POLICY_TO_CREATE, "consent_resource": CONSENT_RESOURCE,
 	}
 
 

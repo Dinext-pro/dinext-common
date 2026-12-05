@@ -3,6 +3,7 @@
  "name": "Privacy Consent Policy",
  "module": "Dinext Common",
  "engine": "InnoDB",
+ "allow_rename": 0,
  "field_order": [
   "policy_guidance_section",
   "policy_key",
@@ -21,6 +22,7 @@
    "label": "Policy key",
    "reqd": 1,
    "unique": 1,
+   "set_only_once": 1,
    "in_list_view": 1,
    "description": "Choose a stable lowercase key shared by all versions of the policy. For example, create portal-profile and select the same key when publishing new profile terms."
   },
@@ -46,7 +48,8 @@
   {
    "role": "Information Security Policy Manager",
    "read": 1,
-   "create": 1
+   "create": 1,
+   "write": 1
   }
  ],
  "actions": [],

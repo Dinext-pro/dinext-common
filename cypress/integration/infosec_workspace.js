@@ -118,6 +118,60 @@ describe("Information Security workspace", () => {
 		fieldHelp("revision", "Например, после публикации");
 	});
 
+	it("creates a consent policy and changes the terms by publishing a new version", () => {
+		const policy = fixture.new_consent_policy;
+		const openPolicy = () => cy.window().then((win) => win.frappe.set_route("Form", "Privacy Consent Policy", policy));
+		const primaryAction = (label) => cy.contains(".page-head .primary-action:visible", label);
+		const field = (name) => `[data-fieldname="${name}"]`;
+		const choose = (name, value) => {
+			cy.get(`${field(name)} input:visible`).type(value);
+			cy.contains(`${field(name)} [role="option"]`, value).click();
+		};
+
+		login("policy");
+		openWorkspace();
+		cy.contains(card, "Privacy Consent Policies").click();
+		primaryAction(/Add Privacy Consent Policy|New/).click();
+		cy.get('input[data-fieldname="policy_key"]:visible').type(policy);
+		primaryAction("Save").click();
+		cy.window().its("cur_frm.doc.name").should("eq", policy);
+		cy.get('input[data-fieldname="policy_key"]:visible').should("not.exist");
+		primaryAction("Save").should("not.exist");
+
+		for (const revision of [1, 2]) {
+			cy.window().then((win) => win.frappe.new_doc("Privacy Consent Version"));
+			cy.window().its("cur_frm.doctype").should("eq", "Privacy Consent Version");
+			choose("policy", policy);
+			choose("audience", "Information Security Auditor");
+			choose("resources", fixture.consent_resource);
+			cy.get(`${field("purpose")} input:visible`).type(`Synthetic purpose ${revision}`);
+			cy.get(`${field("terms")} textarea:visible`).type(`Synthetic terms ${revision}`);
+			primaryAction("Save").click();
+			if (revision === 2) {
+				primaryAction("Submit").should("be.visible");
+				cy.get(`${field("terms")} textarea:visible`).clear().type("Revised synthetic terms");
+				primaryAction("Save").click();
+			}
+			primaryAction("Submit").click();
+			cy.contains(".modal.show .btn-primary", "Yes").click();
+			cy.window().its("cur_frm.doc.docstatus").should("eq", 1);
+			cy.window().its("cur_frm.doc.terms").should("eq", revision === 2 ? "Revised synthetic terms" : "Synthetic terms 1");
+			cy.window().its("cur_frm.doc.name").as(`published-${revision}`);
+			cy.get(`${field("terms")} textarea:visible`).should("not.exist");
+			openPolicy();
+			cy.window().its("cur_frm.doc.name").should("eq", policy);
+			cy.window().its("cur_frm.doc.revision").should("eq", revision);
+			cy.get(`@published-${revision}`).then((version) => {
+				cy.window().its("cur_frm.doc.active_version").should("eq", version);
+			});
+		}
+
+		login("auditor");
+		openWorkspace();
+		cy.contains(card, "Privacy Consent Policies").should("not.exist");
+		denied("frappe.desk.form.load.getdoc", {doctype: "Privacy Consent Policy", name: policy});
+	});
+
 	it("UI-01 investigates events and correlates results from an archived generation", () => {
 		const events = fixture.lifecycle;
 		login("auditor");

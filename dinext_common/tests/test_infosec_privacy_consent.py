@@ -202,3 +202,11 @@ class TestConsentSite(unittest.TestCase):
 		draft.audience[0].name = published.audience[0].name
 		with self.assertRaises(frappe.PermissionError):
 			draft.save()
+
+	def test_policy_manager_cannot_edit_saved_policy(self):
+		frappe.set_user(self.manager)
+		policy = frappe.get_doc(self.consent.POLICY, self.policy)
+		policy.revision = 10
+		with self.assertRaises(frappe.PermissionError):
+			policy.save()
+		self.assertEqual(frappe.db.get_value(self.consent.POLICY, self.policy, "revision"), 1)
