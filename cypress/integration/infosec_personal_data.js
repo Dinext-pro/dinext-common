@@ -33,7 +33,9 @@ describe("My personal data in Desk and on the website", () => {
 		cy.get(history).contains("Consent withdrawn");
 		cy.get(history).contains("button", "View terms").first().click();
 		cy.contains(".modal.show", "Synthetic terms").should("be.visible");
+		cy.window().its("cur_dialog.display").should("eq", true);
 		cy.get(".modal.show .btn-modal-close").click();
+		cy.get(".modal.show").should("not.exist");
 		for (const theme of ["dark", "light"]) {
 			cy.window().then((win) => win.frappe.ui.set_theme(theme));
 			cy.get("html").should("have.attr", "data-theme", theme);

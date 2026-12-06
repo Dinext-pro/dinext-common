@@ -87,7 +87,8 @@ describe("Information Security workspace", () => {
 		login("policy_russian");
 		cy.openDesk("/app/information-security-settings");
 		cy.window().its("frappe.boot.lang").should("eq", "ru");
-		fieldHelp("enable_subject_exports", "Сначала настройте и включите источник ПДн.");
+		fieldHelp("enable_subject_exports", "запросить приватный JSON в Desk или на сайте");
+		fieldHelp("enable_subject_exports", "источник ПДн для User с полем first_name");
 		fieldHelp("incompatible_roles", "«Автор отчёта»");
 
 		for (const [doctype, examples] of [
