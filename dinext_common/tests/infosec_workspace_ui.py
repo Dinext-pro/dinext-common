@@ -12,12 +12,14 @@ from dinext_common.infosec import privacy_consent as consent
 from dinext_common.infosec.deletion import SNAPSHOT
 from dinext_common.infosec.privacy_access import invalidate_resources
 from dinext_common.infosec.recorder import make_event
-from dinext_common.tests.ui_test_helpers import PASSWORD, _ensure_user
+from dinext_common.tests.approval_audit_ui import _grant_fixture_read
+from dinext_common.tests.ui_test_helpers import PASSWORD, _ensure_role, _ensure_user
 
 PREFIX = "Audit Workspace Acceptance"
 CUSTOM_DOCTYPE = f"{PREFIX} Object"
 CLIENT_REPORT = f"{PREFIX} Report"
 ROLE_PROFILE = f"{PREFIX} Reviewer"
+KANBAN_READER_ROLE = f"{PREFIX} Kanban Reader"
 CONSENT_POLICY = "audit-workspace-configuration"
 CONSENT_POLICY_TO_CREATE = "audit-workspace-new-consent"
 CONSENT_RESOURCE = "audit-workspace-consent-resource"
@@ -34,7 +36,7 @@ USER_ROLES = {
 	"auditor": (settings.AUDITOR_ROLE,),
 	"auditor_revoke": (settings.AUDITOR_ROLE,),
 	"russian": (settings.AUDITOR_ROLE,),
-	"policy": (settings.POLICY_ROLE,),
+	"policy": (settings.POLICY_ROLE, KANBAN_READER_ROLE),
 	"policy_russian": (settings.POLICY_ROLE,),
 	"rotation": (settings.ARCHIVE_ROLE,),
 	"layout": ("Workspace Manager",),
@@ -121,6 +123,11 @@ def cleanup():
 				if attempt:
 					raise
 		frappe.clear_cache(user=user)
+	for permission in ("DocPerm", "Custom DocPerm", "DocType Permission Condition"):
+		frappe.db.delete(permission, {"role": KANBAN_READER_ROLE})
+	frappe.db.delete("Role", {"name": KANBAN_READER_ROLE})
+	frappe.clear_cache(doctype="Kanban Board")
+	frappe.cache.delete_value("doctype_permission_map")
 	for doctype, name in [("Role Profile", ROLE_PROFILE), ("Report", CLIENT_REPORT), ("DocType", CUSTOM_DOCTYPE)]:
 		if frappe.db.exists(doctype, name):
 			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
@@ -190,6 +197,9 @@ def _seed_events():
 def seed():
 	_guard()
 	cleanup()
+	# The native list checks for Kanban boards when it builds its sidebar.
+	_ensure_role(KANBAN_READER_ROLE)
+	_grant_fixture_read("Kanban Board", role=KANBAN_READER_ROLE)
 	completed_tours = frappe.as_json({name: {"is_complete": True} for name, _ in get_onboarding_ui_tours()})
 	for key, user in USERS.items():
 		_ensure_user(user, f"Audit Workspace {key.title()}", ["Desk User", *USER_ROLES[key]])

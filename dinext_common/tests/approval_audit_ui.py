@@ -63,21 +63,21 @@ def cleanup():
 	return {"cleaned": True}
 
 
-def _grant_fixture_read(doctype):
+def _grant_fixture_read(doctype, *, role=READER_ROLE):
 	# Extend the existing layer: the first Custom DocPerm would replace all
 	# standard permissions rather than adding this fixture role.
 	rules = frappe.get_all("DocType Permission", filters={"ref_doctype": doctype},
 		or_filters=[["testing", "=", 1], ["docstatus", "=", 1]], pluck="name")
 	permission_type = "Custom DocPerm" if frappe.db.exists("Custom DocPerm", {"parent": doctype}) else "DocPerm"
 	frappe.get_doc({"doctype": permission_type, "parent": doctype, "parenttype": "DocType",
-		"parentfield": "permissions", "role": READER_ROLE, "permlevel": 0, "read": 1,
+		"parentfield": "permissions", "role": role, "permlevel": 0, "read": 1,
 		# Synthetic users own no boards. Core owner filtering also works when
 		# the site has no optional DocType Permission rule for this doctype.
 		"if_owner": int(doctype == "Kanban Board")}).db_insert()
 	condition = frappe.qb.DocType("Report").name.isin(REPORTS).get_sql() if doctype == "Report" else "1=0"
 	for rule in rules:
 		frappe.get_doc({"doctype": "DocType Permission Condition", "parent": rule,
-			"parenttype": "DocType Permission", "parentfield": "conditions", "role": READER_ROLE,
+			"parenttype": "DocType Permission", "parentfield": "conditions", "role": role,
 			"perm_level": "Full Access", "script": f"conditions = {condition!r}"}).db_insert()
 	frappe.clear_cache(doctype=doctype)
 	frappe.cache.delete_value("doctype_permission_map")

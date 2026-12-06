@@ -38,6 +38,20 @@
       "App unit tests"
     ]
   },
+  "dinext-dms": {
+    "own": true,
+    "branches": [
+      "main",
+      "develop",
+      "release/*"
+    ],
+    "mode": "repository",
+    "frontend_tests": false,
+    "executed_checks": [
+      "Repository checks",
+      "Cypress acceptance"
+    ]
+  },
   "dinext-projects-pl": {
     "own": true,
     "branches": [
