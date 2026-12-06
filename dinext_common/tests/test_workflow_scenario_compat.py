@@ -258,6 +258,7 @@ class TestWorkflowScenarioCompatibility(unittest.TestCase):
 
 		workflows = {
 			"ONE": frappe._dict(doctype="Workflow", name="ONE", is_active=1,
+				workflow_name="ONE", custom_selection_order=1,
 				custom_activation_condition="private route", send_email_alert=1, workflow_data="private graph",
 				states=[frappe._dict(state="Review", name="REVIEW-1", allow_edit="Employee",
 					custom_workflow_email_profiles="private message")],
@@ -280,6 +281,8 @@ class TestWorkflowScenarioCompatibility(unittest.TestCase):
 		values = json.loads(json.dumps(getattr(catalog, "__workflow_docs"), default=json_handler))
 		definition, state = values[:2]
 		self.assertEqual(definition["is_active"], 1)
+		self.assertNotIn("workflow_name", definition)
+		self.assertNotIn("custom_selection_order", definition)
 		self.assertEqual(definition["states"][0]["parentfield"], "states")
 		self.assertEqual(definition["states"][0]["allow_edit"], "Employee")
 		self.assertEqual(definition["transitions"][0]["action"], "Approve")
