@@ -51,17 +51,21 @@ const hoverArrow = (selector) => {
 	cy.get(selector).then(movePointerTo);
 };
 
+const seedWorkflows = () => {
+	cy.login();
+	cy.openDesk();
+	cy.call(`${helper}.seed`, {}).its("body.message").then(data => Cypress.env("workflowScenarios", data));
+};
+
+const cleanupWorkflows = () => {
+	cy.login();
+	cy.openDesk();
+	cy.call(`${helper}.cleanup`, {});
+};
+
 context("multiple active workflow scenarios", () => {
-	before(() => {
-		cy.login();
-		cy.openDesk();
-		cy.call(`${helper}.seed`, {}).its("body.message").then(data => Cypress.env("workflowScenarios", data));
-	});
-	after(() => {
-		cy.login();
-		cy.openDesk();
-		cy.call(`${helper}.cleanup`, {});
-	});
+	before(seedWorkflows);
+	after(cleanupWorkflows);
 	beforeEach(() => {
 		cy.login(fixture().user, fixture().password);
 		cy.openDesk(`/app/cypress-scenario-source/${fixture().documents.a_form}`);
@@ -623,6 +627,110 @@ context("multiple active workflow scenarios", () => {
 			cy.get(node(start)).should("have.attr", "data-current", "false");
 			cy.get(node(skipped)).should("not.exist");
 			cy.get(`${dialog} .modal-content`).screenshot("workflow-optional-visited");
+		});
+	});
+});
+
+context("Workflow catalog refresh", () => {
+	before(seedWorkflows);
+	after(cleanupWorkflows);
+
+	it("preserves a dirty Workflow when its catalog reloads", () => {
+		const data = fixture();
+		const name = data.workflows[0];
+		const draftDoctype = "ToDo";
+		let metadataBeforeSave;
+		cy.login();
+		cy.openDesk(`/app/workflow/${encodeURIComponent(name)}`);
+		cy.window().should(win => {
+			expect(win.cur_frm?.doc?.name).to.equal(name);
+			expect(win.cur_frm.doc.workflow_name).to.equal(name);
+		});
+
+		cy.window().then(async win => {
+			const frm = win.cur_frm;
+			const doc = frm.doc;
+			const condition = doc.custom_activation_condition;
+			const transition = doc.transitions[0];
+			expect(condition).to.be.a("string").and.not.be.empty;
+			expect(transition.custom_parallel_approval_policy).to.equal("Any");
+			await frm.set_value("custom_selection_order", 17);
+			await frm.set_value("document_type", draftDoctype);
+			await win.frappe.model.set_value(transition.doctype, transition.name, "custom_comment_is_required", 1);
+
+			const { docs } = await win.frappe.call({
+				method: "frappe.desk.form.load.getdoctype",
+				type: "GET",
+				args: { doctype: data.doctype, with_parent: 1 },
+			});
+			const metadata = docs.find(item => item.doctype === "DocType" && item.name === data.doctype);
+			const catalogEntry = metadata?.__workflow_docs.find(item => item.doctype === "Workflow" && item.name === name);
+			expect(catalogEntry, "abbreviated Workflow from the server").to.be.an("object");
+			expect(catalogEntry).not.to.have.property("workflow_name");
+			metadataBeforeSave = win.structuredClone(metadata);
+
+			expect(frm.doc).to.equal(doc);
+			expect(win.frappe.get_doc("Workflow", name)).to.equal(doc);
+			expect(doc.workflow_name, "Workflow Name after catalog reload").to.equal(name);
+			expect(doc.custom_selection_order).to.equal(17);
+			expect(doc.custom_activation_condition).to.equal(condition);
+			expect(doc.document_type).to.equal(draftDoctype);
+			expect(doc.transitions[0]).to.equal(transition);
+			expect(transition.custom_parallel_approval_policy).to.equal("Any");
+			expect(transition.custom_comment_is_required).to.equal(1);
+
+			const saved = win.frappe.get_list("Workflow", { document_type: data.doctype, is_active: 1 })
+				.find(workflow => workflow.name === name);
+			expect(saved, "saved Workflow in the original Document Type's catalog").to.be.an("object");
+			expect(saved.transitions[0].custom_comment_is_required).to.equal(0);
+			expect(win.frappe.get_list("Workflow", { document_type: draftDoctype })
+				.some(workflow => workflow.name === name)).to.equal(false);
+			win.frappe.workflow.setup(data.doctype);
+			expect(win.frappe.workflow.get_all_transitions(data.doctype)[0].custom_comment_is_required).to.equal(0);
+			await frm.set_value("document_type", data.doctype);
+		});
+
+		cy.intercept("POST", "**/api/method/frappe.desk.form.save.savedocs").as("saveWorkflow");
+		cy.window().then(win => cy.wrap(win.cur_frm.page.btn_primary).should("be.visible").click());
+		cy.wait("@saveWorkflow").then(({ response }) => {
+			expect(response.statusCode).to.equal(200);
+			expect(response.body.exc).to.be.undefined;
+			const workflow = response.body.docs.find(doc => doc.doctype === "Workflow" && doc.name === name);
+			expect(workflow.transitions[0].custom_comment_is_required, "saved transition").to.equal(1);
+		});
+		cy.window().should(win => {
+			expect(win.cur_frm.is_dirty()).to.equal(false);
+			expect(win.frappe.workflow.get_all_transitions(data.doctype)[0].custom_comment_is_required,
+				"native Workflow cache after save").to.equal(1);
+		});
+		cy.window().then(win => {
+			win.frappe.model.sync(metadataBeforeSave);
+			expect(win.frappe.workflow.get_all_transitions(data.doctype)[0].custom_comment_is_required).to.equal(1);
+			return win.cur_frm.reload_doc();
+		});
+		cy.window().should(win => {
+			expect(win.cur_frm.doc.workflow_name).to.equal(name);
+			expect(win.cur_frm.doc.custom_selection_order).to.equal(17);
+			expect(win.cur_frm.doc.transitions[0].custom_comment_is_required).to.equal(1);
+		});
+	});
+
+	it("opens the full Workflow after loading its catalog", () => {
+		const data = fixture();
+		const name = data.workflows[0];
+		cy.login();
+		cy.openDesk("/app/cypress-scenario-source/" + data.documents.a_form);
+		cy.window().should(win => {
+			expect(win.cur_frm?.doc?.name).to.equal(data.documents.a_form);
+			const workflow = win.frappe.get_doc("Workflow", name);
+			expect(workflow).to.be.an("object").and.not.to.have.property("workflow_name");
+			expect(win.frappe.get_doc("Workflow State", workflow.states[0].state).style).to.equal("Warning");
+		});
+		cy.window().then(win => win.frappe.set_route("Form", "Workflow", name));
+		cy.window().should(win => {
+			expect(win.cur_frm?.doc?.name).to.equal(name);
+			expect(win.cur_frm.doc.workflow_name).to.equal(name);
+			expect(win.cur_frm.doc.custom_selection_order).to.be.a("number");
 		});
 	});
 });

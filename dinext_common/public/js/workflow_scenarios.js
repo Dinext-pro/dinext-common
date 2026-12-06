@@ -341,7 +341,86 @@
 		};
 		frappe.call.__dinext_source_transition_batches = true;
 	};
-	const install = () => { patchWorkflow(); patchForms(); patchIndicators(); patchLists(); batchSourceTransitions(); };
+	const patchWorkflowCatalogSync = () => {
+		const syncMeta = frappe.meta?.sync;
+		const syncDocs = frappe.model.sync;
+		const getList = frappe.get_list;
+		if (!syncMeta || !syncDocs || !getList || syncMeta.__dinext_workflow_catalog) return;
+
+		const savedWorkflows = new Map();
+		const refreshWorkflow = doctype => {
+			const workflow = frappe.workflow;
+			if (workflow?.state_fields[doctype] === undefined) return;
+
+			delete workflow.workflows[doctype];
+			delete workflow.avoid_status_override[doctype];
+			workflow.setup(doctype);
+		};
+
+		// Full responses are authoritative even when a pre-save catalog request finishes later.
+		frappe.model.sync = function (...args) {
+			const docs = syncDocs.apply(this, args);
+			for (const doc of docs || []) {
+				if (doc.doctype !== "Workflow" || !Object.hasOwn(doc, "workflow_name")) continue;
+
+				const previous = savedWorkflows.get(doc.name);
+				savedWorkflows.set(doc.name, { definition: structuredClone(doc), inCatalog: previous?.inCatalog });
+				if (previous?.inCatalog) {
+					for (const doctype of new Set([previous.definition.document_type, doc.document_type])) {
+						refreshWorkflow(doctype);
+					}
+				}
+			}
+			return docs;
+		};
+
+		frappe.meta.sync = function (metadata, ...args) {
+			const catalog = metadata?.__workflow_docs;
+			if (!Array.isArray(catalog)) return syncMeta.call(this, metadata, ...args);
+
+			const entries = catalog.filter(entry => {
+				if (entry.doctype !== "Workflow" || Object.hasOwn(entry, "workflow_name")) return true;
+
+				const workflow = frappe.get_doc("Workflow", entry.name);
+				if (!workflow || !(Object.hasOwn(workflow, "workflow_name") ||
+					frappe.model.get_docinfo("Workflow", entry.name))) return true;
+
+				const saved = savedWorkflows.get(workflow.name) || { definition: entry };
+				saved.inCatalog = true;
+				savedWorkflows.set(workflow.name, saved);
+				return false;
+			});
+			if (entries.length === catalog.length) return syncMeta.call(this, metadata, ...args);
+
+			const result = syncMeta.call(this, { ...metadata, __workflow_docs: entries }, ...args);
+			refreshWorkflow(metadata.name);
+			return result;
+		};
+		frappe.meta.sync.__dinext_workflow_catalog = true;
+
+		// Desk looks up saved workflows by source type while the form keeps its own values.
+		frappe.get_list = function (doctype, filters, ...args) {
+			if (doctype !== "Workflow" || typeof filters?.document_type !== "string" ||
+				Object.keys(filters).some(field => field !== "document_type" && field !== "is_active")) {
+				return getList.call(this, doctype, filters, ...args);
+			}
+
+			const definitions = getList.call(this, doctype).map(workflow => {
+				const saved = savedWorkflows.get(workflow.name);
+				return saved?.inCatalog ? saved.definition : workflow;
+			});
+			return frappe.utils.filter_dict(definitions, filters);
+		};
+	};
+
+	const install = () => {
+		patchWorkflowCatalogSync();
+		patchWorkflow();
+		patchForms();
+		patchIndicators();
+		patchLists();
+		batchSourceTransitions();
+	};
 	install();
 	frappe.router?.on("change", install);
 })();
