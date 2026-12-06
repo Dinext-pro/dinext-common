@@ -91,6 +91,17 @@ context("multiple active workflow scenarios", () => {
 			cy.contains(".dinext-diagram-notice", monitoringHint).should("be.visible")
 				.and("have.css", "justify-content", "center").and("have.css", "text-align", "center");
 		});
+		for (const theme of ["dark", "light"]) {
+			cy.window().then(win => win.frappe.ui.set_theme(theme));
+			cy.document().its("documentElement").should("have.attr", "data-theme", theme);
+			cy.contains(dialog + " .dinext-diagram-notice", monitoringHint).should(([notice]) => {
+				const { defaultView: view } = notice.ownerDocument;
+				const style = view.getComputedStyle(notice);
+				const legend = view.getComputedStyle(notice.previousElementSibling);
+				expect(style.fontSize, "monitoring hint text size").to.equal("12px");
+				expect(style.color, "monitoring hint color relative to the legend").to.not.equal(legend.color);
+			});
+		}
 		cy.wait("@readerDiagram").then(({ response }) => {
 			const [route] = response.body.message.routes;
 			expect(route.can_monitor).to.equal(false);

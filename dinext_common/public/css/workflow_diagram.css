@@ -344,6 +344,11 @@ button.dinext-diagram-node {
 	text-align: center;
 }
 
+.dinext-diagram-legend + .dinext-diagram-notice {
+	color: color-mix(in srgb, var(--text-muted) 84%, var(--modal-bg));
+	font-size: var(--text-xs);
+}
+
 @media (max-width: 575px) {
 	.dinext-workflow-diagram-dialog .modal-dialog {
 		margin-inline: auto;
