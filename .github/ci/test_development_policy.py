@@ -1,5 +1,7 @@
 """Regression tests for lifecycle bypasses and stale/skipped evidence."""
+import json
 import unittest
+from pathlib import Path
 from development_policy import Rejected, validate_route, validate_checks, needs_acceptance, current_checks
 
 
@@ -58,6 +60,19 @@ class PolicyTests(unittest.TestCase):
 
     def test_docs_do_not_require_browser(self):
         self.assertEqual(needs_acceptance(['README.md', 'README.ru.md', '.github/workflows/ci.yml'], True), (False, False))
+
+    def test_dms_requires_repository_checks_and_acceptance(self):
+        registry = json.loads(Path(__file__).with_name('development-repositories.json').read_text())
+        policy = registry['dinext-dms']
+        paths = ['README.md']
+        repository_checks = check('Validation / Repository checks')
+        acceptance = check('Acceptance / Cypress acceptance')
+
+        self.assertTrue(validate_checks(paths, policy, [repository_checks]))
+        self.assertTrue(validate_checks(paths, policy, [acceptance]))
+        self.assertTrue(validate_checks(
+            paths, policy, [repository_checks, check('Acceptance / Cypress acceptance', 'skipped')]))
+        self.assertEqual(validate_checks(paths, policy, [repository_checks, acceptance]), [])
 
     def test_ui_requires_cypress(self):
         self.assertIn('Cypress', validate_checks(['app/public/js/form.js'], OWN, [check('App unit tests')])[0])
