@@ -134,6 +134,7 @@ app_include_js = [
 extend_bootinfo = [
 	"dinext_common.boot.extend_bootinfo",
 	"dinext_common.infosec.access_events.boot_protected_forms",
+	"dinext_common.infosec.personal_data.add_navbar_item",
 ]
 boot_session = ["dinext_common.apps.configure_boot_app_filter"]
 update_website_context = [
@@ -141,7 +142,6 @@ update_website_context = [
 	"dinext_common.infosec.privacy_consent.account_menu",
 	"dinext_common.infosec.privacy_access.website_context",
 ]
-page_renderer = ["dinext_common.infosec.privacy_export.SubjectRequestPage"]
 
 # include js, css files in header of web template
 web_include_css = ["/assets/dinext_common/css/public_auth_header.css"]

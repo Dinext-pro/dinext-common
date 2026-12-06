@@ -88,6 +88,35 @@ class TestPrivacyExportOnSite(unittest.TestCase):
 		with patch("dinext_common.infosec.settings.can", return_value=True):
 			return doc.insert(ignore_permissions=True)
 
+	def test_native_web_form_queues_and_delivers_when_managed_exports_are_off(self):
+		from frappe.website.doctype.web_form.web_form import accept
+
+		frappe.db.set_value("User", self.actor, "full_name", "Synthetic data request")
+		payload = frappe.as_json({"user": self.actor})
+		with (
+			patch.object(frappe, "enqueue_doc", autospec=True) as queue,
+			patch.object(frappe, "sendmail", autospec=True) as mail,
+			patch.object(frappe.local, "flags", frappe.flags.copy()),
+		):
+			with self.assertRaises(frappe.PermissionError):
+				accept("request-data", payload)
+			self.assertFalse(frappe.db.exists(self.export.REQUEST, {"user": self.actor}))
+			queue.assert_not_called()
+			with patch.object(self.export, "enabled", return_value=False):
+				request = accept("request-data", payload)
+				self.assertFalse(self.export.managed_name(request.name))
+				self.assertTrue(frappe.db.exists(self.export.REQUEST, request.name))
+				queue.assert_called_once()
+				self.assertEqual(queue.call_args.args, (request.doctype, request.name, "generate_file_and_send_mail"))
+				request.generate_file_and_send_mail(queue.call_args.kwargs["personal_data"])
+				mail.assert_called_once()
+				self.assertEqual(mail.call_args.kwargs["recipients"], self.actor)
+				self.assertEqual(mail.call_args.kwargs["template"], "download_data")
+				self.assertTrue(frappe.db.exists("File", {
+					"attached_to_doctype": request.doctype, "attached_to_name": request.name,
+					"is_private": 1, "owner": self.actor,
+				}))
+
 	def test_request_and_delivery_apply_current_owner_and_policy(self):
 		import json
 		from dinext_common.infosec import privacy_sources

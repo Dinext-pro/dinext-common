@@ -22,7 +22,7 @@ module.exports = {
 			const site = process.env.FRAPPE_SITE || "localhost";
 			const run = (method, args = [], timeout = 180000) => {
 				const output = execFileSync("bench", ["--site", site, "execute", method, ...args], {
-					cwd: path.resolve(__dirname, "../.."), encoding: "utf8", timeout,
+					cwd: process.env.FRAPPE_BENCH_DIR || path.resolve(__dirname, "../.."), encoding: "utf8", timeout,
 				});
 				return JSON.parse(output.trim().split("\n").at(-1));
 			};
@@ -42,6 +42,8 @@ module.exports = {
 				infosecPrivacySeed: () => runFixture("seed", "infosec_privacy_ui"),
 				infosecPrivacyCleanup: () => runFixture("cleanup", "infosec_privacy_ui"),
 				infosecPrivacyEvents: () => runFixture("access_events", "infosec_privacy_ui"),
+				infosecPrivacyFeatures: ({ controls, exports }) => run("dinext_common.tests.infosec_privacy_ui.set_features",
+					["--args", JSON.stringify([Number(controls), Number(exports)])]),
 				infosecPrivacyRace: () => runFixture("role_assignment_race", "infosec_privacy_ui"),
 				infosecPrivacyGenerate: (request) => run("dinext_common.tests.infosec_privacy_ui.generate_request",
 					["--args", JSON.stringify([request])]),

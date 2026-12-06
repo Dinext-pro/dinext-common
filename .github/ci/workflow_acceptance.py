@@ -47,6 +47,7 @@ SPECS = {
         "infosec_audit.js",
         "infosec_privacy.js",
         "infosec_privacy_consent.js",
+        "infosec_personal_data.js",
     ),
     "dinext_timesheets": (
         "timesheet_team_lead.js", "worker_calendar_deadlines.js", "ut_form_workflow_position_failures.js",
@@ -71,6 +72,7 @@ SERVER_TESTS = {
         "test_infosec_privacy_consent": (),
         "test_infosec_privacy_export": (),
         "test_infosec_privacy_access": (),
+        "test_infosec_personal_data": (),
         "test_workflow_request_receipt": (),
         "dinext_common.dinext_common.doctype.workflow_deadline_delivery.test_workflow_deadline_delivery": (),
         "test_workflow_approval_api": (),

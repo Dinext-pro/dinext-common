@@ -1037,7 +1037,7 @@ The account identity could not be verified.,Не удалось подтверд
 Use your own authenticated account to manage consent.,Войдите в свою учётную запись для управления согласием.
 Select distinct audience roles and protected resources.,Выберите роли и защищённые ресурсы без повторов.
 "Enter a lowercase policy key with letters, numbers, hyphens or underscores.",Используйте в идентификаторе политики строчные буквы и цифры. Также допустимы дефисы и подчёркивания.
-Review your privacy consents at /privacy-consents before using this resource.,Откройте страницу /privacy-consents и проверьте свои согласия перед использованием ресурса.
+Review your privacy consents at {0} before using this resource.,Откройте раздел {0} и проверьте свои согласия перед использованием ресурса.
 The Information Security Policy Manager role is required.,Требуется роль управления политикой информационной безопасности.
 Invalid personal data audit evidence.,Некорректные сведения об обращении к персональным данным.
 Data Owner ID,Идентификатор владельца данных
@@ -1065,8 +1065,8 @@ Manage consent policies for selected audiences and resources.,Настройте
 Publish consent terms and require users to accept the current version.,Публикуйте условия согласия и запрашивайте у пользователей принятие действующей версии.
 "Enable recording of sign-ins, administrative changes and activity covered by the configured audit rules. For example, add a rule for reading Task, enable audit and open a test task to check the application journal.","Включите запись входов, административных изменений и действий, охваченных правилами аудита. Например, добавьте правило чтения Task, включите аудит и откройте тестовую задачу, чтобы проверить запись в прикладном журнале."
 "Set up personal data sources and privacy resources before activating consent or managed downloads. For example, link a portal profile to User and select first_name for the download.","Перед включением согласий или управляемой выгрузки настройте источники ПДн и ресурсы конфиденциальности. Например, свяжите профиль портала с User и выберите поле first_name для выгрузки."
-"Apply published consent policies to enabled privacy resources and classify protected access. For example, publish the portal-profile policy for the /me page, then turn this on to require the applicable consent.","Применяйте опубликованные политики согласия к включённым ресурсам и классифицируйте обращения к ним. Например, опубликуйте политику portal-profile для страницы /me и включите эту настройку, чтобы запрашивать применимое согласие."
-"Use the account's Request Data page to create a native Frappe request for the signed-in user. Set up an enabled Personal Data Source first. For example, choose User and first_name to include the account's first name in the private JSON.","На странице запроса данных создаётся штатная заявка Frappe для вошедшего пользователя. Сначала настройте и включите источник ПДн. Например, выберите User и first_name, чтобы имя владельца учётной записи попало в приватный JSON."
+"Apply published consent policies to enabled privacy resources and classify protected access. System Users manage their consents in Desk and Website Users use their account page. For example, publish a policy for /me, then turn this on to require the applicable consent.","Применяйте опубликованные политики к включённым ресурсам и регистрируйте обращения. Системные пользователи управляют согласиями в Desk, пользователи сайта — в личном кабинете. Например, опубликуйте политику для /me и включите настройку, чтобы запрашивать согласие."
+"Let signed-in users request a private JSON in Desk or on the website. The native /request-data form directs users to their managed download channel while this is enabled. For example, enable a Personal Data Source for User with first_name to include the account's first name.","Вошедший пользователь может запросить приватный JSON в Desk или на сайте. Пока настройка включена, штатная форма /request-data подсказывает, где запросить управляемую выгрузку. Например, включите источник ПДн для User с полем first_name, чтобы добавить в выгрузку имя."
 "Add one pair per row. A new pair can be saved once existing users and role profiles satisfy it. For example, pair the site roles Report Author and Report Reviewer to prevent someone from holding both.","Добавляйте по одной паре в строку. Новую пару можно сохранить, когда назначения пользователей и профилей ей соответствуют. Например, объедините роли сайта «Автор отчёта» и «Проверяющий отчёт», чтобы одному человеку нельзя было назначить обе."
 "Set the scope of protected access, configure integrations and choose retention before enabling audit. For example, start with Task reads, 180 days of journal retention and a configured archive destination.","Перед включением аудита задайте область контроля доступа, настройте интеграции и выберите сроки хранения. Например, начните с чтения Task, 180 дней хранения журнала и настроенного места для архива."
 "Add a row for an operation to audit. For example, set Target Kind to DocType, Target Type to Task and Operation to read. Leave Target Name and Role empty to cover every task and all roles.","Добавьте строку для операции, которую требуется регистрировать. Например, выберите вид цели DocType, тип цели Task и операцию read. Оставьте имя цели и роль пустыми, чтобы включить все задачи и роли."
@@ -1125,3 +1125,28 @@ Publish consent terms and require users to accept the current version.,Публ�
 "Select an audience role. For example, add Customer to apply these terms to signed-in users with the Customer role.","Выберите роль аудитории. Например, добавьте Customer, чтобы эти условия применялись к вошедшим пользователям с ролью Customer."
 "Select a configured privacy resource. For example, add portal-profile to link these terms to the resource that covers profile access.","Выберите настроенный ресурс конфиденциальности. Например, добавьте portal-profile, чтобы связать эти условия с ресурсом, который охватывает доступ к профилю."
 "A policy key groups versions of the same consent. For example, select portal-profile in Privacy Consent Versions. Choose the audience and protected resources in each version, then publish it.","Ключ объединяет версии одной политики согласия. Например, ключ portal-profile выбирают в форме версии согласия. В версии укажите роли аудитории, выберите защищённые ресурсы и опубликуйте условия."
+My Personal Data,Мои персональные данные
+Consent History,История согласий
+Terms,Условия
+Load more,Загрузить ещё
+View terms,Посмотреть условия
+Personal data self-service is disabled.,Управление персональными данными отключено.
+You have no consent decisions yet.,У вас пока нет решений о согласии.
+You have no personal data requests yet.,У вас пока нет заявок на выгрузку персональных данных.
+Could not load consent history. Refresh the page to try again.,Не удалось загрузить историю согласий. Обновите страницу и попробуйте снова.
+Could not load personal data. Refresh the page to try again.,Не удалось загрузить персональные данные. Обновите страницу и попробуйте снова.
+Could not load the recorded consent terms.,Не удалось загрузить сохранённые условия согласия.
+Could not request a personal data export.,Не удалось запросить выгрузку персональных данных.
+Could not download the file. Refresh the list or request a new export.,Не удалось скачать файл. Обновите список или запросите новую выгрузку.
+Managed personal data downloads are available at {0}.,Управляемая выгрузка персональных данных доступна в разделе {0}.
+Invalid consent history cursor.,Некорректный указатель страницы истории согласий.
+Failed,Ошибка,Personal Data Export Status
+Queued,В очереди
+Ready,Готово
+Request Data,Запросить данные
+Download,Скачать
+Policy,Политика
+Date,Дата
+Refresh,Обновить
+No Data,Нет данных
+Log in,Войти

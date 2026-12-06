@@ -10,6 +10,7 @@ sitemap = 0
 
 def get_context(context):
 	frappe.local.privacy_consent_response = True
+	privacy_settings.redirect_desk_user()
 	user = frappe.session.user
 	if not user or user in {"Guest", "System"} or not privacy_settings.resources_enabled():
 		raise frappe.PermissionError

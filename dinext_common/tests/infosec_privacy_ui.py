@@ -51,9 +51,9 @@ def seed():
 	cleanup()
 	tag = uuid4().hex[:8]
 	customer_type = f"Privacy Fixture {tag}"
-	roles = [f"Privacy Audience {tag} {index}" for index in range(2)]
+	roles = [f"Privacy Audience {tag} {index}" for index in range(2)] + [f"Privacy Desk {tag}"]
 	users = {role: f"{tag}.{role}@privacy-test.invalid"
-		for role in ("subject", "other", "manager", "auditor", "exporter")}
+		for role in ("subject", "desk", "other", "manager", "auditor", "exporter")}
 	settings = frappe.get_single(SETTINGS)
 	state = {
 		"users": users, "roles": roles, "doctype": customer_type, "tag": tag,
@@ -76,11 +76,12 @@ def _seed(state):
 	users, roles, customer_type, tag = (state[key] for key in ("users", "roles", "doctype", "tag"))
 	password = "P!" + uuid4().hex + "#v7"
 	for role in roles:
-		_insert("Role", role_name=role, desk_access=0)
+		_insert("Role", role_name=role, desk_access=int(role == roles[2]))
 	_user(users["manager"], password, [_POLICY, "System Manager"])
 	_user(users["auditor"], password, ["Information Security Auditor"])
 	_user(users["exporter"], password, ["Information Security Auditor", "Information Security Audit Exporter"])
-	_user(users["subject"], password, roles, desk=False)
+	_user(users["subject"], password, roles[:2], desk=False)
+	_user(users["desk"], password, roles)
 	_user(users["other"], password, [], desk=False)
 	_insert("DocType", name=customer_type, module="Dinext Common", custom=1, autoname="hash", fields=[
 		{"fieldname": "subject_user", "label": "Subject", "fieldtype": "Link", "options": "User", "reqd": 1},
@@ -91,6 +92,7 @@ def _seed(state):
 	}]})
 	own = _insert(customer_type, subject_user=users["subject"], custom_department="Research", private_note="omit A")
 	_insert(customer_type, subject_user=users["subject"], custom_department="Design", private_note="omit B")
+	_insert(customer_type, subject_user=users["desk"], custom_department="Desk assignment", private_note="omit D")
 	foreign = _insert(customer_type, subject_user=users["other"], custom_department="Other subject", private_note="omit C")
 	frappe.set_user(users["manager"])
 	for index, (doctype, relation, link, allowed, route) in enumerate((
@@ -121,12 +123,20 @@ def _seed(state):
 	return {"users": users, "password": password, "profiles": state["profiles"], "source_doctype": customer_type}
 
 
+def set_features(controls, exports):
+	_guard()
+	state = json.loads(defaults.get_global_default(STATE))
+	_settings({"enable_privacy_controls": int(controls), "enable_subject_exports": int(exports)}, state["users"]["manager"])
+	return True
+
+
 def generate_request(request_name):
 	_guard()
 	state = json.loads(defaults.get_global_default(STATE))
-	if frappe.db.get_value(REQUEST, request_name, "user") != state["users"]["subject"]:
+	user = frappe.db.get_value(REQUEST, request_name, "user")
+	if user not in {state["users"]["subject"], state["users"]["desk"]}:
 		raise frappe.PermissionError
-	frappe.set_user(state["users"]["subject"])
+	frappe.set_user(user)
 	try:
 		generate(request_name)
 	finally:

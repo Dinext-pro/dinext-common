@@ -456,18 +456,24 @@ include English and Russian instructions with examples. For instance, add a
 through Desk.
 
 Configure **Personal Data Sources** to select documents, subject links and
-individual fields included in a personal JSON download. With managed downloads
-enabled, the existing Request Data entry opens the authenticated downloads page
-and creates a standard Frappe request for the signed-in user.
+individual fields included in a personal JSON download. In Desk, open
+**My Personal Data** from the user menu to give or withdraw consent, review
+the history and terms of your decisions, and request or download your JSON.
+Website Users manage consents and downloads from the account sidebar.
+Enable privacy controls and managed downloads independently in
+**Information Security Settings**. The standard Frappe form at
+`/request-data` uses email delivery while managed downloads are disabled.
+When managed downloads are enabled, the form tells users where to request
+their private JSON.
 
 Create a **Privacy Consent Policy** with a key such as `portal-profile`. In a
 **Privacy Consent Version**, select the policy, enter the purpose and terms,
 and select the audience roles and **Privacy Resources**. Save the draft and
 submit it to publish. To change the terms, publish a new version under the
 same policy key. The policy shows the current version and its revision number.
-The user can withdraw consent in their account. The next protected request
-uses the current decision. Add **Incompatible Roles** to prevent the same
-user from receiving both roles in a pair.
+The next protected request uses the current decision. Add
+**Incompatible Roles** to prevent the same user from receiving both roles
+in a pair.
 
 Once configured, the HTTPS collector receives the complete audit event.
 Its identifier, schema version and investigation context are also available in

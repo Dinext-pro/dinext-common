@@ -35,6 +35,10 @@ class TestPrivacyAccess(TestCase):
 		for path in ("/portal/contact", "/portal/contact/a/b", "/portal/contact-prefix/a", "/api/method/test_app.api.contacts"):
 			self.assertEqual(access.match_request(path, "GET", {}, [resource()]), [])
 
+	def test_native_request_form_is_exempt_from_privacy_resource_admission(self):
+		rule = resource(website_route="/request-data/{name}")
+		self.assertEqual(access.match_request("/request-data/new", "GET", {}, [rule]), [])
+
 	def test_private_download_checks_all_attached_doctypes(self):
 		with patch.object(access, "attachment_doctypes", return_value={"Contact", "Issue"}):
 			for path, params in (("/private/files/example.txt", {}), ("/api/method/frappe.handler.download_file", {"file_url": "/private/files/example.txt"})):
@@ -113,13 +117,21 @@ class TestPrivacyAccess(TestCase):
 
 	def test_scoped_website_denial_links_to_terms(self):
 		request = SimpleNamespace(method="GET", path="/me", headers={"Accept":"text/html"})
-		local = SimpleNamespace(privacy_matches=[access.Match(resource(), "read", "website", "handler")], privacy_consent_denied=True)
-		response = Response(status=403)
-		with patch.object(access.frappe, "local", local), patch.object(access, "_", side_effect=str), patch.object(access, "emit_access"):
-			access.after_request(request, response)
-		self.assertEqual(response.status_code, 403)
-		self.assertEqual(response.mimetype, "text/html")
-		self.assertIn(b'href="/privacy-consents"', response.get_data())
+		for is_desk, route in ((False, "/privacy-consents"), (True, "/app/my-personal-data")):
+			with self.subTest(is_desk=is_desk):
+				local = SimpleNamespace(
+					privacy_matches=[access.Match(resource(), "read", "website", "handler")], privacy_consent_denied=True,
+				)
+				response = Response(status=403)
+				with (
+					patch.object(access.frappe, "local", local), patch.object(access, "emit_access"),
+					patch.object(access.privacy_settings, "desk_user", return_value=is_desk),
+					patch("dinext_common.infosec.privacy_consent._", side_effect=str),
+				):
+					access.after_request(request, response)
+				self.assertEqual(response.status_code, 403)
+				self.assertEqual(response.mimetype, "text/html")
+				self.assertIn(f'href="{route}"'.encode(), response.get_data())
 
 	def test_explicit_rpc_evidence_belongs_only_to_matched_source(self):
 		match = access.Match(resource(), "read", "rest", "handler")

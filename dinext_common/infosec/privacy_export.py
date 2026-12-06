@@ -6,6 +6,8 @@ import hmac
 import io
 import json
 import re
+from html import escape
+from urllib.parse import urlencode
 from uuid import uuid4
 
 import frappe
@@ -16,8 +18,8 @@ from frappe.core.doctype.file.file import File
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils.password import get_encryption_key
 from frappe.website.doctype.personal_data_download_request.personal_data_download_request import PersonalDataDownloadRequest
-from frappe.website.page_renderers.redirect_page import RedirectPage
 
+from dinext_common.infosec import privacy_settings
 from dinext_common.infosec import privacy_sources as sources
 
 REQUEST = "Personal Data Download Request"
@@ -33,8 +35,7 @@ MAX_ROWS = 25000
 
 
 def enabled():
-	from dinext_common.infosec.privacy_settings import subject_exports_enabled
-	return subject_exports_enabled()
+	return privacy_settings.subject_exports_enabled()
 
 
 def install_request_fields():
@@ -62,12 +63,27 @@ def managed_name(name):
 	return isinstance(name, str) and bool(_REQUEST_ID.fullmatch(name))
 
 
+def _reject_managed_web_form():
+	if not frappe.flags.in_web_form:
+		return
+	user = frappe.session.user
+	if not user or user == "Guest":
+		route = "/login?" + urlencode({"redirect-to": privacy_settings.DOWNLOAD_PAGE})
+		label = _("Log in")
+	else:
+		route = privacy_settings.page_for(privacy_settings.DOWNLOAD_PAGE, user)
+		label = _("My Personal Data") if route == privacy_settings.DESK_PAGE else _("Personal Data Downloads")
+	link = f'<a href="{escape(route)}">{escape(label)}</a>'
+	frappe.throw(_("Managed personal data downloads are available at {0}.").format(link), frappe.PermissionError)
+
+
 class SubjectDataRequest(PersonalDataDownloadRequest):
 	def insert(self, *args, **kwargs):
 		if not enabled():
 			if managed_name(self.name) or managed_name(kwargs.get("set_name")):
 				raise frappe.PermissionError
 			return super().insert(*args, **kwargs)
+		_reject_managed_web_form()
 		self.flags.name_set = False
 		self.user = session_subject(self.user)
 		self.owner = self.user
@@ -95,6 +111,8 @@ class SubjectDataRequest(PersonalDataDownloadRequest):
 		return super().has_permission(permtype, debug=debug, user=user)
 
 	def validate(self):
+		if enabled():
+			_reject_managed_web_form()
 		if managed_name(self.name):
 			session_subject(self.user)
 			if self.owner != self.user or not self.is_new():
@@ -133,7 +151,7 @@ def _require_enabled():
 def request_export():
 	_require_enabled()
 	user = session_subject()
-	# Standalone portal users have no general Create grant on the native DocType.
+	# This operation creates an owned request without a general Create grant on the native DocType.
 	doc = frappe.get_doc({"doctype": REQUEST, "user": user}).insert()
 	return doc.name
 
@@ -339,16 +357,6 @@ def audit_download_response(request, response=None):
 		response.headers.pop("Content-Disposition", None)
 		raise
 	response.set_data(body)
-
-
-class SubjectRequestPage(RedirectPage):
-	def can_render(self):
-		return self.path.strip("/").split("/", 1)[0] == "request-data" and enabled()
-
-	def render(self):
-		frappe.flags.redirect_location = "/personal-data-downloads"
-		self.http_status_code = 302
-		return super().render()
 
 
 def recent_requests():
