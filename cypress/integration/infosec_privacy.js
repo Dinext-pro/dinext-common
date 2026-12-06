@@ -50,8 +50,7 @@ describe("Configurable privacy controls", () => {
 
 	it("V1–V3 issues one native subject request and returns only configured records and fields", () => {
 		login("subject");
-		cy.visit("/request-data");
-		cy.location("pathname").should("eq", "/personal-data-downloads");
+		cy.visit("/personal-data-downloads");
 		cy.contains("h1", "Personal Data Downloads");
 		cy.intercept({ method: "POST", pathname: "/", headers: { "x-frappe-cmd": requestMethod } }).as("subjectRequest");
 		cy.get("#request-personal-export").click();

@@ -37,12 +37,26 @@ An audited CSV, XLSX or JSON export can record `context.export`, which identifie
 ### Consent and personal data
 
 1. In **Personal Data Sources**, choose the DocType and how its record belongs to a user. Choose the User record itself, a direct Link to User, or one intermediate Link followed by a Link to User. Select the fields to disclose. Standard Frappe row and field permissions apply unless you explicitly allow the linked subject to receive permitted level-zero fields without document read access.
-2. Enable **Managed Personal Data Downloads** in **Information Security Settings**. The standard Request Data link opens **Personal Data Downloads** for the authenticated account. Its requests use the Frappe **Personal Data Download Request** DocType. The worker prepares a private JSON file, and the subject downloads it from the same page. If policy or permission changes invalidate an existing file, request a new copy.
+2. Enable **Managed Personal Data Downloads** in **Information Security Settings**. Requests use the Frappe **Personal Data Download Request** DocType and belong to the signed-in subject. A background job prepares a private JSON file. If policy or permission changes invalidate a file, request a new copy.
 3. Create a **Privacy Resource** for the data source. Select native document access, a Website route or a registered whitelisted method. Website paths can include one `{name}` segment for a record key. Use private attachments for protected DocTypes. For custom handlers, the journal marks unverifiable owners and fields as unknown. A trusted server handler can confirm its actual response projection by calling `confirm_returned_rows(doctype, rows)` in `dinext_common.infosec.privacy_access` after applying native permissions.
-4. Create a **Privacy Consent Policy**. Create a **Privacy Consent Version** for it with terms, audience roles and protected resources. Submit the version and enable **Privacy Controls** in **Information Security Settings**. The account's **Privacy consents** page shows the current conditions and lets the person accept or withdraw them. Publish a new version to change the terms.
+4. Create a **Privacy Consent Policy**. Create a **Privacy Consent Version** for it with terms, audience roles and protected resources. Submit the version and enable **Privacy Controls** in **Information Security Settings**. Publish a new version to change the terms. Manage this switch independently from managed downloads.
 5. Under **Incompatible Roles**, choose two assignable roles per row. To activate a new pair, resolve any conflicts in existing users or profiles and save again.
 
-Use the authenticated account page to issue a fresh copy of personal data after enabling managed downloads. Protected lists use synchronous native exports so the current consent can be verified at delivery.
+#### For System Users in Desk
+
+Open the user menu and select **My Personal Data**. Under **Privacy consents**, review the published terms, select **Give consent** or **Withdraw consent**, and use **Consent History → View terms** to see the text that applied to a past decision. History keeps the policy, version, decision and date after a new version is published or the policy audience changes.
+
+Under **Personal Data Downloads**, select **Request Data**, then **Refresh** to check the status. Select **Download JSON** once the request is **Ready**. A subject can request their data with no active consent. The source configuration and current permissions control which fields the file contains.
+
+To rename, move or hide the entry, add a **Route** item for `/app/my-personal-data` to **Navbar Settings → Settings Dropdown**. Edit its label, reorder it or set it to **Hidden**. The app supplies a default entry while either feature is available and respects a saved entry for the same route.
+
+#### For Website Users
+
+Open **Privacy consents** or **Personal Data Downloads** in the account sidebar. Website Users can also use `/privacy-consents` and `/personal-data-downloads` directly. Each link is controlled by its own feature switch.
+
+The standard Frappe Web Form `/request-data` stays available. With managed downloads disabled, it uses the standard email flow. With managed downloads enabled, submitting the form shows a link to the managed download channel for the current user. Users who have yet to sign in receive the sign-in link.
+
+Protected lists use synchronous native exports so the current consent can be verified at delivery.
 
 The application journal records privacy access and deliveries when auditing is enabled. Policy changes and consent decisions appear in the administrative journal. A privacy access event includes the outcome, the relationship to the data owner and confirmed field names where available. The investigation context can contain a separate opaque `data_owner_id` for the person whose record was requested.
 

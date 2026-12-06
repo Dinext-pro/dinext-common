@@ -1,0 +1,22 @@
+{
+ "content": null,
+ "docstatus": 0,
+ "doctype": "Page",
+ "idx": 0,
+ "modified": "2026-12-06 12:00:00",
+ "modified_by": "Administrator",
+ "module": "Dinext Common",
+ "name": "my-personal-data",
+ "owner": "Administrator",
+ "page_name": "my-personal-data",
+ "roles": [
+  {
+   "role": "Desk User"
+  }
+ ],
+ "script": null,
+ "standard": "Yes",
+ "style": null,
+ "system_page": 0,
+ "title": "My Personal Data"
+}

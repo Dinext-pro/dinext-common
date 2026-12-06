@@ -49,23 +49,33 @@ class TestFirstVisit(unittest.TestCase):
 		from werkzeug.wrappers import Request, Response
 		from dinext_common.infosec import privacy_consent
 
-		for path, content_type, status in (
-			("/me", "text/html", 303), ("/app", "text/html", 303),
-			("/privacy-consents", "text/html", 200), ("/personal-data-downloads", "text/html", 200),
-			("/api/method/ping", "application/json", 200), ("/assets/script.js", "text/javascript", 200),
+		for user_type, path, content_type, status, destination in (
+			("Website User", "/me", "text/html", 303, "/privacy-consents"),
+			("Website User", "/privacy-consents", "text/html", 200, None),
+			("Website User", "/personal-data-downloads", "text/html", 200, None),
+			("Website User", "/request-data/new", "text/html", 200, None),
+			("System User", "/app", "text/html", 303, "/app/my-personal-data"),
+			("System User", "/app/my-personal-data", "text/html", 200, None),
+			("System User", "/me", "text/html", 200, None),
+			("System User", "/api/method/ping", "application/json", 200, None),
+			("Website User", "/assets/script.js", "text/javascript", 200, None),
 		):
-			with self.subTest(path=path):
+			with self.subTest(path=path, user_type=user_type):
 				request = Request(EnvironBuilder(path=path, headers={"Cookie": "dinext_consent_notice=1"}).get_environ())
 				response = Response("page", mimetype=content_type)
-				with _patch_local("session", frappe._dict(user="example")):
+				with (
+					_patch_local("session", frappe._dict(user="subject@example.test")),
+					patch.object(frappe, "get_cached_value", return_value=user_type),
+				):
 					privacy_consent.after_request(request, response)
 				self.assertEqual(response.status_code, status)
-				if status == 303:
-					self.assertEqual(response.headers["Location"], "/privacy-consents")
+				if destination:
+					self.assertEqual(response.headers["Location"], destination)
 					self.assertEqual(response.data, b"")
-				if status == 303 or path == "/privacy-consents":
-					self.assertTrue(response.cache_control.no_store)
+				if destination or path in ("/privacy-consents", "/app/my-personal-data"):
 					self.assertIn("Max-Age=0", response.headers["Set-Cookie"])
+				if destination or path == "/privacy-consents":
+					self.assertTrue(response.cache_control.no_store)
 
 	def test_first_protected_website_visit_opens_terms_after_audited_denial(self):
 		from werkzeug.test import EnvironBuilder
@@ -80,6 +90,7 @@ class TestFirstVisit(unittest.TestCase):
 			_patch_local("session", frappe._dict(user="subject")),
 			_patch_local("privacy_consent_denied", True),
 			_patch_local("privacy_matches", ["me"]),
+			patch.object(frappe, "get_cached_value", return_value="Website User"),
 		):
 			privacy_consent.after_request(request, response)
 		self.assertEqual(response.status_code, 303)
@@ -100,7 +111,7 @@ class TestConsentSite(unittest.TestCase):
 		frappe.set_user("Administrator")
 		frappe.db.savepoint("synthetic_consent_test")
 		self.addCleanup(frappe.db.rollback, save_point="synthetic_consent_test")
-		self.enterContext(patch.object(consent, "resources_enabled", return_value=True))
+		self.enterContext(patch.object(consent.privacy_settings, "resources_enabled", return_value=True))
 		self.manager = self.new_user("manager", roles=["Information Security Policy Manager"])
 		self.subject = self.new_user("subject")
 		frappe.set_user(self.manager)
@@ -187,6 +198,35 @@ class TestConsentSite(unittest.TestCase):
 			decision.save()
 		with self.assertRaises(frappe.PermissionError):
 			decision.delete()
+
+	def test_desk_history_is_private_and_keeps_original_terms_after_republication(self):
+		from dinext_common.infosec import personal_data
+
+		self.consent.set_decision(self.policy, self.version, "accept", 0)
+		foreign_id = frappe.db.get_value(self.consent.DECISION, {"version": self.version}, "name")
+		frappe.set_user("Administrator")
+		role = frappe.get_doc({"doctype": "Role", "role_name": self.prefix + "-desk", "desk_access": 1}).insert().name
+		desk = self.new_user("desk", roles=[role])
+		frappe.set_user(desk)
+		self.consent.set_decision(self.policy, self.version, "accept", 0)
+		self.consent.set_decision(self.policy, self.version, "withdraw", 1)
+		frappe.set_user(self.manager)
+		self.publish(self.policy, role="Information Security Policy Manager", text="Revised terms")
+		frappe.set_user(desk)
+		with patch.object(personal_data, "HISTORY_PAGE_SIZE", 1):
+			first = personal_data.get_consent_history()
+			second = personal_data.get_consent_history(first["next_cursor"])
+		self.assertEqual([row.action for row in first["rows"] + second["rows"]], ["withdraw", "accept"])
+		self.assertIsNone(second["next_cursor"])
+		self.assertEqual(personal_data.get_consent_terms(second["rows"][0].name).terms, "Synthetic terms")
+		for malformed in ("{}", {"creation": "0000-00-00", "name": "cursor"}, {"creation": "2026-12-06T12:00+00:00", "name": "cursor"}):
+			with self.subTest(cursor=malformed), self.assertRaises(frappe.ValidationError):
+				personal_data.get_consent_history(malformed)
+		with self.assertRaises(frappe.PermissionError):
+			personal_data.get_consent_terms(foreign_id)
+		frappe.set_user(self.subject)
+		with self.assertRaises(frappe.PermissionError):
+			personal_data.get_consent_history()
 
 	def test_submit_freezes_role_resource_and_terms(self):
 		frappe.set_user(self.manager)

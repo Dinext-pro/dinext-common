@@ -7,20 +7,17 @@ from frappe import _
 from frappe.query_builder.functions import Max
 from frappe.utils import now_datetime
 
-from dinext_common.infosec import settings
+from dinext_common.infosec import privacy_settings, settings
 
 POLICY = "Privacy Consent Policy"
 VERSION = "Privacy Consent Version"
 DECISION = "Privacy Consent Decision"
 ROLE = "Privacy Consent Role"
 RESOURCE = "Privacy Consent Resource"
-CENTER = "/privacy-consents"
 NOTICE_COOKIE = "dinext_consent_notice"
 
 
 def resources_enabled():
-	from dinext_common.infosec import privacy_settings
-
 	return privacy_settings.resources_enabled()
 
 
@@ -119,7 +116,12 @@ def enforce_consent(resource_name):
 	if not resources_enabled() or not user or user in {"Guest", "System"}:
 		return
 	if any(row.action != "accept" for row in personal_terms(user, resource_name)):
-		raise frappe.PermissionError(_("Review your privacy consents at /privacy-consents before using this resource."))
+		raise frappe.PermissionError(consent_required_message())
+
+
+def consent_required_message(route=None):
+	route = route or privacy_settings.page_for(privacy_settings.CONSENT_PAGE)
+	return _("Review your privacy consents at {0} before using this resource.").format(route)
 
 
 def prompt_after_login(login_manager):
@@ -140,39 +142,49 @@ def after_request(request, response=None):
 	if response is None:
 		return
 	path = request.path.rstrip("/")
-	if path == CENTER or getattr(frappe.local, "privacy_consent_response", False):
+	if path in {privacy_settings.CONSENT_PAGE, privacy_settings.DESK_PAGE} or getattr(
+		frappe.local, "privacy_consent_response", False,
+	):
 		response.headers["Cache-Control"] = "private, no-store"
 		response.vary.add("Cookie")
-	if not request.cookies.get(NOTICE_COOKIE) or request.method != "GET":
-		return
-	if path == CENTER:
-		response.delete_cookie(NOTICE_COOKIE)
-		return
-	# A protected first visit has already been withheld and audited as denied.
-	denied_visit = response.status_code == 403 and getattr(frappe.local, "privacy_consent_denied", False)
-	ordinary_visit = response.status_code == 200 and not getattr(frappe.local, "privacy_matches", None)
 	if (
-		not (ordinary_visit or denied_visit) or response.mimetype != "text/html"
-		or path in {"/personal-data-downloads", "/request-data", "/logout", "/login"}
+		not request.cookies.get(NOTICE_COOKIE) or request.method != "GET" or response.mimetype != "text/html"
+		or path in {privacy_settings.DOWNLOAD_PAGE, "/logout", "/login"} or path in privacy_settings.NATIVE_REQUEST_PATHS
 		or path.startswith(("/api/", "/assets/", "/files/", "/private/", "/backups/"))
 		or response.headers.get("Content-Disposition")
 		or not frappe.session.user or frappe.session.user == "Guest"
 	):
 		return
-	# This one-time UX notice does not participate in resource admission.
+	target = privacy_settings.page_for(privacy_settings.CONSENT_PAGE)
+	if path == target:
+		response.delete_cookie(NOTICE_COOKIE)
+		return
+	desk_navigation = path == "/app" or path.startswith("/app/")
+	if desk_navigation != (target == privacy_settings.DESK_PAGE):
+		return
+	# A protected first visit has already been withheld and audited as denied.
+	denied_visit = response.status_code == 403 and getattr(frappe.local, "privacy_consent_denied", False)
+	ordinary_visit = response.status_code == 200 and not getattr(frappe.local, "privacy_matches", None)
+	if not (ordinary_visit or denied_visit):
+		return
 	response.set_data(b"")
 	response.status_code = 303
-	response.headers["Location"] = CENTER
+	response.headers["Location"] = target
 	response.headers["Cache-Control"] = "private, no-store"
 	response.vary.add("Cookie")
 	response.delete_cookie(NOTICE_COOKIE)
 
 
 def account_menu(context):
-	if context.get("path") == "me" and frappe.session.user != "Guest" and resources_enabled():
-		context.sidebar_items = [
-			*(context.get("sidebar_items") or []), {"title": _("Privacy consents"), "route": CENTER},
-		]
+	if context.get("path") != "me" or frappe.session.user in {"Guest", "System"}:
+		return
+	links = []
+	if resources_enabled():
+		links.append({"title": _("Privacy consents"), "route": privacy_settings.CONSENT_PAGE})
+	if privacy_settings.subject_exports_enabled():
+		links.append({"title": _("Personal Data Downloads"), "route": privacy_settings.DOWNLOAD_PAGE})
+	if links and not privacy_settings.desk_user():
+		context.sidebar_items = [*(context.get("sidebar_items") or []), *links]
 
 
 def _decision_name(subject_id, version, revision):

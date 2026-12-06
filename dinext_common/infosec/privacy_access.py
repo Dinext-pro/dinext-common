@@ -10,6 +10,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint
 
+from dinext_common.infosec import privacy_settings
 from dinext_common.infosec.access_events import request_target, route_command, selector, suppress_response
 
 RESOURCE = "Privacy Resource"
@@ -20,10 +21,16 @@ _KEY = re.compile(r"[a-z][a-z0-9_-]{0,47}\Z")
 _FIELD = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*\Z")
 _WEBSITE = re.compile(r"/(?:[a-zA-Z0-9_-]+|\{name\})(?:/(?:[a-zA-Z0-9_-]+|\{name\}))*\Z")
 _RPC = re.compile(r"(?:[a-zA-Z_]\w*\.)+[a-zA-Z_]\w*\Z")
-_ALWAYS_PATHS = {"/privacy-consents", "/personal-data-downloads", "/request-data", "/logout", "/login"}
+_ALWAYS_PATHS = {
+	privacy_settings.CONSENT_PAGE, privacy_settings.DOWNLOAD_PAGE, privacy_settings.DESK_PAGE,
+	*privacy_settings.NATIVE_REQUEST_PATHS, "/logout", "/login",
+}
 _ALWAYS_METHODS = {
 	"logout", "login", "frappe.handler.logout", "frappe.auth.logout",
 	"dinext_common.infosec.privacy_consent.set_decision",
+	"dinext_common.infosec.personal_data.get_summary",
+	"dinext_common.infosec.personal_data.get_consent_history",
+	"dinext_common.infosec.personal_data.get_consent_terms",
 }
 _FILE_DOWNLOADS = {"download_file", "frappe.handler.download_file", "frappe.core.doctype.file.file.download_file"}
 _PDFS = {
@@ -517,10 +524,13 @@ def emit_access(match, outcome, **kwargs):
 def _generic_denial(response, consent, website):
 	suppress_response(response)
 	response.status_code = 403
-	message = _("Review your privacy consents at /privacy-consents before using this resource.") if consent else _("Not permitted")
+	from dinext_common.infosec.privacy_consent import consent_required_message
+
+	route = privacy_settings.page_for(privacy_settings.CONSENT_PAGE) if consent else None
+	message = consent_required_message(route) if consent else _("Not permitted")
 	if consent and website:
 		response.content_type = "text/html; charset=utf-8"
-		response.set_data(f'<a href="/privacy-consents">{escape(message)}</a>')
+		response.set_data(f'<a href="{route}">{escape(message)}</a>')
 	else:
 		response.set_data(json.dumps({"message": message}, ensure_ascii=False))
 

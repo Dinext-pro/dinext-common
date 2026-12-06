@@ -40,14 +40,14 @@
    "fieldname": "enable_privacy_controls",
    "fieldtype": "Check",
    "label": "Enable Privacy Controls",
-   "description": "Apply published consent policies to enabled privacy resources and classify protected access. For example, publish the portal-profile policy for the /me page, then turn this on to require the applicable consent.",
+   "description": "Apply published consent policies to enabled privacy resources and classify protected access. System Users manage their consents in Desk and Website Users use their account page. For example, publish a policy for /me, then turn this on to require the applicable consent.",
    "default": "0"
   },
   {
    "fieldname": "enable_subject_exports",
    "fieldtype": "Check",
    "label": "Enable Managed Personal Data Downloads",
-   "description": "Use the account's Request Data page to create a native Frappe request for the signed-in user. Set up an enabled Personal Data Source first. For example, choose User and first_name to include the account's first name in the private JSON.",
+   "description": "Let signed-in users request a private JSON in Desk or on the website. The native /request-data form directs users to their managed download channel while this is enabled. For example, enable a Personal Data Source for User with first_name to include the account's first name.",
    "default": "0"
   },
   {
