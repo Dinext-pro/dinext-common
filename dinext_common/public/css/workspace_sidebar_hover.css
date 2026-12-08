@@ -27,6 +27,25 @@
 		align-self: stretch;
 	}
 
+	/* Keep the shared menu in view on Desk pages that scroll the document. */
+	body.dinext-ws-sidebar-collapsed
+		.page-container:not([data-page-route="Workspaces"])
+		.dinext-ws-rail-section:has(> .list-sidebar.overlay-sidebar > .desk-sidebar) {
+		--dinext-ws-rail-top: calc(var(--navbar-height) + var(--page-head-height));
+		position: sticky;
+		top: var(--dinext-ws-rail-top);
+		height: calc(100vh - var(--dinext-ws-rail-top) - 5px);
+		align-self: flex-start;
+		z-index: 9;
+	}
+
+	body.dinext-ws-sidebar-collapsed
+		.page-container:not([data-page-route="Workspaces"])
+		.dinext-ws-rail-section
+		> .list-sidebar.overlay-sidebar:has(> .desk-sidebar) {
+		overscroll-behavior-y: contain;
+	}
+
 	/* Keep main on the same flex row (Bootstrap .row uses flex-wrap: wrap). */
 	body.dinext-ws-sidebar-collapsed .layout-main-section-wrapper {
 		flex: 1 1 0% !important;
