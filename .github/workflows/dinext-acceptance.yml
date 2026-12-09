@@ -121,7 +121,7 @@ jobs:
           files = list(Path('common/cypress/results').glob('workspace-sidebar-*.xml'))
           assert files, 'Missing Cypress JUnit report'
           cases = [case for file in files for case in ET.parse(file).iter('testcase')]
-          assert len(cases) == 4, f'Expected four sidebar scenarios, found {len(cases)}'
+          assert len(cases) == 7, f'Expected seven sidebar scenarios, found {len(cases)}'
           assert all(not list(case) for case in cases), 'A sidebar scenario failed or was skipped'
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
