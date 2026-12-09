@@ -112,7 +112,7 @@ add_to_apps_screen = [
 # include js, css files in header of desk.html
 app_include_css = [
     "/assets/dinext_common/css/common.css",
-    "/assets/dinext_common/css/workspace_sidebar_hover.css",
+    "/assets/dinext_common/css/workspace_sidebar_hover.css?v=45c0527a",
     "/assets/dinext_common/css/dinext-tour.css",
     "/assets/dinext_common/css/workflow_approval.css?v=20261128-1",
 ]

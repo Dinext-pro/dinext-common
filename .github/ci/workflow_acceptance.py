@@ -48,6 +48,7 @@ SPECS = {
         "infosec_privacy.js",
         "infosec_privacy_consent.js",
         "infosec_personal_data.js",
+        "workspace_sidebar_desk.js",
     ),
     "dinext_timesheets": (
         "timesheet_team_lead.js", "worker_calendar_deadlines.js", "ut_form_workflow_position_failures.js",
