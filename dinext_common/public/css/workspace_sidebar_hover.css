@@ -46,6 +46,19 @@
 		overscroll-behavior-y: contain;
 	}
 
+	/* Frappe sets the page header's top inline while scrolling. */
+	body.dinext-ws-sidebar-collapsed.dinext-ws-sidebar-hover-open
+		.page-container:not([data-page-route="Workspaces"]):has(.dinext-ws-rail-section .desk-sidebar)
+		> .page-head {
+		top: var(--navbar-height) !important;
+	}
+
+	body.dinext-ws-sidebar-collapsed.dinext-ws-sidebar-hover-open
+		.page-container:not([data-page-route="Workspaces"]):has(.dinext-ws-rail-section .desk-sidebar)
+		.form-tabs-list.form-tabs-sticky-up {
+		top: calc(var(--navbar-height) + var(--page-head-height) - 1px);
+	}
+
 	/* Keep main on the same flex row (Bootstrap .row uses flex-wrap: wrap). */
 	body.dinext-ws-sidebar-collapsed .layout-main-section-wrapper {
 		flex: 1 1 0% !important;

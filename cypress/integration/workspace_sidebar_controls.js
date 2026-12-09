@@ -209,6 +209,63 @@ describe("Workspace sidebar controls", () => {
 		}
 	});
 
+	it("reveals the collapsed page header and form tabs while the global menu is open", () => {
+		const header = ".page-container > .page-head";
+		const formTabs = ".form-tabs-list";
+		const layout = `${content} .layout-main-section`;
+		addOverflow();
+
+		cy.document().then((doc) => {
+			const styles = doc.defaultView.getComputedStyle(doc.documentElement);
+			const navbar = parseFloat(styles.getPropertyValue("--navbar-height"));
+			const pageHeader = parseFloat(styles.getPropertyValue("--page-head-height"));
+
+			for (const width of [992, 1440]) {
+				cy.viewport(width, 650);
+				for (const value of deskRoutes) {
+					const isForm = value.startsWith("Form/");
+					route(value);
+					cy.get("body").invoke("removeClass", hoverOpen);
+					cy.get(header).invoke("css", "top", "-15px");
+					if (isForm) {
+						cy.get(layout).invoke(
+							"prepend",
+							'<div class="form-tabs-list form-tabs-sticky-up">Form tabs</div>'
+						);
+					}
+					cy.scrollTo(0, 240);
+					cy.get(header).should("have.css", "top", "-15px");
+					cy.get(menu).invoke("scrollTop", 72);
+
+					cy.get("body").invoke("addClass", hoverOpen);
+					cy.get(header).should(([element]) => {
+						expect(element.getBoundingClientRect().top).to.be.closeTo(navbar, 1);
+						expect(element.style.top).to.equal("-15px");
+					});
+					cy.window().its("scrollY").should("equal", 240);
+					cy.get(menu).should(([element]) => expect(element.scrollTop).to.equal(72));
+					if (isForm) {
+						cy.get(formTabs).should("have.css", "top", `${navbar + pageHeader - 1}px`);
+					}
+
+					cy.get("body").invoke("removeClass", hoverOpen);
+					cy.get(header).should("have.css", "top", "-15px");
+					if (isForm) {
+						cy.get(formTabs).should("have.css", "top", `${navbar - 1}px`);
+						cy.get(formTabs).invoke("remove");
+					}
+				}
+			}
+		});
+
+		cy.get("body").invoke("addClass", hoverOpen);
+		route("Workspaces");
+		cy.get(header).should("have.css", "top", "-15px");
+		route("List/Task/List");
+		cy.viewport(991, 650);
+		cy.get(header).should("have.css", "top", "-15px");
+	});
+
 	it("contains native wheel scrolling in the menu, including at both edges", () => {
 		route("List/Task/List");
 		addOverflow();
