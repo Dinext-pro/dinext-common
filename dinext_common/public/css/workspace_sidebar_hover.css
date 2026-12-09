@@ -46,10 +46,11 @@
 		overscroll-behavior-y: contain;
 	}
 
-	/* Frappe sets the page header's top inline while scrolling. */
+	/* Keep Query Report's header sticky and override Frappe's inline scroll offset. */
 	body.dinext-ws-sidebar-collapsed.dinext-ws-sidebar-hover-open
 		.page-container:not([data-page-route="Workspaces"]):has(.dinext-ws-rail-section .desk-sidebar)
 		> .page-head {
+		position: sticky !important;
 		top: var(--navbar-height) !important;
 	}
 

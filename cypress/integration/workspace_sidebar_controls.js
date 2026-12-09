@@ -13,6 +13,7 @@ function route(value) {
 		const oldPage = win.document.querySelector(".page-container");
 		const page = oldPage.cloneNode(false);
 		page.dataset.pageRoute = value;
+		page.id = value.startsWith("query-report/") ? "page-query-report" : "";
 		page.append(...oldPage.childNodes);
 		oldPage.replaceWith(page);
 	});
@@ -224,6 +225,7 @@ describe("Workspace sidebar controls", () => {
 				cy.viewport(width, 650);
 				for (const value of deskRoutes) {
 					const isForm = value.startsWith("Form/");
+					const closedPosition = value.startsWith("query-report/") ? "static" : "sticky";
 					route(value);
 					cy.get("body").invoke("removeClass", hoverOpen);
 					cy.get(header).invoke("css", "top", "-15px");
@@ -235,6 +237,7 @@ describe("Workspace sidebar controls", () => {
 					}
 					cy.scrollTo(0, 240);
 					cy.get(header).should("have.css", "top", "-15px");
+					cy.get(header).should("have.css", "position", closedPosition);
 					cy.get(menu).invoke("scrollTop", 72);
 
 					cy.get("body").invoke("addClass", hoverOpen);
@@ -250,6 +253,7 @@ describe("Workspace sidebar controls", () => {
 
 					cy.get("body").invoke("removeClass", hoverOpen);
 					cy.get(header).should("have.css", "top", "-15px");
+					cy.get(header).should("have.css", "position", closedPosition);
 					if (isForm) {
 						cy.get(formTabs).should("have.css", "top", `${navbar - 1}px`);
 						cy.get(formTabs).invoke("remove");
