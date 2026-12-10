@@ -147,7 +147,7 @@
       "dinext_projects_pl",
       "doctype_permission"
     ],
-    "ci_sha": "63a7c0d34e6d034bd1455a6d00a0ed3dad390677"
+    "ci_sha": "b8872a4eecf5aeee7358976723994363c348a3a4"
   },
   "erpnext": {
     "repository": "https://github.com/Dinext-pro/dinext_erp.git",
