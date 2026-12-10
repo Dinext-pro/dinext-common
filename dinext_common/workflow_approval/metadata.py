@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable
 from typing import Any
 from uuid import uuid4
@@ -11,6 +12,7 @@ from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 from dinext_common.workflow_approval.candidates import APPROVER_SOURCES, validate_approver_source
+from dinext_common.workflow_approval.pending import OPTIONAL_TRANSITIONS_FILTER
 from dinext_common.workflow_approval.policy import normalize_policy, policy_from_legacy_flag
 
 EMAIL_ENABLED_CONDITION = "eval:doc.send_email_alert"
@@ -359,6 +361,7 @@ def ensure_workflow_approval_email_templates() -> None:
 
 
 CHART_NAME = "Pending approvals by document type"
+DEADLINE_TREND_CHART = "Approval Deadline Discipline Trend"
 QUEUE_SHORTCUT = "My Approvals"
 HISTORY_SHORTCUT = "My Approval History"
 MONITORING_SHORTCUT = "Approval Monitoring"
@@ -452,6 +455,7 @@ def ensure_workflow_approval_desk_records() -> None:
 		_ensure_number_card(name, label, method, color)
 	_ensure_pending_approvals_chart()
 	_ensure_control_charts()
+	_clear_chart_optional_transition_filters()
 	_ensure_personal_report_filters()
 	from dinext_common.workflow_approval.report_access import ensure_live_workflow_reports
 	ensure_live_workflow_reports()
@@ -467,10 +471,12 @@ def ensure_workflow_approval_desk_records() -> None:
 
 def _ensure_personal_report_filters() -> None:
 	"""Upgrade existing reports whose metadata is newer than the shipped export."""
-	for name, fieldname, label, fieldtype in (
-		(QUEUE_SHORTCUT, "created_on", "Created On", "Date"),
-		(HISTORY_SHORTCUT, "completed_since", "Completed Since", "Data"),
-		(DURATION_SHORTCUT, "completed_since", "Completed Since", "Data"),
+	for name, fieldname, label, fieldtype, default in (
+		(QUEUE_SHORTCUT, "created_on", "Created On", "Date", None),
+		(HISTORY_SHORTCUT, "completed_since", "Completed Since", "Data", None),
+		(DURATION_SHORTCUT, "completed_since", "Completed Since", "Data", None),
+		(HISTORY_SHORTCUT, OPTIONAL_TRANSITIONS_FILTER, "Optional Transitions", "Check", "0"),
+		(MONITORING_SHORTCUT, OPTIONAL_TRANSITIONS_FILTER, "Optional Transitions", "Check", "0"),
 	):
 		if not frappe.db.exists("Report", name):
 			continue
@@ -482,7 +488,7 @@ def _ensure_personal_report_filters() -> None:
 		if any(row.fieldname == fieldname for row in report.filters):
 			continue
 		report.append(
-			"filters", {"fieldname": fieldname, "label": label, "fieldtype": fieldtype}
+			"filters", {"fieldname": fieldname, "label": label, "fieldtype": fieldtype, "default": default}
 		).db_insert()
 		frappe.clear_document_cache("Report", name)
 
@@ -548,6 +554,20 @@ def _ensure_number_card(name: str, label: str, method: str, color: str, *, is_pu
 def _ensure_control_charts() -> None:
 	for chart_name, report_name, filters_json in CONTROL_CHARTS:
 		_ensure_report_chart(chart_name, report_name, filters_json)
+
+
+def _clear_chart_optional_transition_filters() -> None:
+	chart_names = [CHART_NAME, DEADLINE_TREND_CHART, *(name for name, _, _ in CONTROL_CHARTS)]
+	filter_fields = ("filters_json", "dynamic_filters_json")
+	for chart in frappe.get_all(
+		"Dashboard Chart", filters={"name": ("in", chart_names), "is_standard": 1},
+		fields=["name", *filter_fields],
+	):
+		for field in filter_fields:
+			filters = frappe.parse_json(chart.get(field) or "{}")
+			if isinstance(filters, dict) and OPTIONAL_TRANSITIONS_FILTER in filters:
+				filters.pop(OPTIONAL_TRANSITIONS_FILTER)
+				frappe.db.set_value("Dashboard Chart", chart.name, field, json.dumps(filters), update_modified=False)
 
 
 def _ensure_report_chart(chart_name: str, report_name: str, filters_json: str) -> None:

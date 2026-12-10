@@ -1,6 +1,7 @@
 frappe.query_reports["My Approvals"] = {
 	formatter(...args) { return frappe.dinext.approvalReportFormatter(...args); },
 	filters: [
+		{ fieldname: "include_optional_transitions", fieldtype: "Check", label: __("Optional Transitions"), default: 0 },
 		{ fieldname: "queue_page", fieldtype: "Int", label: __("Queue page"), default: 1,
 			description: __("Enter 0 to show all results") },
 		{ fieldname: "workflow", fieldtype: "Data", label: __("Workflow") },

@@ -46,6 +46,7 @@ class TestMyApprovalsStandardPermissions(FrappeTestCase):
 			"source_title": "Private source snapshot", "approval_round_id": PREFIX + "Round",
 			"status": "Working", "round_status": "Open"})
 		self.task.insert(ignore_permissions=True)
+		self._add_target(self.task.name, "Closed")
 
 	def _insert_workflow(self, name):
 		last_order = frappe.db.get_value(
@@ -55,6 +56,17 @@ class TestMyApprovalsStandardPermissions(FrappeTestCase):
 		frappe.get_doc({
 			"doctype": "Workflow", "name": name, "workflow_name": name, "document_type": "Note",
 			"custom_selection_order": (last_order or 0) + 1,
+		}).db_insert()
+		for target, optional in (("Closed", 0), ("Open", 1)):
+			frappe.get_doc({
+				"doctype": "Workflow Document State", "parent": name, "parenttype": "Workflow",
+				"parentfield": "states", "state": target, "is_optional_state": optional,
+			}).db_insert()
+
+	def _add_target(self, task, target):
+		frappe.get_doc({
+			"doctype": "Available Workflow Transitions", "parent": task, "parenttype": "Workflow Task",
+			"parentfield": "available_workflow_transitions", "next_state": target, "action": target,
 		}).db_insert()
 
 	def tearDown(self):
@@ -71,8 +83,11 @@ class TestMyApprovalsStandardPermissions(FrappeTestCase):
 		frappe.db.delete("Workflow Action", {"name": ["like", PREFIX + "%"]})
 		frappe.db.delete("Available Workflow Transitions", {"parent": ["like", PREFIX + "%"], "parenttype": "Workflow Task"})
 		frappe.db.delete("Workflow Task", {"name": ["like", PREFIX + "%"]})
+		for doctype in ("Workflow Document Context", "Workflow Process"):
+			frappe.db.delete(doctype, {"reference_doctype": "Note", "reference_name": PREFIX + "Private"})
 		frappe.db.delete("Note", {"name": PREFIX + "Private"})
 		frappe.db.delete("Has Role", {"parent": PREFIX + "Workflow", "parenttype": "Workflow"})
+		frappe.db.delete("Workflow Document State", {"parent": ["like", PREFIX + "%"], "parenttype": "Workflow"})
 		frappe.db.delete("Workflow", {"name": ["like", PREFIX + "%"]})
 
 	def _visible(self, user):
@@ -183,6 +198,66 @@ class TestMyApprovalsStandardPermissions(FrappeTestCase):
 		self.assertEqual(frappe.session.user, self.bob)
 		self.assertEqual(frappe.session.sid, sid)
 
+	def test_optional_tasks_extend_reports_without_extending_source_access(self):
+		from dinext_common.dinext_common.report.my_approvals import my_approvals
+		from dinext_common.workflow_approval.api import get_monitoring_rows
+		from dinext_common.workflow_approval.scenarios import service
+
+		key = service.source_key(self.source)
+		process = PREFIX + "Active process"
+		source_fields = {
+			"reference_doctype": "Note", "reference_name": self.source.name,
+			"source_created_at": self.source.creation,
+		}
+		frappe.get_doc({
+			"doctype": service.PROCESS, "name": process, **source_fields, "source_key": key,
+			"active_source_key": key, "workflow": self.workflow, "status": "Running",
+			"initial_state": "Open", "current_state": "Open",
+		}).db_insert()
+		frappe.get_doc({
+			"doctype": service.CONTEXT, "name": key, **source_fields, "active_process": process,
+		}).db_insert()
+		frappe.db.set_value("Workflow Task", self.task.name, {
+			"workflow_process": process, "source_created_at": self.source.creation, "workflow_state": "Open",
+		})
+		self._add_target(self.task.name, "Open")
+		optional_tasks = []
+		for actor, suffix, round_id in (
+			(self.alice, "Optional personal task", PREFIX + "Optional round"),
+			(self.bob, "Optional round participant", self.task.approval_round_id),
+		):
+			name = PREFIX + suffix
+			frappe.get_doc({
+				"doctype": "Workflow Task", "name": name, "workflow": self.workflow,
+				**source_fields, "workflow_process": process, "workflow_state": "Open",
+				"approver": actor, "user": actor, "status": "Working",
+				"round_status": "Open", "approval_round_id": round_id, "round_manifest": "{}",
+			}).db_insert()
+			self._add_target(name, "Open")
+			optional_tasks.append(name)
+
+		filters = {"workflow": self.workflow}
+		include_optional = {**filters, "include_optional_transitions": "1"}
+		frappe.set_user(self.alice)
+		self.assertEqual([row.name for row in my_approvals.execute(filters)[1]], [self.task.name])
+		self.assertCountEqual(
+			[row.name for row in my_approvals.execute(include_optional)[1]], [self.task.name, optional_tasks[0]]
+		)
+		frappe.set_user(self.bob)
+		self.assertEqual(my_approvals.execute(include_optional)[1], [])
+		frappe.set_user(self.monitor)
+		self.assertEqual(get_monitoring_rows(include_optional), [])
+
+		frappe.set_user("Administrator")
+		frappe.share.add("Note", self.source.name, self.monitor, read=1)
+		frappe.set_user(self.monitor)
+		rows = get_monitoring_rows(filters)
+		self.assertEqual([(row.approval_round_id, row.active_task_count, row.pending_approvers) for row in rows],
+			[(self.task.approval_round_id, 1, self.alice)])
+		rows = {row.approval_round_id: row for row in get_monitoring_rows(include_optional)}
+		self.assertEqual(len(rows), 2)
+		self.assertEqual(rows[self.task.approval_round_id].active_task_count, 2)
+
 	def test_control_card_and_drilldown_share_rolling_timestamp_boundary(self):
 		from dinext_common.workflow_approval import api
 		from dinext_common.dinext_common.report.approval_duration import approval_duration
@@ -199,6 +274,7 @@ class TestMyApprovalsStandardPermissions(FrappeTestCase):
 				"approver": self.alice, "user": self.alice, "status": "Completed",
 				"completion_source": "Manual", "completed_at": stamp, "creation": stamp,
 				"round_status": "Transitioned", "approval_round_id": name, "round_manifest": "{}"}).db_insert()
+			self._add_target(name, "Closed")
 		frappe.set_user(self.monitor)
 		with patch.object(api, "now_datetime", return_value=now), patch.object(approval_duration, "now_datetime", return_value=now):
 			card = api.control_decision_count()

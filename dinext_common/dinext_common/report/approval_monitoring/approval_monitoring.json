@@ -6,6 +6,7 @@
  "docstatus": 0,
  "doctype": "Report",
  "filters": [
+  {"fieldname": "include_optional_transitions", "fieldtype": "Check", "label": "Optional Transitions", "default": "0"},
   {"fieldname": "workflow", "fieldtype": "Data", "label": "Workflow"},
   {"fieldname": "reference_doctype", "fieldtype": "Data", "label": "Document Type"},
   {"fieldname": "workflow_state", "fieldtype": "Data", "label": "State"},

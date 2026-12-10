@@ -4,6 +4,14 @@ from typing import TypedDict
 
 import frappe
 
+from dinext_common.workflow_approval.email_settings import checked
+
+OPTIONAL_TRANSITIONS_FILTER = "include_optional_transitions"
+
+
+def requires_mandatory_targets(filters) -> bool:
+	return not checked((filters or {}).get(OPTIONAL_TRANSITIONS_FILTER))
+
 
 class PendingApproverTask(TypedDict):
 	approver: str
@@ -48,13 +56,13 @@ def get_required_state_pending_tasks(
 
 def required_target_task_names(tasks) -> set[str]:
 	"""Match each personal snapshot to the current optionality of its Workflow states."""
-	tasks = [task for task in tasks if task.workflow]
-	if not tasks:
+	workflows = {task["name"]: task["workflow"] for task in tasks if task.get("workflow")}
+	if not workflows:
 		return set()
 	states = frappe.get_all(
 		"Workflow Document State",
 		filters={
-			"parent": ("in", sorted({task.workflow for task in tasks})),
+			"parent": ("in", sorted(set(workflows.values()))),
 			"parenttype": "Workflow",
 			"parentfield": "states",
 			"is_optional_state": 0,
@@ -64,7 +72,6 @@ def required_target_task_names(tasks) -> set[str]:
 	mandatory = {(row.parent, row.state) for row in states}
 	if not mandatory:
 		return set()
-	workflows = {task.name: task.workflow for task in tasks}
 	transitions = frappe.get_all(
 		"Available Workflow Transitions",
 		filters={

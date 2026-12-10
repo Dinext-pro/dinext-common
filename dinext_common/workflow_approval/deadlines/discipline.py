@@ -4,6 +4,12 @@ from collections import defaultdict
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
+from dinext_common.workflow_approval.pending import (
+	OPTIONAL_TRANSITIONS_FILTER,
+	required_target_task_names,
+	requires_mandatory_targets,
+)
+
 
 def _datetime(value, site_timezone="UTC"):
 	if not value:
@@ -199,11 +205,18 @@ def visible_rows(filters=None):
 
 
 def metrics(filters=None):
-	from frappe.utils import add_days, get_system_timezone, now_datetime, nowdate
+	from frappe.utils import add_days, create_batch, get_system_timezone, now_datetime, nowdate
 
 	filters = filters or {}
+	rows = visible_rows(filters)
+	if requires_mandatory_targets(filters):
+		selected = []
+		for batch in create_batch(rows, 500):
+			required = required_target_task_names(batch)
+			selected.extend(row for row in batch if row["name"] in required)
+		rows = selected
 	return summarize(
-		visible_rows(filters),
+		rows,
 		from_date=filters.get("from_date") or add_days(nowdate(), -29),
 		to_date=filters.get("to_date") or nowdate(),
 		now=now_datetime(),
@@ -223,7 +236,7 @@ def _card(key, *, percent=False):
 		"fieldtype": ("Percent" if percent else "Int") if value is not None else "Data",
 		**({"precision": 1} if percent and value is not None else {}),
 		"route": ["query-report", "Approval Deadline Discipline"],
-		"route_options": {},
+		"route_options": {OPTIONAL_TRANSITIONS_FILTER: 0},
 	}
 
 

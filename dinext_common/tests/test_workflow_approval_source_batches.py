@@ -63,6 +63,7 @@ class TestApprovalSourceBatches(unittest.TestCase):
 			patch.object(frappe, "get_roles", return_value=["System Manager"]),
 			patch.object(frappe, "get_all", side_effect=get_all),
 			patch.object(service, "is_ready", return_value=True),
+			patch.object(api, "required_target_task_names", side_effect=lambda rows: {row.name for row in rows}),
 			patch.object(permissions, "_batch_read_helper", return_value=lambda dt, names: names - {"hidden"}),
 		):
 			self.assertEqual(api.open_approval_count()["value"], 2)
@@ -131,6 +132,27 @@ class TestApprovalSourceBatches(unittest.TestCase):
 
 		self.assertEqual([row.name for row in result], ["task-0", "task-1"])
 		helper.return_value.assert_called_once_with("Note", {"source-0", "source-1"})
+
+	def test_required_queue_fills_pages_after_excluding_optional_and_unreadable_tasks(self):
+		rows = [
+			frappe._dict(name=name, workflow="W", approver="reader", reference_doctype="Note", reference_name=name)
+			for name in ("optional-1", "optional-2", "denied", "required-1", "optional-3", "required-2")
+		]
+		with (
+			patch.object(frappe, "session", frappe._dict(user="reader")),
+			patch.object(service, "current_task_rows", side_effect=lambda rows: rows),
+			patch.object(frappe, "get_all", side_effect=lambda _dt, limit_start, limit_page_length, **_options:
+				rows[limit_start:limit_start + limit_page_length]),
+			patch.object(api, "required_target_task_names", side_effect=lambda batch:
+				{row.name for row in batch if not row.name.startswith("optional")}),
+			patch.object(api, "prepare_source_permissions"),
+			patch.object(api, "get_task_read_checker", return_value=lambda row: row.name != "denied"),
+		):
+			first = api.get_personal_queue(limit=2, fields=("name",), required_targets_only=True)
+			second = api.get_personal_queue(limit=1, offset=1, fields=("name",), required_targets_only=True)
+
+		self.assertEqual([row.name for row in first], ["required-1", "required-2"])
+		self.assertEqual([row.name for row in second], ["required-2"])
 
 	def test_skipping_unreadable_sources_preserves_other_request_messages(self):
 		row = frappe._dict(reference_doctype="Issue", reference_name="hidden")
@@ -253,7 +275,7 @@ class TestApprovalSourceBatches(unittest.TestCase):
 		):
 			result = api.attention_control_round_count()
 		self.assertEqual(result["value"], 0)
-		self.assertEqual(result["route_options"], {"round_status": "Attention"})
+		self.assertEqual(result["route_options"], {"round_status": "Attention", "include_optional_transitions": 0})
 
 	def test_batch_results_are_reused_across_task_pages(self):
 		rows = [
@@ -284,6 +306,7 @@ class TestApprovalSourceBatches(unittest.TestCase):
 			patch("dinext_common.workflow_approval.scenarios.service.current_task_rows", side_effect=lambda rows: rows),
 			patch.object(permissions, "_is_system_manager", return_value=False),
 			patch.object(permissions, "_is_workflow_monitor", return_value=True),
+			patch.object(api, "required_target_task_names", side_effect=lambda batch: {row.name for row in batch}),
 			patch.object(permissions, "_batch_read_helper", return_value=read),
 			patch.object(
 				frappe,

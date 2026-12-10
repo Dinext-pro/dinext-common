@@ -17,21 +17,44 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 		helper.start()
 		self.addCleanup(helper.stop)
 
-	def test_open_card_reads_task_rows_without_loading_transitions(self):
-		row = frappe._dict(name="TASK-1", approver="Administrator", reference_doctype="Issue", reference_name="ISS-1")
+	def test_open_card_counts_only_tasks_with_a_mandatory_target(self):
+		rows = [
+			frappe._dict(
+				name=name, workflow="W", approver="Administrator",
+				reference_doctype="Issue", reference_name=name,
+			)
+			for name in ("required", "mixed", "optional", "unknown")
+		]
+
+		def read(doctype, *, fields, **_options):
+			if doctype == "Workflow Task":
+				self.assertNotIn("round_manifest", fields)
+				return rows
+			if doctype == "Workflow Document State":
+				return [frappe._dict(parent="W", state="Required")]
+			self.assertEqual(doctype, "Available Workflow Transitions")
+			self.assertEqual(fields, ["parent", "next_state"])
+			return [
+				frappe._dict(parent=name, next_state=target)
+				for name, target in (
+					("required", "Required"), ("mixed", "Required"),
+					("mixed", "Optional"), ("optional", "Optional"),
+					("unknown", "Missing"),
+				)
+			]
+
 		with (
 			patch.object(frappe, "session", frappe._dict(user="Administrator")),
-			patch.object(frappe, "get_all", return_value=[row]) as get_all,
-			patch.object(frappe, "get_doc", return_value=row) as get_doc,
+			patch.object(frappe, "get_all", side_effect=read),
+			patch.object(frappe, "get_doc") as get_doc,
 			patch("dinext_common.workflow_approval.permissions._has_source_read_permission", return_value=True),
 		):
 			result = api.open_approval_count()
 
-		self.assertEqual(result["value"], 1)
+		self.assertEqual(result["value"], 2)
 		self.assertEqual(result["route"], ["query-report", "My Approvals"])
+		self.assertEqual(result["route_options"]["include_optional_transitions"], 0)
 		get_doc.assert_not_called()
-		self.assertEqual(get_all.call_count, 1)
-		self.assertNotIn("round_manifest", get_all.call_args.kwargs["fields"])
 
 	def test_counter_does_not_build_rendered_queue_rows(self):
 		user = "approver@example.invalid"
@@ -44,6 +67,7 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 			patch.object(frappe, "get_roles", return_value=[]),
 			patch.object(frappe, "get_all", return_value=rows),
 			patch.object(api, "get_personal_queue", side_effect=AssertionError("rendered queue")),
+			patch.object(api, "required_target_task_names", return_value={"A", "B", "C"}),
 			patch("dinext_common.workflow_approval.permissions._has_source_read_permission",
 				side_effect=lambda task, user: task["reference_name"] == "visible") as read,
 		):
@@ -75,6 +99,7 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 			patch.object(api, "now_datetime", return_value=now),
 			patch.object(notifications, "_recipient_timezone", return_value="Europe/Moscow"),
 			patch.object(frappe, "get_all", return_value=list(rows.values())) as get_all,
+			patch.object(api, "required_target_task_names", return_value={"TODAY"}),
 			patch.object(frappe, "get_doc", side_effect=lambda _doctype, name: rows[name]),
 			patch.object(permissions, "_has_source_read_permission", return_value=True) as can_read,
 		):
@@ -170,6 +195,7 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 			patch.object(frappe, "session", frappe._dict(user="monitor@example.com")),
 			patch.object(frappe, "get_roles", return_value=["Monitor"]),
 			patch.object(api, "get_monitorable_workflows", return_value=["W"]),
+			patch.object(api, "required_target_task_names", return_value=set(rows)),
 			patch("dinext_common.workflow_approval.scenarios.service.current_task_rows", side_effect=lambda rows: rows),
 			patch.object(
 				frappe,

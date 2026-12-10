@@ -102,3 +102,64 @@ for (const lang of ['ru', 'en', 'ru']) {
   assert.equal(filter.df.options[0], '', 'blank options must remain scalar for deployed Select controls');
 }
 console.log('history completion filter translates labels and retains canonical values across reuse: PASS');
+
+{
+  const report = { page: {} };
+  const frappe = {
+      query_report: report,
+      dashboard_utils: {
+          get_all_filters: () => ({}),
+          get_filters_for_chart_type: async () => [
+              { fieldname: "include_optional_transitions" }, { fieldname: "workflow" },
+          ],
+      },
+      widget: { widget_factory: { chart: class {
+          fetch(filters) { return filters; }
+          setup_filter_dialog() { frappe.query_report = { temporary: true }; }
+      } } },
+  };
+  vm.runInNewContext(fs.readFileSync("dinext_common/public/js/dashboard_filters_fix.js", "utf8"), { frappe });
+
+  const widget = new frappe.widget.widget_factory.chart();
+  widget.chart_doc = { chart_type: "Report", name: "Pending approvals by document type", is_standard: 1 };
+  const definitions = await frappe.dashboard_utils.get_filters_for_chart_type(widget.chart_doc);
+  assert.equal(definitions.some(({ fieldname }) => fieldname === "include_optional_transitions"), false);
+  assert.equal(widget.fetch({ include_optional_transitions: 1, workflow: "W" }).include_optional_transitions, 0);
+  assert.equal(widget.filters.workflow, "W");
+  widget.setup_filter_dialog(definitions);
+  assert.equal(frappe.query_report, report);
+  widget.chart_doc = { chart_type: "Report", name: "A personal chart" };
+  assert.equal(widget.fetch({ include_optional_transitions: 1 }).include_optional_transitions, 1);
+  console.log("Workspace chart request, drill-down filters, and live report instance: PASS");
+}
+
+{
+  let renderedOptions;
+  const frappe = {
+      dinext: {},
+      route_history: [["Workspaces", "My Approvals"], ["query-report", "My Approvals"]],
+      get_route() { return this.route_history.at(-1); },
+      router: {
+          on() {},
+          render() { renderedOptions = { ...frappe.route_options }; },
+      },
+  };
+  vm.runInNewContext(fs.readFileSync("dinext_common/public/js/workflow_approval.js", "utf8"), {
+      frappe, window: { frappe }, document: {}, $: () => ({ on() {} }),
+  });
+
+  frappe.route_options = null;
+  frappe.router.render();
+  assert.deepEqual(renderedOptions, { include_optional_transitions: 0 }, "a reused report requires route options before Frappe renders it");
+  frappe.route_options = { created_today: 1 };
+  frappe.router.render();
+  assert.deepEqual(renderedOptions, { include_optional_transitions: 0, created_today: 1 });
+  frappe.route_options = { include_optional_transitions: 1 };
+  frappe.router.render();
+  assert.deepEqual(renderedOptions, { include_optional_transitions: 1 });
+  frappe.route_history[0] = ["Workspaces", "Dinext"];
+  frappe.route_options = null;
+  frappe.router.render();
+  assert.deepEqual(renderedOptions, {});
+  console.log("Workspace shortcut supplies report filters before rendering: PASS");
+}

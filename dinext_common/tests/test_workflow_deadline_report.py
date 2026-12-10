@@ -93,6 +93,8 @@ class TestWorkflowDeadlineReportResultFilter(TestCase):
 			with (
 				self.subTest(selection=selection),
 				patch("dinext_common.workflow_approval.deadlines.discipline.visible_rows", return_value=rows),
+				patch("dinext_common.workflow_approval.deadlines.discipline.required_target_task_names",
+					return_value={row["name"] for row in rows}),
 				patch("frappe.utils.now_datetime", return_value=datetime(2026, 11, 25)),
 				patch("frappe.utils.get_system_timezone", return_value="UTC"),
 				patch.object(report, "_", str),
@@ -104,3 +106,31 @@ class TestWorkflowDeadlineReportResultFilter(TestCase):
 				self.assertEqual(chart["data"]["labels"], weeks)
 				self.assertEqual(chart["data"]["datasets"][0]["values"], percentages)
 				self.assertEqual([item["value"] for item in summary], totals)
+
+	def test_optional_transition_filter_precedes_deadline_deduplication(self):
+		from dinext_common.workflow_approval.deadlines import discipline
+
+		rows = [
+			dict(name="required", workflow="W", deadline_assignment_id="same",
+				status="Working", deadline_due_at="2026-11-19", workflow_state="Review"),
+			dict(name="optional", workflow="W", deadline_assignment_id="same",
+				status="Completed", deadline_due_at="2026-11-19", completed_at="2026-11-18",
+				workflow_state="Review"),
+		]
+		period = {"from_date": "2026-11-01", "to_date": "2026-11-30"}
+		with (
+			patch.object(discipline, "visible_rows", return_value=rows),
+			patch.object(discipline.frappe, "get_all", side_effect=[
+				[discipline.frappe._dict(parent="W", state="Required")],
+				[discipline.frappe._dict(parent="required", next_state="Required")],
+			]),
+			patch("frappe.utils.now_datetime", return_value=datetime(2026, 11, 25)),
+			patch("frappe.utils.get_system_timezone", return_value="UTC"),
+		):
+			required = discipline.metrics(period)
+			all_tasks = discipline.metrics({**period, "include_optional_transitions": "1"})
+
+		self.assertEqual([row["name"] for row in required["rows"]], ["required"])
+		self.assertEqual(required["open_overdue"], 1)
+		self.assertEqual([row["name"] for row in all_tasks["rows"]], ["optional"])
+		self.assertEqual(all_tasks["on_time"], 1)

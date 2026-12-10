@@ -15,6 +15,8 @@ from dinext_common.workflow_approval.control import (
 	duration_chart,
 )
 
+from dinext_common.workflow_approval.pending import OPTIONAL_TRANSITIONS_FILTER, requires_mandatory_targets
+
 CHART_CHOICES = ("Completed duration", "Open rounds")
 GROUP_CHOICES = ("Document Type", "Approver", "Workflow")
 
@@ -35,12 +37,16 @@ def execute(filters=None):
 				"status": "Completed",
 				"completed_since": start,
 				**scope,
-			}
+			},
+			required_targets_only=requires_mandatory_targets(filters),
 		)
 		if _on_or_before(task.get("completed_at"), end)
 	]
 	open_rounds = (
-		get_monitoring_rows({"round_status": "Open", **scope})
+		get_monitoring_rows({
+			"round_status": "Open", **scope,
+			OPTIONAL_TRANSITIONS_FILTER: filters.get(OPTIONAL_TRANSITIONS_FILTER),
+		})
 		if view == "Open rounds"
 		else []
 	)

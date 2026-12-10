@@ -9,6 +9,7 @@ from frappe import _
 from frappe.utils import cint, date_diff, now_datetime
 
 from dinext_common.workflow_approval.api import get_personal_queue
+from dinext_common.workflow_approval.pending import requires_mandatory_targets
 
 QUEUE_PAGE_SIZE = 100
 
@@ -19,7 +20,9 @@ def execute(filters=None):
 	offset = max(0, page - 1) * QUEUE_PAGE_SIZE
 	filter_after_loading = bool(filters.action or filters.minimum_age)
 	paging = {"limit": QUEUE_PAGE_SIZE, "offset": offset} if page and not filter_after_loading else {}
-	rows = get_personal_queue(filters, include_transitions=True, **paging)
+	rows = get_personal_queue(
+		filters, include_transitions=True, required_targets_only=requires_mandatory_targets(filters), **paging
+	)
 	completed = _completed_votes({row.approval_round_id for row in rows})
 	for row in rows:
 		manifest = frappe.parse_json(row.round_manifest or {}) or {}

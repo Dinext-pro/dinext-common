@@ -527,6 +527,7 @@ Original assignment time is unknown,Исходное время назначен
 Deadline policy snapshot is missing,Не сохранены исходные настройки срока
 Deadline extension must return a timezone-aware datetime,Расчёт срока должен вернуть дату и время с часовым поясом
 Approval Deadline Discipline,Дисциплина согласования
+Optional Transitions,Не обязательные переходы
 Overdue Approval Assignments,Просроченные согласования
 On-time Approvals,Согласования в срок
 Approvals Completed Late,Согласования с опозданием

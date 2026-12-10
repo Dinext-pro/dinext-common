@@ -1,5 +1,6 @@
 describe("My Approvals workspace", () => {
 	let fixture;
+	const optionalTransitions = '.page-form input[data-fieldname="include_optional_transitions"][type="checkbox"]:enabled';
 
 	before(() => {
 		cy.task("approvalWorkspaceSeed", null, { timeout: 130000 }).then((data) => { fixture = data; });
@@ -8,6 +9,11 @@ describe("My Approvals workspace", () => {
 	after(() => {
 		cy.task("approvalWorkspaceCleanup", null, { timeout: 180000 });
 	});
+
+	function returnToWorkspace() {
+		cy.window().then((win) => win.frappe.set_route("my-approvals"));
+		cy.location("pathname").should("eq", "/app/my-approvals");
+	}
 
 	function card(label, count) {
 		return cy.contains(".number-widget-box", label).should(($card) => {
@@ -36,7 +42,7 @@ describe("My Approvals workspace", () => {
 		card("New Approvals Today", 1).find(".widget-body").click();
 		reportSources(["Today"]);
 		cy.window().should((win) => expect(win.frappe.query_report.get_filter_value("created_on")).to.match(/^\d{4}-\d{2}-\d{2}$/));
-		cy.openDesk("/app/my-approvals");
+		returnToWorkspace();
 		card("Awaiting My Decision", 2).find(".widget-body").click();
 		reportSources(["Earlier", "Today"]);
 		cy.screenshot("02-my-approvals-personal-queue");
@@ -44,18 +50,57 @@ describe("My Approvals workspace", () => {
 		cy.get(".modal:visible").should("not.exist");
 	});
 
+	it("includes optional targets only when a report opt-in is selected", () => {
+		cy.login(fixture.approver, fixture.password);
+		cy.openDesk("/app/my-approvals");
+		cy.contains(".shortcut-widget-box", "My Approval Queue").click();
+		cy.get(optionalTransitions).should("not.be.checked");
+		reportSources(["Earlier", "Today"]);
+		cy.get(optionalTransitions).check();
+		reportSources(["Earlier", "Today", "Optional"]);
+		returnToWorkspace();
+		card("Awaiting My Decision", 2);
+		cy.contains(".dashboard-widget-box", "Pending approvals by document type")
+			.find(".filter-chart").click();
+		cy.get(".modal:visible").should("be.visible")
+			.find('[data-fieldname="include_optional_transitions"]').should("not.exist");
+		cy.get(".modal:visible .btn-modal-close").click();
+		cy.contains(".shortcut-widget-box", "My Approval Queue").click();
+		cy.get(optionalTransitions).should("not.be.checked");
+		reportSources(["Earlier", "Today"]);
+	});
+
+	it("exposes the unchecked checkbox in every approval report", () => {
+		cy.login(fixture.monitor, fixture.password);
+		cy.openDesk("/app/my-approvals");
+		for (const report of [
+			"My Approvals", "My Approval History", "Approval Monitoring",
+			"Approval Load", "Approval Duration", "Approval Deadline Discipline",
+		]) {
+			cy.window().then((win) => win.frappe.set_route("query-report", report));
+			cy.window().its("frappe.query_report.report_name").should("eq", report);
+			cy.contains('.page-form [data-fieldname="include_optional_transitions"] label', "Не обязательные переходы")
+				.should("be.visible");
+			cy.get(optionalTransitions).should("not.be.checked");
+		}
+	});
+
 	it("keeps the decision date and source filters when drilling into history", () => {
 		cy.login(fixture.approver, fixture.password);
 		cy.openDesk("/app/my-approvals");
 		card("Automatic Decisions in the Last 30 Days", 1).find(".widget-body").click();
 		reportSources(["Automatic"]);
-		cy.openDesk("/app/my-approvals");
+		returnToWorkspace();
 		card("My Decisions in the Last 30 Days", 3).find(".widget-body").click();
 		reportSources(["Manual", "Automatic", "Archived"]);
 		cy.contains(".dt-cell", fixture.prefix + "Archived")
 			.find("a")
 			.should("not.exist");
 		cy.screenshot("03-my-approvals-decision-history");
+		cy.get(optionalTransitions).check();
+		reportSources(["Manual", "Automatic", "Archived", "OptionalDecision"]);
+		cy.get(optionalTransitions).uncheck();
+		reportSources(["Manual", "Automatic", "Archived"]);
 
 		for (const [field, source, expected] of [
 			["to_date", "Manual", ["Manual"]],
@@ -87,6 +132,10 @@ describe("My Approvals workspace", () => {
 			const { chart } = win.frappe.query_report.raw_data;
 			expect(chart.data.datasets[0].values).to.deep.eq([50]);
 		});
+		cy.get(optionalTransitions).check();
+		reportSources(["Manual", "Today", "Optional"]);
+		cy.get(optionalTransitions).uncheck();
+		reportSources(["Manual", "Today"]);
 
 		for (const [selection, source, percentage, overdue] of [
 			["Overdue", "Today", 0, 1],
@@ -136,9 +185,52 @@ describe("My Approvals workspace", () => {
 			expect(win.frappe.get_route()).to.deep.eq(["query-report", "Approval Monitoring"]);
 			expect(win.frappe.query_report.get_filter_value("round_status")).to.eq("Open");
 		});
+		reportSources(["Earlier", "Today"]);
+		cy.get(optionalTransitions).check();
+		reportSources(["Earlier", "Today", "Optional"]);
 		cy.screenshot("05-approval-monitoring-report");
 		cy.noPermissionDialog();
 		cy.get(".modal:visible").should("not.exist");
+	});
+
+	it("uses the report filter in approval load and both duration chart views", () => {
+		cy.login(fixture.monitor, fixture.password);
+		cy.openDesk("/app/my-approvals");
+		const openFromWorkspace = (report) => {
+			cy.window().then((win) => cy.contains(".shortcut-widget-box", win.__(report)).click());
+			cy.window().its("frappe.query_report.report_name").should("eq", report);
+		};
+		const totalRows = (field, expected) => {
+			cy.window().should((win) => {
+				const rows = win.frappe.query_report.raw_data.result;
+				expect(rows.reduce((sum, row) => sum + row[field], 0)).to.eq(expected);
+			});
+		};
+		const chartTotal = (expected) => {
+			cy.window().should((win) => {
+				const values = win.frappe.query_report.raw_data.chart.data.datasets[0].values;
+				expect(values.reduce((sum, value) => sum + value, 0)).to.eq(expected);
+			});
+		};
+
+		openFromWorkspace("Approval Load");
+		totalRows("open_tasks", 2);
+		chartTotal(2);
+		cy.get(optionalTransitions).check();
+		totalRows("open_tasks", 3);
+		chartTotal(3);
+
+		returnToWorkspace();
+		openFromWorkspace("Approval Duration");
+		totalRows("manual_count", 1);
+		cy.get(optionalTransitions).check();
+		totalRows("manual_count", 2);
+		cy.get(optionalTransitions).uncheck();
+		totalRows("manual_count", 1);
+		cy.window().then((win) => win.frappe.query_report.set_filter_value("chart", "Open rounds"));
+		chartTotal(2);
+		cy.get(optionalTransitions).check();
+		chartTotal(3);
 	});
 
 	it("shows permitted deadline rows when the approver has no assigned group", () => {

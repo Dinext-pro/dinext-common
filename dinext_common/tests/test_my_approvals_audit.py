@@ -57,7 +57,7 @@ class TestMyApprovalsAudit(unittest.TestCase):
 		filters = {"queue_page": 2}
 		with patch.object(queue, "get_personal_queue", return_value=[]) as read:
 			queue.execute(filters)
-		read.assert_called_once_with(filters, include_transitions=True, limit=100, offset=100)
+		read.assert_called_once_with(filters, include_transitions=True, required_targets_only=True, limit=100, offset=100)
 
 	def test_completed_votes_are_grouped_by_uuid(self):
 		with patch.object(frappe, "get_all", return_value=[
