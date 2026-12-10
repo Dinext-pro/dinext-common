@@ -36,4 +36,16 @@ assert.equal(copy.doc.custom_selection_order, 5);
 copy.doc.custom_selection_order = 18;
 await handlers.onload(copy);
 assert.equal(responses.length, 0, "Repeated onload must preserve a manual order on this new document");
+
+const activeField = { df: { description: "If checked, all other workflows become inactive." } };
+const activeForm = {
+  fields_dict: { is_active: activeField },
+  set_df_property(field, property, value) { this.fields_dict[field].df[property] = value; },
+};
+handlers.refresh(activeForm);
+assert.equal(activeField.df.description, "Active workflows are selected by their activation conditions and selection order.");
+activeField.df.description = "Customer help text";
+handlers.refresh(activeForm);
+assert.equal(activeField.df.description, "Customer help text", "Preserve locally configured Workflow help");
+
 console.log("Workflow order suggestions preserve manual edits and saved definitions");

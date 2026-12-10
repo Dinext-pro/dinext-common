@@ -235,11 +235,11 @@ class TestWorkflowApprovalMigration(unittest.TestCase):
 			with self.assertRaisesRegex(migration.CutoverBlockedError, "fixture drift"):
 				migration.execute_cutover("backup-1")
 			self.assertFalse(conf.get("parallel_workflow_cutover_receipt"))
-			self.assertFalse(conf.get("enable_parallel_workflow_approval"))
+			self.assertNotIn("enable_parallel_workflow_approval", conf)
 			self.assertNotIn("smoke", state["completed"])
 			migration.execute_cutover("backup-1")
 			self.assertTrue(conf.get("parallel_workflow_cutover_receipt"))
-			self.assertTrue(conf.get("enable_parallel_workflow_approval"))
+			self.assertNotIn("enable_parallel_workflow_approval", conf)
 
 	def test_legacy_cutover_receipt_does_not_bypass_smoke(self):
 		from unittest.mock import patch

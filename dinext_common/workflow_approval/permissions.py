@@ -83,21 +83,33 @@ def _quiet_permission_checks():
 		frappe.flags.error_message = previous_error
 
 
-def _has_source_read_permission(task: object, user: str) -> bool:
-	doctype, name = _source_reference(task)
-	if not doctype or not name:
-		return False
+@contextmanager
+def workflow_source_user(user: str):
+	"""Run permission hooks as this user while preserving the HTTP session."""
 	previous_user = frappe.session.user
+	if previous_user == user:
+		yield
+		return
 	previous_user_perms = getattr(frappe.local, "user_perms", None)
 	previous_role_permissions = getattr(frappe.local, "role_permissions", {})
+	# Some DocType Permission hooks consult session.user even with user=.
+	frappe.session.user = user
+	frappe.local.user_perms = None
+	frappe.local.role_permissions = {}
 	try:
-		# The installed DocType Permission hook reads as session.user even when
-		# has_permission receives user=. Preserve the HTTP session id.
-		if previous_user != user:
-			frappe.session.user = user
-			frappe.local.user_perms = None
-			frappe.local.role_permissions = {}
-		with _quiet_permission_checks():
+		yield
+	finally:
+		frappe.session.user = previous_user
+		frappe.local.user_perms = previous_user_perms
+		frappe.local.role_permissions = previous_role_permissions
+
+
+def can_read_workflow_source(doctype: str | None, name: str | None, user: str) -> bool:
+	"""Check current source access through Frappe and the source controller."""
+	if not doctype or not name:
+		return False
+	try:
+		with workflow_source_user(user), _quiet_permission_checks():
 			meta = frappe.get_meta(doctype)
 			source = name
 			if not meta.is_virtual:
@@ -113,11 +125,11 @@ def _has_source_read_permission(task: object, user: str) -> bool:
 			return bool(frappe.has_permission(doctype, ptype="read", doc=source, user=user, throw=False))
 	except (frappe.DoesNotExistError, frappe.PermissionError):
 		return False
-	finally:
-		if previous_user != user:
-			frappe.session.user = previous_user
-			frappe.local.user_perms = previous_user_perms
-			frappe.local.role_permissions = previous_role_permissions
+
+
+def _has_source_read_permission(task: object, user: str) -> bool:
+	doctype, name = _source_reference(task)
+	return can_read_workflow_source(doctype, name, user)
 
 
 def _uses_standard_document_loader(doctype: str, meta, user: str) -> bool:
@@ -216,8 +228,6 @@ def _batch_read_helper():
 
 def prepare_source_permissions(rows, user, source_permissions):
 	"""Resolve only new, non-archived source identities for this task read."""
-	if user != frappe.session.user:
-		return
 	sources = defaultdict(set)
 	for row in rows:
 		key = _source_reference(row)
@@ -228,7 +238,7 @@ def prepare_source_permissions(rows, user, source_permissions):
 	batch_read = _batch_read_helper()
 	if batch_read is None:
 		return
-	with _quiet_permission_checks():
+	with workflow_source_user(user), _quiet_permission_checks():
 		for doctype, names in sources.items():
 			try:
 				visible = batch_read(doctype, names)
@@ -345,9 +355,18 @@ class WorkflowReadBlocked(frappe.ValidationError):
 	http_status_code = 403
 
 
+@request_cache
+def _workflow_action_supports_task_link() -> bool:
+	return frappe.db.has_column("Workflow Action", "custom_workflow_task")
+
+
 def validate_workflow_docshare(doc, method=None):
 	protected = doc.share_doctype in WORKFLOW_SERVICE_DOCTYPES or (
 		doc.share_doctype == "Number Card" and doc.share_name in MONITORING_APPROVAL_NUMBER_CARDS
+	) or (
+		doc.share_doctype == "Workflow Action"
+		and _workflow_action_supports_task_link()
+		and frappe.db.get_value("Workflow Action", doc.share_name, "custom_workflow_task")
 	)
 	if protected and any(cint(doc.get(field)) for field in ("read", "write", "submit", "share")):
 		frappe.throw(frappe._(WORKFLOW_SHARE_ERROR), frappe.PermissionError)
@@ -361,6 +380,14 @@ def _has_workflow_share(doctype, user, name):
 	)
 	if doctype == "Number Card":
 		query = query.where(share.share_name.isin(sorted(MONITORING_APPROVAL_NUMBER_CARDS)))
+	elif doctype == "Workflow Action":
+		action = frappe.qb.DocType("Workflow Action")
+		linked = (
+			frappe.qb.from_(action)
+			.select(action.name)
+			.where(action.custom_workflow_task.notnull() & (action.custom_workflow_task != ""))
+		)
+		query = query.where(share.share_name.isin(linked))
 	if user is not None:
 		query = query.where((share.user == user) | (share.everyone == 1))
 	if name is not None:
@@ -371,6 +398,52 @@ def _has_workflow_share(doctype, user, name):
 def require_no_workflow_shares(doctype, user, name=None):
 	if user != "Administrator" and _has_workflow_share(doctype, user, name):
 		frappe.throw(frappe._(WORKFLOW_SHARE_ERROR), WorkflowReadBlocked)
+
+
+def has_workflow_action_permission(doc, ptype="read", user=None, debug=False):
+	"""Preserve native permissions and constrain personal approval projections."""
+	if not (task_name := _get(doc, "custom_workflow_task")):
+		return None
+	user = user or frappe.session.user
+	require_no_workflow_shares("Workflow Action", user, _get(doc, "name"))
+	try:
+		task = frappe.get_doc("Workflow Task", task_name)
+	except frappe.DoesNotExistError:
+		return False
+	if _get(task, "source_deleted_at") or _source_reference(task) != _source_reference(doc):
+		return False
+	return None if has_workflow_task_permission(task, "read", user) else False
+
+
+def has_workflow_action_permission_fallback(doc, ptype="read", user=None, debug=False):
+	"""Apply the linked projection check on Frappe releases without a final hook."""
+	from frappe import permissions as platform
+
+	if callable(getattr(platform, "has_final_permission", None)):
+		return None
+	return has_workflow_action_permission(doc, ptype, user, debug)
+
+
+def get_workflow_action_permission_query_conditions(user=None):
+	if not _workflow_action_supports_task_link():
+		return None
+	user = user or frappe.session.user
+	require_no_workflow_shares("Workflow Action", user)
+	action = frappe.qb.DocType("Workflow Action")
+	condition = action.custom_workflow_task.isnull() | (action.custom_workflow_task == "")
+	if allowed := _readable_task_names(user, live_sources_only=True):
+		task = frappe.qb.DocType("Workflow Task")
+		linked = (
+			frappe.qb.from_(task)
+			.select(task.name)
+			.where(
+				task.name.isin(allowed)
+				& (task.reference_doctype == action.reference_doctype)
+				& (task.reference_name == action.reference_name)
+			)
+		)
+		condition |= action.custom_workflow_task.isin(linked)
+	return f"({condition.get_sql(quote_char='`', with_namespace=True)})"
 
 
 def may_read_monitoring_cards(user):
@@ -443,12 +516,19 @@ def get_workflow_task_permission_query_conditions(user: str | None = None) -> st
 	if scope and scope[0] == user:
 		can_read = scope[3]
 		allowed = [row.name for row in scope[1] if can_read(row)]
-		return frappe.qb.DocType("Workflow Task").name.isin(allowed).get_sql() if allowed else "1=0"
+	else:
+		allowed = _readable_task_names(user)
+	if not allowed:
+		return "1=0"
+	return frappe.qb.DocType("Workflow Task").name.isin(allowed).get_sql(quote_char="`", with_namespace=True)
+
+
+def _readable_task_names(user: str, *, live_sources_only=False) -> list[str]:
 	source_permissions = {}
 	can_read = get_task_read_checker(user, source_permissions=source_permissions)
 	principal_filters = task_principal_filters(user)
 	allowed = []
-	filters = {}
+	filters = {"source_deleted_at": ("is", "not set")} if live_sources_only else {}
 	while True:
 		rows = frappe.get_all(
 			"Workflow Task",
@@ -465,8 +545,5 @@ def get_workflow_task_permission_query_conditions(user: str | None = None) -> st
 		allowed.extend(row.name for row in rows if can_read(row))
 		if len(rows) < 500:
 			break
-		filters = {"name": (">", rows[-1].name)}
-	if not allowed:
-		return "1=0"
-	task = frappe.qb.DocType("Workflow Task")
-	return task.name.isin(allowed).get_sql()
+		filters["name"] = (">", rows[-1].name)
+	return allowed

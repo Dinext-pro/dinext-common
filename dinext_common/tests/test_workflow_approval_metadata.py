@@ -1,11 +1,16 @@
 import json
 import unittest
+from importlib.util import find_spec
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 
 APP_ROOT = Path(__file__).resolve().parents[1]
+
+
+def app_package(app):
+	return Path(find_spec(app).origin).parent
 
 
 class TestWorkflowApprovalMetadata(unittest.TestCase):
@@ -294,13 +299,8 @@ class TestWorkflowApprovalMetadata(unittest.TestCase):
 	def test_timesheet_fixtures_and_desk_hooks_keep_transition_identity(self):
 		from dinext_common import hooks
 
-		fixture = (
-			Path(__file__).resolve().parents[3]
-			/ "dinext_timesheets"
-			/ "dinext_timesheets"
-			/ "fixtures"
-			/ "workflow.json"
-		)
+		timesheets_root = app_package("dinext_timesheets")
+		fixture = timesheets_root / "setup" / "defaults" / "workflow.json"
 		workflows = json.loads(fixture.read_text())
 		for workflow in workflows:
 			for transition in workflow["transitions"]:
@@ -337,20 +337,10 @@ class TestWorkflowApprovalMetadata(unittest.TestCase):
 		self.assertNotIn("custom_block_name", metadata_source)
 		self.assertNotIn("my_approvals_workspace.js", metadata_source)
 		self.assertNotIn('"Требуют решения"', metadata_source)
-		form_script = (
-			Path(__file__).resolve().parents[3]
-			/ "dinext_timesheets"
-			/ "dinext_timesheets"
-			/ "public"
-			/ "js"
-			/ "user_timesheet"
-			/ "data.js"
-		).read_text()
+		form_script = (timesheets_root / "public" / "js" / "user_timesheet" / "data.js").read_text()
 		if "get_timesheet_context" in form_script:
 			context_api = (
-				Path(__file__).resolve().parents[3]
-				/ "dinext_timesheets" / "dinext_timesheets" / "dinext_timesheets"
-				/ "user_timesheet" / "api.py"
+				timesheets_root / "dinext_timesheets" / "user_timesheet" / "api.py"
 			).read_text().split("def get_timesheet_context(", 1)[1].split("@frappe.whitelist()", 1)[0]
 			self.assertIn('parent.check_permission("read")', context_api)
 		else:
@@ -366,11 +356,7 @@ class TestWorkflowApprovalMetadata(unittest.TestCase):
 		self.assertNotIn(".catch(() => [])", paint)
 		project_perm = json.loads(
 			(
-				Path(__file__).resolve().parents[3]
-				/ "dinext_projects"
-				/ "dinext_projects"
-				/ "fixtures"
-				/ "custom_docperm.json"
+				app_package("dinext_projects") / "fixtures" / "custom_docperm.json"
 			).read_text()
 		)
 		approver_project = [
@@ -392,19 +378,14 @@ class TestWorkflowApprovalMetadata(unittest.TestCase):
 		banner = (APP_ROOT / "public" / "js" / "workflow_approval.js").read_text()
 		self.assertIn("frappe.dinext.workflowActionLabel = workflowActionLabel", banner)
 		self.assertIn("document.getElementById", banner)
-		self.assertIn("workflowTransitionLabel(transition)", banner)
-		self.assertIn("label: workflowTransitionLabel(", banner)
+		self.assertIn("return workflowTransitionLabel(transition, text);", banner)
+		self.assertIn("add_action_item(transitionLabel(action, transitions)", banner)
+		self.assertIn("add_actions_menu_item(transitionLabel(transition, transitions)", banner)
 		self.assertIn('__("Comment required for {0}", [__(transition.action)])', banner)
 		timesheet = (
-			Path(__file__).resolve().parents[3]
-			/ "dinext_timesheets"
-			/ "dinext_timesheets"
-			/ "public"
-			/ "js"
-			/ "user_timesheet"
-			/ "workflow.js"
+			app_package("dinext_timesheets") / "public" / "js" / "user_timesheet" / "workflow.js"
 		).read_text()
-		self.assertIn("frappe.dinext?.workflowTransitionLabel?.(transition)", timesheet)
+		self.assertRegex(timesheet, r"frappe\.dinext\?\.workflowTransitionLabel\?\.\(\s*transition(?:,|\))")
 		self.assertIn("frm._ut_wf_button_labels.push(label)", timesheet)
 		icons = {
 			"Submit for Approval": "arrow-up-right",
@@ -416,11 +397,7 @@ class TestWorkflowApprovalMetadata(unittest.TestCase):
 		for app in ("dinext_common", "dinext_timesheets", "dinext_projects", "dinext_projects_pl"):
 			rows = json.loads(
 				(
-					Path(__file__).resolve().parents[3]
-					/ app
-					/ app
-					/ "fixtures"
-					/ "workflow_action_master.json"
+					app_package(app) / "fixtures" / "workflow_action_master.json"
 				).read_text()
 			)
 			filled = {

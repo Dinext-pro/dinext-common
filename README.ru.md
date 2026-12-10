@@ -121,8 +121,7 @@ Dinext не копируются сюда: см. [AGENTS.md](AGENTS.md).
 - `sticky-datatable.js` только для DocType `Project` через `doctype_js`.
 - **Параллельное согласование Workflow**: политики `Any` / `All` / `Minimum`,
   очередь `Workflow Task`, bulk-действия, signed email и retention терминальных
-  раундов. Workspace **My Approvals** (`/app/my-approvals`). Engine
-  выключен, пока в `site_config` нет `enable_parallel_workflow_approval`.
+  раундов. Workspace **My Approvals** (`/app/my-approvals`). Движок включён по умолчанию.
 - Стандартная тема сайта `Dinext Theme`.
 - Подключаемые frontend-библиотеки: **DinextTable** (AG Grid 35 Community),
   Form Conflict Merge, `DinextCharts`, Frappe DataTable, HyperList, Frappe Gantt,
@@ -613,13 +612,11 @@ commit.
 
 ### Параллельное согласование Workflow
 
-Общий engine живёт в пакете `dinext_common.workflow_approval`. Он включается
-флагом `site_config` `enable_parallel_workflow_approval` (по умолчанию
-выключен). `extend_bootinfo` кладёт то же значение в
-`frappe.boot.enable_parallel_workflow_approval`; без флага Desk использует
-стандартный UI Frappe Workflow.
+Общий движок в `dinext_common.workflow_approval` включён по умолчанию. Чтобы перейти на штатный Frappe Workflow, задайте `enable_parallel_workflow_approval=0` в `site_config.json` этого сайта. Desk использует тот же режим, что и сервер.
 
-Для одного типа документа могут быть активны несколько Workflow. Положительный уникальный `custom_selection_order` и `custom_activation_condition` выбирают первую подходящую схему. Первое принятое действие закрепляет схему за процессом. Успешный переход в конечное состояние завершает процесс и сразу готовит новый независимый экземпляр, если его условие по-прежнему выигрывает; если после согласования документ должен остановиться, учитывайте состояние в условии. Контекст относится к конкретному документу и сохраняет отдельную историю процессов.
+В переходе Workflow можно взять согласующих из разрешённой роли, поля пользователя, группы, дочерней таблицы или источника установленного приложения. Проверка роли, условия и доступа к документу действует для каждого кандидата. Для выбора группы настройщику требуется право чтения `User Group` в Frappe. У новых переходов `Minimum` действует строгий кворум. Существующие переходы сохраняют свой режим до явного изменения. Настройка **Повторно проверять полномочия перед голосованием** применяет актуальные полномочия к каждому новому голосу.
+
+Для одного типа документа могут быть активны несколько Workflow. Положительный уникальный `custom_selection_order` и `custom_activation_condition` выбирают первую подходящую схему. Первое принятое действие закрепляет схему за процессом. Конечное состояние завершает процесс. Маршрутизация может подготовить новый экземпляр, если та же схема по-прежнему подходит. Чтобы завершить сценарий после согласования, учитывайте состояние документа в условии. В штатном режиме Workflow с пустым условием запуска сохраняет состояние при следующих сохранениях. У каждого документа своя история процессов.
 
 Когда флаг включён:
 
@@ -682,9 +679,7 @@ Domain-приложения подключаются hooks `workflow_approval_lo
 `workflow_approval_digest_item`. AFL UX — в `dinext_projects`; оркестрация
 User Timesheet — действия workflow позиций в `dinext_timesheets.workflow_approval`.
 
-Патч `cutover_parallel_workflow_approvals` — no-op, пока в `site_config` нет
-`run_parallel_workflow_cutover`. После успешного cutover флаг
-`enable_parallel_workflow_approval` становится `1`.
+Патч `cutover_parallel_workflow_approvals` запускается при `run_parallel_workflow_cutover` в `site_config`. Он записывает результат переноса и сохраняет выбранный режим Workflow.
 
 ### Профили писем Workflow, дедлайны и дисциплина
 
@@ -819,10 +814,7 @@ frappe.require(["/assets/dinext_common/js/echarts.min.js"], function () {
   `/apps` и в API списка приложений. Если ключ отсутствует, скрываются
   `erpnext` и `hrms`; значение `[]` не скрывает ни одного приложения. Имя
   соответствует `app_name`, например `crm`, а не видимому заголовку плитки.
-- `enable_parallel_workflow_approval` — включить общий engine согласования.
-  Отсутствие ключа или `0` / `false` оставляет стандартный Frappe Workflow UI.
-  Cutover ставит `1`. После смены флага выполните `clear-cache` и обновите
-  Desk.
+- `enable_parallel_workflow_approval` по умолчанию включает общий движок. Команда `bench --site your-site.local set-config enable_parallel_workflow_approval 0 --parse` переключает указанный сайт в штатный режим Frappe Workflow. Миграция сохраняет выбранный режим. После смены настройки выполните `clear-cache` и обновите Desk.
 
 После изменения `dinext_hidden_apps` выполните
 `bench --site your-site.local migrate` — это назначит `dinext_common`

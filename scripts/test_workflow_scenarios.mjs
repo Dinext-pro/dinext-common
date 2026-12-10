@@ -9,6 +9,11 @@ const definitions = {
   Beta: { name: "Beta", document_type: "Issue", workflow_state_field: "approval_b",
     override_status: 0, states: [{ state: "Waiting B", allow_edit: "Editor B", doc_status: 0 }], transitions: [] },
 };
+const editableWorkflow = {
+  doctype: "Workflow", name: "Editable", workflow_name: "Editable workflow",
+  document_type: "Issue", custom_selection_order: 12, custom_recheck_approver_eligibility: 1,
+};
+const storedWorkflows = { ...definitions };
 const envelope = (workflow, process, state) => ({
   context: { workflow, process_id: process, process_status: "Prepared", state_field: definitions[workflow].workflow_state_field,
     state, definition_revision: `${workflow}-revision` }, definition: definitions[workflow],
@@ -34,6 +39,7 @@ class Form {
 class ListView {
   constructor() { this.doctype = "Issue"; this.data = [docs.A, docs.B]; this.rendered = []; }
   render() { this.rendered = this.data.map(doc => frappe.get_indicator(doc, this.doctype)); }
+  refresh() { return "native list refresh"; }
 }
 class States {
   constructor(frm) { this.frm = frm; }
@@ -45,12 +51,37 @@ class States {
 const frappe = {
   boot: { enable_parallel_workflow_approval: true, workflow_state_styles: { "Waiting A": "Warning", "Waiting B": "Success" } },
   dinext: {}, session: { user: "reviewer@example.com" }, user_roles: ["Editor A"],
-  get_route: () => route, get_route_str: () => route.join("/"), get_doc: (dt, name) => dt === "Issue" ? docs[name] : definitions[name],
+  get_route: () => route, get_route_str: () => route.join("/"), get_doc: (dt, name) => dt === "Issue" ? docs[name] : storedWorkflows[name],
+  get_list: (_doctype, filters = {}) => frappe.utils.filter_dict(Object.values(storedWorkflows), filters),
+  meta: {
+    sync(meta, marker) {
+      if (meta.__workflow_docs) frappe.model.sync(meta.__workflow_docs);
+      return { catalog: meta.__workflow_docs, marker };
+    },
+  },
   workflow: { get_state_fieldname: () => "wrong_native_field", is_read_only: () => false,
     get_state: () => "wrong-native-state", workflows: {}, state_fields: {}, avoid_status_override: {} },
-  model: { has_workflow: () => true }, ui: { form: { Form, States, on() {} } }, views: { ListView },
+  model: {
+    has_workflow: doctype => doctype === "Issue",
+    get_docinfo: () => undefined,
+    sync(records) {
+      return records.map(record => {
+        if (record.doctype === "Workflow") {
+          storedWorkflows[record.name] = { ...record };
+          return storedWorkflows[record.name];
+        }
+        return record;
+      });
+    },
+  },
+  ui: { form: { Form, States, on() {} } }, views: { ListView },
   get_indicator: doc => [doc.status || "Native", "gray", "status,=,Native"], has_indicator: () => true,
-  router: { on() {} }, utils: { escape_html: value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;") },
+  router: { on() {} },
+  utils: {
+    escape_html: value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"),
+    filter_dict: (records, filters) => records.filter(record =>
+      Object.entries(filters).every(([field, expected]) => record[field] === expected)),
+  },
   call: async options => {
     if (options.method === "frappe.desk.reportview.get_list") return { message: [{ name: "POSITION-1", status: "Legacy status" }] };
     contextBatchSizes.push(options.args.names.length);
@@ -63,11 +94,44 @@ const frappe = {
 };
 const context = { frappe, locals: { Issue: docs, Workflow: { ...definitions,
   StatusWorkflow: { name: "StatusWorkflow", document_type: "Issue", workflow_state_field: "status" } } }, cur_frm: null, window: { frappe },
-  document: { addEventListener() {} }, __: value => value, console, setTimeout, clearTimeout,
+  document: { addEventListener() {} }, __: value => value, console, setTimeout, clearTimeout, structuredClone,
   $: () => ({ on() {}, bind() {} }), cint: Number };
+const originalCall = frappe.call;
 const source = new URL("../dinext_common/public/js/workflow_scenarios.js", import.meta.url);
 if (fs.existsSync(source)) vm.runInNewContext(fs.readFileSync(source, "utf8"), context);
 assert.equal(typeof frappe.dinext.getWorkflowContext, "function", "Document-aware context adapter is missing");
+assert.equal(frappe.call, originalCall, "A workflow adapter must leave frappe.call available to native consumers");
+
+const projection = { doctype: "Workflow", name: "Editable", document_type: "Issue" };
+const secondWorkflow = { doctype: "Workflow", name: "Unopened", document_type: "Issue" };
+const stateRecord = { doctype: "Workflow State", name: "Waiting A", style: "Warning" };
+const catalog = { name: "Issue", __workflow_docs: [projection, secondWorkflow, stateRecord] };
+
+for (const engineEnabled of [true, false]) {
+  frappe.boot.enable_parallel_workflow_approval = engineEnabled;
+  storedWorkflows.Editable = editableWorkflow;
+  const result = frappe.meta.sync(catalog, "native return");
+  assert.equal(storedWorkflows.Editable, editableWorkflow,
+    "A catalog projection must preserve the full editable document in both site modes");
+  assert.deepEqual(storedWorkflows.Unopened, secondWorkflow,
+    "An unopened workflow must remain available from the catalog");
+  assert.deepEqual(Array.from(result.catalog), [secondWorkflow, stateRecord]);
+  assert.equal(result.marker, "native return");
+  assert.equal(catalog.__workflow_docs[0], projection, "Source metadata must remain unchanged");
+}
+frappe.boot.enable_parallel_workflow_approval = true;
+
+const nativeFullWorkflow = { ...editableWorkflow, custom_selection_order: 13 };
+frappe.meta.sync({ name: "Issue", __workflow_docs: [nativeFullWorkflow] });
+assert.equal(storedWorkflows.Editable.custom_selection_order, 13,
+  "Only a projection is skipped, an authoritative Workflow document can be synchronized");
+storedWorkflows.Editable.document_type = "ToDo";
+frappe.meta.sync(catalog);
+assert.equal(storedWorkflows.Editable.document_type, "ToDo", "Catalog sync preserves the editable draft");
+const savedWorkflow = frappe.get_list("Workflow", { document_type: "Issue" })
+  .find(record => record.name === editableWorkflow.name);
+assert.equal(savedWorkflow?.custom_selection_order, 13,
+  "The source type's catalog keeps the latest saved Workflow after a stale projection");
 
 const form = new Form();
 context.cur_frm = form;
@@ -166,9 +230,8 @@ longList.render();
 await longList._dinext_workflow_render_promise;
 assert.equal(longList.rendered.length, 501, "Native large list pages must render within the context batch limit");
 assert.ok(contextBatchSizes.every(size => size <= 500));
-const longApprovals = await frappe.call({ method: "dinext_common.workflow_approval.api.get_my_source_transitions",
-  args: { doctype: "Issue", names: longList.data.map(row => row.name) } });
-assert.equal(Object.keys(longApprovals.message).length, 501,
+const longApprovals = await frappe.dinext.loadWorkflowSourceTransitions("Issue", longList.data.map(row => row.name));
+assert.equal(Object.keys(longApprovals).length, 501,
   "A large document list must load every personal action within the server batch limit");
 
 // Domain code owns any changes to the row returned by ordinary reportview requests.
@@ -186,7 +249,12 @@ projectedList.render();
 await projectedList._dinext_workflow_render_promise;
 assert.equal(projectedList.data[0].status, "Waiting A", "The owning list may project each resolved workflow state");
 
+const ordinaryList = new ListView();
+ordinaryList.doctype = "ToDo";
+assert.equal(ordinaryList.refresh(), "native list refresh");
 frappe.boot.enable_parallel_workflow_approval = false;
+assert.equal(list.refresh(), "native list refresh");
+assert.equal(Object.keys(await frappe.dinext.loadWorkflowSourceTransitions("Issue", ["A"])).length, 0);
 assert.equal(frappe.workflow.get_state(docs.A), "wrong-native-state");
 assert.equal(frappe.get_indicator(docs.A)[0], "Native");
 console.log("Workflow scenarios: first-refresh readonly, state fields, per-row indicators, gated rendering and stale responses passed");

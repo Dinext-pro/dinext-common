@@ -23,16 +23,20 @@ module.exports = {
 			const run = (method, args = [], timeout = 180000) => {
 				const output = execFileSync("bench", ["--site", site, "execute", method, ...args], {
 					cwd: process.env.FRAPPE_BENCH_DIR || path.resolve(__dirname, "../.."), encoding: "utf8", timeout,
+					env: { ...process.env, DEV_SERVER: "1" },
 				});
 				return JSON.parse(output.trim().split("\n").at(-1));
 			};
-			const runFixture = (method, module = "approval_workspace_ui", timeout) => {
+			const runFixture = (method, module = "approval_workspace_ui", timeout, args = []) => {
 				const url = run("frappe.utils.get_site_url", ["--args", JSON.stringify([site])]);
 				if (new URL(url).origin !== new URL(config.baseUrl).origin) {
 					throw new Error("The Cypress base URL must match the local fixture site.");
 				}
-				return run(`dinext_common.tests.${module}.${method}`, [], timeout);
+				const benchArgs = args.length ? ["--args", JSON.stringify(args)] : [];
+				return run(`dinext_common.tests.${module}.${method}`, benchArgs, timeout);
 			};
+			const scenarioFixture = (method, args) => runFixture(method, "workflow_scenario_ui", 300000, args);
+			const actionDeskFixture = (method) => runFixture(method, "ui_test_helpers", 300000);
 			on("task", {
 				infosecAuditSeed: () => runFixture("seed", "infosec_audit_ui"),
 				infosecAuditCleanup: () => runFixture("cleanup", "infosec_audit_ui"),
@@ -52,6 +56,16 @@ module.exports = {
 				infosecWorkspaceRevoke: () => runFixture("revoke", "infosec_workspace_ui"),
 				infosecWorkspaceCustomize: () => runFixture("customize", "infosec_workspace_ui"),
 				infosecWorkspaceMigrate: () => runFixture("migrate", "infosec_workspace_ui", 420000),
+				workflowScenariosSeed: () => scenarioFixture("seed"),
+				workflowScenariosCleanup: () => scenarioFixture("cleanup"),
+				workflowConfigurationSeed: () => scenarioFixture("seed_configuration"),
+				workflowConfigurationSourceSeed: (label) => scenarioFixture("seed_configuration_source", [label]),
+				workflowOrdinarySourceSeed: () => scenarioFixture("seed_ordinary_source"),
+				workflowNativeSeed: () => scenarioFixture("seed_native_workflow"),
+				workflowActionDeskSeed: () => actionDeskFixture("seed_workflow_action_desk"),
+				workflowActionDeskCleanup: () => actionDeskFixture("cleanup_workflow_action_desk"),
+				workflowStyleSeed: () => runFixture("seed_workflow_styles", "workflow_style_ui", 300000),
+				workflowStyleCleanup: () => runFixture("cleanup_workflow_styles", "workflow_style_ui", 300000),
 				emailLayoutSeed: () => runFixture("seed", "workflow_email_refinement_ui"),
 				emailLayoutCleanup: () => runFixture("cleanup", "workflow_email_refinement_ui"),
 				emailLayoutPreviews: () => runFixture("previews", "workflow_email_refinement_ui"),

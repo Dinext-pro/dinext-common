@@ -17,9 +17,24 @@ SERVICE_DOCTYPES = {
 }
 
 
+def _is_explicit_zero(value: Any) -> bool:
+	return type(value) is int and value == 0
+
+
 def is_engine_enabled() -> bool:
-	"""Return the site-scoped rollout flag for the new engine."""
-	return bool(frappe.conf.get("enable_parallel_workflow_approval", False))
+	"""Use parallel approval unless the site explicitly opts out."""
+	key = "enable_parallel_workflow_approval"
+	if not _is_explicit_zero(frappe.conf.get(key)):
+		return True
+	sites_path = getattr(frappe.local, "sites_path", None)
+	if not sites_path or not _is_explicit_zero(frappe.get_common_site_config(sites_path).get(key)):
+		return False
+	# Frappe merges bench-wide settings into conf. An inherited zero alone is insufficient.
+	try:
+		site_config = frappe.get_file_json(frappe.get_site_path("site_config.json"))
+	except (OSError, ValueError):
+		return True
+	return not _is_explicit_zero(site_config.get(key))
 
 
 def _should_handle(doc: Any) -> bool:

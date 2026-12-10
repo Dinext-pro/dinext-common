@@ -5,7 +5,7 @@
     "dependencies": [
       "erpnext"
     ],
-    "ci_sha": "827afa4c5ea50b36269b97ad49751d9172e38de0",
+    "ci_sha": "def4f6d8052244b19566f0ad8c4acc34a13470a4",
     "test_dependencies": [
       "hrms",
       "doctype_permission",
@@ -147,7 +147,7 @@
       "dinext_projects_pl",
       "doctype_permission"
     ],
-    "ci_sha": "63a7c0d34e6d034bd1455a6d00a0ed3dad390677"
+    "ci_sha": "b8872a4eecf5aeee7358976723994363c348a3a4"
   },
   "erpnext": {
     "repository": "https://github.com/Dinext-pro/dinext_erp.git",

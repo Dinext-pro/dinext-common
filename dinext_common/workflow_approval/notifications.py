@@ -110,10 +110,16 @@ def _state_email_enabled(task: object) -> bool:
 
 def notification_transitions(task: object, workflow: object) -> list:
 	"""Use live delivery flags; leave the immutable voting snapshot unchanged."""
+	from dinext_common.workflow_approval.engine import domain_handler, eligible_task_transition_uuids
+
 	current = {value(row, "custom_transition_uuid"): row for row in workflow.transitions}
+	eligible = eligible_task_transition_uuids(task, workflow=workflow)
+	management = domain_handler(value(task, "reference_doctype"), "is_management_transition")
 	return [
 		row for row in task.available_workflow_transitions
 		if (transition := current.get(value(row, "transition_uuid"))) is not None
+		and (eligible is None or value(row, "transition_uuid") in eligible)
+		and (not management or not management(task.workflow, transition))
 		and (task.approver != task.source_owner or checked(value(transition, "send_email_to_creator")))
 	]
 
@@ -321,6 +327,10 @@ def _sendmail_for_user(user: str, **kwargs):
 
 
 def send_immediate_notification(task_name: str) -> None:
+	from dinext_common.workflow_approval.lifecycle import is_engine_enabled
+
+	if not is_engine_enabled():
+		return
 	task = frappe.get_doc("Workflow Task", task_name, for_update=True)
 	from dinext_common.workflow_approval.projections import delivery_snapshot
 	if delivery_snapshot(task).get("legacy_unknown"):
@@ -442,6 +452,10 @@ def _action_needs_delivery(action: object, workflow: object, now: datetime) -> d
 
 def dispatch_due_notifications() -> None:
 	"""Re-read policies for open actions and deliver each state independently."""
+	from dinext_common.workflow_approval.lifecycle import is_engine_enabled
+
+	if not is_engine_enabled():
+		return
 	rows = frappe.get_all("Workflow Action", filters={"status": "Open", "custom_workflow_task": ("is", "set")},
 		fields=["name", "user", "custom_workflow_task"], order_by="creation asc, name asc")
 	groups = defaultdict(list)

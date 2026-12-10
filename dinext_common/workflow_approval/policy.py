@@ -41,12 +41,14 @@ def required_approvals(
 	policy: object,
 	minimum_approvals: object,
 	cohort_size: int,
+	*,
+	strict_minimum: bool = False,
 ) -> int:
 	"""Calculate the immutable threshold for a transition snapshot."""
-	if cohort_size <= 0:
+	normalized = normalize_policy(policy)
+	if cohort_size <= 0 and not (normalized == "Minimum" and strict_minimum):
 		raise ZeroEligibleApproversError("A transition requires at least one eligible approver")
 
-	normalized = normalize_policy(policy)
 	if normalized == "Any":
 		return 1
 	if normalized == "All":
@@ -58,7 +60,7 @@ def required_approvals(
 		raise ValueError("Minimum approvals must be a positive integer")
 	if minimum <= 0:
 		raise ValueError("Minimum approvals must be a positive integer")
-	return min(minimum, cohort_size)
+	return minimum if strict_minimum else min(minimum, cohort_size)
 
 
 def is_threshold_reachable(*, threshold: int, votes: int, remaining: int) -> bool:
@@ -100,6 +102,12 @@ def transition_semantic_hash(transition: Mapping[str, object]) -> str:
 		"policy": policy,
 		"state": transition.get("state") or "",
 	}
+	# Keep the hash used by work already stored under role-only or legacy Minimum settings.
+	if policy == "Minimum" and transition.get("strict_minimum"):
+		payload["strict_minimum"] = True
+	if transition.get("approver_source") not in (None, "", "Role"):
+		payload["approver_source"] = transition["approver_source"]
+		payload["approver_source_value"] = transition.get("approver_source_value") or ""
 	serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
 	return hashlib.sha256(serialized.encode()).hexdigest()
 

@@ -29,6 +29,7 @@ from dinext_common.workflow_approval.fingerprint import (
 	ContentFingerprint,
 	fingerprint_document,
 )
+from dinext_common.workflow_approval.permissions import can_read_workflow_source, workflow_source_user
 from dinext_common.workflow_approval.policy import (
 	ZeroEligibleApproversError,
 	classify_round_configuration,
@@ -71,6 +72,8 @@ class MissingApproverTransition(TypedDict):
 	action: str
 	next_state: str
 	role: str
+	required: NotRequired[int]
+	available: NotRequired[int]
 
 
 class WorkflowRoundError(TypedDict):
@@ -89,6 +92,12 @@ def round_error_message(details: WorkflowRoundError) -> str:
 		)
 		for row in details["transitions"]
 	)
+	shortages = [
+		_("{0}: {1} required, {2} available.").format(row["action"], row["required"], row["available"])
+		for row in details["transitions"] if "required" in row and "available" in row
+	]
+	if shortages:
+		return " ".join(shortages)
 	return _(
 		"Could not open an approval round for {0} {1} in Workflow {2} at {3}. "
 		"No eligible approvers for {4}."
@@ -163,11 +172,12 @@ def build_round_manifest(
 	):
 		approvers = sorted(set(transition.get("eligible_approvers") or []))
 		policy = normalize_policy(transition.get("policy"))
-		threshold = required_approvals(
-			policy,
-			transition.get("minimum_approvals"),
-			len(approvers),
-		)
+		strict_minimum = policy == "Minimum" and bool(transition.get("strict_minimum"))
+		threshold = transition.get("threshold")
+		if threshold is None:
+			threshold = required_approvals(
+				policy, transition.get("minimum_approvals"), len(approvers), strict_minimum=strict_minimum,
+			)
 		snapshot = {
 			"action": transition.get("action") or "",
 			"allowed": transition.get("allowed") or "",
@@ -185,12 +195,14 @@ def build_round_manifest(
 			"reset_on_change": bool(transition.get("reset_on_change")),
 			"state": transition.get("state") or "",
 			"threshold": threshold,
+			"strict_minimum": strict_minimum,
 			"transition_semantic_hash": transition.get("transition_semantic_hash") or "",
 			"transition_uuid": transition.get("transition_uuid") or "",
 		}
 		snapshots.append(snapshot)
-		for approver in approvers:
-			task_transitions.setdefault(approver, []).append(dict(snapshot))
+		if threshold <= len(approvers):
+			for approver in approvers:
+				task_transitions.setdefault(approver, []).append(dict(snapshot))
 	return {"version": 1, "transitions": snapshots}, task_transitions
 
 
@@ -204,8 +216,13 @@ def _round_manifest_for(doc, workflow, state: str, transitions):
 			"role": row.get("allowed") or "",
 		}
 		for row in ordered
-		if not row.get("eligible_approvers")
+		if not row.get("eligible_approvers") and not row.get("strict_minimum")
 	]
+	if not missing:
+		manifest, assignments = build_round_manifest(ordered)
+		if assignments or not ordered:
+			return manifest, assignments
+		missing = _quorum_shortages(manifest)
 	if missing:
 		raise NoEligibleApproversError({
 			"code": "no_eligible_approvers",
@@ -216,6 +233,25 @@ def _round_manifest_for(doc, workflow, state: str, transitions):
 			"transitions": missing,
 		})
 	return build_round_manifest(ordered)
+
+
+def _quorum_shortages(
+	manifest: dict[str, Any], *, live_eligibility: dict[str, set[str]] | None = None,
+) -> list[MissingApproverTransition]:
+	shortages: list[MissingApproverTransition] = []
+	for row in manifest.get("transitions", []):
+		approvers = row.get("eligible_approvers", [])
+		if row["threshold"] <= len(approvers):
+			continue
+		transition_uuid = row["transition_uuid"]
+		available = len(approvers)
+		if live_eligibility is not None and transition_uuid in live_eligibility:
+			available = len(set(approvers).intersection(live_eligibility[transition_uuid]))
+		shortages.append({
+			"transition_uuid": transition_uuid, "action": row["action"], "next_state": row["next_state"],
+			"role": row["allowed"], "required": row["threshold"], "available": available,
+		})
+	return shortages
 
 
 def manifest_matches_configuration(
@@ -284,12 +320,20 @@ def _inverse_text(value: str) -> tuple[int, ...]:
 
 def _transition_dict(transition: object) -> dict[str, Any]:
 	policy = normalize_policy(_value(transition, "custom_parallel_approval_policy"))
+	approver_source = _value(transition, "custom_approver_source") or "Role"
+	approver_setting = {
+		"User Field": "custom_approver_field", "Child Table": "custom_approver_field",
+		"User Group": "custom_approver_group", "Registered Source": "custom_approver_provider",
+	}.get(approver_source)
 	semantic_input = {
 		"action": _value(transition, "action") or "",
 		"allow_self_approval": _value(transition, "allow_self_approval") or 0,
 		"allowed": _value(transition, "allowed") or "",
 		"condition": _value(transition, "condition") or "",
 		"minimum_approvals": _value(transition, "custom_minimum_approvals"),
+		"strict_minimum": policy == "Minimum" and _value(transition, "custom_minimum_policy") == "Strict",
+		"approver_source": approver_source,
+		"approver_source_value": _value(transition, approver_setting) if approver_setting else None,
 		"next_state": _value(transition, "next_state") or "",
 		"policy": policy,
 		"state": _value(transition, "state") or "",
@@ -356,21 +400,22 @@ def get_content_fingerprint(doc: object, workflow: object) -> ContentFingerprint
 	)
 
 
-def _eligible_approvers(doc: object, transition: object) -> list[str] | None:
+def _eligible_approvers(doc: object, transition: object, *, for_update: bool = False) -> list[str] | None:
 	"""Return None when every eligible role member gets a false condition."""
 	role = str(_value(transition, "allowed") or "")
 	users = (
 		frappe.get_all("User", filters={"enabled": 1, "user_type": "System User"}, pluck="name")
-		if role == "All"
+		if role in {"All", "Desk User"}
 		else get_users_with_role(role)
 	)
+	from dinext_common.workflow_approval.candidates import filter_approval_candidates
+
+	users = filter_approval_candidates(doc, transition, users, for_update=for_update)
 	eligible = []
 	evaluated = False
 	evaluation_failed = False
-	previous_user = frappe.session.user
 	for user in sorted(set(users)):
-		try:
-			frappe.session.user = user
+		with workflow_source_user(user):
 			if not has_approval_access(user, doc, transition) or not _has_source_read_permission(doc, user):
 				continue
 			try:
@@ -383,8 +428,6 @@ def _eligible_approvers(doc: object, transition: object) -> list[str] | None:
 			evaluated = True
 			if satisfied:
 				eligible.append(user)
-		finally:
-			frappe.session.user = previous_user
 	if evaluation_failed:
 		return []
 	if evaluated and not eligible:
@@ -393,37 +436,34 @@ def _eligible_approvers(doc: object, transition: object) -> list[str] | None:
 
 
 def _has_source_read_permission(doc: object, user: str) -> bool:
-	"""Evaluate even third-party permission hooks that consult the session user."""
-	previous_user = frappe.session.user
-	try:
-		if previous_user != user:
-			frappe.session.user = user
-		try:
-			return bool(
-				frappe.has_permission(
-					_value(doc, "doctype"),
-					ptype="read",
-					doc=_value(doc, "name"),
-					user=user,
-					throw=False,
-				)
-			)
-		except frappe.PermissionError:
-			return False
-	finally:
-		if previous_user != user:
-			frappe.session.user = previous_user
+	return can_read_workflow_source(_value(doc, "doctype"), _value(doc, "name"), user)
 
 
 def _current_transitions(doc: object, workflow: object, state: str) -> list[dict[str, Any]]:
 	rows = []
-	for transition in workflow.transitions:
+	doctype = _value(workflow, "document_type")
+	has_live_scope = domain_handler(doctype, "recheck_transition_candidates") if doctype else None
+	for transition in _voting_transitions(workflow, state):
+		approvers = _eligible_approvers(doc, transition)
+		if approvers is None:
+			continue
+		row = _transition_dict(transition)
+		if not approvers and has_live_scope and has_live_scope(transition) and not row.get("strict_minimum"):
+			continue
+		rows.append({**row, "eligible_approvers": approvers})
+	return rows
+
+
+def _voting_transitions(workflow, state, *, stored=()):
+	"""Document-specific management actions use their own authorization path."""
+	doctype = _value(workflow, "document_type")
+	management_check = domain_handler(doctype, "is_management_transition") if doctype else None
+	for transition in _value(workflow, "transitions", []):
 		if _value(transition, "state") != state:
 			continue
-		approvers = _eligible_approvers(doc, transition)
-		if approvers is not None:
-			rows.append({**_transition_dict(transition), "eligible_approvers": approvers})
-	return rows
+		uuid = str(_value(transition, "custom_transition_uuid") or "")
+		if uuid in stored or not management_check or not management_check(workflow.name, transition):
+			yield transition
 
 
 def _configured_transition_hashes(workflow: object, state: str) -> dict[str, str]:
@@ -432,8 +472,7 @@ def _configured_transition_hashes(workflow: object, state: str) -> dict[str, str
 		str(_value(transition, "custom_transition_uuid") or ""): _transition_dict(transition)[
 			"transition_semantic_hash"
 		]
-		for transition in _value(workflow, "transitions", [])
-		if _value(transition, "state") == state
+		for transition in _voting_transitions(workflow, state)
 	}
 
 
@@ -579,13 +618,7 @@ def _notify_stalled_monitors(source: object, task: object) -> None:
 	for user in sorted(users):
 		if not frappe.db.get_value("User", user, "enabled"):
 			continue
-		if not frappe.has_permission(
-			source.doctype,
-			ptype="read",
-			doc=source.name,
-			user=user,
-			throw=False,
-		):
+		if not _has_source_read_permission(source, user):
 			continue
 		if frappe.db.exists(
 			"Notification Log",
@@ -703,7 +736,10 @@ def _task_transitions_from_manifest(
 ) -> dict[str, list[dict[str, Any]]]:
 	task_transitions: dict[str, list[dict[str, Any]]] = {}
 	for transition in manifest.get("transitions", []):
-		for approver in transition.get("eligible_approvers", []):
+		approvers = transition.get("eligible_approvers", [])
+		if transition.get("strict_minimum") and int(transition["threshold"]) > len(approvers):
+			continue
+		for approver in approvers:
 			task_transitions.setdefault(str(approver), []).append(dict(transition))
 	return task_transitions
 
@@ -811,13 +847,11 @@ def _classify_round(
 	*,
 	for_update: bool = True,
 ) -> dict[str, list[dict[str, Any]]]:
-	current = [
-		_transition_dict(transition)
-		for transition in _value(workflow, "transitions", [])
-		if _value(transition, "state") == state
-	]
+	snapshot = manifest.get("transitions") or []
+	stored = {str(row.get("transition_uuid") or "") for row in snapshot}
+	current = [_transition_dict(row) for row in _voting_transitions(workflow, state, stored=stored)]
 	return classify_round_configuration(
-		manifest.get("transitions") or [],
+		snapshot,
 		current,
 		_completed_vote_rows(round_id, for_update=for_update),
 	)
@@ -991,6 +1025,8 @@ def _amend_open_round(
 	workflow: object,
 	state: str,
 	classification: dict[str, list[dict[str, Any]]],
+	*,
+	apply_automatic: bool = True,
 ) -> bool | None:
 	"""Return whether the amended round finalized, or None if no amendment applies."""
 	current_full = _current_transitions(doc, workflow, state)
@@ -1034,6 +1070,8 @@ def _amend_open_round(
 			continue
 		_replace_available_transitions(task.name, desired)
 	_repair_open_round_tasks(doc, active, manifest)
+	if not apply_automatic:
+		return False
 	counts = _round_vote_counts(round_id, manifest, for_update=True)
 	reached = [row for row in counts if int(row["votes"]) >= int(row["threshold"])]
 	if not reached:
@@ -1223,6 +1261,7 @@ def reconcile_source(
 	apply_automatic: bool = True,
 	entry_context: dict | None = None,
 	deadline_assignments: dict | None = None,
+	preserve_stored_state: bool = False,
 ) -> list[str]:
 	"""Create or reconcile the immutable active round for a source document."""
 	if _value(doc, "is_new", lambda: False)():
@@ -1235,7 +1274,11 @@ def reconcile_source(
 	doc = frappe.get_doc(doctype, name, for_update=True)
 	from dinext_common.workflow_approval.scenarios import service
 	if service.is_ready():
-		service.ensure_context(doc, persist_state=True, strict=False)
+		prepared = service.ensure_context(
+			doc, persist_state=True, strict=False, preserve_stored_state=preserve_stored_state,
+		)
+		if preserve_stored_state and not prepared["process_id"]:
+			return []
 	context = _workflow_context(doc)
 	if not context:
 		return []
@@ -1262,7 +1305,9 @@ def reconcile_source(
 				)
 				return active_names
 			if classification["dropped"] or classification["add"]:
-				if _amend_open_round(doc, active, workflow, state, classification) is not None:
+				if _amend_open_round(
+					doc, active, workflow, state, classification, apply_automatic=apply_automatic,
+				) is not None:
 					return _round_task_names(round_id)
 			if active.entry_fingerprint != fingerprint.digest and any(
 				row.get("reset_on_change")
@@ -1278,6 +1323,10 @@ def reconcile_source(
 	if not current_rows:
 		return []
 	manifest, task_transitions = _round_manifest_for(doc, workflow, state, current_rows)
+	for shortage in _quorum_shortages(manifest):
+		_add_stalled_diagnostic(doc, _("{0}: {1} required, {2} available.").format(
+			shortage["action"], shortage["required"], shortage["available"],
+		))
 
 	if entry_context:
 		manifest["entry_context"] = entry_context
@@ -1455,29 +1504,41 @@ def _apply_automatic_votes(
 
 
 def _round_vote_counts(
-	round_id: str, manifest: dict[str, Any], *, for_update: bool = False
+	round_id: str, manifest: dict[str, Any], *, for_update: bool = False,
+	live_eligibility: dict[str, set[str]] | None = None,
 ) -> list[dict[str, Any]]:
+	fields = ["name", "status", "transition_uuid", "transition_semantic_hash"]
+	if live_eligibility is not None:
+		fields.append("approver")
 	tasks = frappe.db.get_values(
 		"Workflow Task",
 		{"approval_round_id": round_id, "status": ("in", ["Completed", "Working"])},
-		["name", "status", "transition_uuid", "transition_semantic_hash"],
+		fields,
 		as_dict=True,
 		for_update=for_update,
 		order_by="name asc",
 	)
 	completed = [task for task in tasks if task.status == "Completed"]
 	working_names = [task.name for task in tasks if task.status == "Working"]
-	remaining = (
-		frappe.db.get_values(
+	if live_eligibility is not None and working_names:
+		working = {task.name: task.approver for task in tasks if task.status == "Working"}
+		options = frappe.db.get_values(
+			"Available Workflow Transitions", {"parent": ("in", working_names)},
+			["parent", "transition_uuid"], as_dict=True, for_update=for_update,
+		)
+		remaining = [row.transition_uuid for row in options
+			if row.transition_uuid not in live_eligibility
+			or working.get(row.parent) in live_eligibility[row.transition_uuid]]
+	elif working_names:
+		remaining = frappe.db.get_values(
 			"Available Workflow Transitions",
 			{"parent": ("in", working_names)},
 			"transition_uuid",
 			pluck=True,
 			for_update=for_update,
 		)
-		if working_names
-		else []
-	)
+	else:
+		remaining = []
 	return [
 		{
 			**transition,
@@ -1492,6 +1553,95 @@ def _round_vote_counts(
 		}
 		for transition in manifest.get("transitions", [])
 	]
+
+
+def _live_eligibility(doc, workflow, state, *, for_update: bool = False) -> dict[str, set[str]] | None:
+	"""Re-evaluate the full workflow policy or just the transitions with a live scope."""
+	recheck_all = _value(workflow, "custom_recheck_approver_eligibility")
+	doctype = _value(doc, "doctype") or _value(workflow, "document_type")
+	recheck = domain_handler(doctype, "recheck_transition_candidates") if doctype else None
+	if not recheck_all and not recheck:
+		return None
+	eligible = {}
+	for row in _voting_transitions(workflow, state):
+		scoped = recheck and recheck(row)
+		if recheck_all or scoped:
+			options = {"for_update": True} if for_update and scoped else {}
+			eligible[str(_value(row, "custom_transition_uuid") or "")] = set(_eligible_approvers(doc, row, **options) or ())
+	return eligible if recheck_all or eligible else None
+
+
+def eligible_task_transition_uuids(task, *, source=None, workflow=None) -> set[str] | None:
+	"""Return filtered action IDs for a live-policy task, or keep its stored options."""
+	workflow_name = _value(task, "workflow")
+	if not workflow_name:
+		return None
+	if workflow is None:
+		try:
+			workflow = frappe.get_cached_doc("Workflow", workflow_name)
+		except frappe.DoesNotExistError:
+			return set()
+	recheck_all = _value(workflow, "custom_recheck_approver_eligibility")
+	doctype = _value(workflow, "document_type") or _value(task, "reference_doctype")
+	if not recheck_all and not (doctype and domain_handler(doctype, "recheck_transition_candidates")):
+		return None
+	if source is None:
+		try:
+			source = frappe.get_doc(task.reference_doctype, task.reference_name)
+		except frappe.DoesNotExistError:
+			return set()
+	approver = task.approver
+	eligible = _live_eligibility(source, workflow, task.workflow_state)
+	if eligible is None:
+		return None
+	options = {transition_uuid for transition_uuid, users in eligible.items() if approver in users}
+	if not recheck_all:
+		options.update(
+			transition_uuid for row in _voting_transitions(workflow, task.workflow_state)
+			if (transition_uuid := str(_value(row, "custom_transition_uuid") or "")) not in eligible and transition_uuid
+		)
+	if options and (round_id := _value(task, "approval_round_id")):
+		manifest = _value(task, "round_manifest")
+		if manifest is None:
+			manifest = frappe.db.get_value("Workflow Task", task.name, "round_manifest")
+		options.difference_update(
+			row["transition_uuid"] for row in _live_quorum_shortages(
+				round_id, _parse_manifest({"round_manifest": manifest}), eligible,
+			)
+		)
+	return options
+
+
+def _live_quorum_shortages(round_id, manifest, eligible, *, for_update=False) -> list[MissingApproverTransition]:
+	if not manifest.get("transitions"):
+		return []
+	return [
+		{
+			"transition_uuid": row["transition_uuid"], "action": row["action"], "next_state": row["next_state"],
+			"role": row["allowed"], "required": row["threshold"], "available": row["votes"] + row["remaining"],
+		}
+		for row in _round_vote_counts(round_id, manifest, live_eligibility=eligible, for_update=for_update)
+			if row["transition_uuid"] in eligible and row["threshold"] > row["votes"] + row["remaining"]
+	]
+
+
+def round_quorum_error(source, task, workflow) -> WorkflowRoundError | None:
+	"""Explain both initial and newly unreachable quorums for the current round."""
+	state = task.workflow_state
+	eligible = _live_eligibility(source, workflow, state)
+	manifest = _parse_manifest(task)
+	initial = _quorum_shortages(manifest, live_eligibility=eligible)
+	shortages = {row["transition_uuid"]: row for row in initial}
+	if eligible is not None:
+		for row in _live_quorum_shortages(task.approval_round_id, manifest, eligible):
+			# Initially impossible transitions have candidates but get no voting assignments.
+			shortages.setdefault(row["transition_uuid"], row)
+	if not shortages:
+		return None
+	return {
+		"code": "no_eligible_approvers", "doctype": source.doctype, "name": source.name,
+		"workflow": workflow.name, "state": state, "transitions": list(shortages.values()),
+	}
 
 
 def _task_transition(task: object, transition_uuid: str | None, action: str | None) -> object:
@@ -1635,6 +1785,10 @@ def cast_vote(
 	expected_delivery_key: str | None = None,
 ) -> VoteResult:
 	"""Lock source then task, revalidate, record one vote, and finalize if reached."""
+	from dinext_common.workflow_approval.lifecycle import is_engine_enabled
+
+	if not is_engine_enabled():
+		raise WorkflowApprovalConflictError(_("Use the standard Workflow actions on this site."))
 	pointer = frappe.db.get_value(
 		"Workflow Task",
 		task_name,
@@ -1676,7 +1830,7 @@ def _cast_locked_vote(
 	task, source, transition_uuid, action, comment, request_id, completion_source, receipt_managed,
 	*, expected_modified=None, expected_transition_hash=None,
 ) -> VoteResult:
-	if task.approver != frappe.session.user and frappe.session.user != "Administrator":
+	if task.approver != frappe.session.user:
 		raise frappe.PermissionError(_("Only the snapshotted approver can complete this task"))
 	if not frappe.db.get_value("User", task.approver, "enabled"):
 		raise frappe.PermissionError(_("The snapshotted approver is disabled"))
@@ -1761,6 +1915,23 @@ def _cast_locked_vote(
 			raise
 	else:
 		transition = _task_transition(task, transition_uuid, action)
+	management_check = domain_handler(source.doctype, "is_management_transition")
+	if management_check and any(
+		row.state == state and row.custom_transition_uuid == transition.transition_uuid
+		and management_check(workflow_name, row) for row in workflow.transitions
+	):
+		raise WorkflowApprovalConflictError(_("Use the document's management action for this transition."))
+	live_eligibility = _live_eligibility(source, workflow, state, for_update=True)
+	if live_eligibility is not None:
+		recheck = _value(workflow, "custom_recheck_approver_eligibility") or transition.transition_uuid in live_eligibility
+		if recheck and task.approver not in live_eligibility.get(transition.transition_uuid, ()):
+			raise frappe.PermissionError(_("You no longer meet the requirements for this Workflow vote."))
+		for shortage in _live_quorum_shortages(task.approval_round_id, manifest, live_eligibility, for_update=True):
+			if shortage["transition_uuid"] == transition.transition_uuid:
+				raise NoEligibleApproversError({
+					"code": "no_eligible_approvers", "doctype": source.doctype, "name": source.name,
+					"workflow": workflow.name, "state": state, "transitions": [shortage],
+				})
 	normalized_comment = normalize_comment(
 		comment,
 		required=current_comment_required(task, transition.transition_uuid, workflow=workflow),
@@ -1813,7 +1984,7 @@ def _cast_locked_vote(
 
 	# The transaction may have read a task pointer before waiting for the source lock.
 	# Use a current read to include votes committed during that wait.
-	counts = _round_vote_counts(task.approval_round_id, manifest, for_update=True)
+	counts = _round_vote_counts(task.approval_round_id, manifest, for_update=True, live_eligibility=live_eligibility)
 	reached = [row for row in counts if row["votes"] >= row["threshold"]]
 	winner = (
 		min(reached, key=lambda row: (int(row["idx"]), row["transition_uuid"]))
@@ -1874,7 +2045,8 @@ def _apply_winning_transition(source, workflow, winner, *, authorize=True):
 	)
 
 	install()
-	frappe.has_permission(source.doctype, doc=source.name, throw=True)
+	if not _has_source_read_permission(source, frappe.session.user):
+		raise frappe.PermissionError(_("No permission to read {0}").format(_(source.doctype)))
 	authority = authorized_finalization(source) if authorize else nullcontext()
 	with exact_transition(source, workflow.name, winner) as execution, authority:
 		result = core_apply_workflow(source, winner["action"])
@@ -1986,10 +2158,9 @@ def _finalize_round(
 			_ensure_finalization_placeholder(source, round_id, winner, actor)
 			try:
 				frappe.flags.in_dinext_workflow_finalization = True
-				frappe.session.user = actor
-				result, submission_queue = _apply_winning_transition(source, workflow, winner)
+				with workflow_source_user(actor):
+					result, submission_queue = _apply_winning_transition(source, workflow, winner)
 			finally:
-				frappe.session.user = previous_user
 				frappe.flags.in_dinext_workflow_finalization = previous_flag
 			if submission_queue:
 				# Completed or carried votes already belong to this round.
@@ -2180,6 +2351,7 @@ def apply_domain_transition(
 	*,
 	reason: str,
 	actor: str | None = None,
+	transition_uuid: str | None = None,
 ) -> object:
 	"""Apply one trusted producer cascade through a real configured transition."""
 	_lock_domain_dependencies(doctype, name)
@@ -2199,6 +2371,7 @@ def apply_domain_transition(
 		if (
 			_value(transition, "state") != state
 			or _value(transition, "next_state") != next_state
+			or (transition_uuid and _value(transition, "custom_transition_uuid") != transition_uuid)
 		):
 			continue
 		actors = _eligible_approvers(source, transition)
@@ -2235,20 +2408,18 @@ def apply_domain_transition(
 	round_id = f"domain-{frappe.generate_hash(length=32)}"
 	winner = _transition_dict(transition)
 	_ensure_finalization_placeholder(source, round_id, winner, actor)
-	previous_user = frappe.session.user
 	previous_flag = getattr(frappe.flags, "in_dinext_workflow_finalization", False)
 	try:
 		frappe.flags.in_dinext_workflow_finalization = True
-		frappe.session.user = actor
 		use_authorized_transition = domain_handler(doctype, "use_authorized_transition")
-		result, queue = _apply_winning_transition(
-			source, workflow, winner,
-			authorize=bool(use_authorized_transition and use_authorized_transition(state_field)),
-		)
+		with workflow_source_user(actor):
+			result, queue = _apply_winning_transition(
+				source, workflow, winner,
+				authorize=bool(use_authorized_transition and use_authorized_transition(state_field)),
+			)
 		if queue or result is None:
 			raise WorkflowDomainRollbackError(_("The source workflow state has changed"))
 	finally:
-		frappe.session.user = previous_user
 		frappe.flags.in_dinext_workflow_finalization = previous_flag
 		frappe.db.delete(
 			"Workflow Action",

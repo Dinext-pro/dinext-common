@@ -125,7 +125,12 @@ def _presentation(workflow) -> WorkflowPresentation:
 
 def workflow_catalog(doctype: str) -> list[BaseDocument]:
 	"""Supply Desk only presentation data, including styles of historical states."""
+	from dinext_common.workflow_approval.lifecycle import is_engine_enabled
+
 	workflows = service.workflow_records(doctype)
+	if not is_engine_enabled():
+		# The native client chooses the first Workflow in the catalog.
+		workflows = [workflow for workflow in workflows if int(_value(workflow, "is_active") or 0)]
 	definitions = [(workflow, _presentation(workflow)) for workflow in workflows]
 	states = {row["state"] for _, definition in definitions for row in definition["states"] if row["state"]}
 	styles = {

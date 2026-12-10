@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 import importlib
 import sys
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from functools import wraps
 from threading import RLock
@@ -269,6 +269,18 @@ def _workflow(doctype):
 	return _originals["get_workflow"](doctype)
 
 
+def _native_transition_options(doc, transitions, *, for_update=False):
+	from dinext_common.workflow_approval.lifecycle import is_engine_enabled
+
+	if not transitions or is_engine_enabled():
+		return transitions
+	from dinext_common.workflow_approval.engine import domain_handler
+
+	filter_transitions = domain_handler(doc.doctype, "filter_native_transitions_for_update") if for_update else None
+	filter_transitions = filter_transitions or domain_handler(doc.doctype, "filter_native_transitions")
+	return filter_transitions(doc, transitions) if filter_transitions else transitions
+
+
 def _wrap_transitions(original):
 	@wraps(original)
 	def transitions(doc, workflow=None, raise_exception=False):
@@ -292,7 +304,7 @@ def _wrap_transitions(original):
 				workflow = workflow or _workflow(doc.doctype)
 				if doc.get(workflow.workflow_state_field) == execution.state:
 					workflow = _scoped_workflow(workflow, execution)
-			return original(doc, workflow, raise_exception)
+			return _native_transition_options(doc, original(doc, workflow, raise_exception))
 
 	return transitions
 
@@ -344,6 +356,13 @@ def _wrap_apply(original):
 				# Native imported aliases must accept one personal vote, including quorum/comment checks.
 				api.apply_workflow(doc, action)
 				return frappe.get_doc(doc.doctype, doc.name)
+			from dinext_common.workflow_approval.engine import (
+				_atomic_workflow_attempt,
+				_lock_domain_dependencies,
+				_transition_dict,
+			)
+
+			_lock_domain_dependencies(doc.doctype, doc.name)
 			service = _service()
 			service.ensure_context(doc, persist_state=True)
 			context = service.workflow_context(doc)
@@ -352,17 +371,23 @@ def _wrap_apply(original):
 			from frappe.model.workflow import has_approval_access
 
 			# Check the same accepted native action before pinning, including self-approval.
-			transitions = _originals["get_transitions"](doc, context[1])
+			native_transitions = _originals["get_transitions"](doc, context[1])
+			transitions = _native_transition_options(doc, native_transitions, for_update=True)
 			transition = next((row for row in reversed(transitions) if row.action == action), None)
+			if not transition and any(row.action == action for row in native_transitions):
+				raise frappe.PermissionError(frappe._("The requested Workflow transition is not permitted"))
 			if not transition or not has_approval_access(frappe.session.user, doc, transition):
 				return original(doc, action)
 			process_id = service.get_context(doc).get("process_id")
-			from dinext_common.workflow_approval.engine import _atomic_workflow_attempt
+			execution = (
+				exact_transition(doc, context[0], _transition_dict(transition))
+				if _value(transition, "custom_transition_uuid") else nullcontext()
+			)
 
 			with _atomic_workflow_attempt(rollback_on=(Exception,)):
 				service.start_cascade(doc, manual=True)
 				service.pin_process(doc, process_id=process_id)
-				with _native_action(doc):
+				with _native_action(doc), execution:
 					result = original(doc, action)
 				if result is not None:
 					_complete_native_transition(result, context[0], process_id)

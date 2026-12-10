@@ -18,6 +18,7 @@ from redis.exceptions import ConnectionError as RedisConnectionError, TimeoutErr
 from werkzeug.wrappers import Response
 
 from dinext_common.workflow_approval import acting, engine, localization
+from dinext_common.workflow_approval.permissions import WorkflowReadBlocked, workflow_source_user
 
 COMMAND_TTL_SECONDS = 15 * 60
 COMMAND_CACHE_ERRORS = (RedisConnectionError, RedisTimeoutError)
@@ -110,12 +111,11 @@ def _open_action(task_name: str, delivery_key: str | None = None, *, locked_task
 def _actor_can_read_task(task: object, user: str) -> bool:
 	if not frappe.db.get_value("User", user, "enabled"):
 		return False
-	previous_user = frappe.session.user
 	try:
-		frappe.session.user = user
-		return bool(task.has_permission("read", user=user))
-	finally:
-		frappe.session.user = previous_user
+		with workflow_source_user(user):
+			return bool(task.has_permission("read", user=user))
+	except WorkflowReadBlocked:
+		return False
 
 
 def _ensure_delivery_action(task_name: str) -> object:
@@ -419,48 +419,44 @@ def confirm_action(
 	failure = _read_round_failure(task.failure_metadata)
 	retry_from = failure.get("submission_queue") if failure and failure.get("task_name") == task.name else ""
 	attempt = hashlib.sha256(f"{command_token}:{retry_from}".encode()).hexdigest()
-	previous_user = frappe.session.user
-	performer = acting.Performer(None, user) if previous_user == "Guest" else acting.current()
-	try:
-		frappe.session.user = user
-		with acting.use(performer):
-			result = engine.cast_vote(
-				task_name,
-				transition_uuid=transition_uuid,
-				comment=comment,
-				completion_source="Signed Link",
-				request_id=f"signed:{attempt}",
-				expected_creation=command.get("creation"),
-				expected_modified=command.get("modified"),
-				expected_transition_hash=command.get("transition_hash"),
-				expected_delivery_key=delivery_key,
+	performer = acting.Performer(None, user) if frappe.session.user == "Guest" else acting.current()
+	with workflow_source_user(user):
+		try:
+			with acting.use(performer):
+				result = engine.cast_vote(
+					task_name,
+					transition_uuid=transition_uuid,
+					comment=comment,
+					completion_source="Signed Link",
+					request_id=f"signed:{attempt}",
+					expected_creation=command.get("creation"),
+					expected_modified=command.get("modified"),
+					expected_transition_hash=command.get("transition_hash"),
+					expected_delivery_key=delivery_key,
+				)
+			if result.get("pending_submission"):
+				frappe.respond_as_web_page(
+					_("Workflow action queued"),
+					_("The vote will be recorded when background submission completes."),
+					http_status_code=202,
+				)
+				return
+			# The request ID keeps retries idempotent until Redis cleanup.
+			frappe.db.after_commit.add(lambda: _clear_committed_command(command_token))
+			return_success_page(
+				frappe.get_doc(result["reference_doctype"], result["reference_name"])
 			)
-		if result.get("pending_submission"):
+		except (engine.ExpiredWorkflowActionError, frappe.DoesNotExistError, frappe.PermissionError, WorkflowReadBlocked):
+			_show_expired_link()
+		except (engine.NoEligibleApproversError, engine.WorkflowDomainRollbackError, engine.WorkflowSourceChangedError) as error:
+			if isinstance(error, engine.WorkflowSourceChangedError):
+				frappe.db.rollback()
 			frappe.respond_as_web_page(
-				_("Workflow action queued"),
-				_("The vote will be recorded when background submission completes."),
-				http_status_code=202,
+				_("Workflow action was not applied"),
+				frappe.utils.escape_html(str(error)),
+				http_status_code=409,
+				indicator_color="red",
 			)
-			return
-		# Invalid input/rollback leaves the command usable; the engine request ID
-		# makes a retry after commit idempotent even if Redis cleanup is delayed.
-		frappe.db.after_commit.add(lambda: _clear_committed_command(command_token))
-		return_success_page(
-			frappe.get_doc(result["reference_doctype"], result["reference_name"])
-		)
-	except (engine.ExpiredWorkflowActionError, frappe.DoesNotExistError, frappe.PermissionError):
-		_show_expired_link()
-	except (engine.NoEligibleApproversError, engine.WorkflowDomainRollbackError, engine.WorkflowSourceChangedError) as error:
-		if isinstance(error, engine.WorkflowSourceChangedError):
-			frappe.db.rollback()
-		frappe.respond_as_web_page(
-			_("Workflow action was not applied"),
-			frappe.utils.escape_html(str(error)),
-			http_status_code=409,
-			indicator_color="red",
-		)
-	finally:
-		frappe.session.user = previous_user
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])

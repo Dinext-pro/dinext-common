@@ -51,6 +51,11 @@ function checkColor(label, style) {
 		});
 }
 
+function loginStyleReviewer() {
+	const { user, password } = Cypress.env("style");
+	cy.login(user, password);
+}
+
 function theme(value) {
 	cy.window().then((win) => {
 		win.document.documentElement.dataset.theme = value;
@@ -59,20 +64,14 @@ function theme(value) {
 
 context("Workflow destination styles", { viewportWidth: 1280, viewportHeight: 720 }, () => {
 	before(() => {
-		cy.login();
-		cy.openDesk("/app");
-		cy.call(`${api}.seed_workflow_styles`).then((res) => {
-			Cypress.env("style", res.body.message);
-		});
+		cy.task("workflowStyleSeed", null, { timeout: 310000 }).then((data) => Cypress.env("style", data));
 	});
 	after(() => {
-		cy.login();
-		cy.openDesk("/app");
-		cy.call(`${api}.cleanup_workflow_styles`);
+		cy.task("workflowStyleCleanup", null, { timeout: 310000 });
 	});
 
 	it("Document form actions", () => {
-		cy.login();
+		loginStyleReviewer();
 		cy.visit(formPath());
 		cy.get(".page-container:visible .actions-btn-group > button").click();
 		for (const style of Object.keys(tokens))
@@ -95,7 +94,7 @@ context("Workflow destination styles", { viewportWidth: 1280, viewportHeight: 72
 	});
 
 	it("List View actions", () => {
-		cy.login();
+		loginStyleReviewer();
 		cy.visit("/app/workflow-style-fixture");
 		cy.get(".list-row-checkbox").first().check({ force: true });
 		cy.get(".page-container:visible .actions-btn-group > button").click();
@@ -105,7 +104,7 @@ context("Workflow destination styles", { viewportWidth: 1280, viewportHeight: 72
 	});
 
 	it("keeps standard list actions available while looking up the checked documents", () => {
-		cy.login();
+		loginStyleReviewer();
 		cy.intercept(
 			"POST",
 			"**/api/method/dinext_common.workflow_approval.api.get_common_list_transitions",
@@ -128,7 +127,7 @@ context("Workflow destination styles", { viewportWidth: 1280, viewportHeight: 72
 	});
 
 	it("locks the Workflow form until reload and finishes quietly for one document", () => {
-		cy.login();
+		loginStyleReviewer();
 		let requests = 0;
 		cy.intercept("POST", "**/api/method/frappe.model.workflow.apply_workflow", (request) => {
 			requests += 1;
@@ -157,7 +156,7 @@ context("Workflow destination styles", { viewportWidth: 1280, viewportHeight: 72
 	});
 
 	it("Neutral fallback and action name independence", () => {
-		cy.login();
+		loginStyleReviewer();
 		cy.visit(formPath());
 		cy.get(".page-container:visible .actions-btn-group > button").click();
 		checkColor("Style neutral", "");
@@ -175,7 +174,7 @@ context("Workflow destination styles", { viewportWidth: 1280, viewportHeight: 72
 	});
 
 	it("Runtime theme switch", () => {
-		cy.login();
+		loginStyleReviewer();
 		cy.visit(formPath());
 		cy.get(".page-container:visible .actions-btn-group > button").click();
 		theme("light");

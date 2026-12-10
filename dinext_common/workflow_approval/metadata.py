@@ -10,6 +10,7 @@ import frappe
 from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
+from dinext_common.workflow_approval.candidates import APPROVER_SOURCES, validate_approver_source
 from dinext_common.workflow_approval.policy import normalize_policy, policy_from_legacy_flag
 
 EMAIL_ENABLED_CONDITION = "eval:doc.send_email_alert"
@@ -71,10 +72,39 @@ def get_workflow_approval_custom_fields() -> dict[str, list[dict[str, Any]]]:
 				"non_negative": 1,
 			},
 			{
+				"depends_on": "eval:doc.custom_parallel_approval_policy=='Minimum'",
+				"fieldname": "custom_minimum_policy",
+				"fieldtype": "Select",
+				"insert_after": "custom_minimum_approvals",
+				"label": "When Too Few Approvers Are Available",
+				"options": "\nStrict\nUse Available Approvers",
+				"description": "Strict keeps the configured minimum. An empty setting on an existing transition uses available approvers.",
+			},
+			{
+				"default": "Role", "fieldname": "custom_approver_source", "fieldtype": "Select",
+				"insert_after": "custom_minimum_policy", "label": "Approval Candidate Source",
+				"options": "\n".join(APPROVER_SOURCES),
+			},
+			{
+				"depends_on": "eval:['User Field', 'Child Table'].includes(doc.custom_approver_source)",
+				"fieldname": "custom_approver_field", "fieldtype": "Select",
+				"insert_after": "custom_approver_source", "label": "Approver User Field",
+			},
+			{
+				"depends_on": "eval:doc.custom_approver_source=='User Group'",
+				"fieldname": "custom_approver_group", "fieldtype": "Link", "options": "User Group",
+				"insert_after": "custom_approver_field", "label": "Approver User Group",
+			},
+			{
+				"depends_on": "eval:doc.custom_approver_source=='Registered Source'",
+				"fieldname": "custom_approver_provider", "fieldtype": "Select",
+				"insert_after": "custom_approver_group", "label": "Registered Approval Source",
+			},
+			{
 				"default": "0",
 				"fieldname": "custom_comment_is_required",
 				"fieldtype": "Check",
-				"insert_after": "custom_minimum_approvals",
+				"insert_after": "custom_approver_provider",
 				"label": "Comment Is Required",
 			},
 			{
@@ -101,6 +131,11 @@ def get_workflow_approval_custom_fields() -> dict[str, list[dict[str, Any]]]:
 			},
 		],
 		"Workflow": [
+			{
+				"default": "0", "fieldname": "custom_recheck_approver_eligibility", "fieldtype": "Check",
+				"insert_after": "custom_approval_monitor_roles", "label": "Recheck Eligibility Before Voting",
+				"description": "The assigned user's current role, condition and source must still qualify when they vote.",
+			},
 			{
 				"fieldname": "custom_approval_fingerprint_section",
 				"fieldtype": "Section Break",
@@ -277,6 +312,17 @@ def ensure_workflow_fingerprint_fields() -> None:
 		}
 	]
 	create_custom_fields({"Workflow": fields}, ignore_validate=True, update=True)
+
+
+def ensure_workflow_candidate_fields() -> None:
+	"""Install the new settings in time for fixture import without rewriting configured rows."""
+	fields = get_workflow_approval_custom_fields()
+	transition_fields = {"custom_minimum_policy", "custom_approver_source", "custom_approver_field",
+		"custom_approver_group", "custom_approver_provider"}
+	create_custom_fields({
+		"Workflow": [row for row in fields["Workflow"] if row["fieldname"] == "custom_recheck_approver_eligibility"],
+		"Workflow Transition": [row for row in fields["Workflow Transition"] if row["fieldname"] in transition_fields],
+	}, ignore_validate=True, update=True)
 
 
 def ensure_workflow_approval_custom_fields() -> None:
@@ -584,10 +630,31 @@ def _roles(rows: Iterable[object]) -> list[str]:
 	]
 
 
+def preserve_fixture_candidate_settings(doc, method=None):
+	"""Retain saved candidate and quorum rules for the same transition UUID."""
+	if not frappe.flags.in_fixtures or not frappe.db.exists("Workflow", doc.name):
+		return
+	existing = frappe.get_doc("Workflow", doc.name)
+	doc.custom_recheck_approver_eligibility = existing.get("custom_recheck_approver_eligibility")
+	by_uuid = {row.custom_transition_uuid: row for row in existing.transitions if row.custom_transition_uuid}
+	for row in doc.transitions:
+		if original := by_uuid.get(row.custom_transition_uuid):
+			for field in (
+				"custom_minimum_policy", "custom_approver_source", "custom_approver_field",
+				"custom_approver_group", "custom_approver_provider",
+			):
+				row.set(field, original.get(field))
+
+
 def validate_workflow_configuration(workflow: object) -> None:
 	"""Validate and normalize parallel transition and notification settings."""
 	uuids: set[str] = set()
+	previous = workflow.get_doc_before_save() if hasattr(workflow, "get_doc_before_save") else None
+	if previous is None and getattr(workflow, "flags", None) and frappe.flags.in_fixtures:
+		previous = workflow.flags.get("workflow_before_fixture_import")
+	saved_uuids = {row.custom_transition_uuid for row in getattr(previous, "transitions", ())}
 	for transition in getattr(workflow, "transitions", []) or []:
+		new_transition = getattr(transition, "is_new", lambda: not getattr(transition, "custom_transition_uuid", None))()
 		raw_policy = getattr(transition, "custom_parallel_approval_policy", None)
 		if raw_policy is None or str(raw_policy).strip() == "":
 			policy = policy_from_legacy_flag(
@@ -613,6 +680,13 @@ def validate_workflow_configuration(workflow: object) -> None:
 			if minimum <= 0:
 				raise ValueError("Minimum approvals must be a positive integer")
 			setattr(transition, "custom_minimum_approvals", minimum)
+			minimum_policy = getattr(transition, "custom_minimum_policy", None)
+			if minimum_policy and minimum_policy not in {"Strict", "Use Available Approvers"}:
+				raise ValueError("Select a valid minimum quorum policy")
+			if not minimum_policy and new_transition and transition_uuid not in saved_uuids:
+				transition.custom_minimum_policy = "Strict"
+		if getattr(transition, "custom_approver_source", None) not in (None, "", "Role"):
+			validate_approver_source(workflow.document_type, transition)
 
 	monitor_roles = _roles(getattr(workflow, "custom_approval_monitor_roles", []) or [])
 	if any(not role for role in monitor_roles) or len(monitor_roles) != len(set(monitor_roles)):
@@ -620,9 +694,6 @@ def validate_workflow_configuration(workflow: object) -> None:
 
 	from dinext_common.workflow_approval.email_settings import prepare_email_profiles
 
-	previous = workflow.get_doc_before_save() if hasattr(workflow, "get_doc_before_save") else None
-	if previous is None and getattr(workflow, "flags", None) and frappe.flags.in_fixtures:
-		previous = workflow.flags.get("workflow_before_fixture_import")
 	prepare_email_profiles(workflow, previous, now=frappe.utils.now_datetime)
 	from dinext_common.workflow_approval.deadlines.metadata import prepare_settings
 	prepare_settings(workflow, previous=previous)

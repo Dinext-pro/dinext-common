@@ -68,8 +68,10 @@ def _permission_as(user: str, doctype: str, ptype: str, doc: str | None = None) 
 
 
 def _assert_flag() -> None:
-	if not frappe.conf.get("enable_parallel_workflow_approval"):
-		frappe.throw("enable_parallel_workflow_approval must be 1")
+	from dinext_common.workflow_approval.lifecycle import is_engine_enabled
+
+	if not is_engine_enabled():
+		frappe.throw("The parallel workflow approval engine must be enabled")
 
 
 def _cache_get(key: str):
@@ -830,9 +832,12 @@ def cleanup_workflow_action_desk() -> dict:
 	frappe.cache.delete_value("doctype_permission_map")
 	for perm in frappe.get_all("Custom DocPerm", filters={"role": WA_ROLE}, pluck="name"):
 		frappe.delete_doc("Custom DocPerm", perm, force=True, ignore_permissions=True)
+	from frappe.sessions import clear_sessions
+
 	for email in WA_USERS:
 		if not frappe.db.exists("User", email):
 			continue
+		clear_sessions(user=email, force=True)
 		frappe.db.delete("Has Role", {"parent": email, "parenttype": "User"})
 		try:
 			frappe.delete_doc("User", email, force=True, ignore_permissions=True)
@@ -920,8 +925,8 @@ def seed_workflow_action_desk() -> dict:
 	).insert(ignore_permissions=True)
 	if not _permission_as(WA_APPROVER, "Workflow Action", "read", open_action.name):
 		frappe.throw("Approver cannot read the linked Workflow Action")
-	if not _permission_as(WA_APPROVER, "Workflow Action", "read", blank_action.name):
-		frappe.throw("Approver cannot read the Workflow Action without a source")
+	if _permission_as(WA_APPROVER, "Workflow Action", "read", blank_action.name):
+		frappe.throw("Approver can read the linked Workflow Action without a source")
 	if not _permission_as(WA_APPROVER, "Issue", "read", issue.name):
 		frappe.throw("Approver cannot read the source Issue")
 	frappe.clear_cache()

@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import defaultdict
+from contextlib import contextmanager
 from typing import Any, TypedDict
 
 import frappe
@@ -21,6 +22,7 @@ from dinext_common.workflow_approval.scenarios.read import load_documents
 CONTEXT = "Workflow Document Context"
 PROCESS = "Workflow Process"
 ACTIVE = ("Prepared", "Running")
+_MIGRATION_SOURCE = "dinext_workflow_migration_source"
 SERVICE_DOCTYPES = {
 	CONTEXT,
 	PROCESS,
@@ -69,7 +71,9 @@ def is_ready() -> bool:
 	try:
 		if not getattr(frappe.local, "site", None) or not getattr(frappe.local, "db", None):
 			return False
-		if getattr(frappe.flags, "in_migrate", False) or getattr(frappe.flags, "in_install", False):
+		if getattr(frappe.flags, "in_install", False):
+			return False
+		if getattr(frappe.flags, "in_migrate", False) and not getattr(frappe.local, _MIGRATION_SOURCE, None):
 			return False
 		if "dinext_common" not in frappe.get_installed_apps():
 			return False
@@ -91,7 +95,8 @@ def is_ready() -> bool:
 
 
 def supports_doctype(doctype: str) -> bool:
-	if not doctype or doctype in SERVICE_DOCTYPES or not is_ready():
+	scope = getattr(frappe.local, _MIGRATION_SOURCE, None)
+	if not doctype or doctype in SERVICE_DOCTYPES or (scope and scope[0] != doctype) or not is_ready():
 		return False
 	return bool(frappe.db.exists("Workflow", {"document_type": doctype}))
 
@@ -100,6 +105,22 @@ def source_key(doc: Any) -> str:
 	created = doc.get("creation")
 	identity = [doc.get("doctype"), doc.get("name"), str(get_datetime(created)) if created else ""]
 	return hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
+
+
+@contextmanager
+def migration_source_scope(doc: Any):
+	"""Allow a patch to prepare one stored source without enabling migration hooks."""
+	previous = getattr(frappe.local, _MIGRATION_SOURCE, None)
+	setattr(frappe.local, _MIGRATION_SOURCE, (doc.doctype, source_key(doc)))
+	try:
+		yield
+	finally:
+		setattr(frappe.local, _MIGRATION_SOURCE, previous)
+
+
+def _is_selected_migration_source(doc: Any) -> bool:
+	scope = getattr(frappe.local, _MIGRATION_SOURCE, None)
+	return not scope or scope == (doc.get("doctype"), source_key(doc))
 
 
 def _definitions(doctype: str) -> list[Any]:
@@ -223,7 +244,7 @@ def _selected(doc: Any) -> tuple[Any | None, Any | None]:
 
 
 def get_context(doc: Any) -> WorkflowContext:
-	if not is_ready() or doc.get("doctype") in SERVICE_DOCTYPES:
+	if not is_ready() or doc.get("doctype") in SERVICE_DOCTYPES or not _is_selected_migration_source(doc):
 		return _context_values(doc)
 	return _context_values(doc, *_selected(doc))
 
@@ -342,7 +363,7 @@ def read_contexts(
 	return True, result
 
 def workflow_context(doc: Any) -> tuple[str, Any, str, str] | None:
-	if not is_ready() or doc.get("doctype") in SERVICE_DOCTYPES:
+	if not is_ready() or doc.get("doctype") in SERVICE_DOCTYPES or not _is_selected_migration_source(doc):
 		return None
 	workflow, _process = _selected(doc)
 	if not workflow:
@@ -420,14 +441,37 @@ def _keeps_terminal_state(doc, workflow, context) -> bool:
 	return frappe.db.get_value(doc.doctype, doc.name, state_field, for_update=True) == state
 
 
-def ensure_context(doc: Any, *, persist_state: bool = False, strict: bool = True) -> WorkflowContext:
+def _saved_unconditional_state(doc, workflow, context):
+	from dinext_common.workflow_approval.lifecycle import is_engine_enabled
+
+	if doc.is_new() or str(workflow.get("custom_activation_condition") or "").strip():
+		return None
+	if context.last_process and (
+		is_engine_enabled()
+		or frappe.db.get_value(PROCESS, context.last_process, "workflow", for_update=True) != workflow.name
+	):
+		return None
+	# Resume a stored state on the first encounter with a legacy source or in native mode.
+	return _stored_workflow_state(doc, workflow)
+
+
+def _stored_workflow_state(doc, workflow):
+	state = frappe.db.get_value(doc.doctype, doc.name, workflow.workflow_state_field, for_update=True)
+	return next((row for row in workflow.states if row.state == state), None)
+
+def ensure_context(
+	doc: Any, *, persist_state: bool = False, strict: bool = True, preserve_stored_state: bool = False,
+) -> WorkflowContext:
 	"""Prepare a candidate under the source lock; preserve every Running process.
 
 	Called before source validation with incoming values, and after terminal work
 	with persist_state=True. Completion uses strict=False so the previous action is
 	not rolled back by an incompatible next definition.
 	"""
-	if not supports_doctype(doc.get("doctype")) or not doc.get("name") or not doc.get("creation"):
+	if (
+		not supports_doctype(doc.get("doctype")) or not doc.get("name")
+		or not doc.get("creation") or not _is_selected_migration_source(doc)
+	):
 		return get_context(doc)
 	_lock_source(doc)
 	context = _ensure_row(doc)
@@ -443,14 +487,25 @@ def ensure_context(doc: Any, *, persist_state: bool = False, strict: bool = True
 		return get_context(doc)
 	try:
 		workflow = select_workflow(doc)
-		if workflow and not process and _keeps_terminal_state(doc, workflow, context):
+		saved_state = None
+		if workflow and (not process or process.workflow != workflow.name):
+			if preserve_stored_state:
+				saved_state = _stored_workflow_state(doc, workflow)
+				if not saved_state or int(saved_state.get("doc_status") or 0) != int(doc.get("docstatus") or 0):
+					return get_context(doc)
+			elif not process:
+				saved_state = _saved_unconditional_state(doc, workflow, context)
+		if workflow and not process and (
+			(saved_state and is_terminal(workflow, saved_state.state))
+			or _keeps_terminal_state(doc, workflow, context)
+		):
 			if context.routing_error:
 				frappe.db.set_value(
 					CONTEXT, context.name, {"routing_error": None, "error_workflow": None}, update_modified=False
 				)
 			return _context_values(doc, workflow)
 		state = (
-			initial_state(workflow, doc)
+			saved_state or initial_state(workflow, doc)
 			if workflow and (not process or process.workflow != workflow.name)
 			else None
 		)
@@ -502,6 +557,8 @@ def ensure_context(doc: Any, *, persist_state: bool = False, strict: bool = True
 		{"active_process": process.name, "last_process": process.name},
 		update_modified=False,
 	)
+	if saved_state:
+		return get_context(doc)
 	updates = {workflow.workflow_state_field: state.state}
 	if state.get("update_field"):
 		updates[state.update_field] = state.update_value
@@ -510,6 +567,7 @@ def ensure_context(doc: Any, *, persist_state: bool = False, strict: bool = True
 	doc.flags.workflow_scenario_prepared_workflow = workflow.name
 	if persist_state and not doc.is_new():
 		frappe.db.set_value(doc.doctype, doc.name, updates, update_modified=False)
+		_record_cascade_state(context.name, state.state)
 	return get_context(doc)
 
 
@@ -599,6 +657,7 @@ def finish_transition(doc: Any, workflow_name: str | None = None, process_id: st
 		{"current_state": state, "entered_states": json.dumps(entered, ensure_ascii=False)},
 		update_modified=False,
 	)
+	_record_cascade_state(process.source_key, state)
 	if not is_terminal(workflow, state):
 		return False
 	frappe.db.set_value(
@@ -640,7 +699,17 @@ def start_cascade(doc: Any, *, manual: bool = False) -> dict[str, Any]:
 	cascade_id, count = _cascade(doc)
 	if manual or not cascade_id:
 		cascade_id, count = frappe.generate_hash(length=32), 0
-	entry = {"site": frappe.local.site, "source_key": source_key(doc), "id": cascade_id, "count": count}
+	prior = getattr(frappe.local, "workflow_scenario_cascade", None)
+	key = source_key(doc)
+	entered = set()
+	if not manual and prior and (
+		prior.get("site"), prior.get("source_key"), prior.get("id"),
+	) == (frappe.local.site, key, cascade_id):
+		entered = prior.get("entered_states", set())
+	entry = {
+		"site": frappe.local.site, "source_key": key, "id": cascade_id, "count": count,
+		"doctype": doc.doctype, "name": doc.name, "entered_states": entered,
+	}
 	frappe.local.workflow_scenario_cascade = entry
 	process = active_process(doc)
 	if process:
@@ -649,6 +718,20 @@ def start_cascade(doc: Any, *, manual: bool = False) -> dict[str, Any]:
 			values["automatic_visited_states"] = "[]"
 		frappe.db.set_value(PROCESS, process.name, values, update_modified=False)
 	return entry
+
+
+def _record_cascade_state(key: str, state: str) -> None:
+	entry = getattr(frappe.local, "workflow_scenario_cascade", None)
+	if state and entry and (entry.get("site"), entry.get("source_key")) == (frappe.local.site, key):
+		entry["entered_states"].add(state)
+
+
+def cascade_entered_states(doctype: str, name: str) -> set[str]:
+	"""Return successful entries from the current request's cascade for this source."""
+	entry = getattr(frappe.local, "workflow_scenario_cascade", None)
+	if entry and (entry.get("site"), entry.get("doctype"), entry.get("name")) == (frappe.local.site, doctype, name):
+		return set(entry.get("entered_states", ()))
+	return set()
 
 
 def automation_budget_available(doc: Any, limit: int = 20, *, state_key: str | None = None) -> bool:
@@ -684,7 +767,6 @@ def consume_automatic_transition(doc: Any, *, state_key: str | None = None) -> N
 
 def adopt_legacy_source(source: Any, tasks: list[dict[str, Any]]) -> str | None:
 	"""Migration only: link historical rounds without replaying any operation."""
-	from collections import defaultdict
 
 	if not tasks:
 		return None

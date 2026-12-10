@@ -35,12 +35,12 @@
 		if (envelope?.managed === false) { contexts.delete(doc); return; }
 		if (doc && envelope && Object.hasOwn(envelope, "context")) contexts.set(doc, envelope);
 	};
-	const loadBatches = async (method, doctype, names, call = options => frappe.call(options)) => {
+	const loadBatches = async (method, doctype, names) => {
 		const unique = [...new Set(names)];
 		const batches = [];
 		for (let start = 0; start < unique.length; start += 500) {
 			batches.push((async () => {
-				const response = await call({
+				const response = await frappe.call({
 					method, args: { doctype, names: unique.slice(start, start + 500) }, silent: true, freeze: false,
 				});
 				return response.message || {};
@@ -48,8 +48,8 @@
 		}
 		return Object.assign({}, ...await Promise.all(batches));
 	};
-	const loadContexts = (...args) => loadBatches(
-		"dinext_common.workflow_approval.scenarios.api.get_workflow_contexts", ...args);
+	const loadContexts = (doctype, names) => loadBatches(
+		"dinext_common.workflow_approval.scenarios.api.get_workflow_contexts", doctype, names);
 	const updateForm = (frm, doc) => {
 		const context = contextFor(doc);
 		if (context === undefined) return;
@@ -81,6 +81,8 @@
 		getWorkflowState: stateFor,
 		storeWorkflowContext: store,
 		loadWorkflowContexts: (doctype, names) => enabled() ? loadContexts(doctype, names) : Promise.resolve({}),
+		loadWorkflowSourceTransitions: (doctype, names) => enabled() ? loadBatches(
+			"dinext_common.workflow_approval.api.get_my_source_transitions", doctype, names) : Promise.resolve({}),
 		paintWorkflowRoutingError: paintRoutingError,
 		async withWorkflowTargets(transition, operation) {
 			const previous = activeTransition;
@@ -194,10 +196,12 @@
 		if (States && !States.__dinext_scenarios) {
 			const refresh = States.prototype.refresh;
 			States.prototype.refresh = function (...args) {
-				updateForm(this.frm, this.frm.doc);
-				paintRoutingError(this.frm);
-				if (contextFor(this.frm.doc) !== undefined && !contextFor(this.frm.doc)?.workflow) return;
-				return refresh.apply(this, args);
+				const { frm } = this;
+				const context = contextFor(frm.doc);
+				if (context === undefined) return refresh.apply(this, args);
+				updateForm(frm, frm.doc);
+				paintRoutingError(frm);
+				if (context?.workflow) return refresh.apply(this, args);
 			};
 			const getState = States.prototype.get_state;
 			States.prototype.get_state = function (...args) {
@@ -208,7 +212,7 @@
 			States.prototype.set_default_state = function (...args) {
 				// Persisted state belongs to the server-side process, including repeated instances.
 				if (contextFor(this.frm.doc) !== undefined) return;
-				if (enabled() && this.frm.doc.__islocal) return;
+				if (enabled() && this.frm.doc.__islocal && frappe.model.has_workflow(this.frm.doctype)) return;
 				return defaultState.apply(this, args);
 			};
 			const help = States.prototype.setup_help;
@@ -280,6 +284,7 @@
 		const refresh = ListView.prototype.refresh;
 		if (refresh) ListView.prototype.refresh = function (...args) {
 			const result = refresh.apply(this, args);
+			if (!enabled() || !frappe.model.has_workflow(this.doctype)) return result;
 			return Promise.resolve(result).then(async value => {
 				await this._dinext_context_render_promise;
 				await this._dinext_workflow_render_promise;
@@ -327,19 +332,6 @@
 			return promise;
 		};
 		ListView.__dinext_scenarios = true;
-	};
-	const batchSourceTransitions = () => {
-		if (!frappe.call || frappe.call.__dinext_source_transition_batches) return;
-		const original = frappe.call;
-		frappe.call = function (options, ...args) {
-			if (enabled() && options?.method === "dinext_common.workflow_approval.api.get_my_source_transitions" &&
-				Array.isArray(options.args?.names) && options.args.names.length > 500) {
-				return loadBatches(options.method, options.args.doctype, options.args.names,
-					options => original.call(this, options)).then(message => ({ message }));
-			}
-			return original.call(this, options, ...args);
-		};
-		frappe.call.__dinext_source_transition_batches = true;
 	};
 	const patchWorkflowCatalogSync = () => {
 		const syncMeta = frappe.meta?.sync;
@@ -419,7 +411,6 @@
 		patchForms();
 		patchIndicators();
 		patchLists();
-		batchSourceTransitions();
 	};
 	install();
 	frappe.router?.on("change", install);

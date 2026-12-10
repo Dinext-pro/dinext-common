@@ -59,6 +59,11 @@ QUEUE_FIELDS = [
 
 HISTORY_FIELDS = [*QUEUE_FIELDS, "performed_by", "performed_as"]
 
+LIVE_TASK_TARGET_FIELDS = [
+	"name", "reference_doctype", "reference_name", "workflow", "workflow_process",
+	"workflow_state", "approver", "status", "round_status", "approval_round_id",
+]
+
 TASK_ACCESS_FIELDS = (
 	"name",
 	"workflow_process",
@@ -325,7 +330,7 @@ def apply_workflow(
 	task_name: str | None = None,
 	expected_transition_hash: str | None = None,
 ) -> engine.VoteResult:
-	"""Replace direct Frappe apply_workflow with one task vote."""
+	"""Apply a personal vote or a producer-managed Workflow transition."""
 	from dinext_common.workflow_approval.lifecycle import is_engine_enabled
 
 	if not is_engine_enabled():
@@ -341,7 +346,18 @@ def apply_workflow(
 	doctype, name = _source_identity(doc)
 	if not doctype or not name:
 		raise frappe.ValidationError(_("A persisted source document is required"))
+	expected_modified = str(doc.get("modified") or "") if hasattr(doc, "get") else None
 	with _round_error_response():
+		if transition_uuid and not task_name:
+			management_action = engine.domain_handler(doctype, "apply_management_transition")
+			if management_action:
+				result = management_action(
+					name, action, transition_uuid=transition_uuid, comment=comment, request_id=request_id,
+					workflow=workflow, process_id=process_id, expected_modified=expected_modified,
+					expected_transition_hash=expected_transition_hash,
+				)
+				if result is not None:
+					return result
 		return _vote_source_action(
 			doctype,
 			name,
@@ -350,7 +366,7 @@ def apply_workflow(
 			comment=comment,
 			request_id=request_id,
 			workflow=workflow, process_id=process_id, task_name=task_name,
-			expected_modified=str(doc.get("modified") or "") if hasattr(doc, "get") else None,
+			expected_modified=expected_modified,
 			expected_transition_hash=expected_transition_hash,
 		)
 
@@ -890,6 +906,21 @@ def _queue_transition_targets(task, transitions):
 	]
 
 
+def _filter_live_task_options(tasks, options):
+	for task in tasks:
+		if task.get("status") != "Working" or task.get("round_status") != "Open" or not options.get(task.name):
+			continue
+		eligible = engine.eligible_task_transition_uuids(task)
+		management_check = engine.domain_handler(task.get("reference_doctype"), "is_management_transition")
+		if eligible is not None or management_check:
+			options[task.name] = [
+				row for row in options[task.name]
+				if (eligible is None or row["transition_uuid"] in eligible)
+				and (not management_check or not management_check(task.workflow, {"custom_transition_uuid": row["transition_uuid"]}))
+			]
+	return options
+
+
 def _filtered_tasks(filters, *, limit=None, offset=0, include_transitions=False, predicate=None, fields=QUEUE_FIELDS):
 	rows = _select_task_rows(
 		filters, fields=fields, order_by=PERSONAL_TASK_ORDER,
@@ -899,7 +930,7 @@ def _filtered_tasks(filters, *, limit=None, offset=0, include_transitions=False,
 		return [frappe._dict({field: row.get(field) for field in fields}) for row in rows]
 	if not rows:
 		return []
-	transitions = _available_task_transitions([row["name"] for row in rows])
+	transitions = _filter_live_task_options(rows, _available_task_transitions([row["name"] for row in rows]))
 	return [
 		frappe._dict(
 			{field: row.get(field) for field in QUEUE_FIELDS},
@@ -964,8 +995,8 @@ def get_my_source_transitions(doctype: str, names: str | list[str]) -> dict[str,
 	rows = _select_task_rows({"reference_doctype": doctype, "reference_name": ("in", docnames),
 		"approver": frappe.session.user, "status": "Working", "round_status": "Open",
 		"source_deleted_at": ("is", "not set")},
-		fields=["name", "reference_name", "workflow", "workflow_process"], order_by="name asc", limit=None)
-	transitions = _available_task_transitions([row.name for row in rows])
+		fields=LIVE_TASK_TARGET_FIELDS, order_by="name asc", limit=None)
+	transitions = _filter_live_task_options(rows, _available_task_transitions([row.name for row in rows]))
 	groups = defaultdict(list)
 	for row in rows:
 		groups[row.reference_name].append(row)
@@ -1176,6 +1207,7 @@ def _active_round_rows(reference_doctype: str, reference_names: list[str]) -> li
 			"round_status": ("in", ("Open", "Stalled", "Conflicted")),
 		},
 		fields=[
+			"name",
 			"approval_round_id",
 			"round_status",
 			"approver",
@@ -1282,7 +1314,21 @@ def get_form_approval_banner(doctype: str, name: str) -> dict[str, Any]:
 	pending = get_required_state_pending_tasks(reference_doctype, reference_names)
 	result = _banner_from_rows(rows, rounds=rounds, pending=pending)
 	if reference_doctype == doctype and reference_names == [name]:
-		if errors := _queued_round_errors(source, rows):
+		errors = _queued_round_errors(source, rows)
+		context = engine._workflow_context(source) if rows else None
+		if context:
+			from dinext_common.workflow_approval.scenarios import service
+
+			process_id = service.get_context(source)["process_id"] if service.is_ready() else None
+			current_row = next((row for row in rows if row.round_status == "Open"
+				and row.workflow_process == process_id and row.source_created_at
+				and get_datetime(row.source_created_at) == get_datetime(source.creation)), None)
+			if current_row:
+				task = frappe.get_doc("Workflow Task", current_row.name)
+				if task.workflow == context[0] and task.workflow_state == context[3]:
+					if error := engine.round_quorum_error(source, task, context[1]):
+						errors.append(error)
+		if errors:
 			result["workflow_errors"] = errors
 	return result
 
@@ -1299,7 +1345,7 @@ def get_transitions(
 	workflow: object | None = None,
 	raise_exception: bool = False,
 ) -> list[dict[str, Any]]:
-	"""Expose only transition options on the caller's active task."""
+	"""Expose personal task options and registered management actions on a form."""
 	from dinext_common.workflow_approval.lifecycle import is_engine_enabled
 
 	if not is_engine_enabled():
@@ -1314,12 +1360,19 @@ def get_transitions(
 		"status": "Working", "round_status": "Open",
 	}
 	from dinext_common.workflow_approval.scenarios import service
+
+	management = []
+	source = None
 	if service.is_ready():
-		source = frappe.get_doc(doctype,name)
+		source = frappe.get_doc(doctype, name)
 		source.check_permission("read")
 		context = service.get_context(source)
+		if context["workflow"]:
+			management_actions = engine.domain_handler(doctype, "get_management_transitions")
+			if management_actions:
+				management = management_actions(source, context)
 		if not context["process_id"]:
-			return []
+			return management
 		filters.update(workflow=context["workflow"], workflow_process=context["process_id"], source_created_at=source.creation)
 	task_names = frappe.get_all(
 		"Workflow Task",
@@ -1328,12 +1381,14 @@ def get_transitions(
 		limit=2,
 	)
 	if len(task_names) != 1:
-		if raise_exception:
+		if raise_exception and not management:
 			raise engine.WorkflowApprovalConflictError(_("No active Workflow Task"))
-		return []
+		return management
 	task = frappe.get_doc("Workflow Task", task_names[0])
 	task.check_permission("read")
-	return [
+	management_check = engine.domain_handler(doctype, "is_management_transition")
+	eligible = engine.eligible_task_transition_uuids(task, source=source)
+	return management + [
 		{
 			"state": row.state,
 			"action": row.action,
@@ -1345,6 +1400,8 @@ def get_transitions(
 			"workflow": task.workflow, "process_id": task.get("workflow_process"), "task_name": task.name,
 		}
 		for row in task.available_workflow_transitions
+		if (eligible is None or row.transition_uuid in eligible)
+		and (not management_check or not management_check(task.workflow, {"custom_transition_uuid": row.transition_uuid}))
 	]
 
 
@@ -1412,7 +1469,7 @@ def get_common_list_transitions(doctype: str, names: str | list[str]) -> list[di
 			"status": "Working",
 			"source_deleted_at": ("is", "not set"),
 		},
-		fields=["name", "reference_name", "workflow", "workflow_process"],
+		fields=LIVE_TASK_TARGET_FIELDS,
 		order_by="name asc",
 		limit=None,
 	)
@@ -1420,7 +1477,7 @@ def get_common_list_transitions(doctype: str, names: str | list[str]) -> list[di
 	if len(rows) != len(docnames) or len(task_by_source) != len(docnames):
 		return []
 
-	transitions = _available_task_transitions([task_by_source[name] for name in docnames])
+	transitions = _filter_live_task_options(rows, _available_task_transitions([task_by_source[name] for name in docnames]))
 	by_name = {row.reference_name: row for row in rows}
 	return _common_transition_targets([by_name[name] for name in docnames], transitions)
 

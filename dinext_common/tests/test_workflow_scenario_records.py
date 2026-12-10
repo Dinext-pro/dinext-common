@@ -63,6 +63,9 @@ class TestWorkflowScenarioRecords(unittest.TestCase):
 			source_permission.return_value = False
 			self.assertEqual(records.process_query_conditions("reader@example.com"), "1=0")
 		qb.DocType.return_value.name.isin.assert_called_once_with(["current"])
+		qb.DocType.return_value.name.isin.return_value.get_sql.assert_called_once_with(
+			quote_char="`", with_namespace=True,
+		)
 
 	def test_explicit_reader_context_is_restored_after_failed_source_query(self):
 		from dinext_common.workflow_approval.scenarios import records
