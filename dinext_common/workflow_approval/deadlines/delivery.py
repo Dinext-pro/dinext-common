@@ -244,6 +244,10 @@ def send_group(*, workflow, recipient, task_names, slot, now=None):
 
 
 def dispatch_due_deadlines(now=None):
+	from dinext_common.workflow_approval.lifecycle import is_engine_enabled
+
+	if not is_engine_enabled():
+		return
 	selection_time = now or now_datetime()
 	groups = defaultdict(list)
 	workflows = {}

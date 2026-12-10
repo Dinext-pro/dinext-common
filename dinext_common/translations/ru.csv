@@ -380,6 +380,7 @@ Workflow action is not available for this task,Это действие проц�
 Workflow Task does not exist,Задача согласования не существует
 Only the snapshotted approver can complete this task,"Выполнить задачу может только согласующий, указанный в снимке"
 The snapshotted approver is disabled,"Согласующий, указанный в снимке, отключён"
+An active delegation is required to vote on behalf of another user.,Для голосования от имени другого пользователя нужно действующее замещение.
 Workflow Task is no longer active,Задача согласования больше не действует
 The source document has no active Workflow,У исходного документа нет действующего процесса
 The source workflow state has changed,Состояние процесса исходного документа изменилось
@@ -571,6 +572,7 @@ Earliest missed deadline,Самый ранний нарушенный срок
 Workflow Scenario,Сценарий согласования,
 Selection Order,Порядок выбора,
 Activation Condition,Условие запуска,
+Active workflows are selected by their activation conditions and selection order.,Активные Workflow выбираются по условиям запуска и порядку выбора.,
 "The matching Workflow with the lowest number is selected. Numbers must be unique within the document type, including inactive Workflows.","Выбирается подходящий Workflow с наименьшим номером. Номер должен быть уникальным для DocType, включая неактивные схемы.",
 Safe Python expression using doc. Leave blank to always match. A running process keeps its Workflow until completion.,Безопасное Python-выражение с переменной doc. Пустое условие выполняется всегда. Запущенный процесс сохраняет свою схему до завершения.,
 Workflow Process,Процесс согласования,
@@ -1150,3 +1152,24 @@ Date,Дата
 Refresh,Обновить
 No Data,Нет данных
 Log in,Войти
+Recheck Eligibility Before Voting,Повторно проверять полномочия перед голосованием,
+Approval Candidate Source,Источник согласующих,
+Approver User Field,Поле пользователя для согласования,
+Approver User Group,Группа пользователей для согласования,
+Registered Approval Source,Источник согласующих из приложения,
+When Too Few Approvers Are Available,При нехватке согласующих,
+User Field,Поле пользователя,
+User Group,Группа пользователей,
+Registered Source,Источник из приложения,
+Strict,Строгий минимум,
+Use Available Approvers,Достаточно доступных согласующих,
+Project Team,Команда проекта,
+Timesheet Participants,Участники табеля,
+Select a valid approval candidate source.,Выберите допустимый источник согласующих.,
+Select a field linked to User for this approval source.,Выберите поле со ссылкой на пользователя.,
+Select a User Group for this approval source.,Выберите группу пользователей.,
+Select an installed approval candidate source for this document type.,Выберите источник согласующих из установленного приложения для этого типа документов.,
+"{0}: {1} required, {2} available.","{0}: требуется {1}, доступно {2}.",
+You no longer meet the requirements for this Workflow vote.,Ваши текущие полномочия не позволяют проголосовать в этом процессе.,
+"The assigned user's current role, condition and source must still qualify when they vote.","Перед голосом система повторно проверяет роль согласующего, условие перехода и источник согласующих.",
+Strict keeps the configured minimum. An empty setting on an existing transition uses available approvers.,Строгий режим сохраняет заданный минимум. При пустом значении в существующем переходе учитывается число доступных согласующих.,

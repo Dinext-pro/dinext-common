@@ -2,24 +2,15 @@
 
 import hashlib
 import json
-from contextlib import contextmanager
 from urllib.parse import quote
 
 import frappe
 from frappe.utils import get_datetime
 
+from dinext_common.workflow_approval.permissions import workflow_source_user as recipient_user
+
 SCOPE_HEADER = "X-Dinext-Workflow-Delivery"
 SENDER_ADDRESS = "ikhmel@dinext.ru"
-
-
-@contextmanager
-def recipient_user(user):
-	previous = frappe.session.user
-	frappe.session.user = user
-	try:
-		yield
-	finally:
-		frappe.session.user = previous
 
 
 def restricted_fields(source, recipient):

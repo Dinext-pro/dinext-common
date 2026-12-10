@@ -601,9 +601,11 @@ commit.
 
 ### Parallel Workflow approval
 
-The shared engine lives in `dinext_common.workflow_approval`. The `site_config` flag `enable_parallel_workflow_approval` enables it and defaults to off. `extend_bootinfo` exposes the same flag as `frappe.boot.enable_parallel_workflow_approval`; without it, Desk uses standard Frappe Workflow UI.
+The shared engine lives in `dinext_common.workflow_approval` and is enabled by default. Set `enable_parallel_workflow_approval` to `0` in the site's `site_config.json` to use standard Frappe Workflow. Desk uses the effective server setting.
 
-Several Workflows may be active for one document type. A positive unique `custom_selection_order` and `custom_activation_condition` select the first matching definition. The first accepted action pins the process to that definition. Successful entry into a terminal state completes the process and immediately prepares a new independent instance if its condition still wins; use a state-aware condition when the document must stop after approval. Scenario context is document-specific and preserves separate process history.
+Workflow Transition can select candidates from the allowed role, a User link, a User Group, a child table or an installed application source. The role, condition and source access still apply. To choose a group, the workflow editor needs Frappe read access to User Group. A new Minimum transition uses a strict quorum. Existing transitions keep their effective quorum until edited. Use **Recheck Eligibility Before Voting** in Workflow to apply current eligibility before each new vote.
+
+Several Workflows may be active for one document type. A positive unique `custom_selection_order` and `custom_activation_condition` select the first matching definition. The first accepted action pins the process to that definition. A terminal state completes the process. Scenario routing can prepare a new instance when the same definition still matches. Use a condition that checks the document state to end the scenario after approval. In native mode, a Workflow with an empty activation condition keeps the stored state on later saves. Each document keeps its own process history.
 
 When the flag is enabled:
 
@@ -647,7 +649,7 @@ Default Email Templates, used when no applicable custom template is configured:
 
 Domain applications integrate through `workflow_approval_lock_dependencies`, `workflow_approval_pending_approvers`, `workflow_approval_vote_completed` and `workflow_approval_digest_item`. AFL form behavior belongs to `dinext_projects`; User Timesheet position actions are orchestrated by `dinext_timesheets.workflow_approval`.
 
-The `cutover_parallel_workflow_approvals` patch is a no-op unless `site_config` contains `run_parallel_workflow_cutover`. Successful cutover sets `enable_parallel_workflow_approval` to `1`.
+The `cutover_parallel_workflow_approvals` patch runs when `site_config` contains `run_parallel_workflow_cutover`. It records completion and preserves the site's workflow mode.
 
 ### Workflow email profiles, deadlines and discipline
 
@@ -777,7 +779,7 @@ Key hooks and settings:
 - `dinext_workspace_sidebar_hover_expand` enables sidebar hover expansion; it defaults to enabled.
 - `dinext_news_feed_url` is the News Feed publisher base URL. The trailing slash is removed; an empty value means `https://docs.dinext.ru`.
 - `dinext_hidden_apps` is the complete list of application names hidden from `/apps` and its API. With no key, `erpnext` and `hrms` are hidden; `[]` hides none. Use `app_name`, such as `crm`, rather than a tile's visible title.
-- `enable_parallel_workflow_approval` enables the shared approval engine. Missing, `0` or `false` keeps standard Frappe Workflow UI. Cutover sets it to `1`. Clear the site cache and refresh Desk after changing it.
+- `enable_parallel_workflow_approval` is enabled by default. Set it to `0` with `bench --site your-site.local set-config enable_parallel_workflow_approval 0 --parse` to select standard Frappe Workflow on that site. Clear the site cache and refresh Desk after changing it.
 
 After changing `dinext_hidden_apps`, run
 `bench --site your-site.local migrate` — this assigns `dinext_common`

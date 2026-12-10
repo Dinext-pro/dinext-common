@@ -9,6 +9,7 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 from dinext_common.workflow_approval import api, engine
+from dinext_common.workflow_approval.permissions import workflow_source_user
 from dinext_common.workflow_approval.scenarios import service
 
 PREFIX = "_Test Scenario "
@@ -188,6 +189,8 @@ class TestWorkflowScenarioLifecycle(unittest.TestCase):
 		self.assertEqual(second["process_status"], "Prepared")
 		self.assertEqual(frappe.db.get_value(service.PROCESS, first["process_id"], "status"), "Completed")
 		self.assertTrue(all(task.workflow_process == second["process_id"] for task in self.tasks(source)))
+		self.assertEqual(service.cascade_entered_states(source.doctype, source.name),
+			{self.a.states[0].state, self.a.states[-1].state})
 
 	def test_configured_terminal_state_preserves_completed_process_and_visible_state(self):
 		source = self.source("A document")
@@ -428,7 +431,7 @@ class TestWorkflowScenarioLifecycle(unittest.TestCase):
 		old_context = service.get_context(source)
 		source.title = "B replacement"
 		source.save(ignore_permissions=True)
-		with self.assertRaises(engine.WorkflowApprovalConflictError):
+		with workflow_source_user(task.approver), self.assertRaises(engine.WorkflowApprovalConflictError):
 			engine.cast_vote(task.name, transition_uuid="scenario-A")
 		self.assertNotEqual(old_context["process_id"], service.get_context(source)["process_id"])
 

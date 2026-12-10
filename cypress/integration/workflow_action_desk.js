@@ -1,6 +1,11 @@
-const method = "dinext_common.tests.ui_test_helpers";
-
 const load = () => Cypress.env("waDesk");
+
+function openFilteredList(route, doctype, name) {
+	const query = new URLSearchParams([[doctype + ".name", name]]);
+	cy.openDesk(route + "?" + query.toString());
+	cy.window().its("cur_list.doctype").should("eq", doctype);
+	return cy.get(".page-container:visible .list-row-container", { timeout: 60000 }).should("have.length", 1);
+}
 
 const workflowDocumentRequests = (calls, doctype) =>
 	calls.filter((call) => {
@@ -11,27 +16,23 @@ const workflowDocumentRequests = (calls, doctype) =>
 
 context("workflow action desk", () => {
 	before(() => {
-		cy.login("wf.approver2@example.com", "Wf-Test-2026!");
-		cy.openDesk("/app");
-		cy.call(`${method}.seed_workflow_action_desk`, {}, { timeout: 120000 }).then((res) => {
-			Cypress.env("waDesk", res.body.message);
-		});
+		cy.task("workflowActionDeskSeed", null, { timeout: 310000 })
+			.then(data => Cypress.env("waDesk", data));
 	});
 
 	after(() => {
-		cy.login("wf.approver2@example.com", "Wf-Test-2026!");
-		cy.openDesk("/app");
-		cy.call(`${method}.cleanup_workflow_action_desk`, {}, { timeout: 120000 });
+		cy.task("workflowActionDeskCleanup", null, { timeout: 310000 });
 	});
 
 	it("System Manager sees the list and the form", () => {
 		const fixture = load();
 		cy.login(fixture.manager, fixture.password);
-		cy.openDesk("/app/workflow-action");
-		cy.get(".list-row-container", { timeout: 20000 }).should("contain", fixture.issue);
+		openFilteredList("/app/workflow-action", "Workflow Action", fixture.action).should("contain", fixture.issue);
+		cy.screenshot("01-workflow-action-manager-list");
 		cy.visit(`/app/workflow-action/${fixture.action}`);
 		cy.get("[data-fieldname='status']", { timeout: 20000 }).should("be.visible");
 		cy.location("pathname").should("include", "/workflow-action/");
+		cy.screenshot("02-workflow-action-manager-form");
 	});
 
 	it("Another user sees an empty list", () => {
@@ -41,6 +42,7 @@ context("workflow action desk", () => {
 		cy.openDesk("/app/workflow-action");
 		cy.get(".no-result", { timeout: 20000 }).should("be.visible");
 		cy.get(".list-row-container").should("not.exist");
+		cy.screenshot("03-workflow-action-approver-empty-list");
 		cy.get("@reportview.all").then((calls) => {
 			expect(workflowDocumentRequests(calls, "Workflow Action")).to.have.length(0);
 		});
@@ -52,34 +54,33 @@ context("workflow action desk", () => {
 		cy.openDesk(`/app/workflow-action/${fixture.action}`);
 		cy.location("pathname", { timeout: 20000 }).should("eq", `/app/issue/${fixture.issue}`);
 		cy.get(".form-dashboard", { timeout: 20000 }).should("exist");
+		cy.screenshot("07-workflow-action-source-redirect", { capture: "viewport" });
 	});
 
-	it("Missing source does not show the card", () => {
+	it("denies a linked Workflow Action when the source is no longer available", () => {
 		const fixture = load();
 		cy.login(fixture.approver, fixture.password);
-		cy.openDesk(`/app/workflow-action/${fixture.blank_action}`);
-		cy.location("pathname", { timeout: 20000 }).should(
-			"include",
-			`/workflow-action/${fixture.blank_action}`
-		);
-		cy.get("[data-fieldname='status']").should("not.be.visible");
+		cy.request({
+			url: "/api/resource/Workflow%20Action/" + encodeURIComponent(fixture.blank_action),
+			failOnStatusCode: false,
+		}).its("status").should("eq", 403);
 	});
 
 	it("System Manager sees the task list and form", () => {
 		const fixture = load();
 		cy.login(fixture.manager, fixture.password);
-		cy.openDesk("/app/workflow-task");
-		cy.get(".list-row-container", { timeout: 20000 }).should("contain", fixture.task);
-		cy.window().then((win) => {
-			const link = win.frappe.listview_settings["Workflow Task"].get_form_link;
-			expect(link({ reference_doctype: "Issue", reference_name: fixture.issue })).to.include(
-				`/app/issue/${fixture.issue}`
-			);
+		openFilteredList("/app/workflow-task", "Workflow Task", fixture.task);
+		cy.window({ timeout: 120000 }).should((win) => {
+			expect(win.cur_list.data?.map(({ name }) => name)).to.deep.equal([fixture.task]);
 		});
+		cy.get(`.page-container:visible .list-row-container a[data-name="${fixture.task}"]`)
+			.should("have.attr", "href").and("include", `/app/issue/${fixture.issue}`);
+		cy.screenshot("04-workflow-task-manager-list");
 		cy.visit(`/app/workflow-task/${fixture.task}`);
 		cy.get("[data-fieldname='status']", { timeout: 20000 }).should("be.visible");
 		cy.location("pathname").should("include", "/workflow-task/");
 		cy.contains(":visible", "Open source document").should("be.visible");
+		cy.screenshot("05-workflow-task-manager-form");
 		["dark", "light"].forEach((theme) => {
 			cy.window().then((win) => win.frappe.ui.set_theme(theme));
 			cy.get("[data-fieldname='status']").should("be.visible");
@@ -102,6 +103,7 @@ context("workflow action desk", () => {
 			cy.get(".no-result").should("be.visible");
 			cy.get(".list-row-container").should("not.exist");
 		});
+		cy.screenshot("06-workflow-task-approver-empty-list");
 		cy.get("@taskRows.all").then((calls) => {
 			expect(workflowDocumentRequests(calls, "Workflow Task")).to.have.length(0);
 		});
@@ -116,6 +118,7 @@ context("workflow action desk", () => {
 		cy.openDesk(`/app/workflow-task/${fixture.task}`);
 		cy.location("pathname", { timeout: 20000 }).should("eq", `/app/issue/${fixture.issue}`);
 		cy.get(".form-dashboard", { timeout: 20000 }).should("exist");
+		cy.screenshot("08-workflow-task-source-redirect", { capture: "viewport" });
 	});
 
 	it("Task without a live source does not show fields", () => {
@@ -133,5 +136,6 @@ context("workflow action desk", () => {
 				cy.get(".custom-actions:visible button").should("not.exist");
 			});
 		});
+		cy.screenshot("09-workflow-task-unavailable-source", { capture: "viewport" });
 	});
 });

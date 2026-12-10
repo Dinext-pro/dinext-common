@@ -9,6 +9,7 @@ from frappe.core.doctype.submission_queue.submission_queue import SubmissionQueu
 from frappe.utils import get_datetime, now_datetime
 
 from dinext_common.workflow_approval import acting, engine
+from dinext_common.workflow_approval.permissions import workflow_source_user
 
 
 def pending(task):
@@ -78,7 +79,7 @@ def stage(task, source, transition, workflow, *, comment, completion_source, req
 	"""Return a queue acknowledgment only for a winning draft-to-submit vote."""
 	if source.docstatus != 0 or not source.meta.queue_in_background:
 		return None
-	counts = engine._round_vote_counts(task.approval_round_id, engine._parse_manifest(task))
+	counts = engine._round_vote_counts(task.approval_round_id, engine._parse_manifest(task), for_update=True)
 	for row in counts:
 		row["votes"] += int(row["transition_uuid"] == transition.transition_uuid)
 	reached = [row for row in counts if row["votes"] >= row["threshold"]]
@@ -138,6 +139,32 @@ def _pending_data(task, winner, votes, *, actor, initiator, cycle_guard, **flags
 	return data
 
 
+def _recheck_live_votes(task, source, workflow, data):
+	"""Verify staged ballots against live eligibility and retain accepted votes."""
+	eligible = engine._live_eligibility(source, workflow, task.workflow_state, for_update=True)
+	if eligible is None:
+		return
+	winner_uuid = data["winner"]["transition_uuid"]
+	staged_winner_votes = 0
+	for vote in data.get("votes", [data]):
+		name = vote["task_name"]
+		voting_task = task if name == task.name else frappe.get_doc("Workflow Task", name, for_update=True)
+		if voting_task.status != "Working" or voting_task.approval_round_id != task.approval_round_id:
+			raise engine.WorkflowApprovalConflictError(_("Workflow Task is no longer active"))
+		transition = engine._task_transition(voting_task, vote["transition_uuid"], None)
+		recheck = engine._value(workflow, "custom_recheck_approver_eligibility") or transition.transition_uuid in eligible
+		if recheck and voting_task.approver not in eligible.get(transition.transition_uuid, ()):
+			raise frappe.PermissionError(_("You no longer meet the requirements for this Workflow vote."))
+		staged_winner_votes += int(transition.transition_uuid == winner_uuid)
+
+	counts = engine._round_vote_counts(task.approval_round_id, engine._parse_manifest(task), for_update=True)
+	if not any(
+		row["transition_uuid"] == winner_uuid and row["votes"] + staged_winner_votes >= row["threshold"]
+		for row in counts
+	):
+		raise engine.WorkflowApprovalConflictError(_("Finalizing round no longer has a reached transition"))
+
+
 def _stage_votes(task, source, workflow, winner, votes, *, actor, automatic=False, cycle_guard=None):
 	data = _pending_data(
 		task, winner, votes, actor=actor, initiator=frappe.session.user,
@@ -152,15 +179,13 @@ def _stage_votes(task, source, workflow, winner, votes, *, actor, automatic=Fals
 def _enqueue_pending(task, source, workflow, data):
 	winner = data["winner"]
 	actor = data["actor"]
-	previous_user = frappe.session.user
 	previous_flag = frappe.flags.in_dinext_workflow_finalization
 	try:
 		frappe.flags.in_dinext_workflow_finalization = True
-		frappe.session.user = actor
-		engine._ensure_finalization_placeholder(source, task.approval_round_id, winner, actor)
-		result, queue = engine._apply_winning_transition(source, workflow, winner)
+		with workflow_source_user(actor):
+			engine._ensure_finalization_placeholder(source, task.approval_round_id, winner, actor)
+			result, queue = engine._apply_winning_transition(source, workflow, winner)
 	finally:
-		frappe.session.user = previous_user
 		frappe.flags.in_dinext_workflow_finalization = previous_flag
 	if result is not None or not queue:
 		raise engine.WorkflowApprovalConflictError(_("Workflow core did not create the expected Submission Queue"))
@@ -336,10 +361,15 @@ class DinextSubmissionQueue(SubmissionQueue):
 			or engine._state_docstatus(workflow, winner["next_state"]) != 1
 		):
 			raise engine.WorkflowApprovalConflictError(_("The source workflow state has changed"))
-		frappe.has_permission(source.doctype, doc=source.name, throw=True)
+		actor = frappe.session.user
+		if not frappe.db.get_value("User", actor, "enabled"):
+			raise frappe.PermissionError(_("The snapshotted approver is disabled"))
+		if not engine._has_source_read_permission(source, actor):
+			raise frappe.PermissionError(_("No permission to read {0}").format(_(source.doctype)))
 		choices = get_transitions(source, workflow)
-		if not choices or not has_approval_access(frappe.session.user, source, choices[0]):
+		if not choices or not has_approval_access(actor, source, choices[0]):
 			raise engine.WorkflowApprovalConflictError(_("Workflow core validation rejected the winning transition"))
+		_recheck_live_votes(task, source, workflow, data)
 		self.pending_task, self.pending_data = task, data
 		self.vote_fingerprint = engine.get_content_fingerprint(source, workflow)
 
@@ -348,53 +378,52 @@ class DinextSubmissionQueue(SubmissionQueue):
 		self.submission_document, self.submission_action = doc, action
 		self.round_error, self.vote_completed = None, False
 		previous_cascade = deepcopy(getattr(frappe.local, "workflow_scenario_cascade", None))
-		previous_user = frappe.session.user
 		previous = frappe.flags.dinext_pending_submission
 		previous_flag = frappe.flags.in_dinext_workflow_finalization
 		frappe.flags.dinext_pending_submission = self
 		frappe.flags.in_dinext_workflow_finalization = True
-		frappe.session.user = self.pending_data.get("actor") or self.owner
-		try:
-			from frappe.core.doctype.submission_queue.submission_queue import get_current_job
-			from frappe.monitor import add_data_to_monitor
-			from frappe.utils import now, time_diff_in_seconds
+		with workflow_source_user(self.pending_data.get("actor") or self.owner):
+			try:
+				from frappe.core.doctype.submission_queue.submission_queue import get_current_job
+				from frappe.monitor import add_data_to_monitor
+				from frappe.utils import now, time_diff_in_seconds
 
-			from dinext_common.workflow_approval.scenarios.compat import (
-				authorized_finalization,
-				exact_transition,
-			)
+				from dinext_common.workflow_approval.scenarios.compat import (
+					authorized_finalization,
+					exact_transition,
+				)
 
-			with exact_transition(doc, task.workflow, self.pending_data["winner"]), authorized_finalization(doc):
-				self.update_job_id(get_current_job().id)
-				# Native submit runs normal controllers and events. Retain the
-				# source locks when rolling back a failed save for its diagnostics.
-				with engine._atomic_workflow_attempt(rollback_on=(Exception,)):
-					doc.submit()
-					if not self.vote_completed:
-						raise engine.WorkflowApprovalConflictError(_("The source workflow state has changed"))
-					add_data_to_monitor(
-						doctype=doc.doctype, docname=doc.name, action="submit",
-						execution_time=time_diff_in_seconds(now(), self.created_at),
-						enqueued_by=self.enqueued_by,
+				with exact_transition(doc, task.workflow, self.pending_data["winner"]):
+					self.update_job_id(get_current_job().id)
+					# Retain the source locks when rolling back a failed submit.
+					with authorized_finalization(doc), engine._atomic_workflow_attempt(rollback_on=(Exception,)):
+						doc.submit()
+						if not self.vote_completed:
+							raise engine.WorkflowApprovalConflictError(_("The source workflow state has changed"))
+						add_data_to_monitor(
+							doctype=doc.doctype, docname=doc.name, action="submit",
+							execution_time=time_diff_in_seconds(now(), self.created_at),
+							enqueued_by=self.enqueued_by,
+						)
+						frappe.db.set_value("Submission Queue", self.name, {
+							"status": "Finished", "ended_at": now_datetime(),
+						}, update_modified=False)
+			except _SubmissionNoLongerPending:
+				return
+			except (frappe.db.InternalError, frappe.QueryDeadlockError, frappe.QueryTimeoutError):
+				raise
+			except Exception:
+				if frappe.db.get_value("Submission Queue", self.name, "status", for_update=True) == "Queued":
+					frappe.db.set_value(
+						"Submission Queue", self.name,
+						{"status": "Failed", "exception": frappe.get_traceback(), "ended_at": now_datetime()},
+						update_modified=False,
 					)
-					frappe.db.set_value("Submission Queue", self.name, {
-						"status": "Finished", "ended_at": now_datetime(),
-					}, update_modified=False)
-		except _SubmissionNoLongerPending:
-			return
-		except (frappe.db.InternalError, frappe.QueryDeadlockError, frappe.QueryTimeoutError):
-			raise
-		except Exception:
-			if frappe.db.get_value("Submission Queue", self.name, "status", for_update=True) == "Queued":
-				frappe.db.set_value("Submission Queue", self.name, {
-					"status": "Failed", "exception": frappe.get_traceback(), "ended_at": now_datetime(),
-				}, update_modified=False)
-				self.notify("Failed", action)
-		finally:
-			frappe.local.workflow_scenario_cascade = previous_cascade
-			frappe.session.user = previous_user
-			frappe.flags.dinext_pending_submission = previous
-			frappe.flags.in_dinext_workflow_finalization = previous_flag
+					self.notify("Failed", action)
+			finally:
+				frappe.local.workflow_scenario_cascade = previous_cascade
+				frappe.flags.dinext_pending_submission = previous
+				frappe.flags.in_dinext_workflow_finalization = previous_flag
 
 	def notify(self, submission_status, action):
 		if submission_status == "Finished" and getattr(self, "pending_task", None):

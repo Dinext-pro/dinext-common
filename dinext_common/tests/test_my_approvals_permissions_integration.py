@@ -67,6 +67,8 @@ class TestMyApprovalsStandardPermissions(FrappeTestCase):
 		for user in (self.alice, self.bob, self.monitor, self.manager):
 			frappe.cache.hdel("user_permissions", user)
 		frappe.db.delete("DocShare", {"share_name": ["like", PREFIX + "%"]})
+		frappe.db.delete("Workflow Action Permitted Role", {"parent": ["like", PREFIX + "%"]})
+		frappe.db.delete("Workflow Action", {"name": ["like", PREFIX + "%"]})
 		frappe.db.delete("Available Workflow Transitions", {"parent": ["like", PREFIX + "%"], "parenttype": "Workflow Task"})
 		frappe.db.delete("Workflow Task", {"name": ["like", PREFIX + "%"]})
 		frappe.db.delete("Note", {"name": PREFIX + "Private"})
@@ -105,6 +107,61 @@ class TestMyApprovalsStandardPermissions(FrappeTestCase):
 		frappe.set_user("Administrator")
 		frappe.share.remove("Note", self.source.name, self.monitor)
 		self._assert_denied(self.monitor)
+
+	def test_standard_workflow_action_access_follows_task_and_source(self):
+		from frappe.model.db_query import DatabaseQuery
+
+		projected, stock = PREFIX + "Projected Action", PREFIX + "Stock Action"
+		for name, task_name, role in [
+			(projected, self.task.name, "Desk User"), (stock, None, "System Manager"),
+		]:
+			frappe.get_doc({
+				"doctype": "Workflow Action", "name": name, "status": "Open", "user": self.monitor,
+				"reference_doctype": "Note", "reference_name": self.source.name, "custom_workflow_task": task_name,
+			}).db_insert()
+			frappe.get_doc({
+				"doctype": "Workflow Action Permitted Role", "parent": name,
+				"parenttype": "Workflow Action", "parentfield": "permitted_roles", "role": role,
+			}).db_insert()
+
+		def visible_actions():
+			return {row.name for row in get_list(
+				"Workflow Action", filters={"name": ("in", [projected, stock])}, fields=["name"],
+			)}
+
+		with patch.object(DatabaseQuery, "get_final_permission_query_conditions", return_value="", create=True):
+			frappe.set_user(self.monitor)
+			self.assertEqual(visible_actions(), {stock})
+			for name in (projected, stock):
+				with self.assertRaises(frappe.PermissionError):
+					get("Workflow Action", name)
+
+			frappe.set_user("Administrator")
+			with self.assertRaises(frappe.PermissionError):
+				frappe.share.add_docshare(
+					"Workflow Action", projected, self.monitor, read=1,
+					flags={"ignore_share_permission": True},
+				)
+			frappe.share.add("Workflow Action", stock, self.monitor, read=1)
+			frappe.share.add("Note", self.source.name, self.monitor, read=1)
+			frappe.set_user(self.monitor)
+			self.assertEqual(visible_actions(), {projected, stock})
+			self.assertEqual(get("Workflow Action", projected)["name"], projected)
+			self.assertEqual(get("Workflow Action", stock)["name"], stock)
+
+			frappe.set_user("Administrator")
+			frappe.share.remove("Note", self.source.name, self.monitor)
+			frappe.get_doc({
+				"doctype": "DocShare", "share_doctype": "Workflow Action", "share_name": projected,
+				"user": self.monitor, "read": 1,
+			}).db_insert()
+			frappe.local.request_cache = defaultdict(dict)
+			frappe.set_user(self.monitor)
+			with self.assertRaises(permissions.WorkflowReadBlocked):
+				visible_actions()
+			with self.assertRaises(permissions.WorkflowReadBlocked):
+				get("Workflow Action", projected)
+			self.assertEqual(get("Workflow Action", stock)["name"], stock)
 
 	def test_monitor_role_is_specific_to_workflow_and_archive_is_specific_to_approver(self):
 		frappe.db.set_value("Note", self.source.name, "public", 1)

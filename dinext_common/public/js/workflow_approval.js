@@ -40,6 +40,12 @@
 	};
 	const formatWorkflowRoundError = (details) => {
 		if (details?.code !== "no_eligible_approvers" || !Array.isArray(details.transitions)) return "";
+		const shortages = details.transitions
+			.filter((row) => Number.isInteger(row.required) && Number.isInteger(row.available))
+			.map((row) => __("{0}: {1} required, {2} available.", [
+				__(row.action, null, "Workflow"), row.required, row.available,
+			]));
+		if (shortages.length) return shortages.join(" ");
 		const transitions = details.transitions.map((row) =>
 			__("{0} → {1} (role {2})", [__(row.action, null, "Workflow"), __(row.next_state), __(row.role)], "Workflow")
 		).join(", ");
@@ -722,7 +728,7 @@
 		return workflowTransitionLabel(transition, text);
 	};
 
-	const applyAction = async (frm, transition, comment, target = captureWorkflowForm(frm)) => {
+	const applyAction = async (frm, transition, comment, target) => {
 		if (!target.isCurrent()) return;
 		try {
 			await runWorkflowOperation(frm.page, async () => {
@@ -731,35 +737,23 @@
 					if (!frappe.ui.form.check_mandatory(frm)) return;
 					await frm.script_manager.trigger("before_workflow_action");
 					if (!target.isCurrent()) return;
-					const args = { doc: frm.doc, action: transition.action };
-					if (enabled()) {
-						const context = transition.workflow
-							? transition : frappe.dinext.getWorkflowContext?.(frm.doc);
-						Object.assign(args, {
-							transition_uuid: transition.custom_transition_uuid,
-							expected_transition_hash: transition.transition_semantic_hash,
-							...(context?.workflow ? { workflow: context.workflow, process_id: context.process_id } : {}),
-							...(transition.task_name ? { task_name: transition.task_name } : {}),
-							comment,
-							request_id: requestId(),
-						});
-					}
-					const result = await workflowRequest(
-						"frappe.model.workflow.apply_workflow",
-						args
-					);
+					const result = await workflowRequest("frappe.model.workflow.apply_workflow", {
+						doc: frm.doc,
+						action: transition.action,
+						transition_uuid: transition.custom_transition_uuid,
+						expected_transition_hash: transition.transition_semantic_hash,
+						workflow: transition.workflow,
+						process_id: transition.process_id,
+						...(transition.task_name ? { task_name: transition.task_name } : {}),
+						comment,
+						request_id: requestId(),
+					});
 					if (!target.isCurrent()) return;
-					if (enabled()) {
-						await reloadWorkflowForm(frm);
-						if (result?.pending_submission && result.task) {
-							followPendingVote(frm, result.task, target).catch(error => {
-								if (target.isCurrent()) reportWorkflowError(error);
-							});
-						}
-					} else {
-						frappe.model.sync(result);
-						await frm.refresh();
-						frm.selected_workflow_action = null;
+					await reloadWorkflowForm(frm);
+					if (result?.pending_submission && result.task) {
+						followPendingVote(frm, result.task, target).catch(error => {
+							if (target.isCurrent()) reportWorkflowError(error);
+						});
 					}
 					if (target.isCurrent()) await frm.script_manager.trigger("after_workflow_action");
 				} finally {
@@ -771,48 +765,23 @@
 		}
 	};
 
-	const showStandardActions = function () {
-		if (this.frm.doc.__unsaved === 1) return;
-		const me = this;
-		const hasApprovalAccess = (transition) => {
-			const user = frappe.session.user;
-			return (
-				user === "Administrator" ||
-				transition.allow_self_approval ||
-				user !== me.frm.doc.owner
-			);
-		};
-		frappe.workflow.get_transitions(this.frm.doc).then((transitions) => {
-			this.frm.page.clear_actions_menu();
-			let added = false;
-			transitions.forEach((transition) => {
-				if (
-					!frappe.user_roles.includes(transition.allowed) ||
-					!hasApprovalAccess(transition)
-				) {
-					return;
-				}
-				added = true;
-				me.frm.page.add_action_item(workflowTransitionLabel(transition), () =>
-					applyAction(me.frm, transition)
-				);
-			});
-			this.setup_btn(added);
-		});
-	};
-
 	const patchFormActions = () => {
-		if (!frappe.ui?.form?.States || frappe.ui.form.States.__dinext_approval_patched) return;
-		frappe.ui.form.States.prototype.show_actions = function () {
-			if (!enabled()) return showStandardActions.call(this);
-			if (this.frm.doc.__unsaved === 1) return;
+		const States = frappe.ui?.form?.States;
+		if (!States || States.__dinext_approval_patched) return;
+		const showActions = States.prototype.show_actions;
+		States.prototype.show_actions = function (...args) {
 			const frm = this.frm;
+			const context = frappe.dinext.getWorkflowContext?.(frm.doc);
+			if (!enabled() || !context?.workflow) return showActions.apply(this, args);
+			if (frm.doc.__unsaved === 1) return;
 			const target = captureWorkflowForm(frm);
 			const generation = this._dinext_actions_generation = (this._dinext_actions_generation || 0) + 1;
-			const context = frappe.dinext.getWorkflowContext?.(frm.doc);
 			const processId = context?.process_id;
-			const isMenuCurrent = () => target.isCurrent() && generation === this._dinext_actions_generation &&
-				processId === frappe.dinext.getWorkflowContext?.(frm.doc)?.process_id;
+			const isMenuCurrent = () => {
+				if (!target.isCurrent() || generation !== this._dinext_actions_generation) return false;
+				const current = frappe.dinext.getWorkflowContext?.(frm.doc);
+				return current?.workflow === context.workflow && current.process_id === processId;
+			};
 			frm.page.clear_actions_menu();
 			frappe.workflow.get_transitions(frm.doc).then((transitions) => {
 				if (!isMenuCurrent()) return;
@@ -821,12 +790,14 @@
 					.find("button[data-toggle=dropdown]")
 					.attr("aria-label", __("Actions"));
 				transitions.forEach((transition) => {
-					if (context?.workflow) transition = { ...transition,
+					const action = {
+						...transition,
 						workflow: transition.workflow || context.workflow,
-						process_id: transition.process_id || context.process_id };
-					frm.page.add_action_item(transitionLabel(transition, transitions), () =>
-						isMenuCurrent() && withWorkflowComment(transition, (comment) =>
-							isMenuCurrent() && applyAction(frm, transition, comment, target),
+						process_id: transition.process_id || processId,
+					};
+					frm.page.add_action_item(transitionLabel(action, transitions), () =>
+						isMenuCurrent() && withWorkflowComment(action, (comment) =>
+							isMenuCurrent() && applyAction(frm, action, comment, target),
 						),
 					);
 				});
@@ -834,7 +805,7 @@
 				if (!transitions.length && workflowDiagramAvailable(frm)) this.setup_help();
 			});
 		};
-		frappe.ui.form.States.__dinext_approval_patched = true;
+		States.__dinext_approval_patched = true;
 	};
 
 	const showBulkResult = (result) => {
@@ -972,10 +943,7 @@
 	const patchBulkActions = () => {
 		const ListView = frappe.views?.ListView;
 		if (!ListView || ListView.__dinext_approval_patched) return;
-		const originalToggle = ListView.prototype.toggle_workflow_actions;
-		ListView.prototype.toggle_workflow_actions = async function () {
-			if (!enabled()) return originalToggle.call(this);
-			if (!frappe.model.has_workflow(this.doctype)) return;
+		const toggleWorkflowActions = async function () {
 			clearListWorkflowMenu(this);
 			if (workflowBusy) return;
 			const names = selectedNames(this);
@@ -1027,29 +995,24 @@
 					.addClass("dinext-list-workflow-item");
 			}
 		};
+		const originalToggle = ListView.prototype.toggle_workflow_actions;
+		ListView.prototype.toggle_workflow_actions = function (...args) {
+			if (!enabled() || !frappe.model.has_workflow(this.doctype)) return originalToggle.apply(this, args);
+			return toggleWorkflowActions.call(this);
+		};
 		const originalChecked = ListView.prototype.on_row_checked;
-		ListView.prototype.on_row_checked = function () {
-			originalChecked.call(this);
+		ListView.prototype.on_row_checked = function (...args) {
+			const result = originalChecked.apply(this, args);
 			const menu = this._dinext_workflow_menu;
 			if (menu && menu.key !== selectionKey(selectedNames(this))) {
 				clearListWorkflowMenu(this);
 			}
+			return result;
 		};
 		const original = ListView.prototype.get_workflow_action_menu_items;
-		ListView.prototype.get_workflow_action_menu_items = function () {
-			if (!frappe.model.has_workflow(this.doctype)) return original.call(this);
-			if (enabled()) return [];
-			const transitions = frappe.workflow.get_all_transitions(this.doctype) || [];
-			return (original.call(this) || []).map((item) => ({
-				...item,
-				label: workflowTransitionLabel(
-					{
-						action: item.name,
-						positions: transitions.filter((row) => row.action === item.name),
-					},
-					item.label
-				),
-			}));
+		ListView.prototype.get_workflow_action_menu_items = function (...args) {
+			if (enabled() && frappe.model.has_workflow(this.doctype)) return [];
+			return original.apply(this, args);
 		};
 		ListView.__dinext_approval_patched = true;
 	};

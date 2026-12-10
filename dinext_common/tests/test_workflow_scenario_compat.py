@@ -100,6 +100,28 @@ class TestWorkflowScenarioCompatibility(unittest.TestCase):
 		self.assertEqual(seen, ["alpha-two"])
 		self.assertIsNone(compat.current_document("Issue"))
 
+	def test_save_runs_native_transition_validation_in_both_workflow_modes(self):
+		source = self.source("SECOND", "two")
+		source._doc_before_save = self.source("SECOND", "two")
+		source.state_two = "Approved"
+		source._action = "save"
+
+		def refuse(_message, exc, **_kwargs):
+			raise exc
+
+		with (
+			patch.object(native_workflow, "_", side_effect=lambda text: text),
+			patch.object(native_workflow, "get_transitions", return_value=[]) as transitions,
+			patch.object(frappe, "throw", side_effect=refuse),
+		):
+			for enabled in (0, 1):
+				frappe.local.conf.enable_parallel_workflow_approval = enabled
+				with self.subTest(enabled=enabled):
+					with self.assertRaises(native_workflow.WorkflowPermissionError):
+						source.validate_workflow()
+			self.assertEqual(transitions.call_count, 2)
+		self.assertIsNone(compat.current_document("Issue"))
+
 	def test_native_transition_calls_restore_context_after_permission_errors(self):
 		source = self.source("FIRST", "one")
 		with patch.object(Document, "check_permission", side_effect=frappe.PermissionError("denied")):
@@ -248,7 +270,16 @@ class TestWorkflowScenarioCompatibility(unittest.TestCase):
 			as_dict=lambda: {"action": "Approve second scenario"},
 		)]
 		frappe.local.request = SimpleNamespace(method="GET")
-		with patch.object(self.service, "workflow_context", return_value=("alpha-two", workflow, "state_two", "Review")), patch.object(frappe, "form_dict", frappe._dict(doc=source)), patch.object(frappe, "override_whitelisted_method", side_effect=lambda value: value), patch.object(handler, "get_server_script_map", return_value={}), patch.object(handler, "get_attr", return_value=native_workflow.get_transitions), patch.object(Document, "check_permission", return_value=None), patch.object(frappe, "get_roles", return_value=["Approver"]):
+		with (
+			patch.object(self.service, "workflow_context", return_value=("alpha-two", workflow, "state_two", "Review")),
+			patch.object(frappe, "form_dict", frappe._dict(doc=source)),
+			patch.object(frappe, "override_whitelisted_method", side_effect=lambda value: value),
+			patch.object(handler, "get_server_script_map", return_value={}),
+			patch.object(handler, "get_attr", return_value=native_workflow.get_transitions),
+			patch.object(Document, "check_permission", return_value=None),
+			patch.object(frappe, "get_roles", return_value=["Approver"]),
+			patch("dinext_common.workflow_approval.engine.domain_handler", return_value=None),
+		):
 			self.assertEqual(handler.execute_cmd("frappe.model.workflow.get_transitions"), [{"action": "Approve second scenario"}])
 		self.assertIsNone(compat.current_document())
 
@@ -269,6 +300,7 @@ class TestWorkflowScenarioCompatibility(unittest.TestCase):
 		catalog = SimpleNamespace(name="Issue")
 		catalog.set = lambda field, value: setattr(catalog, field, value)
 		with (
+			patch("dinext_common.workflow_approval.lifecycle.is_engine_enabled", return_value=True),
 			patch.object(frappe, "get_all",
 				return_value=[frappe._dict(name="Review", style="Primary", owner="private-user")]),
 			patch("dinext_common.workflow_approval.scenarios.service.workflow_records",
@@ -304,6 +336,7 @@ class TestWorkflowScenarioCompatibility(unittest.TestCase):
 		catalog.set = lambda field, value: setattr(catalog, field, value)
 		workflow = frappe._dict(doctype="Workflow", name="LEGACY", states=[frappe._dict(state="Deleted Demo State")])
 		with (
+			patch("dinext_common.workflow_approval.lifecycle.is_engine_enabled", return_value=True),
 			patch("dinext_common.workflow_approval.scenarios.service.workflow_records", return_value=[workflow]),
 			patch.object(frappe, "get_all", return_value=[]),
 		):
@@ -373,6 +406,10 @@ class TestWorkflowScenarioCompatibility(unittest.TestCase):
 	def test_native_apply_pins_before_saving_and_finishes_only_after_success(self):
 		source = self.source("SOURCE", "one")
 		events = []
+		transitions = [
+			frappe._dict(action="Return", state="Review", next_state="Done", custom_transition_uuid="return", allow_self_approval=1),
+			frappe._dict(action="Approve", state="Review", next_state="Done", custom_transition_uuid="approve", allow_self_approval=1),
+		]
 		self.service.ensure_context = lambda doc, **kwargs: events.append("repeat" if kwargs.get("strict") is False else "ensure")
 		self.service.get_context = lambda doc: {"process_id": "PROCESS"}
 		self.service.start_cascade = lambda doc, **kwargs: events.append("cascade")
@@ -390,18 +427,33 @@ class TestWorkflowScenarioCompatibility(unittest.TestCase):
 		def apply(doc, action):
 			events.append("apply")
 			self.assertEqual(native_workflow.get_workflow_name("Issue"), "alpha-one")
+			self.assertEqual(compat.transition_execution(doc).uuid, "approve")
+			self.assertFalse(compat.is_authorized_finalization(doc))
 			return doc
-		with patch("dinext_common.workflow_approval.lifecycle.is_engine_enabled", return_value=False), patch.object(frappe, "db", db), patch.object(Document, "load_from_db", return_value=source), patch.dict(compat._originals, {"get_transitions": lambda *args: [frappe._dict(action="Approve", allow_self_approval=1)]}):
+		with (
+			patch("dinext_common.workflow_approval.lifecycle.is_engine_enabled", return_value=False),
+			patch("dinext_common.workflow_approval.engine._lock_domain_dependencies", side_effect=lambda *args: events.append("dependencies")) as lock_dependencies,
+			patch("dinext_common.workflow_approval.engine.domain_handler",
+				return_value=lambda _doc, choices: choices[1:]) as handler,
+			patch.object(frappe, "db", db),
+			patch.object(Document, "load_from_db", return_value=source),
+			patch.dict(compat._originals, {"get_transitions": lambda *args: transitions}),
+		):
 			result = compat._wrap_apply(apply)(source, "Approve")
 			self.assertIs(result, source)
-			self.assertEqual(events, ["ensure", "savepoint", "cascade", "pin", "apply", "finish", "repeat", "release"])
+			lock_dependencies.assert_called_once_with("Issue", "SOURCE")
+			handler.assert_called_once_with("Issue", "filter_native_transitions_for_update")
+			self.assertEqual(events, ["dependencies", "ensure", "savepoint", "cascade", "pin", "apply", "finish", "repeat", "release"])
+			with patch.object(frappe, "_", str), self.assertRaises(frappe.PermissionError):
+				compat._wrap_apply(apply)(source, "Return")
 			events.clear()
 			def fail(doc, action):
 				events.append("apply")
 				raise RuntimeError("save failed")
 			with self.assertRaisesRegex(RuntimeError, "save failed"):
 				compat._wrap_apply(fail)(source, "Approve")
-			self.assertEqual(events, ["ensure", "savepoint", "cascade", "pin", "apply", "rollback", "release"])
+			self.assertEqual(events, ["dependencies", "ensure", "savepoint", "cascade", "pin", "apply", "rollback", "release"])
+		self.assertIsNone(compat.transition_execution(source))
 		self.assertIsNone(compat.current_document())
 
 	def test_imported_native_apply_waits_for_the_personal_vote_without_saving(self):

@@ -574,9 +574,7 @@ def _phase_enable_engine(backup_receipt: str, deleted: Mapping[str, int]) -> dic
 		"backup": str(backup_receipt),
 		"deleted": dict(deleted),
 	}
-	update_site_config("enable_parallel_workflow_approval", 1)
 	update_site_config("parallel_workflow_cutover_receipt", receipt)
-	frappe.local.conf.enable_parallel_workflow_approval = True
 	return receipt
 
 

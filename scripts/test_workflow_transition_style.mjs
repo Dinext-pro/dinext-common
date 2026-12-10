@@ -7,6 +7,11 @@ const labels = [];
 let transitions = [];
 const legacyAction = () => "original callback";
 class States {
+  show_actions(state) {
+    this.frm.page.clear_actions_menu();
+    this.frm.page.add_action_item(state, legacyAction);
+    return "native form actions";
+  }
   setup_btn() {}
 }
 class ListView {
@@ -14,7 +19,10 @@ class ListView {
     return "legacy visibility";
   }
   get_workflow_action_menu_items() {
-    return [{ name: "Approve", label: "Approve", action: legacyAction }];
+    return this.doctype === "Example" ? [{ name: "Approve", label: "Approve", action: legacyAction }] : [];
+  }
+  on_row_checked() {
+    return "native selection";
   }
 }
 const element = () => ({
@@ -22,6 +30,14 @@ const element = () => ({
   attributes: {},
   addClass(value) {
     this.classes.add(value);
+    return this;
+  },
+  toggleClass(value, enabled) {
+    if (enabled) this.classes.add(value);
+    else this.classes.delete(value);
+    return this;
+  },
+  find() {
     return this;
   },
   attr(key, value) {
@@ -79,7 +95,7 @@ const frappe = {
   ui: { form: { States, on() {} } },
   views: { ListView },
   router: { on() {} },
-  model: { has_workflow: () => true },
+  model: { has_workflow: (doctype) => doctype === "Example" },
   workflow: {
     workflows: {},
     get_all_transitions: () => transitions,
@@ -194,31 +210,44 @@ state.frm = {
     add_action_item: (text, callback) => labels.push({ text, callback }),
   },
 };
-state.show_actions();
-await Promise.resolve();
-assert.match(labels[0].text, /data-workflow-style="danger"/);
-let items = new ListView().get_workflow_action_menu_items();
-assert.match(items[0].label, /data-workflow-style="danger"/);
-assert.equal(items[0].action, legacyAction);
-assert.equal(
-  await new ListView().toggle_workflow_actions(),
-  "legacy visibility"
-);
+const managedList = new ListView();
+managedList.doctype = "Example";
+const ordinaryList = new ListView();
+ordinaryList.doctype = "Ordinary";
+
+assert.equal(state.show_actions("Approve"), "native form actions");
+assert.deepEqual(labels, [{ text: "Approve", callback: legacyAction }]);
+assert.deepEqual(managedList.get_workflow_action_menu_items(), [
+  { name: "Approve", label: "Approve", action: legacyAction },
+]);
+assert.equal(managedList.toggle_workflow_actions(), "legacy visibility");
+assert.equal(managedList.on_row_checked(), "native selection");
+
 frappe.boot.enable_parallel_workflow_approval = true;
+frappe.dinext.getWorkflowContext = doc => doc.workflowContext;
+assert.equal(state.show_actions("Approve"), "native form actions",
+  "A document without a parallel workflow uses Frappe to render its actions");
+assert.deepEqual(labels, [{ text: "Approve", callback: legacyAction }]);
+assert.equal(ordinaryList.toggle_workflow_actions(), "legacy visibility");
+assert.deepEqual(ordinaryList.get_workflow_action_menu_items(), []);
+assert.equal(ordinaryList.on_row_checked(), "native selection");
+
+state.frm.doc.workflowContext = { workflow: "Example Workflow", process_id: "example-process" };
 state.show_actions();
 await Promise.resolve();
 assert.match(labels[0].text, /data-workflow-style="danger"/);
-assert.equal(new ListView().get_workflow_action_menu_items().length, 0,
+assert.equal(managedList.get_workflow_action_menu_items().length, 0,
   "parallel workflow actions must not be created before looking up the selection");
 const originalGetTransitions = frappe.workflow.get_transitions;
 let resolveFormTransitions;
 frappe.workflow.get_transitions = () => new Promise(resolve => { resolveFormTransitions = resolve; });
 state.show_actions();
-state.frm.doc = { ...state.frm.doc, name: "EX-2" };
+state.frm.doc = { doctype: "Example", name: "EX-2" };
+assert.equal(state.show_actions("Other document action"), "native form actions");
 resolveFormTransitions([{ action: "Reject", next_state: "Red" }]);
 await Promise.resolve();
-assert.match(labels[0].text, /Approve/, "A late form response must not repaint the next document's actions");
-state.frm.doc.name = "EX-1";
+assert.deepEqual(labels, [{ text: "Other document action", callback: legacyAction }],
+  "A late form response must not repaint the next document's actions");
 frappe.workflow.get_transitions = originalGetTransitions;
 
 const actions = [];

@@ -1,5 +1,6 @@
 import unittest
 from datetime import datetime
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
@@ -177,17 +178,40 @@ class TestApprovalSourceBatches(unittest.TestCase):
 			):
 				permissions.prepare_source_permissions(rows, "reader", cache)
 
-	def test_archived_and_other_user_checks_do_not_prefetch_sources(self):
+	def test_archived_tasks_do_not_prefetch_sources(self):
 		row = frappe._dict(
 			reference_doctype="Issue", reference_name="archived", source_deleted_at="2026-01-01"
 		)
-		with (
-			patch.object(frappe, "session", frappe._dict(user="reader")),
-			patch.object(permissions, "_batch_read_helper", side_effect=AssertionError("must not load")),
-		):
+		with patch.object(permissions, "_batch_read_helper") as helper:
 			permissions.prepare_source_permissions([row], "reader", {})
-			row.source_deleted_at = None
-			permissions.prepare_source_permissions([row], "different-user", {})
+		helper.assert_not_called()
+
+	def test_other_user_prefetch_uses_that_users_permissions_and_restores_the_session(self):
+		rows = [frappe._dict(reference_doctype="Issue", reference_name=name) for name in ("visible", "hidden")]
+		session = frappe._dict(user="reader")
+		user_perms = {"Issue": ["reader-only"]}
+		role_permissions = {"Issue": {"read": True}}
+		local = SimpleNamespace(user_perms=user_perms, role_permissions=role_permissions)
+		cache = {}
+
+		def batch_read(doctype, names):
+			self.assertEqual(frappe.session.user, "different-user")
+			self.assertIsNone(frappe.local.user_perms)
+			self.assertEqual(frappe.local.role_permissions, {})
+			self.assertEqual((doctype, names), ("Issue", {"visible", "hidden"}))
+			return {"visible"}
+
+		with (
+			patch.object(frappe, "session", session),
+			patch.object(frappe, "local", local),
+			patch.object(frappe, "flags", frappe._dict()),
+			patch.object(permissions, "_batch_read_helper", return_value=batch_read),
+		):
+			permissions.prepare_source_permissions(rows, "different-user", cache)
+		self.assertEqual(cache, {("Issue", "visible"): True, ("Issue", "hidden"): False})
+		self.assertEqual(session.user, "reader")
+		self.assertIs(local.user_perms, user_perms)
+		self.assertIs(local.role_permissions, role_permissions)
 
 	def test_task_checker_uses_prepared_source_result(self):
 		row = {"approver": "reader", "reference_doctype": "Issue", "reference_name": "source"}

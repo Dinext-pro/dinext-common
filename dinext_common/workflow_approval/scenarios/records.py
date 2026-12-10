@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from contextlib import contextmanager
 
 import frappe
 from frappe import _
 from frappe.utils import get_datetime
+
+from dinext_common.workflow_approval.permissions import workflow_source_user as _read_as_user
 
 READ_TYPES = {"read", "select", "report", "export", "print", "email"}
 SERVICE_TYPES = {"Workflow Process", "Workflow Document Context"}
@@ -46,25 +47,6 @@ def has_record_permission(doc: object, ptype: str = "read", user: str | None = N
 	if not created_at or get_datetime(created_at) != get_datetime(doc.source_created_at):
 		return False
 	return _has_source_read_permission(doc, user)
-
-
-@contextmanager
-def _read_as_user(user: str):
-	"""Some source permission hooks read session.user instead of their user argument."""
-	previous_user = frappe.session.user
-	previous_user_perms = getattr(frappe.local, "user_perms", None)
-	previous_role_permissions = getattr(frappe.local, "role_permissions", {})
-	try:
-		if previous_user != user:
-			frappe.session.user = user
-			frappe.local.user_perms = None
-			frappe.local.role_permissions = {}
-		yield
-	finally:
-		if previous_user != user:
-			frappe.session.user = previous_user
-			frappe.local.user_perms = previous_user_perms
-			frappe.local.role_permissions = previous_role_permissions
 
 
 def _query_conditions(doctype: str, user: str | None = None) -> str:
@@ -116,7 +98,7 @@ def _query_conditions(doctype: str, user: str | None = None) -> str:
 	if not readable:
 		return "1=0"
 	table = frappe.qb.DocType(doctype)
-	return table.name.isin(readable).get_sql()
+	return table.name.isin(readable).get_sql(quote_char="`", with_namespace=True)
 
 
 def process_query_conditions(user: str | None = None) -> str:

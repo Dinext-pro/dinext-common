@@ -13,6 +13,7 @@ from dinext_common.tests.ui_test_helpers import (
 	_ensure_role,
 	_ensure_user,
 )
+from dinext_common.workflow_approval.lifecycle import is_engine_enabled
 
 
 def _fixture_names(marker: str) -> tuple[str, str, str]:
@@ -80,7 +81,7 @@ def seed(marker: str) -> dict:
 	deputy, approver, action = _fixture_names(marker)
 	if "dinext_deputies" not in frappe.get_installed_apps():
 		raise frappe.ValidationError("The Workflow delegation browser test requires dinext_deputies")
-	if not frappe.conf.get("enable_parallel_workflow_approval"):
+	if not is_engine_enabled():
 		raise frappe.ValidationError("Enable parallel Workflow approvals for the browser test")
 
 	previous_mute = frappe.flags.get("mute_emails")

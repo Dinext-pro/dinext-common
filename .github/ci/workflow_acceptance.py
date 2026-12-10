@@ -15,6 +15,7 @@ from xml.etree import ElementTree
 
 SITE = "ci.test"
 BASE_URL = "http://localhost:8000"
+ENGINE_SETTING = "enable_parallel_workflow_approval"
 WORKFLOW_APPS = (
     "frappe",
     "erpnext",
@@ -37,6 +38,9 @@ SPECS = {
     "dinext_common": (
         "approval_deadline_chart.js",
         "workflow_scenarios.js",
+        "workflow_configurability_settings.js",
+        "workflow_action_desk.js",
+        "workflow_transition_style.js",
         "workflow_round_errors.js",
         "workflow_delegation_audit.js",
         "workflow_progress_unlock.js",
@@ -52,10 +56,15 @@ SPECS = {
     ),
     "dinext_timesheets": (
         "timesheet_team_lead.js", "worker_calendar_deadlines.js", "ut_form_workflow_position_failures.js",
-        "ut_empty_approval.js", "workflow_scenario_timesheets.js",
+        "ut_empty_approval.js", "workflow_scenario_timesheets.js", "timesheet_position_votes.js",
+        "ut_workflow_resubmission_and_deputy.js",
         "application_for_leave.js", "afl_workflow_comment_banner.js", "workflow_transition_style.js",
     ),
     "project_workload_assignment": ("workload_absence_navigation.js",),
+}
+NATIVE_SPECS = {
+    "dinext_common": ("workflow_native_site_mode.js",),
+    "dinext_timesheets": ("ut_empty_approval_native.js", "timesheet_position_votes_native.js"),
 }
 SERVER_TESTS = {
     "dinext_common": {
@@ -80,6 +89,8 @@ SERVER_TESTS = {
         "test_workflow_approval_engine": (),
         "test_workflow_approval_integration": (),
         "test_workflow_approval_permissions": (),
+        "test_workflow_candidate_configuration": (),
+        "test_workflow_site_mode": (),
         "test_workflow_approval_source_batches": (),
         "test_workflow_approval_desk": (),
         "test_workflow_native_access": (),
@@ -105,6 +116,7 @@ SERVER_TESTS = {
         "test_workflow_scenario_bulk": (),
         "test_workflow_scenario_compat": (),
         "test_workflow_scenario_lifecycle": (),
+        "test_workflow_cascade_state_entries": (),
         "test_workflow_scenario_reselection_integration": (),
         "test_workflow_deadline_integration": (
             "test_signed_comment_uses_live_rule_and_invalid_input_keeps_retry",
@@ -124,6 +136,11 @@ SERVER_TESTS = {
         "test_empty_timesheet_approval": (),
         "test_workflow_scenario_timesheet_integration": (),
         "test_workflow_scenario_timesheets": (),
+        "test_workflow_resubmission": (),
+        "test_workflow_configuration_migration": (),
+        "test_timesheet_management_vote_migration": (),
+        "test_workflow_candidates": (),
+        "test_empty_timesheet_scenarios": (),
         "dinext_timesheets.dinext_timesheets.doctype.application_for_leave.test_application_for_leave": (),
         "test_approval_fingerprint_integration": (),
         "test_utp_status_migration": (),
@@ -167,12 +184,14 @@ def configure_runner(support, config, common_sha):
         raise RuntimeError("Shared bench runner does not match its pinned setup contract")
     settings = {
         "developer_mode": 1,
-        "enable_parallel_workflow_approval": 1,
         "workflow_email_test_site": 1,
         "workflow_scenarios_test_site": 1,
         "workflow_style_test_site": 1,
         "host_name": BASE_URL,
     }
+    if config["app"] != "dinext_timesheets":
+        # The pinned Timesheets dependency still needs the explicit flag during installation.
+        settings[ENGINE_SETTING] = 1
     code = code.split(tests_anchor, 1)[0]
     runner.write_text(code.replace(anchor, f"settings.update({settings!r})\n{anchor}") + "\n")
     return runner
@@ -198,15 +217,17 @@ def run_server(bench, app, artifacts):
     return failures
 
 
-def run_browser(bench, app, artifacts):
+def run_browser(bench, app, artifacts, *, native=False):
     env = os.environ | {
         "DEV_SERVER": "1",
         "FRAPPE_SITE": SITE,
         "CYPRESS_adminPassword": "ci-admin",
+        "CYPRESS_workflowNativeMode": str(native).lower(),
     }
     env.pop("CYPRESS_RECORD_KEY", None)
     # Clear old screenshots from the test checkout and preserve this run's evidence.
-    spec_paths = [f"cypress/integration/{spec}" for spec in SPECS[app]]
+    specs = NATIVE_SPECS[app] if native else SPECS[app]
+    spec_paths = [f"cypress/integration/{spec}" for spec in specs]
     app_root = bench / "apps" / app
     for spec in spec_paths:
         if not (app_root / spec).is_file():
@@ -215,8 +236,9 @@ def run_browser(bench, app, artifacts):
     config_args = (
         ["--config-file", "cypress.bench.config.js"] if app == "project_workload_assignment" else []
     )
-    report_prefix = f"browser-{app}-"
-    with (artifacts / f"{app}-web.log").open("w") as output:
+    phase = "-native" if native else ""
+    report_prefix = f"browser-{app}{phase}-"
+    with (artifacts / f"{app}{phase}-web.log").open("w") as output:
         server = subprocess.Popen(
             ["bench", "--site", SITE, "serve", "--port", "8000", "--noreload"],
             cwd=bench, env=env, stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
@@ -288,17 +310,33 @@ def main():
     if "my_approvals_workspace.js" in SPECS.get(app, ()):
         subprocess.run([
             "bench", "--site", SITE, "execute", "dinext_common.tests.approval_workspace_ui._guard",
-        ], cwd=bench, check=True, timeout=30)
+        ], cwd=bench, env=os.environ | {"DEV_SERVER": "1"}, check=True, timeout=30)
     failures = run_server(bench, app, artifacts)
     if app == "dinext_common":
         for consumer in ("project_workload_assignment", "dinext_project_tasks_gantt"):
             failures.extend(run_server(bench, consumer, artifacts))
     if failures:
         print("Failing Workflow server suites: " + ", ".join(failures), flush=True)
+    # The pinned legacy consumer needs the bootstrap setting during installation.
+    # Exercise the standard browser suite with the setting absent at both levels.
+    site_setting = ["bench", "--site", SITE, "set-config", ENGINE_SETTING]
+    clear_cache = ["bench", "--site", SITE, "clear-cache"]
+    if app in {"dinext_common", "dinext_timesheets"}:
+        subprocess.run(["bench", "set-config", "--global", ENGINE_SETTING, "None"], cwd=bench, check=True)
+        subprocess.run([*site_setting, "None"], cwd=bench, check=True)
+        subprocess.run(clear_cache, cwd=bench, check=True)
     if SPECS.get(app):
         run_browser(bench, app, artifacts)
     if app == "dinext_common":
         run_browser(bench, "project_workload_assignment", artifacts)
+    if app in NATIVE_SPECS:
+        subprocess.run([*site_setting, "0", "--parse"], cwd=bench, check=True)
+        try:
+            subprocess.run(clear_cache, cwd=bench, check=True)
+            run_browser(bench, app, artifacts, native=True)
+        finally:
+            subprocess.run([*site_setting, "None"], cwd=bench, check=True)
+            subprocess.run(clear_cache, cwd=bench, check=True)
     if failures:
         raise RuntimeError("One or more Workflow server suites failed")
 

@@ -6,6 +6,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from dinext_common.tests import test_workflow_approval_integration as fixtures
+from dinext_common.workflow_approval.permissions import workflow_source_user
 
 
 class TestWorkflowQueuedRoundFailure(FrappeTestCase):
@@ -28,13 +29,58 @@ class TestWorkflowQueuedRoundFailure(FrappeTestCase):
 		self.fixture.tearDown()
 		super().tearDown()
 
+	def test_queued_vote_finalizes_with_the_captured_session_identities(self):
+		from dinext_common.workflow_approval import acting, engine
+		from dinext_common.workflow_approval.queued_submission import DinextSubmissionQueue
+
+		workflow = frappe.get_doc("Workflow", self.workflow_name)
+		workflow.transitions[0].condition = f"frappe.session.user == {self.user!r}"
+		workflow.save(ignore_permissions=True)
+		frappe.db.set_value("Workflow Document State", workflow.states[1].name, "doc_status", "1")
+		meta = frappe.get_meta("Issue")
+		performer = acting.Performer("Administrator", self.user)
+		job = SimpleNamespace(id="test-queued-login-as")
+		with (
+			patch.object(meta, "is_submittable", 1), patch.object(meta, "queue_in_background", 1),
+			patch("frappe.utils.scheduler.is_scheduler_inactive", return_value=False),
+			patch.object(DinextSubmissionQueue, "queue_action"),
+			patch.object(frappe.db, "commit"),
+			patch.object(frappe.db, "exists", wraps=frappe.db.exists) as lookup,
+			patch("frappe.core.doctype.submission_queue.submission_queue.get_current_job", return_value=job),
+		):
+			doc = frappe.get_doc({"doctype": "Issue", "subject": "Queued Login As vote", "status": "Open"}).insert()
+			task = frappe.get_doc("Workflow Task", {
+				"reference_doctype": "Issue", "reference_name": doc.name, "approver": self.user,
+			})
+			with workflow_source_user(self.user), acting.use(performer):
+				result = engine.cast_vote(task.name, transition_uuid="_test-transition", comment="Saved decision")
+			queue = frappe.get_doc("Submission Queue", result["pending_submission"])
+			submitted = frappe.get_doc(doc.doctype, doc.name)
+			submitted.status = "Closed"
+			with workflow_source_user(queue.enqueued_by):
+				queue.background_submission(submitted, "Submit")
+
+			self.assertEqual(queue.reload().status, "Finished", queue.exception)
+			self.assertEqual((doc.reload().status, doc.docstatus), ("Closed", 1))
+			self.assertEqual((task.reload().status, task.performed_by, task.performed_as),
+				("Completed", *performer))
+			self.assertNotIn("User Delegate", [call.args[0] for call in lookup.call_args_list if call.args])
+
 	def test_repair_waits_for_the_exact_rq_job_and_retries_the_saved_vote(self):
-		from frappe.utils import add_to_date, now_datetime
+		from frappe.utils import add_to_date, now_datetime, today
 		from frappe.utils.background_jobs import enqueue
 		from redis.exceptions import ConnectionError
 
 		from dinext_common.workflow_approval import acting, api, engine, finalization, request_receipts
 		from dinext_common.workflow_approval.queued_submission import DinextSubmissionQueue
+
+		performer = acting.Performer(self.user, self.user)
+		if "dinext_deputies" in frappe.get_installed_apps():
+			frappe.get_doc({
+				"doctype": "User Delegate", "delegate": "Administrator", "delegator": self.user,
+				"from_date": today(), "to_date": today(),
+			}).insert(ignore_permissions=True)
+			performer = acting.Performer("Administrator", self.user)
 
 		workflow = frappe.get_doc("Workflow", self.workflow_name)
 		workflow.transitions[0].condition = f"frappe.session.user == {self.user!r}"
@@ -56,7 +102,7 @@ class TestWorkflowQueuedRoundFailure(FrappeTestCase):
 				"reference_doctype": "Issue", "reference_name": doc.name, "approver": self.user,
 			})
 			request_id = frappe.generate_hash(length=32)
-			with acting.use(acting.Performer(self.user, "Administrator")):
+			with workflow_source_user(self.user), acting.use(performer):
 				receipt_key = request_receipts.request_key("Vote", request_id)
 				result = engine.cast_vote(task.name, transition_uuid="_test-transition", comment="Saved decision", request_id=request_id)
 			queue_name = result["pending_submission"]
@@ -119,12 +165,12 @@ class TestWorkflowQueuedRoundFailure(FrappeTestCase):
 			self.assertEqual(queue.reload().status, "Finished", queue.exception)
 			self.assertEqual((doc.reload().status, doc.docstatus), ("Closed", 1))
 			self.assertEqual((task.reload().status, task.vote_comment, task.correlation_id), ("Completed", "Saved decision", request_id))
-			self.assertEqual((task.performed_by, task.performed_as), (self.user, "Administrator"))
+			self.assertEqual((task.performed_by, task.performed_as), performer)
 			self.assertEqual(request_receipts.get(receipt_key), receipt)
 			current = api.get_vote_status(task.name)
 			self.assertNotIn("pending_submission", current)
 			self.assertEqual(current["workflow_state"], "Closed")
-			with acting.use(acting.Performer(self.user, "Administrator")):
+			with workflow_source_user(self.user), acting.use(performer):
 				self.assertEqual(
 					engine.cast_vote(task.name, transition_uuid="_test-transition", comment="Saved decision", request_id=request_id),
 					result,
@@ -147,7 +193,8 @@ class TestWorkflowQueuedRoundFailure(FrappeTestCase):
 			task = frappe.get_doc("Workflow Task", {
 				"reference_doctype": "Issue", "reference_name": doc.name, "approver": self.user,
 			})
-			queued = engine.cast_vote(task.name, transition_uuid="_test-transition")
+			with workflow_source_user(self.user):
+				queued = engine.cast_vote(task.name, transition_uuid="_test-transition")
 			queue = frappe.get_doc("Submission Queue", queued["pending_submission"])
 			# The actor still passes the live condition, but this is a different snapshot.
 			frappe.db.set_value("Workflow Transition", workflow.transitions[0].name, "condition", "True")
@@ -179,7 +226,8 @@ class TestWorkflowQueuedRoundFailure(FrappeTestCase):
 			task = frappe.get_doc("Workflow Task", {
 				"reference_doctype": "Issue", "reference_name": doc.name, "approver": self.user,
 			})
-			result = engine.cast_vote(task.name, transition_uuid="_test-transition")
+			with workflow_source_user(self.user):
+				result = engine.cast_vote(task.name, transition_uuid="_test-transition")
 			queue = frappe.get_doc("Submission Queue", result["pending_submission"])
 			frappe.db.delete("Has Role", {"parenttype": "User", "parent": self.user, "role": "System Manager"})
 			frappe.clear_cache(user=self.user)
@@ -187,7 +235,8 @@ class TestWorkflowQueuedRoundFailure(FrappeTestCase):
 			self.assertNotIn("System Manager", frappe.get_roles(self.user))
 			submitted = frappe.get_doc(doc.doctype, doc.name)
 			submitted.status = "Closed"
-			queue.background_submission(submitted, "Submit")
+			with workflow_source_user(queue.enqueued_by):
+				queue.background_submission(submitted, "Submit")
 
 			self.assertEqual(queue.reload().status, "Failed", queue.exception)
 			self.assertEqual((doc.reload().status, doc.docstatus), ("Open", 0))
@@ -210,7 +259,8 @@ class TestWorkflowQueuedRoundFailure(FrappeTestCase):
 			task = frappe.get_doc("Workflow Task", {
 				"reference_doctype": "Issue", "reference_name": doc.name, "approver": self.user,
 			})
-			result = engine.cast_vote(task.name, transition_uuid="_test-transition")
+			with workflow_source_user(self.user):
+				result = engine.cast_vote(task.name, transition_uuid="_test-transition")
 			queue = frappe.get_doc("Submission Queue", result["pending_submission"])
 			submitted = frappe.get_doc(doc.doctype, doc.name)
 			submitted.status = "Closed"
@@ -221,7 +271,10 @@ class TestWorkflowQueuedRoundFailure(FrappeTestCase):
 					raise RuntimeError("Could not write test queue completion")
 				return set_value(doctype, name, fields, *args, **kwargs)
 
-			with patch.object(frappe.db, "set_value", side_effect=fail_completion):
+			with (
+				workflow_source_user(queue.enqueued_by),
+				patch.object(frappe.db, "set_value", side_effect=fail_completion),
+			):
 				queue.background_submission(submitted, "Submit")
 
 			self.assertEqual(queue.reload().status, "Failed", queue.exception)
@@ -253,9 +306,11 @@ class TestWorkflowQueuedRoundFailure(FrappeTestCase):
 			doc = frappe.get_doc({"doctype": "Issue", "subject": "Native queued admission", "status": "Open"}).insert(ignore_permissions=True)
 			scope = {"reference_doctype": "Issue", "reference_name": doc.name}
 			tasks = {r.approver: r.name for r in frappe.get_all("Workflow Task", filters=scope, fields=["approver", "name"])}
-			engine.cast_vote(tasks[self.user], action=self.action_name)
+			with workflow_source_user(self.user):
+				engine.cast_vote(tasks[self.user], action=self.action_name)
 			first = frappe.get_doc("Workflow Task", tasks[self.user]).completed_at
-			result = engine.cast_vote(tasks[second], action=self.action_name, comment="Decision")
+			with workflow_source_user(second):
+				result = engine.cast_vote(tasks[second], action=self.action_name, comment="Decision")
 			self.assertEqual(result["status"], "Working")
 			self.assertFalse(result["transitioned"])
 			queue = frappe.get_doc("Submission Queue", result["pending_submission"])
@@ -275,7 +330,10 @@ class TestWorkflowQueuedRoundFailure(FrappeTestCase):
 			self.assertEqual(details["workflow_error"]["state"], "Closed")
 			from dinext_common.workflow_approval.api import get_form_approval_banner
 			self.assertEqual(get_form_approval_banner("Issue", doc.name)["workflow_errors"], [details["workflow_error"]])
-			self.assertTrue(frappe.db.exists("Notification Log", {"document_type": "Issue", "document_name": doc.name, "for_user": "Administrator"}))
+			self.assertEqual(details["initiator"], second)
+			self.assertTrue(frappe.db.exists("Notification Log", {
+				"document_type": "Issue", "document_name": doc.name, "for_user": second,
+			}))
 			self.assertEqual(frappe.db.count("Comment", scope), comments)
 			self.assertEqual(frappe.db.get_value("Workflow Task", tasks[self.user], "completed_at"), first)
 			self.assertTrue(frappe.db.exists("Workflow Action", {"custom_workflow_task": task.name, "status": "Open"}))
@@ -283,7 +341,8 @@ class TestWorkflowQueuedRoundFailure(FrappeTestCase):
 			frappe.clear_cache(doctype="Workflow")
 			frappe.get_meta("Issue").is_submittable = 1
 			frappe.get_meta("Issue").queue_in_background = 1
-			result = engine.cast_vote(task.name, action=self.action_name, comment="Decision")
+			with workflow_source_user(second):
+				result = engine.cast_vote(task.name, action=self.action_name, comment="Decision")
 			queue = frappe.get_doc("Submission Queue", result["pending_submission"])
 			queued_doc = frappe.get_doc("Issue", doc.name)
 			queued_doc.status = "Closed"

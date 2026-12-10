@@ -51,25 +51,45 @@ const hoverArrow = (selector) => {
 	cy.get(selector).then(movePointerTo);
 };
 
-const seedWorkflows = () => {
-	cy.login();
-	cy.openDesk();
-	cy.call(`${helper}.seed`, {}).its("body.message").then(data => Cypress.env("workflowScenarios", data));
-};
-
-const cleanupWorkflows = () => {
-	cy.login();
-	cy.openDesk();
-	cy.call(`${helper}.cleanup`, {});
-};
+const seedWorkflows = () => cy.task("workflowScenariosSeed", null, { timeout: 310000 })
+	.then(data => Cypress.env("workflowScenarios", data));
+const cleanupWorkflows = () => cy.task("workflowScenariosCleanup", null, { timeout: 310000 });
 
 context("multiple active workflow scenarios", () => {
-	before(seedWorkflows);
+	before(() => {
+		seedWorkflows();
+		cy.task("workflowOrdinarySourceSeed", null, { timeout: 310000 })
+			.then(data => Cypress.env("workflowOrdinarySource", data));
+	});
 	after(cleanupWorkflows);
 	beforeEach(() => {
 		cy.login(fixture().user, fixture().password);
 		cy.openDesk(`/app/cypress-scenario-source/${fixture().documents.a_form}`);
 		cy.window().should(win => expect(win.cur_frm?.doc?.name).to.equal(fixture().documents.a_form));
+	});
+
+	it("keeps the ordinary document form and list on native Frappe Actions", () => {
+		const { name, doctype } = Cypress.env("workflowOrdinarySource");
+		cy.intercept("POST", "**/api/method/dinext_common.workflow_approval.api.get_common_list_transitions")
+			.as("ordinaryWorkflowActions");
+		cy.window().then(win => win.frappe.set_route("Form", doctype, name));
+		cy.window().should(win => {
+			expect(win.cur_frm?.doc?.name).to.equal(name);
+			expect(win.frappe.dinext.getWorkflowContext(win.cur_frm.doc)).to.equal(undefined);
+		});
+		cy.get('.page-container:visible [data-fieldname="title"] input:visible').type(" edited");
+		cy.get(".page-head:visible .primary-action:visible").should("be.visible");
+		cy.get(".dinext-workflow-actions:visible").should("not.exist");
+		cy.screenshot("01-native-document-form");
+
+		cy.window().then(win => win.frappe.set_route("List", doctype, "List"));
+		cy.window().its("cur_list.doctype").should("eq", doctype);
+		cy.get(`.list-row-checkbox[data-name="${name}"]`).check({ force: true });
+		cy.get(".page-container:visible .actions-btn-group button:visible").first().click();
+		cy.contains(".actions-btn-group:visible .dropdown-item:visible", "Delete").should("be.visible");
+		cy.get(".dinext-list-workflow-item:visible, .dinext-workflow-menu-status:visible").should("not.exist");
+		cy.get("@ordinaryWorkflowActions.all").should("have.length", 0);
+		cy.screenshot("02-native-document-list");
 	});
 
 	it("opens Workflow Help in overview mode for a reader without monitoring permission", () => {
@@ -102,6 +122,7 @@ context("multiple active workflow scenarios", () => {
 				expect(style.color, "monitoring hint color relative to the legend").to.not.equal(legend.color);
 			});
 		}
+		cy.screenshot("03-workflow-reader-overview");
 		cy.wait("@readerDiagram").then(({ response }) => {
 			const [route] = response.body.message.routes;
 			expect(route.can_monitor).to.equal(false);
@@ -136,6 +157,7 @@ context("multiple active workflow scenarios", () => {
 		cy.get(".dinext-workflow-diagram-dialog:visible .dinext-diagram-settings").then(link => {
 			expect(decodeURIComponent(link[0].pathname)).to.equal(`/app/workflow/${data.workflows[0]}`);
 		});
+		cy.screenshot("04-workflow-monitor-settings-link");
 	});
 
 	it("opens the same diagram from the expected-action widget", () => {
@@ -303,6 +325,9 @@ context("multiple active workflow scenarios", () => {
 			}
 			cy.get(".dinext-diagram-node[data-current='false']").click().should("have.attr", "aria-pressed", "true");
 			cy.get(current).should("have.attr", "aria-pressed", "false");
+			cy.get(current).click().should("have.attr", "aria-pressed", "true");
+			cy.get(".dinext-diagram-details").should("contain", "Scenario Reviewer");
+			cy.screenshot("05-workflow-monitor-state-and-tasks");
 		});
 	});
 
@@ -445,6 +470,7 @@ context("multiple active workflow scenarios", () => {
 			expect(win.cur_frm.read_only).to.equal(false);
 		});
 		cy.contains(".indicator-pill, .indicator", "Scenario Waiting A").should("be.visible");
+		cy.screenshot("06-workflow-scenario-a-form");
 		openSource(data.documents.b_form);
 		cy.window().should(win => {
 			expect(win.cur_frm.state_fieldname).to.equal(data.state_fields[1]);
@@ -452,7 +478,7 @@ context("multiple active workflow scenarios", () => {
 			expect(win.cur_frm.read_only).to.equal(true);
 		});
 		cy.contains(".indicator-pill, .indicator", "Scenario Waiting B").should("be.visible");
-		cy.screenshot("workflow-scenarios-en-first-render", { capture: "viewport" });
+		cy.screenshot("07-workflow-scenario-b-form-read-only", { capture: "viewport" });
 		openSource(data.documents.a_form);
 		cy.window().should(win => expect(win.cur_frm.read_only).to.equal(false));
 		cy.noPermissionDialog();
@@ -474,8 +500,11 @@ context("multiple active workflow scenarios", () => {
 		});
 		for (const name of names) cy.get(`.list-row-checkbox[data-name="${name}"]`).check({ force: true });
 		cy.get(".page-container:visible .actions-btn-group button:visible").first().click();
-		cy.contains(".dinext-list-workflow-item", "Approve").should("be.visible").click();
+		cy.contains(".dinext-list-workflow-item", "Approve").should("be.visible");
+		cy.screenshot("08-workflow-scenario-mixed-selection");
+		cy.contains(".dinext-list-workflow-item", "Approve").click();
 		cy.get(".modal:visible textarea[data-fieldname='comment']").type("Cypress mixed scenario decision").blur();
+		cy.screenshot("09-workflow-scenario-bulk-comment");
 		cy.intercept("POST", "**/api/method/frappe.model.workflow.bulk_workflow_approval").as("mixedVote");
 		cy.get(".modal:visible .btn-primary").click();
 		cy.wait("@mixedVote").then(({ request }) => {
@@ -491,6 +520,7 @@ context("multiple active workflow scenarios", () => {
 			expect(win.frappe.dom.freeze_count).to.equal(0);
 			expect(win.cur_list.page.wrapper[0].inert).to.equal(false);
 		});
+		cy.screenshot("10-workflow-scenario-bulk-applied");
 	});
 
 	it("prepares a distinct repeated process and submits the menu's original process identity", () => {

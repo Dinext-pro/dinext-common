@@ -142,7 +142,7 @@ class TestWorkflowApprovalProcessConcurrency(FrappeTestCase):
 		)
 		self.created_users = []
 		self.reference_names = []
-		frappe.conf.enable_parallel_workflow_approval = False
+		frappe.conf.enable_parallel_workflow_approval = 0
 		frappe.db.set_value("Workflow", {"document_type": "Issue"}, "is_active", 0)
 		self._delete_stale_test_workflow()
 		self._ensure_master("Workflow State", "Open", {"workflow_state_name": "Open"})
@@ -235,7 +235,7 @@ class TestWorkflowApprovalProcessConcurrency(FrappeTestCase):
 		try:
 			frappe.db.rollback()
 			frappe.set_user("Administrator")
-			frappe.conf.enable_parallel_workflow_approval = False
+			frappe.conf.enable_parallel_workflow_approval = 0
 			for reference_name in self.reference_names:
 				self._delete_source_records(reference_name)
 			self._delete_stale_test_workflow()
@@ -324,7 +324,7 @@ class TestWorkflowApprovalProcessConcurrency(FrappeTestCase):
 	def _make_source(self, subject):
 		from frappe.share import add_docshare
 
-		frappe.conf.enable_parallel_workflow_approval = False
+		frappe.conf.enable_parallel_workflow_approval = 0
 		source = frappe.get_doc(
 			{
 				"doctype": "Issue",

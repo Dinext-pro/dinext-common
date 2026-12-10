@@ -115,12 +115,26 @@ class TestWorkflowApprovalAPI(unittest.TestCase):
 		with (
 			patch.object(api, "_select_task_rows", return_value=[task]),
 			patch.object(api, "_available_task_transitions", return_value={task.name: [transition]}),
+			patch.object(api.engine, "eligible_task_transition_uuids", return_value=None),
+			patch.object(api.engine, "domain_handler", return_value=None),
 		):
 			rows = api._filtered_tasks({}, include_transitions=True)
 		self.assertEqual(rows[0]["available_transitions"][0]["targets"], [{
 			"name": "Source", "workflow": "Review", "process_id": "PR-1",
 			"task_name": "WT-1", "transition_uuid": "TR-1", "next_state": "Done",
 		}])
+
+	def test_personal_queue_preserves_only_still_available_ballot_options(self):
+		api = self.api()
+		task = api.frappe._dict(name="WT-1", reference_doctype="Test Source", workflow="Review",
+			status="Working", round_status="Open")
+		options = {task.name: [{"transition_uuid": uuid} for uuid in ("approved", "return", "manage")]}
+		with (
+			patch.object(api.engine, "eligible_task_transition_uuids", return_value={"return", "manage"}),
+			patch.object(api.engine, "domain_handler",
+				return_value=lambda _workflow, transition: transition["custom_transition_uuid"] == "manage"),
+		):
+			self.assertEqual(api._filter_live_task_options([task], options), {"WT-1": [{"transition_uuid": "return"}]})
 
 
 	def test_bulk_returns_itemized_success_and_failure(self):
@@ -278,3 +292,41 @@ class TestWorkflowApprovalAPI(unittest.TestCase):
 			),
 		):
 			self.assertEqual([row.name for row in api.get_my_queue(limit=1)], ["WT-500"])
+
+	def test_registered_management_form_action_uses_the_exact_request_target(self):
+		api = self.api()
+		source = {"doctype": "User Timesheet Position", "name": "UTP-1", "modified": "2026-11-01"}
+		options = {"transition_uuid": "managed", "workflow": "Workflow A", "process_id": "process-a",
+			"comment": "return", "request_id": "request", "expected_transition_hash": "current"}
+		with (
+			patch("dinext_common.workflow_approval.lifecycle.is_engine_enabled", return_value=True),
+			patch.object(api, "_require_post"),
+			patch.object(api.engine, "domain_handler") as hook,
+			patch.object(api, "_vote_source_action") as vote,
+		):
+			handler = hook.return_value
+			handler.return_value = {"transitioned": True}
+			self.assertEqual(api.apply_workflow(source, "Amend", **options), {"transitioned": True})
+			hook.assert_called_once_with("User Timesheet Position", "apply_management_transition")
+			handler.assert_called_once_with("UTP-1", "Amend", expected_modified="2026-11-01", **options)
+			vote.assert_not_called()
+
+	def test_management_form_options_are_visible_without_a_personal_process(self):
+		api = self.api()
+		from dinext_common.workflow_approval.scenarios import service
+
+		row = api.frappe._dict(doctype="User Timesheet Position", name="UTP-1")
+		with (
+			patch("dinext_common.workflow_approval.lifecycle.is_engine_enabled", return_value=True),
+			patch.object(api.frappe, "session", api.frappe._dict(user="author@example.invalid")),
+			patch.object(api.frappe, "get_doc", return_value=row),
+			patch.object(api.frappe, "get_all", return_value=[]) as tasks,
+			patch.object(service, "is_ready", return_value=True),
+			patch.object(service, "get_context", return_value={"workflow": "Customer", "process_id": None}),
+			patch.object(api.engine, "domain_handler") as hook,
+		):
+			row.check_permission = unittest.mock.Mock()
+			hook.return_value.return_value = [{"action": "Publish", "custom_transition_uuid": "managed"}]
+			self.assertEqual(api.get_transitions(row), [{"action": "Publish", "custom_transition_uuid": "managed"}])
+			row.check_permission.assert_called_once_with("read")
+			tasks.assert_not_called()

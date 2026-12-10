@@ -1,9 +1,20 @@
 """Synthetic fixtures restricted to the isolated Workflow style test site."""
 
 import frappe
+from frappe.sessions import clear_sessions
 from frappe.tests.ui_test_helpers import whitelist_for_tests
 
+from dinext_common.tests.ui_test_helpers import (
+	PASSWORD,
+	_delete_tasks_for,
+	_ensure_read_perm,
+	_ensure_role,
+	_ensure_user,
+)
+
 DOCTYPE = "Workflow Style Fixture"
+USER = "cy.workflow.styles@example.invalid"
+ROLE = "_Cypress Workflow Style Reviewer"
 PREFIX = "_Workflow Style "
 STYLES = ("Primary", "Info", "Success", "Warning", "Danger", "Inverse", "")
 
@@ -18,47 +29,13 @@ def _master(doctype, name, **values):
 		frappe.get_doc({"doctype": doctype, "name": name, **values}).insert(ignore_permissions=True)
 
 
-def _task(source, workflow, transitions, suffix, *, prefix=PREFIX):
-	task = frappe.get_doc(
-		{
-			"doctype": "Workflow Task",
-			"name": prefix + "Task " + suffix,
-			"workflow": workflow.name,
-			"reference_doctype": source.doctype,
-			"reference_name": source.name,
-			"doc": source.doctype,
-			"wt_docname": source.name,
-			"workflow_state": source.get(workflow.workflow_state_field),
-			"approver": "Administrator",
-			"status": "Working",
-			"round_status": "Open",
-			"approval_round_id": "style-" + suffix,
-			"round_manifest": "{}",
-			"source_created_at": source.creation,
-		}
-	)
-	task.db_insert()
-	frappe.db.set_value("Workflow Task", task.name, "_assign", frappe.as_json(["Administrator"]))
-	for transition in transitions:
-		task.append(
-			"available_workflow_transitions",
-			{
-				"action": transition.action,
-				"next_state": transition.next_state,
-				"state": transition.state,
-				"transition_uuid": transition.custom_transition_uuid,
-				"allowed_role": "System Manager",
-				"policy": "Any",
-				"threshold": 1,
-			},
-		).db_insert()
-	return task
-
-
 @whitelist_for_tests
 def seed_workflow_styles():
 	_guard()
 	cleanup_workflow_styles()
+	_ensure_role(ROLE)
+	_ensure_read_perm("Kanban Board", ROLE)
+	_ensure_user(USER, "Cypress Workflow Style Manager", [ROLE, "System Manager", "Desk User"])
 	frappe.get_doc(
 		{
 			"doctype": "DocType",
@@ -70,6 +47,7 @@ def seed_workflow_styles():
 			"fields": [
 				{"fieldname": "subject", "fieldtype": "Data", "label": "Subject", "in_list_view": 1},
 				{"fieldname": "status", "fieldtype": "Data", "label": "Status", "in_list_view": 1},
+				{"fieldname": "approver", "fieldtype": "Link", "label": "Approver", "options": "User"},
 			],
 			"permissions": [{"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1}],
 		}
@@ -102,9 +80,11 @@ def seed_workflow_styles():
 				"next_state": name,
 				"allowed": "System Manager",
 				"allow_self_approval": 1,
+				"custom_approver_source": "User Field",
+				"custom_approver_field": "approver",
 			}
 		)
-	workflow = frappe.get_doc(
+	frappe.get_doc(
 		{
 			"doctype": "Workflow",
 			"workflow_name": PREFIX + "Main",
@@ -118,14 +98,19 @@ def seed_workflow_styles():
 	).insert(ignore_permissions=True)
 	frappe.clear_cache(doctype=DOCTYPE)
 	source = frappe.get_doc(
-		{"doctype": DOCTYPE, "name": PREFIX + "Example", "subject": "Workflow style example", "status": start}
-	)
-	source.db_insert()
-	task = _task(source, workflow, workflow.transitions, "main")
+		{"doctype": DOCTYPE, "subject": "Workflow style example", "status": start, "approver": USER}
+	).insert(ignore_permissions=True)
+	task = frappe.db.get_value("Workflow Task", {
+		"reference_doctype": DOCTYPE, "reference_name": source.name, "approver": USER, "status": "Working",
+	})
+	if not task:
+		frappe.throw("Workflow style fixture did not open an approval task")
 	result = {
 		"doctype": DOCTYPE,
 		"name": source.name,
-		"task": task.name,
+		"task": task,
+		"user": USER,
+		"password": PASSWORD,
 		"states": {style or "Neutral": PREFIX + (style or "Neutral") for style in STYLES},
 	}
 	return result
@@ -143,24 +128,26 @@ def set_workflow_style(state, style):
 @whitelist_for_tests
 def cleanup_workflow_styles():
 	_guard()
-	for doctype, filters in (
-		("Workflow Task", {"name": ["like", PREFIX + "%"]}),
-		("Workflow", {"name": ["like", PREFIX + "%"]}),
-	):
-		if not frappe.db.exists("DocType", doctype):
-			continue
-		for name in frappe.get_all(doctype, filters=filters, pluck="name"):
-			previous = frappe.flags.in_workflow_task_retention
-			try:
-				frappe.flags.in_workflow_task_retention = doctype == "Workflow Task"
-				frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
-			finally:
-				frappe.flags.in_workflow_task_retention = previous
+	if frappe.db.exists("User", USER):
+		clear_sessions(user=USER, force=True)
 	if frappe.db.exists("DocType", DOCTYPE):
-		for name in frappe.get_all(DOCTYPE, pluck="name"):
+		names = frappe.get_all(DOCTYPE, pluck="name")
+		_delete_tasks_for(DOCTYPE, names)
+		for doctype in ("Workflow Document Context", "Workflow Process"):
+			frappe.db.delete(doctype, {"reference_doctype": DOCTYPE})
+		for name in names:
 			frappe.delete_doc(DOCTYPE, name, force=True, ignore_permissions=True)
+	for name in frappe.get_all("Workflow", filters={"document_type": DOCTYPE}, pluck="name"):
+		frappe.delete_doc("Workflow", name, force=True, ignore_permissions=True)
+	if frappe.db.exists("DocType", DOCTYPE):
 		frappe.delete_doc("DocType", DOCTYPE, force=True, ignore_permissions=True)
+	if frappe.db.exists("User", USER):
+		frappe.delete_doc("User", USER, force=True, ignore_permissions=True)
+	frappe.db.delete("Custom DocPerm", {"role": ROLE})
+	if frappe.db.exists("Role", ROLE):
+		frappe.delete_doc("Role", ROLE, force=True, ignore_permissions=True)
 	for doctype, pattern in (("Workflow State", PREFIX + "%"), ("Workflow Action Master", "Style %")):
 		for name in frappe.get_all(doctype, filters={"name": ["like", pattern]}, pluck="name"):
 			frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
 	frappe.clear_cache()
+	return {"cleaned": True}

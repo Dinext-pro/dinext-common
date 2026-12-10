@@ -2,7 +2,7 @@ describe("My Approvals workspace", () => {
 	let fixture;
 
 	before(() => {
-		cy.task("approvalWorkspaceSeed").then((data) => { fixture = data; });
+		cy.task("approvalWorkspaceSeed", null, { timeout: 130000 }).then((data) => { fixture = data; });
 	});
 
 	after(() => {
@@ -32,12 +32,14 @@ describe("My Approvals workspace", () => {
 		cy.contains(".dashboard-widget-box", "Pending approvals by document type").should("be.visible");
 		cy.contains(".ce-header", "Approval Control").should("not.exist");
 		cy.contains(".shortcut-widget-box", "Approval Monitoring").should("be.visible");
+		cy.screenshot("01-my-approvals-workspace");
 		card("New Approvals Today", 1).find(".widget-body").click();
 		reportSources(["Today"]);
 		cy.window().should((win) => expect(win.frappe.query_report.get_filter_value("created_on")).to.match(/^\d{4}-\d{2}-\d{2}$/));
 		cy.openDesk("/app/my-approvals");
 		card("Awaiting My Decision", 2).find(".widget-body").click();
 		reportSources(["Earlier", "Today"]);
+		cy.screenshot("02-my-approvals-personal-queue");
 		cy.noPermissionDialog();
 		cy.get(".modal:visible").should("not.exist");
 	});
@@ -53,6 +55,7 @@ describe("My Approvals workspace", () => {
 		cy.contains(".dt-cell", fixture.prefix + "Archived")
 			.find("a")
 			.should("not.exist");
+		cy.screenshot("03-my-approvals-decision-history");
 
 		for (const [field, source, expected] of [
 			["to_date", "Manual", ["Manual"]],
@@ -126,12 +129,14 @@ describe("My Approvals workspace", () => {
 				});
 			});
 			card("Открытые раунды", 2).should("be.visible");
+			cy.screenshot(`04-approval-monitoring-workspace-ru-${theme}`);
 		}
 		card("Открытые раунды", 2).find(".widget-body").click();
 		cy.window().should((win) => {
 			expect(win.frappe.get_route()).to.deep.eq(["query-report", "Approval Monitoring"]);
 			expect(win.frappe.query_report.get_filter_value("round_status")).to.eq("Open");
 		});
+		cy.screenshot("05-approval-monitoring-report");
 		cy.noPermissionDialog();
 		cy.get(".modal:visible").should("not.exist");
 	});

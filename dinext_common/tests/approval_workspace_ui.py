@@ -3,6 +3,7 @@
 import json
 
 import frappe
+from frappe.sessions import clear_sessions
 from frappe.utils import add_days, now_datetime
 
 from dinext_common.tests.ui_test_helpers import PASSWORD, _ensure_role, _ensure_user
@@ -17,13 +18,15 @@ WORKFLOW = PREFIX + "Issue"
 
 
 def _guard():
-	ci_test = (
-		frappe.local.site == "ci.test"
-		and frappe.conf.allow_tests
-		and frappe.conf.workflow_scenarios_test_site
-	)
-	if (frappe.local.site not in {"localhost", "test_site"} and not ci_test) or frappe.session.user != "Administrator":
-		raise frappe.PermissionError("This fixture is restricted to the isolated test administrator")
+	development_site = frappe.local.site in {"localhost", "test_site"}
+	ci_site = frappe.local.site == "ci.test" and frappe.conf.get("allow_tests")
+	if (
+		frappe.session.user != "Administrator"
+		or not getattr(frappe.local, "dev_server", False)
+		or not frappe.conf.get("workflow_scenarios_test_site")
+		or not (development_site or ci_site)
+	):
+		raise frappe.PermissionError("This fixture requires the administrator of an isolated development test site")
 
 
 def cleanup():
@@ -36,6 +39,7 @@ def cleanup():
 	frappe.db.delete("Issue", {"name": ["like", PREFIX + "%"]})
 	for user in (APPROVER, MONITOR):
 		if frappe.db.exists("User", user):
+			clear_sessions(user=user, force=True)
 			frappe.delete_doc("User", user, force=True, ignore_permissions=True)
 		frappe.clear_cache(user=user)
 	for permission in ("DocPerm", "Custom DocPerm", "DocType Permission Condition"):

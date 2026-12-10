@@ -184,7 +184,7 @@ class TestDeadlineIntegration(Base):
 		)
 		workflow.save(ignore_permissions=True)
 		if share_with:
-			frappe.conf.enable_parallel_workflow_approval = False
+			frappe.conf.enable_parallel_workflow_approval = 0
 		source = frappe.get_doc(dict(doctype="Issue", subject="Deadline test", status="Open")).insert(
 			ignore_permissions=True
 		)

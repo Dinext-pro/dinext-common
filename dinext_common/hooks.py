@@ -124,8 +124,8 @@ app_include_js = [
     "/assets/dinext_common/js/dinext-desk.js",
     "/assets/dinext_common/js/dashboard_filters_fix.js",
     "/assets/dinext_common/js/workspace_sidebar_hover.js",
-    "/assets/dinext_common/js/workflow_scenarios.js?v=20261206-3",
-    "/assets/dinext_common/js/workflow_approval.js?v=20261128-1",
+    "/assets/dinext_common/js/workflow_scenarios.js?v=20261210-1",
+    "/assets/dinext_common/js/workflow_approval.js?v=20261208-1",
     "/assets/dinext_common/js/infosec-form-audit.js",
     "/assets/dinext_common/js/infosec-report-pdf.js",
 ]
@@ -159,7 +159,7 @@ web_include_css = ["/assets/dinext_common/css/public_auth_header.css"]
 
 # include js in doctype views
 doctype_js = {
-	"Workflow": ["public/js/workflow_scenario_settings.js", "public/js/workflow_fingerprint_settings.js", "public/js/workflow_email_settings.js", "public/js/workflow_deadlines.js"],
+	"Workflow": ["public/js/workflow_scenario_settings.js", "public/js/workflow_fingerprint_settings.js", "public/js/workflow_email_settings.js", "public/js/workflow_deadlines.js", "public/js/workflow_candidate_settings.js"],
 	"Project": "public/js/sticky-datatable.js",
 	"Workflow Action": "public/js/workflow_action_desk.js",
 }
@@ -209,6 +209,7 @@ after_sync = [
 	"dinext_common.infosec.privacy_export.install_request_fields",
 	"dinext_common.infosec.privacy_access.install_file_field",
 	"dinext_common.infosec.integration.provision",
+	"dinext_common.workflow_approval.metadata.ensure_workflow_candidate_fields",
 	"dinext_common.workflow_approval.migration.retire_legacy_script_apis",
 	"dinext_common.workflow_approval.email_preferences.migrate_preferences",
 	"dinext_common.workflow_approval.request_receipts.register_log_settings",
@@ -217,6 +218,7 @@ after_sync = [
 before_migrate = [
 	"dinext_common.workflow_approval.scenarios.compat.initialize",
 	"dinext_common.workflow_approval.scenarios.metadata.ensure_fields",
+	"dinext_common.workflow_approval.metadata.ensure_workflow_candidate_fields",
 	"dinext_common.workflow_approval.scenarios.migration.assign_selection_orders",
 	"dinext_common.workflow_approval.localization.guard_label_migration",
 ]
@@ -280,6 +282,7 @@ after_migrate = [
 #
 permission_query_conditions = {
 	"Number Card": "dinext_common.workflow_approval.permissions.get_approval_number_card_query_conditions",
+	"Workflow Action": "dinext_common.workflow_approval.permissions.get_workflow_action_permission_query_conditions",
 	"Workflow Process": "dinext_common.workflow_approval.scenarios.records.process_query_conditions",
 	"Workflow Document Context": "dinext_common.workflow_approval.scenarios.records.context_query_conditions",
 	"Workflow Task": "dinext_common.workflow_approval.permissions.get_workflow_task_permission_query_conditions",
@@ -288,6 +291,7 @@ permission_query_conditions = {
 has_permission = {
 	"Prepared Report": "dinext_common.workflow_approval.report_access.has_prepared_report_permission",
 	"File": "dinext_common.workflow_approval.report_access.has_report_attachment_permission",
+	"Workflow Action": "dinext_common.workflow_approval.permissions.has_workflow_action_permission_fallback",
 	"Workflow Process": "dinext_common.workflow_approval.scenarios.records.has_record_permission",
 	"Workflow Document Context": "dinext_common.workflow_approval.scenarios.records.has_record_permission",
 	"Workflow Task": "dinext_common.workflow_approval.permissions.has_workflow_task_permission",
@@ -376,6 +380,7 @@ doc_events = {
 			"dinext_common.workflow_approval.scenarios.metadata.preserve_fixture_settings",
 			"dinext_common.workflow_approval.exclusions.preserve_fixture_exclusions",
 			"dinext_common.workflow_approval.localization.preserve_fixture_transition_ids",
+			"dinext_common.workflow_approval.metadata.preserve_fixture_candidate_settings",
 			"dinext_common.workflow_approval.deadlines.fixtures.preserve_deadline_settings",
 			"dinext_common.workflow_approval.email_import.preserve_workflow_email_settings",
 		],
@@ -637,6 +642,7 @@ _audit_storage_doctypes = (
 	"Information Security Snapshot",
 )
 final_has_permission = {
+	"Workflow Action": "dinext_common.workflow_approval.permissions.has_workflow_action_permission",
 	"File": "dinext_common.infosec.report_access.has_report_attachment_permission",
 	"Prepared Report": "dinext_common.infosec.report_access.has_prepared_report_permission",
 	**{

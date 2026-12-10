@@ -7,6 +7,7 @@ from typing import Any
 import frappe
 
 from dinext_common.setup.workspace import filter_workspace_navigation
+from dinext_common.workflow_approval.lifecycle import is_engine_enabled
 
 CONF_KEY = "dinext_workspace_sidebar_hover_expand"
 
@@ -70,10 +71,7 @@ def extend_bootinfo(bootinfo) -> None:
 	"""
 	raw = frappe.conf.get(CONF_KEY, 1)
 	bootinfo.dinext_workspace_sidebar_hover_expand = as_bool(raw, default=True)
-	bootinfo.enable_parallel_workflow_approval = as_bool(
-		frappe.conf.get("enable_parallel_workflow_approval", False),
-		default=False,
-	)
+	bootinfo.enable_parallel_workflow_approval = is_engine_enabled()
 	bootinfo.workflow_action_icons = workflow_action_icons()
 	bootinfo.workflow_state_styles = workflow_state_styles()
 	pages = getattr(bootinfo, "allowed_workspaces", None)

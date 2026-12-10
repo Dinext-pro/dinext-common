@@ -4,6 +4,8 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from dinext_common.workflow_approval.permissions import workflow_source_user
+
 
 class TestWorkflowApprovalIntegration(FrappeTestCase):
 	workflow_name = "_Test Parallel Approval Workflow"
@@ -14,7 +16,7 @@ class TestWorkflowApprovalIntegration(FrappeTestCase):
 	def setUp(self):
 		super().setUp()
 		self.previous_flag = frappe.conf.get("enable_parallel_workflow_approval")
-		frappe.conf.enable_parallel_workflow_approval = False
+		frappe.conf.enable_parallel_workflow_approval = 0
 		# Keep the one-schema integration fixture independent of other active scenarios.
 		frappe.db.set_value("Workflow", {"document_type": "Issue"}, "is_active", 0)
 		self._ensure_master("Workflow State", "Open", {"workflow_state_name": "Open"})
@@ -251,7 +253,8 @@ class TestWorkflowApprovalIntegration(FrappeTestCase):
 		self.assertEqual([row.transition_uuid for row in task.available_workflow_transitions], ["_test-transition"])
 		process_id = service.get_context(doc)["process_id"]
 
-		self.assertTrue(engine.cast_vote(task.name, transition_uuid="_test-transition")["transitioned"])
+		with workflow_source_user(task.approver):
+			self.assertTrue(engine.cast_vote(task.name, transition_uuid="_test-transition")["transitioned"])
 		self.assertEqual(doc.reload().status, "Closed")
 		self.assertEqual(service.get_context(doc)["process_id"], process_id)
 		self.assertEqual(service.get_context(doc)["process_status"], "Running")
@@ -412,7 +415,8 @@ class TestWorkflowApprovalIntegration(FrappeTestCase):
 		scope = {"reference_doctype": doc.doctype, "reference_name": doc.name}
 		tasks = {r.approver: r.name for r in frappe.get_all("Workflow Task", filters=scope, fields=["approver", "name"])}
 		self.assertEqual(set(tasks), {self.user, second})
-		first = engine.cast_vote(tasks[self.user], action=self.action_name, comment="First accepted vote")
+		with workflow_source_user(self.user):
+			first = engine.cast_vote(tasks[self.user], action=self.action_name, comment="First accepted vote")
 		self.assertFalse(first["transitioned"])
 		first_task = frappe.get_doc("Workflow Task", tasks[self.user]).as_dict()
 		comment_filters = {"reference_doctype": doc.doctype, "reference_name": doc.name, "comment_type": "Workflow"}
@@ -426,9 +430,11 @@ class TestWorkflowApprovalIntegration(FrappeTestCase):
 
 		request_id = frappe.generate_hash(length=20)
 		with (
+			workflow_source_user(second),
 			patch.object(engine, "_dispatch_vote_completed", side_effect=notify),
 			self.assertRaises(engine.WorkflowApprovalConflictError) as caught,
 		):
+			receipt_key = request_receipts.request_key("Vote", request_id)
 			engine.cast_vote(tasks[second], action=self.action_name, comment="Deciding vote", request_id=request_id)
 
 		self.assertEqual(doc.reload().status, "Open")
@@ -440,7 +446,7 @@ class TestWorkflowApprovalIntegration(FrappeTestCase):
 		self.assertEqual(frappe.db.count("Comment", comment_filters), comments)
 		self.assertEqual(tuple(frappe.db.after_commit._functions), callbacks)
 		self.assertEqual(frappe.local._realtime_log, events)
-		self.assertFalse(request_receipts.get(request_receipts.request_key("Vote", request_id)))
+		self.assertFalse(request_receipts.get(receipt_key))
 		details = getattr(caught.exception, "details", {})
 		self.assertEqual(details.get("code"), "no_eligible_approvers")
 		self.assertEqual((details["workflow"], details["state"]), (workflow.name, "Closed"))
@@ -468,7 +474,8 @@ class TestWorkflowApprovalIntegration(FrappeTestCase):
 		for row in workflow.transitions[1:]:
 			row.allowed = "System Manager"
 		workflow.save(ignore_permissions=True)
-		result = engine.cast_vote(tasks[second], action=self.action_name, comment="Deciding vote", request_id=request_id)
+		with workflow_source_user(second):
+			result = engine.cast_vote(tasks[second], action=self.action_name, comment="Deciding vote", request_id=request_id)
 		self.assertTrue(result["transitioned"])
 		self.assertEqual(doc.reload().status, "Closed")
 		self.assertEqual(frappe.db.get_value("Workflow Task", tasks[self.user], "completed_at"), first_task.completed_at)
@@ -714,7 +721,7 @@ class TestWorkflowApprovalIntegration(FrappeTestCase):
 
 	def test_delete_source_when_engine_is_disabled(self):
 		source, history, partial = self._source_with_deletion_history()
-		frappe.conf.enable_parallel_workflow_approval = False
+		frappe.conf.enable_parallel_workflow_approval = 0
 		self._delete_source_and_check_history(source, history, partial)
 
 	def test_delete_source_without_active_workflow(self):
@@ -744,7 +751,7 @@ class TestWorkflowApprovalIntegration(FrappeTestCase):
 	def test_delete_source_without_tasks_removes_blocking_links(self):
 		from frappe.model.delete_doc import check_if_doc_is_dynamically_linked
 
-		frappe.conf.enable_parallel_workflow_approval = False
+		frappe.conf.enable_parallel_workflow_approval = 0
 		frappe.db.set_value("Workflow", self.workflow_name, "is_active", 0)
 		frappe.clear_cache(doctype="Issue")
 		source = frappe.get_doc(
