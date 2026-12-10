@@ -5,7 +5,7 @@
     "dependencies": [
       "erpnext"
     ],
-    "ci_sha": "827afa4c5ea50b36269b97ad49751d9172e38de0",
+    "ci_sha": "def4f6d8052244b19566f0ad8c4acc34a13470a4",
     "test_dependencies": [
       "hrms",
       "doctype_permission",
