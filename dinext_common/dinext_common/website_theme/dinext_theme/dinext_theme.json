@@ -33,7 +33,7 @@
  "modified_by": "Administrator",
  "module": "Dinext Common",
  "name": "Dinext Theme",
- "owner": "ikhmel@dinord.ru",
+ "owner": "Administrator",
  "theme": "Dinext Theme",
  "theme_scss": "$enable-shadows: false;\n$enable-gradients: false;\n$enable-rounded: true;\n\n// Bootstrap Variable Overrides\n\n\n// Import themes from installed apps\n@import \"frappe/public/scss/website.bundle\";\n\n\n\n// Custom Theme\n\n\n:root {\n\t}\n",
  "theme_url": "/files/website_theme/dinext_theme_style.css"
