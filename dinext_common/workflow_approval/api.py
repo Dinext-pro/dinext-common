@@ -14,6 +14,7 @@ from frappe.utils import add_days, get_datetime, getdate, now_datetime
 
 from dinext_common.workflow_approval import acting, engine, request_receipts
 from dinext_common.workflow_approval.comments import WorkflowCommentResponse, get_latest_round_comments
+from dinext_common.workflow_approval.dashboard import get_card_scope
 from dinext_common.workflow_approval.validation import discard_collected_comment_messages
 from dinext_common.workflow_approval.pending import (
 	OPTIONAL_TRANSITIONS_FILTER,
@@ -1653,15 +1654,14 @@ def _number_card(
 
 
 @frappe.whitelist()
-def open_approval_count() -> dict[str, Any]:
-	return _queue_card({})
+def open_approval_count(filters=None) -> dict[str, Any]:
+	return _queue_card(get_card_scope(filters))
 
 
 @frappe.whitelist()
-def new_approval_count() -> dict[str, Any]:
+def new_approval_count(filters=None) -> dict[str, Any]:
 	day, _ = _queue_day_filter()
-	filters = {"created_on": str(day)}
-	return _queue_card(filters)
+	return _queue_card({**get_card_scope(filters), "created_on": str(day)})
 
 
 def _queue_card(filters):
@@ -1681,8 +1681,8 @@ def _queue_card(filters):
 	)
 
 
-def _completed_approval_card(*, automatic_only=False):
-	filters = {"completed_since": str(add_days(now_datetime(), -30))}
+def _completed_approval_card(filters=None, *, automatic_only=False):
+	filters = {**get_card_scope(filters), "completed_since": str(add_days(now_datetime(), -30))}
 	if automatic_only:
 		filters["completion_source"] = "Automatic Unchanged"
 	route_options = dict.fromkeys(
@@ -1696,78 +1696,79 @@ def _completed_approval_card(*, automatic_only=False):
 
 
 @frappe.whitelist()
-def completed_approval_count() -> dict[str, Any]:
-	return _completed_approval_card()
+def completed_approval_count(filters=None) -> dict[str, Any]:
+	return _completed_approval_card(filters)
 
 
 @frappe.whitelist()
-def automatic_approval_count() -> dict[str, Any]:
-	return _completed_approval_card(automatic_only=True)
+def automatic_approval_count(filters=None) -> dict[str, Any]:
+	return _completed_approval_card(filters, automatic_only=True)
 
 
 @frappe.whitelist()
 def attention_approval_count() -> dict[str, Any]:
 	rows = _filtered_tasks(
 		{"approver": frappe.session.user, "round_status": ("in", ("Stalled", "Conflicted"))},
-		limit=10000,
+		limit=10000, required_targets_only=True,
 	)
 	return _number_card(len(rows), "My Approvals")
 
 
-def _control_rounds(round_status):
+def _control_rounds(round_status, scope):
 	rounds = {}
 	for row in _monitoring_candidates(
-		("approval_round_id", "round_status", "creation"), 10000, required_targets_only=True
+		("approval_round_id", "round_status", "creation"), 10000,
+		required_targets_only=True, scope=scope,
 	):
 		rounds.setdefault(row.approval_round_id, row)
 	return [row for row in rounds.values() if _round_status_matches(row.round_status, round_status)]
 
 
 @frappe.whitelist()
-def open_control_round_count() -> dict[str, Any]:
-	rows = _control_rounds("Open")
-	return _number_card(len(rows), "Approval Monitoring", {"round_status": "Open"})
+def open_control_round_count(filters=None) -> dict[str, Any]:
+	scope = get_card_scope(filters)
+	rows = _control_rounds("Open", scope)
+	return _number_card(len(rows), "Approval Monitoring", {**scope, "round_status": "Open"})
 
 
 @frappe.whitelist()
-def attention_control_round_count() -> dict[str, Any]:
+def attention_control_round_count(filters=None) -> dict[str, Any]:
+	scope = get_card_scope(filters)
 	rows = []
 	if frappe.db.exists(
 		"Workflow Task",
 		{"round_status": ("in", ("Stalled", "Conflicted")), "source_deleted_at": ("is", "not set")},
 	):
-		rows = _control_rounds("Attention")
-	return _number_card(
-		len(rows),
-		"Approval Monitoring",
-		{"round_status": "Attention"},
-	)
+		rows = _control_rounds("Attention", scope)
+	return _number_card(len(rows), "Approval Monitoring", {**scope, "round_status": "Attention"})
 
 
 @frappe.whitelist()
-def longest_control_wait() -> dict[str, Any]:
+def longest_control_wait(filters=None) -> dict[str, Any]:
 	from frappe.utils import now_datetime, time_diff_in_hours
 
 	from dinext_common.workflow_approval.control import longest_open_round_days
 
 	now = now_datetime()
-	rows = _control_rounds("Open")
+	scope = get_card_scope(filters)
+	rows = _control_rounds("Open", scope)
 	result = _number_card(
 		longest_open_round_days(max(0, time_diff_in_hours(now, row.creation)) for row in rows),
 		"Approval Monitoring",
-		{"round_status": "Open"},
+		{**scope, "round_status": "Open"},
 	)
 	result["fieldtype"] = "Float"
 	return result
 
 
 @frappe.whitelist()
-def control_decision_count() -> dict[str, Any]:
+def control_decision_count(filters=None) -> dict[str, Any]:
 	from dinext_common.workflow_approval.control import aggregate_duration, manual_total
 
 	since = add_days(now_datetime(), -30)
+	scope = get_card_scope(filters)
 	tasks = get_monitored_tasks(
-		{"status": "Completed", "completed_since": since}, required_targets_only=True,
+		{**scope, "status": "Completed", "completed_since": since}, required_targets_only=True,
 	)
 	rows = aggregate_duration(tasks, "Document Type", {})
 	return _number_card(
@@ -1781,6 +1782,7 @@ def control_decision_count() -> dict[str, Any]:
 			"to_date": str(getdate(now_datetime())),
 			"group_by": "Document Type",
 			"chart": "Completed duration",
+			**scope,
 		},
 	)
 
@@ -1808,9 +1810,9 @@ def get_approval_dashboard() -> dict[str, Any]:
 	}
 
 
-def _monitoring_candidates(fields, limit, *, required_targets_only):
+def _monitoring_candidates(fields, limit, *, required_targets_only, scope=None):
 	return _select_task_rows(
-		{"round_status": ("in", MONITORING_STATUSES), "source_deleted_at": ("is", "not set")},
+		{**(scope or {}), "round_status": ("in", MONITORING_STATUSES), "source_deleted_at": ("is", "not set")},
 		fields=fields,
 		order_by="creation asc, name asc",
 		limit=int(limit),

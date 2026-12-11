@@ -583,7 +583,28 @@
 		}
 	};
 
+	const optionalTransitionsField = "include_optional_transitions";
+	const approvalOptionalTransitionsFilter = () => ({
+		fieldname: optionalTransitionsField,
+		fieldtype: "Check",
+		label: __("Optional Transitions"),
+		default: 0,
+	});
+
+	const registerApprovalChartSource = (reportName) => {
+		frappe.dashboards.chart_sources[reportName] = {
+			method: "dinext_common.workflow_approval.dashboard.get_chart_data",
+			get filters() {
+				return frappe.report_utils.get_report_filters(reportName).then((filters) =>
+					(filters || []).filter(({ fieldname }) => fieldname !== optionalTransitionsField)
+						.map(({ on_change, onchange, ...field }) => field));
+			},
+		};
+	};
+
 	Object.assign(frappe.dinext, {
+		approvalOptionalTransitionsFilter,
+		registerApprovalChartSource,
 		normalizeWorkflowComment,
 		bindWorkflowCommentValidation,
 		approvalValueLabel,

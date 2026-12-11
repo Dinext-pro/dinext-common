@@ -1,6 +1,6 @@
 {
  "chart_name": "Approval duration by document type",
- "chart_type": "Report",
+ "chart_type": "Custom",
  "creation": "2026-10-05 02:22:24.260129",
  "currency": "RUB",
  "docstatus": 0,
@@ -16,13 +16,12 @@
  "name": "Approval duration by document type",
  "number_of_groups": 0,
  "owner": "Administrator",
- "report_name": "Approval Duration",
- "roles": [],
+ "roles": [{"role": "Desk User"}],
  "show_values_over_chart": 0,
  "time_interval": "Yearly",
+ "source": "Approval Duration",
  "timeseries": 0,
  "timespan": "Last Year",
  "type": "Bar",
- "use_report_chart": 1,
  "y_axis": []
 }

@@ -27,7 +27,9 @@ class TestWorkflowApprovalPermissions(unittest.TestCase):
 	def test_generic_approval_cards_do_not_grant_edit_access_from_workflow_task(self):
 		permissions = self.permissions()
 		card = {
-			"name": "My open approvals",
+			"name": "My copied approval card",
+			"type": "Custom",
+			"method": "dinext_common.workflow_approval.api.open_approval_count",
 			"module": "Dinext Common",
 			"document_type": "Workflow Task",
 			"is_standard": 1,
@@ -44,17 +46,22 @@ class TestWorkflowApprovalPermissions(unittest.TestCase):
 	def test_monitoring_card_list_scope_matches_individual_card_read(self):
 		permissions = self.permissions()
 		user = "approver@example.com"
+		method = "dinext_common.workflow_approval.api.open_control_round_count"
+		card = {"name": "Copied monitoring card", "type": "Custom", "method": method}
 		with (
 			patch.object(permissions.frappe, "get_roles", return_value=["Desk User"]),
 			patch.object(permissions, "get_monitorable_workflows", return_value=[]) as monitored,
+			patch.object(permissions, "require_no_workflow_shares"),
 		):
 			condition = permissions.get_approval_number_card_query_conditions(user)
 			self.assertIn("NOT IN", condition)
-			for name in permissions.MONITORING_APPROVAL_NUMBER_CARDS:
-				self.assertIn(name, condition)
-			self.assertNotIn("My open approvals", condition)
+			self.assertTrue(condition.startswith("(") and condition.endswith(")"))
+			self.assertIn(method, condition)
+			self.assertNotIn("Открытые раунды", condition)
+			self.assertFalse(permissions.has_public_number_card_permission(card, "read", user))
 			monitored.return_value = ["Example Workflow"]
 			self.assertIsNone(permissions.get_approval_number_card_query_conditions(user))
+			self.assertTrue(permissions.has_public_number_card_permission(card, "read", user))
 
 	def test_workflow_documents_use_standard_permission_hooks(self):
 		from dinext_common import hooks

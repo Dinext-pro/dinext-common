@@ -56,6 +56,60 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 		self.assertEqual(result["route_options"]["include_optional_transitions"], 0)
 		get_doc.assert_not_called()
 
+	def test_number_card_uses_its_configured_scope_for_count_and_route(self):
+		with (
+			patch.object(frappe, "session", frappe._dict(user="approver@example.invalid")),
+			patch.object(api, "_iter_task_rows", return_value=iter([object()])) as read,
+		):
+			result = api.open_approval_count({
+				"workflow": "Review", "reference_doctype": "Issue", "include_optional_transitions": 1,
+			})
+
+		self.assertEqual(read.call_args.args[0]["workflow"], "Review")
+		self.assertEqual(read.call_args.args[0]["reference_doctype"], "Issue")
+		self.assertTrue(read.call_args.kwargs["required_targets_only"])
+		self.assertEqual(result["value"], 1)
+		self.assertEqual(result["route_options"]["workflow"], "Review")
+		self.assertEqual(result["route_options"]["reference_doctype"], "Issue")
+		self.assertEqual(result["route_options"]["include_optional_transitions"], 0)
+
+	def test_copied_dashboard_chart_uses_the_stored_report_and_mandatory_targets(self):
+		from unittest.mock import Mock
+
+		from dinext_common.workflow_approval import dashboard
+
+		chart = frappe._dict(
+			chart_type="Custom", source="Approval Duration", report_name="",
+			filters_json='{"workflow": "Saved Workflow"}',
+			check_permission=Mock(),
+		)
+		chart_data = {"labels": ["Issue"], "datasets": [{"values": [2]}]}
+		with (
+			patch.object(frappe, "get_doc", return_value=chart),
+			patch.object(dashboard, "get_report_doc", return_value=frappe._dict(
+				name="Approval Duration", ref_doctype="Workflow Task",
+				filters=[frappe._dict(fieldname="include_optional_transitions", fieldtype="Check")],
+			)),
+			patch.object(dashboard, "run", return_value={"chart": {"data": chart_data}}) as run_report,
+		):
+			data = dashboard.get_chart_data("Copied approval chart", {
+				"workflow": "Review", "include_optional_transitions": 1, "report_name": "Approval Load",
+			})
+
+			chart.check_permission.assert_called_once_with("read")
+			run_report.assert_called_once_with(
+				"Approval Duration",
+				filters={"workflow": "Review", "include_optional_transitions": 0},
+				ignore_prepared_report=True, are_default_filters=False,
+			)
+			self.assertEqual(data, chart_data)
+			dashboard.get_chart_data("Copied approval chart", {})
+			self.assertEqual(run_report.call_args.kwargs["filters"], {"include_optional_transitions": 0})
+			dashboard.get_chart_data("Copied approval chart")
+			self.assertEqual(run_report.call_args.kwargs["filters"], {
+				"workflow": "Saved Workflow", "include_optional_transitions": 0,
+			})
+
 	def test_counter_does_not_build_rendered_queue_rows(self):
 		user = "approver@example.invalid"
 		rows = [

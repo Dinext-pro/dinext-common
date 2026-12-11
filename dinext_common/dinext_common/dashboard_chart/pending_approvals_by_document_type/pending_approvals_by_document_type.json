@@ -1,6 +1,6 @@
 {
  "chart_name": "Pending approvals by document type",
- "chart_type": "Report",
+ "chart_type": "Custom",
  "creation": "2026-10-05 00:45:00.971814",
  "currency": "RUB",
  "docstatus": 0,
@@ -16,13 +16,12 @@
  "name": "Pending approvals by document type",
  "number_of_groups": 0,
  "owner": "Administrator",
- "report_name": "My Approvals",
- "roles": [],
+ "roles": [{"role": "Desk User"}],
  "show_values_over_chart": 0,
  "time_interval": "Yearly",
+ "source": "My Approvals",
  "timeseries": 0,
  "timespan": "Last Year",
  "type": "Bar",
- "use_report_chart": 1,
  "y_axis": []
 }

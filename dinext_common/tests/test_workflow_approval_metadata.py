@@ -32,82 +32,109 @@ class TestWorkflowApprovalMetadata(unittest.TestCase):
 		return json.loads(path.read_text())
 
 	def test_generic_approval_widgets_are_shipped_as_standard_records(self):
-		metadata = self.metadata()
 		from dinext_common import hooks
 
 		module = APP_ROOT / "dinext_common"
-		cards = ("My open approvals", "My completed approvals", "Новые сегодня", "Автоматически выполнено за 30 дней")
-		cards += tuple(name for name, *_ in metadata.CONTROL_CARDS)
-		standard_cards = {
+		workspace = json.loads((module / "workspace/my_approvals/my_approvals.json").read_text())
+		cards = {
 			card["name"]: card
 			for path in (module / "number_card").glob("*/*.json")
 			for card in (json.loads(path.read_text()),)
 		}
-		for name in cards:
-			with self.subTest(card=name):
-				self.assertEqual(standard_cards[name]["document_type"], "Workflow Task")
+		for row in workspace["number_cards"]:
+			with self.subTest(card=row["number_card_name"]):
+				card = cards[row["number_card_name"]]
+				self.assertEqual(card["document_type"], "Workflow Task")
+				self.assertEqual(card["type"], "Custom")
+				self.assertEqual(
+					{field["fieldname"] for field in json.loads(card["filters_config"])},
+					{"workflow", "reference_doctype"},
+				)
 
-		chart_names = {metadata.CHART_NAME, *(name for name, *_ in metadata.CONTROL_CHARTS)}
-		standard_charts = {
-			json.loads(path.read_text())["name"] for path in (module / "dashboard_chart").glob("*/*.json")
+		charts = {
+			chart["name"]: chart
+			for path in (module / "dashboard_chart").glob("*/*.json")
+			for chart in (json.loads(path.read_text()),)
 		}
-		self.assertTrue(chart_names <= standard_charts)
+		sources = {
+			json.loads(path.read_text())["name"]
+			for path in (module / "dashboard_chart_source").glob("*/*.json")
+		}
+		reports = {row["link_to"] for row in workspace["shortcuts"]}
+		for row in workspace["charts"]:
+			with self.subTest(chart=row["chart_name"]):
+				chart = charts[row["chart_name"]]
+				self.assertEqual(chart["chart_type"], "Custom")
+				self.assertIn(chart["source"], sources)
+				self.assertIn(chart["source"], reports)
 		fixture_doctypes = {entry["doctype"] for entry in hooks.fixtures if isinstance(entry, dict)}
 		self.assertNotIn("Dashboard Chart", fixture_doctypes)
-		self.assertFalse((APP_ROOT / "fixtures" / "dashboard_chart.json").exists())
+
+	def test_upgrades_a_retargeted_chart_with_blank_legacy_filters(self):
+		metadata = self.metadata()
+		module = APP_ROOT / "dinext_common"
+		definition = json.loads(
+			(module / "dashboard_chart/pending_approvals_by_document_type/pending_approvals_by_document_type.json").read_text()
+		)
+		chart = metadata.frappe._dict(
+			name=definition["name"], module=definition["module"], is_standard=1,
+			chart_type="Report", report_name="Approval Load", filters_json="", roles=[{}],
+		)
+		report = metadata.frappe._dict(
+			name="Approval Load", ref_doctype="Workflow Task", report_type="Script Report",
+			filters=[metadata.frappe._dict(fieldname="include_optional_transitions", fieldtype="Check")],
+		)
+		db = Mock()
+		db.get_value.return_value = definition["module"]
+		with (
+			patch.object(metadata.frappe, "db", db),
+			patch.object(metadata.frappe, "get_doc", side_effect=[chart, report]),
+			patch.object(metadata.frappe, "clear_document_cache"),
+		):
+			metadata._upgrade_approval_chart(definition)
+
+		self.assertEqual(db.set_value.call_args.args[2]["source"], "Approval Load")
+		self.assertEqual(json.loads(db.set_value.call_args.args[2]["filters_json"]), {})
 
 	def test_repairs_existing_standard_card_without_replacing_its_configuration(self):
 		metadata = self.metadata()
-		name, label, method, color = metadata.CONTROL_CARDS[0]
+		definition = json.loads(
+			(APP_ROOT / "dinext_common/number_card/открытые_раунды/открытые_раунды.json").read_text()
+		)
 		card = metadata.frappe._dict(
-			name=name,
-			module="Dinext Common",
-			is_standard=1,
-			method=method,
-			type="Custom",
-			document_type="User Timesheet Position",
-			label="Administrator's label",
-			is_public=0,
-			owner="Administrator",
+			{**definition, "document_type": "User Timesheet Position", "label": "Administrator's label",
+			 "filters_json": '{"workflow": "Selected flow"}'}
 		)
 		db = Mock()
 		db.set_value.side_effect = lambda _doctype, _name, values, **_kwargs: card.update(values)
 		with (
 			patch.object(metadata.frappe, "db", db),
 			patch.object(metadata.frappe, "get_doc", return_value=card),
+			patch.object(metadata.frappe, "clear_document_cache"),
 		):
-			metadata._ensure_number_card(name, label, method, color)
-			metadata._ensure_number_card(name, label, method, color)
+			metadata._upgrade_approval_card(definition)
+			metadata._upgrade_approval_card(definition)
 
-		self.assertEqual(card.document_type, "Workflow Task")
 		self.assertEqual(card.label, "Administrator's label")
-		self.assertEqual(card.method, method)
-		self.assertEqual(card.is_public, 0)
-		self.assertEqual(card.owner, "Administrator")
+		self.assertEqual(card.filters_json, '{"workflow": "Selected flow"}')
 		db.set_value.assert_called_once_with(
-			"Number Card", name, {"document_type": "Workflow Task"}, update_modified=False
+			"Number Card", card.name, {"document_type": "Workflow Task"}, update_modified=False
 		)
 
 	def test_does_not_modify_card_with_known_name_but_different_ownership(self):
 		metadata = self.metadata()
-		name, label, method, color = metadata.CONTROL_CARDS[0]
+		definition = json.loads(
+			(APP_ROOT / "dinext_common/number_card/открытые_раунды/открытые_раунды.json").read_text()
+		)
 		for overrides in ({"module": "Another App"}, {"is_standard": 0}, {"method": "another.method"}):
 			with self.subTest(overrides=overrides):
-				card = metadata.frappe._dict(
-					name=name,
-					document_type="User Timesheet Position",
-					type="Custom",
-					is_public=1,
-					owner="Another owner",
-					**({"module": "Dinext Common", "is_standard": 1, "method": method} | overrides),
-				)
+				card = metadata.frappe._dict({**definition, "is_public": 1, **overrides})
 				with (
 					patch.object(metadata.frappe, "db", Mock()) as db,
 					patch.object(metadata.frappe, "get_doc", return_value=card),
 				):
-					metadata._ensure_number_card(name, label, method, color)
+					metadata._upgrade_approval_card(definition)
 
-				self.assertEqual(card.document_type, "User Timesheet Position")
 				self.assertEqual(card.is_public, 1)
 				db.set_value.assert_not_called()
 
@@ -320,20 +347,18 @@ class TestWorkflowApprovalMetadata(unittest.TestCase):
 			"dinext_common.workflow_approval.metadata.ensure_workflow_approval_desk_records",
 			hooks.after_migrate,
 		)
-		metadata = self.metadata()
 		metadata_source = (APP_ROOT / "workflow_approval" / "metadata.py").read_text()
 		workspace = json.loads(
 			(APP_ROOT / "dinext_common" / "workspace" / "my_approvals" / "my_approvals.json").read_text()
 		)
 		cards = {row["number_card_name"] for row in workspace["number_cards"]}
 		self.assertIn("My open approvals", cards)
-		self.assertIn(metadata.OPEN_ROUNDS_CARD, cards)
-		self.assertIn(metadata.CHART_NAME, {row["chart_name"] for row in workspace["charts"]})
+		self.assertIn("Открытые раунды", cards)
+		self.assertIn("Pending approvals by document type", {row["chart_name"] for row in workspace["charts"]})
 		self.assertIn("chart", {row["type"] for row in json.loads(workspace["content"])})
 		shortcuts = {row["link_to"] for row in workspace["shortcuts"]}
-		self.assertIn(metadata.QUEUE_SHORTCUT, shortcuts)
-		self.assertIn(metadata.LOAD_SHORTCUT, shortcuts)
-		self.assertIn("open_control_round_count", metadata_source)
+		self.assertIn("My Approvals", shortcuts)
+		self.assertIn("Approval Load", shortcuts)
 		self.assertNotIn("custom_block_name", metadata_source)
 		self.assertNotIn("my_approvals_workspace.js", metadata_source)
 		self.assertNotIn('"Требуют решения"', metadata_source)

@@ -321,28 +321,27 @@ def get_task_read_checker(
 	return can_read
 
 
-PUBLIC_APPROVAL_NUMBER_CARDS = frozenset(
-	{
-		"My open approvals",
-		"Новые сегодня",
-		"My completed approvals",
-		"Автоматически выполнено за 30 дней",
-		"Overdue Approval Assignments",
-		"On-time Approvals",
-		"Approvals Completed Late",
-		"Approval Deadline Errors",
-	}
+APPROVAL_CARD_API = "dinext_common.workflow_approval.api."
+PUBLIC_APPROVAL_CARD_METHODS = frozenset({
+	*(APPROVAL_CARD_API + method for method in (
+		"open_approval_count", "new_approval_count", "completed_approval_count", "automatic_approval_count",
+	)),
+	*("dinext_common.workflow_approval.deadlines.discipline." + method for method in (
+		"overdue_card", "on_time_card", "late_card", "errors_card",
+	)),
+})
+MONITORING_APPROVAL_CARD_METHODS = frozenset(
+	APPROVAL_CARD_API + method for method in (
+		"open_control_round_count", "attention_control_round_count", "longest_control_wait",
+		"control_decision_count",
+	)
 )
 
 
-MONITORING_APPROVAL_NUMBER_CARDS = frozenset(
-	{
-		"Открытые раунды",
-		"Сбои",
-		"Самое долгое ожидание",
-		"Решений за 30 дней",
-	}
-)
+def _approval_card_method(doc):
+	if doc and _get(doc, "type") == "Custom":
+		return _get(doc, "method")
+	return None
 
 
 WORKFLOW_SERVICE_DOCTYPES = frozenset({"Workflow Task", "Workflow Process", "Workflow Document Context"})
@@ -362,7 +361,11 @@ def _workflow_action_supports_task_link() -> bool:
 
 def validate_workflow_docshare(doc, method=None):
 	protected = doc.share_doctype in WORKFLOW_SERVICE_DOCTYPES or (
-		doc.share_doctype == "Number Card" and doc.share_name in MONITORING_APPROVAL_NUMBER_CARDS
+		doc.share_doctype == "Number Card"
+		and doc.share_name
+		and _approval_card_method(
+			frappe.db.get_value("Number Card", doc.share_name, ["type", "method"], as_dict=True)
+		) in MONITORING_APPROVAL_CARD_METHODS
 	) or (
 		doc.share_doctype == "Workflow Action"
 		and _workflow_action_supports_task_link()
@@ -379,7 +382,12 @@ def _has_workflow_share(doctype, user, name):
 		(share.share_doctype == doctype) & (share.read == 1)
 	)
 	if doctype == "Number Card":
-		query = query.where(share.share_name.isin(sorted(MONITORING_APPROVAL_NUMBER_CARDS)))
+		card = frappe.qb.DocType("Number Card")
+		monitoring_cards = (
+			frappe.qb.from_(card).select(card.name)
+			.where((card.type == "Custom") & card.method.isin(sorted(MONITORING_APPROVAL_CARD_METHODS)))
+		)
+		query = query.where(share.share_name.isin(monitoring_cards))
 	elif doctype == "Workflow Action":
 		action = frappe.qb.DocType("Workflow Action")
 		linked = (
@@ -451,31 +459,31 @@ def may_read_monitoring_cards(user):
 
 
 def set_monitoring_card_visibility(doc, method=None):
-	if doc.name in MONITORING_APPROVAL_NUMBER_CARDS:
+	if _approval_card_method(doc) in MONITORING_APPROVAL_CARD_METHODS:
 		doc.is_public = 0
 		doc.owner = "Administrator"
 
 
 def has_public_number_card_permission(doc, ptype="read", user=None, debug=False):
 	"""Apply the access rules for the approval widgets shipped by Common."""
-	name = _get(doc, "name")
-	is_approval_card = name in PUBLIC_APPROVAL_NUMBER_CARDS or name in MONITORING_APPROVAL_NUMBER_CARDS
+	card_method = _approval_card_method(doc)
+	is_monitoring = card_method in MONITORING_APPROVAL_CARD_METHODS
+	is_public = card_method in PUBLIC_APPROVAL_CARD_METHODS
 	if ptype not in READ_PERMISSION_TYPES:
 		if (
 			ptype in MUTATING_PERMISSION_TYPES
-			and is_approval_card
+			and (is_monitoring or is_public)
 			and _get(doc, "is_standard")
 			and _get(doc, "module") == "Dinext Common"
 			and _get(doc, "document_type") == "Workflow Task"
 		):
 			return _is_system_manager(user or frappe.session.user)
 		return None
-	name = _get(doc, "name")
-	if name in MONITORING_APPROVAL_NUMBER_CARDS:
+	if is_monitoring:
 		user = user or frappe.session.user
-		require_no_workflow_shares("Number Card", user, name)
+		require_no_workflow_shares("Number Card", user, _get(doc, "name"))
 		return may_read_monitoring_cards(user)
-	if _get(doc, "is_public") and name in PUBLIC_APPROVAL_NUMBER_CARDS:
+	if is_public and _get(doc, "is_public"):
 		return True
 	return None
 
@@ -488,9 +496,11 @@ def get_approval_number_card_query_conditions(user=None):
 		return None
 
 	card = frappe.qb.DocType("Number Card")
-	return card.name.notin(sorted(MONITORING_APPROVAL_NUMBER_CARDS)).get_sql(
-		quote_char="`", with_namespace=True
+	condition = (
+		card.type.isnull() | (card.type != "Custom") | card.method.isnull()
+		| card.method.notin(sorted(MONITORING_APPROVAL_CARD_METHODS))
 	)
+	return "(" + condition.get_sql(quote_char="`", with_namespace=True) + ")"
 
 
 def task_principal_filters(user: str) -> list:

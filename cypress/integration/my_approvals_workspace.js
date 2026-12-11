@@ -103,7 +103,14 @@ describe("My Approvals workspace", () => {
 
 	it("keeps optional targets on an opted-in report and out of Workspace totals", () => {
 		cy.login(fixture.approver, fixture.password);
+		cy.intercept("**/api/method/dinext_common.workflow_approval.dashboard.get_chart_data", (request) => {
+			const name = typeof request.body === "string"
+				? new URLSearchParams(request.body).get("chart_name")
+				: request.body?.chart_name;
+			if (name === "Pending approvals by document type") request.alias = "pendingChart";
+		});
 		cy.openDesk("/app/my-approvals");
+		cy.wait("@pendingChart").its("response.body.message.datasets.0.values").should("deep.equal", [2]);
 		cy.contains(".shortcut-widget-box", "My Approval Queue").click();
 		cy.get(optionalTransitions).should("not.be.checked");
 		reportSources(["Earlier", "Today"]);
@@ -115,7 +122,9 @@ describe("My Approvals workspace", () => {
 			.find(".filter-chart").click();
 		cy.get(".modal:visible").should("be.visible")
 			.find('[data-fieldname="include_optional_transitions"]').should("not.exist");
+		cy.window().its("cur_dialog.display").should("eq", true);
 		cy.get(".modal:visible .btn-modal-close").click();
+		cy.get(".modal:visible").should("not.exist");
 		cy.contains(".shortcut-widget-box", "My Approval Queue").click();
 		cy.get(optionalTransitions).should("be.checked");
 		reportSources(["Earlier", "Today", "Optional"]);

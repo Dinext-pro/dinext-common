@@ -104,33 +104,38 @@ for (const lang of ['ru', 'en', 'ru']) {
 console.log('history completion filter translates labels and retains canonical values across reuse: PASS');
 
 {
-  const report = { page: {} };
-  const frappe = {
-      query_report: report,
-      dashboard_utils: {
-          get_all_filters: () => ({}),
-          get_filters_for_chart_type: async () => [
-              { fieldname: "include_optional_transitions" }, { fieldname: "workflow" },
-          ],
-      },
-      widget: { widget_factory: { chart: class {
-          fetch(filters) { return filters; }
-          setup_filter_dialog() { frappe.query_report = { temporary: true }; }
-      } } },
-  };
-  vm.runInNewContext(fs.readFileSync("dinext_common/public/js/dashboard_filters_fix.js", "utf8"), { frappe });
+  const filters = [
+    frappe.dinext.approvalOptionalTransitionsFilter(),
+    { fieldname: "workflow", on_change() {} },
+  ];
+  frappe.dashboards = { chart_sources: {} };
+  frappe.provide = () => {};
+  frappe.report_utils = { async get_report_filters(reportName) {
+    assert.equal(reportName, "My Approvals");
+    return filters;
+  } };
+  const path = "dinext_common/dinext_common/dashboard_chart_source/my_approvals/my_approvals.js";
+  vm.runInNewContext(fs.readFileSync(path, "utf8"), context);
 
-  const widget = new frappe.widget.widget_factory.chart();
-  widget.chart_doc = { chart_type: "Report", name: "Pending approvals by document type", is_standard: 1 };
-  const definitions = await frappe.dashboard_utils.get_filters_for_chart_type(widget.chart_doc);
-  assert.equal(definitions.some(({ fieldname }) => fieldname === "include_optional_transitions"), false);
-  assert.equal(widget.fetch({ include_optional_transitions: 1, workflow: "W" }).include_optional_transitions, 0);
-  assert.equal(widget.filters.workflow, "W");
-  widget.setup_filter_dialog(definitions);
-  assert.equal(frappe.query_report, report);
-  widget.chart_doc = { chart_type: "Report", name: "A personal chart" };
-  assert.equal(widget.fetch({ include_optional_transitions: 1 }).include_optional_transitions, 1);
-  console.log("Workspace chart request, drill-down filters, and live report instance: PASS");
+  const source = frappe.dashboards.chart_sources["My Approvals"];
+  assert.equal(source.method, "dinext_common.workflow_approval.dashboard.get_chart_data");
+  const sourceFilters = await source.filters;
+  assert.equal(sourceFilters.some(({ fieldname }) => fieldname === "include_optional_transitions"), false);
+  assert.equal(sourceFilters.find(({ fieldname }) => fieldname === "workflow").on_change, undefined);
+  assert.equal(filters[0].default, 0);
+  assert.equal(typeof filters[1].on_change, "function");
+
+  const core = {
+    dashboard_utils: { get_all_filters() {}, get_filters_for_chart_type() {} },
+    widget: { widget_factory: { chart: class { fetch() {} setup_filter_dialog() {} } } },
+  };
+  const getFilters = core.dashboard_utils.get_filters_for_chart_type;
+  const { fetch, setup_filter_dialog } = core.widget.widget_factory.chart.prototype;
+  vm.runInNewContext(fs.readFileSync("dinext_common/public/js/dashboard_filters_fix.js", "utf8"), { frappe: core });
+  assert.equal(core.dashboard_utils.get_filters_for_chart_type, getFilters);
+  assert.equal(core.widget.widget_factory.chart.prototype.fetch, fetch);
+  assert.equal(core.widget.widget_factory.chart.prototype.setup_filter_dialog, setup_filter_dialog);
+  console.log("The native chart source preserves report filters and standard chart methods: PASS");
 }
 
 {

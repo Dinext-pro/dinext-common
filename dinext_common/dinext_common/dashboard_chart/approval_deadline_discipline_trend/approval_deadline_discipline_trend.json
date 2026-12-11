@@ -1,6 +1,6 @@
 {
  "chart_name": "Approval Deadline Discipline Trend",
- "chart_type": "Report",
+ "chart_type": "Custom",
  "creation": "2026-11-09 02:49:02.494240",
  "custom_options": "{\"lineOptions\": {\"showDots\": true}}",
  "docstatus": 0,
@@ -16,13 +16,12 @@
  "name": "Approval Deadline Discipline Trend",
  "number_of_groups": 0,
  "owner": "Administrator",
- "report_name": "Approval Deadline Discipline",
- "roles": [],
+ "roles": [{"role": "Desk User"}],
  "show_values_over_chart": 0,
  "time_interval": "Yearly",
+ "source": "Approval Deadline Discipline",
  "timeseries": 0,
  "timespan": "Last Year",
  "type": "Line",
- "use_report_chart": 1,
  "y_axis": []
 }

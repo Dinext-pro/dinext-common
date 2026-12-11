@@ -242,6 +242,8 @@
 "Approval Monitoring","Мониторинг согласований",""
 "Approval Load","Нагрузка согласующих",""
 "Approval Duration","Сроки согласований",""
+"Select an approval report source for this chart.","Выберите источник отчёта по согласованиям для этого графика.",""
+"Select a source with a matching approval report.","Выберите источник, которому соответствует отчёт по согласованиям.",""
 "Open tasks by approver","Открытые задачи по согласующим",""
 "Open task age by approver","Возраст открытых задач по согласующим",""
 "Open rounds by document type","Открытые раунды по видам документов",""

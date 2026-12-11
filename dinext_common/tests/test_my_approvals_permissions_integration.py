@@ -422,8 +422,41 @@ class TestMyApprovalsStandardPermissions(FrappeTestCase):
 			frappe.local.request_cache = defaultdict(dict)
 			self._assert_conflicting_share_denied()
 
+	def test_monitoring_card_lookup_follows_the_method_for_copied_cards(self):
+		from dinext_common.workflow_approval import desk_access
+
+		name = PREFIX + "Copied monitoring card"
+		card = frappe.get_doc({
+			"doctype": "Number Card", "name": name, "label": name, "type": "Custom",
+			"method": "dinext_common.workflow_approval.api.open_control_round_count",
+			"document_type": "Workflow Task",
+		})
+		card.insert(ignore_permissions=True)
+		for user, expected in ((self.bob, []), (self.monitor, [name])):
+			frappe.set_user(user)
+			rows = desk_access.get_cards_for_user("Number Card", name, "name", 0, 10, {})
+			self.assertEqual([row[0] for row in rows], expected)
+			with (
+				patch("frappe.desk.doctype.number_card.number_card.get_doctypes_with_read", return_value=["Workflow Task"]),
+				patch("frappe.desk.doctype.number_card.number_card.get_allowed_report_names", return_value=["My Approvals"]),
+			):
+				self.assertEqual(frappe.get_list("Number Card", filters={"name": name}, pluck="name"), expected)
+
+	def test_card_list_preserves_native_doctype_permissions(self):
+		name = PREFIX + "Native restricted card"
+		frappe.get_doc({
+			"doctype": "Number Card", "name": name, "label": name, "type": "Custom",
+			"method": "frappe.ping", "is_public": 1, "document_type": "User", "module": "Dinext Common",
+		}).insert(ignore_permissions=True)
+		frappe.set_user(self.bob)
+		with (
+			patch("frappe.desk.doctype.number_card.number_card.get_doctypes_with_read", return_value=["Workflow Task"]),
+			patch("frappe.desk.doctype.number_card.number_card.get_allowed_report_names", return_value=["My Approvals"]),
+		):
+			self.assertEqual(frappe.get_list("Number Card", filters={"name": name}, pluck="name"), [])
+
 	def test_existing_queue_link_filter_is_upgraded_without_setup_permissions(self):
-		from dinext_common.workflow_approval.metadata import _ensure_queue_action_filter
+		from dinext_common.workflow_approval.metadata import _upgrade_approval_report_filters
 
 		report = frappe.get_doc("Report", "My Approvals")
 		action = next(row for row in report.filters if row.fieldname == "action")
@@ -432,8 +465,8 @@ class TestMyApprovalsStandardPermissions(FrappeTestCase):
 			frappe.db.set_value("Report Filter", action.name,
 				{"fieldtype": "Link", "options": "Workflow Action Master"})
 			frappe.clear_document_cache("Report", report.name)
-			_ensure_queue_action_filter()
-			_ensure_queue_action_filter()
+			_upgrade_approval_report_filters()
+			_upgrade_approval_report_filters()
 			current = frappe.db.get_value("Report Filter", action.name, ["fieldtype", "options"], as_dict=True)
 			self.assertEqual(current.fieldtype, "Data")
 			self.assertFalse(current.options)
