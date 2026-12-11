@@ -36,22 +36,22 @@ describe("My Approvals workspace", () => {
 		});
 	}
 
-	it("switches from My Approvals to the short Approval Monitoring URL", () => {
+	it("switches from My Approvals to the standard Approval Monitoring URL", () => {
 		cy.login(fixture.monitor, fixture.password);
 		cy.openDesk("/app/query-report/My%20Approvals");
 		reportTitle("My Approvals");
 		cy.get(optionalTransitions).should("not.be.checked");
 
 		cy.intercept({ method: "GET", pathname: "/api/method/frappe.desk.form.load.getdoc" }, (request) => {
-			if (request.query.doctype === "Report" && ["Approval Monitoring", "approval-monitoring"].includes(request.query.name)) {
+			if (request.query.doctype === "Report" && request.query.name === "Approval Monitoring") {
 				request.alias = "monitoringDocument";
 			}
 		});
 		cy.intercept({
 			method: "GET", pathname: "/api/method/frappe.desk.query_report.run", query: { report_name: "Approval Monitoring" },
 		}).as("monitoringReport");
-		cy.window().then((win) => win.frappe.set_route("query-report", "approval-monitoring"));
-		cy.location("pathname").should("eq", "/app/query-report/approval-monitoring");
+		cy.window().then((win) => win.frappe.set_route("query-report", "Approval Monitoring"));
+		cy.location("pathname").should("eq", "/app/query-report/Approval%20Monitoring");
 		cy.wait("@monitoringDocument").its("request.query.name").should("eq", "Approval Monitoring");
 		cy.wait("@monitoringReport").its("response.statusCode").should("eq", 200);
 		reportTitle("Approval Monitoring");
@@ -63,16 +63,16 @@ describe("My Approvals workspace", () => {
 		reportTitle("My Approvals");
 		reportSources([]);
 		cy.window().then((win) => { win.history.forward(); });
-		cy.location("pathname").should("eq", "/app/query-report/approval-monitoring");
+		cy.location("pathname").should("eq", "/app/query-report/Approval%20Monitoring");
 		reportTitle("Approval Monitoring");
 		reportSources(["Earlier", "Today"]);
 	});
 
-	it("applies filters from a direct short Approval Monitoring URL", () => {
+	it("applies filters from the standard Approval Monitoring URL", () => {
 		cy.login(fixture.monitor, fixture.password);
-		cy.openDesk("/app/query-report/approval-monitoring?round_status=Open&include_optional_transitions=1");
+		cy.openDesk("/app/query-report/Approval%20Monitoring?round_status=Open&include_optional_transitions=1");
 		reportTitle("Approval Monitoring");
-		cy.location("pathname").should("eq", "/app/query-report/approval-monitoring");
+		cy.location("pathname").should("eq", "/app/query-report/Approval%20Monitoring");
 		cy.window().should((win) => {
 			expect(win.frappe.query_report.get_filter_value("round_status")).to.eq("Open");
 		});
@@ -101,7 +101,7 @@ describe("My Approvals workspace", () => {
 		cy.get(".modal:visible").should("not.exist");
 	});
 
-	it("includes optional targets only when a report opt-in is selected", () => {
+	it("keeps optional targets on an opted-in report and out of Workspace totals", () => {
 		cy.login(fixture.approver, fixture.password);
 		cy.openDesk("/app/my-approvals");
 		cy.contains(".shortcut-widget-box", "My Approval Queue").click();
@@ -117,8 +117,8 @@ describe("My Approvals workspace", () => {
 			.find('[data-fieldname="include_optional_transitions"]').should("not.exist");
 		cy.get(".modal:visible .btn-modal-close").click();
 		cy.contains(".shortcut-widget-box", "My Approval Queue").click();
-		cy.get(optionalTransitions).should("not.be.checked");
-		reportSources(["Earlier", "Today"]);
+		cy.get(optionalTransitions).should("be.checked");
+		reportSources(["Earlier", "Today", "Optional"]);
 	});
 
 	it("exposes the unchecked checkbox in every approval report", () => {

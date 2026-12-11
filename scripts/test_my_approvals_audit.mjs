@@ -134,47 +134,20 @@ console.log('history completion filter translates labels and retains canonical v
 }
 
 {
-  let renderedOptions;
-  const frappe = {
-      dinext: {},
-      route_history: [["Workspaces", "My Approvals"], ["query-report", "My Approvals"]],
-      get_route() { return this.route_history.at(-1); },
-      router: {
-          on() {},
-          render() { renderedOptions = { ...frappe.route_options }; },
-          async convert_to_standard_route(route) { return route; },
-          slug(name) { return name.toLowerCase().replace(/ /g, "-"); },
-      },
+  const router = {
+    on() {},
+    render() {},
+    convert_to_standard_route(route) { return route; },
+    slug(name) { return name.toLowerCase(); },
   };
+  const { render, convert_to_standard_route } = router;
+  const frappe = { dinext: {}, router };
+
   vm.runInNewContext(fs.readFileSync("dinext_common/public/js/workflow_approval.js", "utf8"), {
-      frappe, window: { frappe }, document: {}, $: () => ({ on() {} }),
+    frappe, window: { frappe }, document: {}, $: () => ({ on() {} }),
   });
 
-  frappe.route_options = null;
-  frappe.router.render();
-  assert.deepEqual(renderedOptions, { include_optional_transitions: 0 }, "a reused report requires route options before Frappe renders it");
-  frappe.route_options = { created_today: 1 };
-  frappe.router.render();
-  assert.deepEqual(renderedOptions, { include_optional_transitions: 0, created_today: 1 });
-  frappe.route_options = { include_optional_transitions: 1 };
-  frappe.router.render();
-  assert.deepEqual(renderedOptions, { include_optional_transitions: 1 });
-  frappe.route_history[0] = ["Workspaces", "Dinext"];
-  frappe.route_options = null;
-  frappe.router.render();
-  assert.deepEqual(renderedOptions, {});
-  console.log("Workspace shortcut supplies report filters before rendering: PASS");
-
-  for (const [slug, report] of [
-      ["my-approvals", "My Approvals"], ["my-approval-history", "My Approval History"],
-      ["approval-monitoring", "Approval Monitoring"], ["approval-load", "Approval Load"],
-      ["approval-duration", "Approval Duration"], ["approval-deadline-discipline", "Approval Deadline Discipline"],
-  ]) {
-      assert.deepEqual(Array.from(await frappe.router.convert_to_standard_route(["query-report", slug])),
-          ["query-report", report]);
-  }
-  for (const route of [["query-report", "Approval Monitoring"], ["query-report", "other-report"], ["Form", "approval-monitoring"]]) {
-      assert.deepEqual(await frappe.router.convert_to_standard_route(route), route);
-  }
-  console.log("Workspace report URLs resolve their Report names: PASS");
+  assert.equal(router.render, render);
+  assert.equal(router.convert_to_standard_route, convert_to_standard_route);
+  console.log("The approval script preserves both Frappe router methods: PASS");
 }
