@@ -127,6 +127,9 @@ server {{
     set $dinext_public_files "{files}";
     set $dinext_frappe_upstream fixture-frappe;
     set $dinext_accel_redirect "";
+    add_header Referrer-Policy "same-origin, strict-origin-when-cross-origin";
+    add_header X-Content-Type-Options nosniff;
+    add_header Content-Disposition $dinext_file_content_disposition;
     include "{INCLUDES / 'bench-public-files.conf'}";
     location / {{
         include "{INCLUDES / 'bench-frappe.conf'}";
@@ -168,6 +171,17 @@ server {{
 		self.assertEqual(headers["Content-Disposition"], "attachment")
 		self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
 		self.assertIsNone(self.request("/files/theme.css")[1]["Content-Disposition"])
+
+	def test_plain_public_files_inherit_bench_security_headers(self):
+		status, headers, _ = self.request("/files/theme.css")
+		self.assertEqual(status, 200)
+		self.assertEqual(headers["Referrer-Policy"], "same-origin, strict-origin-when-cross-origin")
+		self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+
+	def test_applies_attachment_policy_only_to_public_files(self):
+		status, headers, _ = self.request("/ordinary-page.svg")
+		self.assertEqual(status, 200)
+		self.assertIsNone(headers["Content-Disposition"])
 
 	def test_rejects_missing_files_directories_and_symlinks_within_public_root(self):
 		for uri in (
