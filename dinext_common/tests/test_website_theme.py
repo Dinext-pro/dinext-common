@@ -22,9 +22,18 @@ class TestWebsiteThemeCompilation(unittest.TestCase):
 		self.folder = self.files / "website_theme"
 		stack.enter_context(patch("frappe.translate.get_all_translations", return_value={}))
 		stack.enter_context(patch("frappe.utils.get_files_path", return_value=str(self.folder)))
-		stack.enter_context(patch.object(frappe.local, "flags", frappe._dict(mute_messages=True), create=True))
 		self.callbacks = SimpleNamespace(after_commit=CallbackManager(), after_rollback=CallbackManager())
-		stack.enter_context(patch.object(frappe.local, "db", self.callbacks, create=True))
+		missing = object()
+		for attribute, value in (
+			("flags", frappe._dict(mute_messages=True)),
+			("db", self.callbacks),
+		):
+			previous = getattr(frappe.local, attribute, missing)
+			if previous is missing:
+				stack.callback(delattr, frappe.local, attribute)
+			else:
+				stack.callback(setattr, frappe.local, attribute, previous)
+			setattr(frappe.local, attribute, value)
 
 	def make_theme(self, name="Example Theme", custom=False):
 		controller = website_theme.WebsiteTheme
