@@ -1099,6 +1099,14 @@
 	};
 
 	const patchApprovalWorkspaceReportRoutes = () => {
+		const reportNamesBySlug = new Map(Array.from(approvalWorkspaceReports, (name) => [frappe.router.slug(name), name]));
+		const convertRoute = frappe.router.convert_to_standard_route;
+		frappe.router.convert_to_standard_route = async function (...args) {
+			const route = await convertRoute.apply(this, args);
+			const reportName = route[0] === "query-report" && reportNamesBySlug.get(route[1]);
+			return reportName ? [route[0], reportName, ...route.slice(2)] : route;
+		};
+
 		const render = frappe.router.render;
 		frappe.router.render = function (...args) {
 			const [view, report] = frappe.get_route();

@@ -125,7 +125,7 @@ app_include_js = [
     "/assets/dinext_common/js/dashboard_filters_fix.js?v=20261211-1",
     "/assets/dinext_common/js/workspace_sidebar_hover.js",
     "/assets/dinext_common/js/workflow_scenarios.js?v=20261210-1",
-    "/assets/dinext_common/js/workflow_approval.js?v=20261211-2",
+    "/assets/dinext_common/js/workflow_approval.js?v=20261212-1",
     "/assets/dinext_common/js/infosec-form-audit.js",
     "/assets/dinext_common/js/infosec-report-pdf.js",
 ]

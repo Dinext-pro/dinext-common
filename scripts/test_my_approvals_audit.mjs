@@ -142,6 +142,8 @@ console.log('history completion filter translates labels and retains canonical v
       router: {
           on() {},
           render() { renderedOptions = { ...frappe.route_options }; },
+          async convert_to_standard_route(route) { return route; },
+          slug(name) { return name.toLowerCase().replace(/ /g, "-"); },
       },
   };
   vm.runInNewContext(fs.readFileSync("dinext_common/public/js/workflow_approval.js", "utf8"), {
@@ -162,4 +164,17 @@ console.log('history completion filter translates labels and retains canonical v
   frappe.router.render();
   assert.deepEqual(renderedOptions, {});
   console.log("Workspace shortcut supplies report filters before rendering: PASS");
+
+  for (const [slug, report] of [
+      ["my-approvals", "My Approvals"], ["my-approval-history", "My Approval History"],
+      ["approval-monitoring", "Approval Monitoring"], ["approval-load", "Approval Load"],
+      ["approval-duration", "Approval Duration"], ["approval-deadline-discipline", "Approval Deadline Discipline"],
+  ]) {
+      assert.deepEqual(Array.from(await frappe.router.convert_to_standard_route(["query-report", slug])),
+          ["query-report", report]);
+  }
+  for (const route of [["query-report", "Approval Monitoring"], ["query-report", "other-report"], ["Form", "approval-monitoring"]]) {
+      assert.deepEqual(await frappe.router.convert_to_standard_route(route), route);
+  }
+  console.log("Workspace report URLs resolve their Report names: PASS");
 }

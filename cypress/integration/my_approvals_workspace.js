@@ -29,6 +29,57 @@ describe("My Approvals workspace", () => {
 		});
 	}
 
+	function reportTitle(name) {
+		cy.window().its("frappe.query_report.report_name").should("eq", name);
+		cy.window().then((win) => {
+			cy.contains(".page-title:visible .title-text", win.__(name)).should("be.visible");
+		});
+	}
+
+	it("switches from My Approvals to the short Approval Monitoring URL", () => {
+		cy.login(fixture.monitor, fixture.password);
+		cy.openDesk("/app/query-report/My%20Approvals");
+		reportTitle("My Approvals");
+		cy.get(optionalTransitions).should("not.be.checked");
+
+		cy.intercept({ method: "GET", pathname: "/api/method/frappe.desk.form.load.getdoc" }, (request) => {
+			if (request.query.doctype === "Report" && ["Approval Monitoring", "approval-monitoring"].includes(request.query.name)) {
+				request.alias = "monitoringDocument";
+			}
+		});
+		cy.intercept({
+			method: "GET", pathname: "/api/method/frappe.desk.query_report.run", query: { report_name: "Approval Monitoring" },
+		}).as("monitoringReport");
+		cy.window().then((win) => win.frappe.set_route("query-report", "approval-monitoring"));
+		cy.location("pathname").should("eq", "/app/query-report/approval-monitoring");
+		cy.wait("@monitoringDocument").its("request.query.name").should("eq", "Approval Monitoring");
+		cy.wait("@monitoringReport").its("response.statusCode").should("eq", 200);
+		reportTitle("Approval Monitoring");
+		reportSources(["Earlier", "Today"]);
+		cy.get(optionalTransitions).should("not.be.checked");
+
+		cy.window().then((win) => { win.history.back(); });
+		cy.location("pathname").should("eq", "/app/query-report/My%20Approvals");
+		reportTitle("My Approvals");
+		reportSources([]);
+		cy.window().then((win) => { win.history.forward(); });
+		cy.location("pathname").should("eq", "/app/query-report/approval-monitoring");
+		reportTitle("Approval Monitoring");
+		reportSources(["Earlier", "Today"]);
+	});
+
+	it("applies filters from a direct short Approval Monitoring URL", () => {
+		cy.login(fixture.monitor, fixture.password);
+		cy.openDesk("/app/query-report/approval-monitoring?round_status=Open&include_optional_transitions=1");
+		reportTitle("Approval Monitoring");
+		cy.location("pathname").should("eq", "/app/query-report/approval-monitoring");
+		cy.window().should((win) => {
+			expect(win.frappe.query_report.get_filter_value("round_status")).to.eq("Open");
+		});
+		cy.get(optionalTransitions).should("be.checked");
+		reportSources(["Earlier", "Today", "Optional"]);
+	});
+
 	it("opens the legacy route for an English approver with the app module blocked", () => {
 		cy.login(fixture.approver, fixture.password);
 		cy.openDesk(`/app/${encodeURIComponent("мои-согласования")}`);
