@@ -2,6 +2,7 @@
 
 import os
 import re
+from contextlib import ExitStack
 from functools import partial
 from html import escape
 from pathlib import Path
@@ -34,7 +35,8 @@ class DinextWebsiteTheme(website_theme.WebsiteTheme):
 		folder.mkdir(parents=True, exist_ok=True)
 		scss = website_theme.get_scss(self)
 		# Staging inside the destination keeps publication atomic when public/files is a symlink.
-		with TemporaryDirectory(dir=folder, prefix=".theme-") as stage:
+		with ExitStack() as staging:
+			stage = staging.enter_context(TemporaryDirectory(dir=folder, prefix=".theme-"))
 			staged = Path(stage) / filename
 			result = run(
 				["node", "generate_bootstrap_theme.js", str(staged), scss.replace("\n", "\\n")],
@@ -55,10 +57,14 @@ class DinextWebsiteTheme(website_theme.WebsiteTheme):
 			corrected = _fix_inter_import(css)
 			if corrected != css:
 				staged.write_bytes(corrected)
-			staged.replace(output)
-
-		if self.custom:
-			frappe.db.after_rollback.add(partial(output.unlink, missing_ok=True))
+			if self.custom:
+				staged.replace(output)
+				frappe.db.after_rollback.add(partial(output.unlink, missing_ok=True))
+			else:
+				# The standard URL is live already. Keep serving its last committed stylesheet.
+				cleanup = staging.pop_all().close
+				frappe.db.after_rollback.add(cleanup)
+				frappe.db.after_commit.add(partial(_publish_standard_theme, staged, output, cleanup))
 		self.theme_scss = scss
 		self.theme_url = _THEME_URL + filename
 		frappe.msgprint(_("Compiled Successfully"), alert=True)
@@ -76,6 +82,13 @@ class DinextWebsiteTheme(website_theme.WebsiteTheme):
 		):
 			previous_file = _theme_folder() / previous_url.removeprefix(_THEME_URL)
 			frappe.db.after_commit.add(partial(previous_file.unlink, missing_ok=True))
+
+
+def _publish_standard_theme(staged, output, cleanup):
+	try:
+		staged.replace(output)
+	finally:
+		cleanup()
 
 
 def _theme_folder():

@@ -37,9 +37,19 @@ class TestWebsiteThemeCompilation(unittest.TestCase):
 		theme.theme_url = None
 		return theme
 
-	def compile(self, theme, scss):
+	def compile(self, theme, scss, *, commit=True):
 		with patch.object(website_theme, "get_scss", return_value=scss):
 			theme.generate_bootstrap_theme()
+		if commit:
+			self.commit()
+
+	def commit(self):
+		self.callbacks.after_rollback.reset()
+		self.callbacks.after_commit.run()
+
+	def rollback(self):
+		self.callbacks.after_commit.reset()
+		self.callbacks.after_rollback.run()
 
 	def published_css(self, theme):
 		return self.folder / Path(theme.theme_url).name
@@ -61,13 +71,27 @@ class TestWebsiteThemeCompilation(unittest.TestCase):
 		self.assertEqual(theme.theme_scss, scss)
 		self.assertEqual(theme.theme_url, "/files/website_theme/example_theme_style.css")
 
-	def test_replaces_a_standard_theme_at_the_same_url(self):
+	def test_replaces_a_standard_theme_at_the_same_url_after_commit(self):
 		theme = self.make_theme()
 		self.compile(theme, ".example { color: red; }")
 		url = theme.theme_url
-		self.compile(theme, ".example { color: blue; }")
+		self.compile(theme, ".example { color: blue; }", commit=False)
 		self.assertEqual(theme.theme_url, url)
+		self.assertEqual(self.published_css(theme).read_text(), ".example{color:red}")
+
+		self.commit()
+
 		self.assertEqual(self.published_css(theme).read_text(), ".example{color:blue}")
+		self.assertEqual(list(self.folder.iterdir()), [self.published_css(theme)])
+
+	def test_a_standard_theme_rollback_keeps_the_working_css(self):
+		theme = self.make_theme()
+		self.compile(theme, ".example { color: red; }")
+		self.compile(theme, ".example { color: blue; }", commit=False)
+
+		self.rollback()
+
+		self.assertEqual(self.published_css(theme).read_text(), ".example{color:red}")
 		self.assertEqual(list(self.folder.iterdir()), [self.published_css(theme)])
 
 	def test_a_failed_rebuild_keeps_working_custom_css(self):
@@ -106,13 +130,12 @@ class TestWebsiteThemeCompilation(unittest.TestCase):
 	def test_custom_theme_keeps_previous_url_until_commit(self):
 		theme = self.make_theme(custom=True)
 		self.compile(theme, ".example { color: red; }")
-		self.callbacks.after_rollback.reset()
 		old_output = self.published_css(theme)
 		theme._doc_before_save = SimpleNamespace(theme_url=theme.theme_url)
 		other_theme = self.folder / "example_theme_other_style.css"
 		other_theme.write_text(".other{}")
 
-		self.compile(theme, ".example { color: blue; }")
+		self.compile(theme, ".example { color: blue; }", commit=False)
 		with patch.object(website_theme.WebsiteTheme, "clear_cache_if_current_theme"):
 			theme.on_update()
 
@@ -121,7 +144,7 @@ class TestWebsiteThemeCompilation(unittest.TestCase):
 		self.assertNotEqual(new_output, old_output)
 		self.assertTrue(old_output.is_file())
 		self.assertEqual(new_output.read_text(), ".example{color:blue}")
-		self.callbacks.after_commit.run()
+		self.commit()
 		self.assertFalse(old_output.exists())
 		self.assertTrue(new_output.is_file())
 		self.assertTrue(other_theme.is_file())
@@ -129,12 +152,11 @@ class TestWebsiteThemeCompilation(unittest.TestCase):
 	def test_a_custom_theme_rollback_discards_the_unused_revision(self):
 		theme = self.make_theme(custom=True)
 		self.compile(theme, ".example { color: red; }")
-		self.callbacks.after_rollback.reset()
 		old_output = self.published_css(theme)
 		theme._doc_before_save = SimpleNamespace(theme_url=theme.theme_url)
 
-		self.compile(theme, ".example { color: blue; }")
+		self.compile(theme, ".example { color: blue; }", commit=False)
 		new_output = self.published_css(theme)
-		self.callbacks.after_rollback.run()
+		self.rollback()
 		self.assertFalse(new_output.exists())
 		self.assertEqual(old_output.read_text(), ".example{color:red}")
