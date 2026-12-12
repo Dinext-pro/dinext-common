@@ -151,6 +151,31 @@ describe("Workflow settings in the standard Frappe form", { viewportWidth: 1280,
 		cy.task("workflowScenariosCleanup", null, { timeout: 310000 });
 	});
 
+	it("places the source fields after Allowed in every mode", () => {
+		openSettings();
+		openTransition();
+		const sourceControls = ["custom_approver_field", "custom_approver_group", "custom_approver_provider"];
+		const modes = [
+			["Role", []],
+			["User Field", ["custom_approver_field"]],
+			["User Group", ["custom_approver_group"]],
+			["Child Table", ["custom_approver_field"]],
+			["Registered Source", ["custom_approver_provider"]],
+		];
+		for (const [mode, extraFields] of modes) {
+			input(selectors.source + " select").select(mode);
+			cy.get(".grid-row-open .grid-form-body .frappe-control[data-fieldname]:visible").should(($controls) => {
+				const fieldnames = Array.from($controls, (control) => control.dataset.fieldname);
+				const start = fieldnames.indexOf("allowed");
+				const expected = ["allowed", "custom_approver_source", ...extraFields, "allow_self_approval"];
+				expect(start, mode + " Allowed position").to.be.at.least(0);
+				expect(fieldnames.slice(start, start + expected.length), mode + " field order").to.deep.equal(expected);
+				expect(fieldnames.filter((name) => sourceControls.includes(name)), mode + " dependent fields")
+					.to.deep.equal(extraFields);
+			});
+		}
+	});
+
 	it("saves a group and checks that eligible group members receive the configured action", () => {
 		openSettings();
 		cy.window().then((win) => win.frappe.ui.set_theme("light"));
