@@ -31,12 +31,12 @@ describe('Approval Deadline Discipline chart', () => {
         const user = fixture.locale_users.find(profile => profile.language === 'en').user;
         cy.login(user, fixture.password);
         cy.task('deadlineDiagnostics').then(({single_week}) => {
-            cy.intercept('POST', '**/api/method/frappe.desk.query_report.run', request => {
-                const report = typeof request.body === 'string'
-                    ? new URLSearchParams(request.body).get('report_name') : request.body?.report_name;
-                if (report === 'Approval Deadline Discipline') {
+            cy.intercept('POST', '**/api/method/dinext_common.workflow_approval.dashboard.get_chart_data', request => {
+                const chart = typeof request.body === 'string'
+                    ? new URLSearchParams(request.body).get('chart_name') : request.body?.chart_name;
+                if (chart === 'Approval Deadline Discipline Trend') {
                     request.alias = 'workspaceDiscipline';
-                    request.reply({body: {message: single_week}});
+                    request.reply({body: {message: single_week.chart.data}});
                 }
             });
             cy.visit('/app/my-approvals');
