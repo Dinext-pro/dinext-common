@@ -284,6 +284,13 @@ describe("My Approvals workspace", () => {
 
 	it("renders translated control widgets for a monitor in both themes", () => {
 		cy.login(fixture.monitor, fixture.password);
+		const chartRequests = new Set();
+		cy.intercept("**/api/method/dinext_common.workflow_approval.dashboard.get_chart_data", (request) => {
+			const name = typeof request.body === "string"
+				? new URLSearchParams(request.body).get("chart_name")
+				: request.body?.chart_name;
+			chartRequests.add(name);
+		});
 		cy.openDesk("/app/my-approvals");
 		cy.contains(".ce-header", "Мои согласования").should("be.visible");
 		cy.contains(".ce-header", "Контроль").should("be.visible");
@@ -292,13 +299,14 @@ describe("My Approvals workspace", () => {
 		for (const theme of ["dark", "light"]) {
 			cy.window().then((win) => win.frappe.ui.set_theme(theme));
 			cy.get(".number-widget-box").should(($cards) => {
-				expect($cards.length).to.be.at.least(8);
+				expect($cards.length).to.eq(12);
 				$cards.each((_, card) => {
 					expect(Cypress.$(card).find(".number").text().trim(), "rendered card value").to.be.ok;
 				});
 			});
 			cy.get(".dashboard-widget-box").should(($charts) => {
-				expect($charts.length).to.be.at.least(5);
+				expect($charts.length).to.eq(6);
+				expect(chartRequests.size).to.eq(6);
 				$charts.each((_, chart) => {
 					const $body = Cypress.$(chart).find(".widget-body");
 					const rendered = $body.find("svg").length > 0;

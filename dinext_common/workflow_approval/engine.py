@@ -21,7 +21,7 @@ from frappe.model.workflow import (
 	has_approval_access,
 	is_transition_condition_satisfied,
 )
-from frappe.utils import get_datetime, now_datetime
+from frappe.utils import create_batch, get_datetime, now_datetime
 from frappe.utils.user import get_users_with_role
 
 from dinext_common.workflow_approval import acting, request_receipts
@@ -400,23 +400,47 @@ def get_content_fingerprint(doc: object, workflow: object) -> ContentFingerprint
 	)
 
 
-def _eligible_approvers(doc: object, transition: object, *, for_update: bool = False) -> list[str] | None:
-	"""Return None when every eligible role member gets a false condition."""
-	role = str(_value(transition, "allowed") or "")
-	users = (
+def _approval_role_users(role):
+	return (
 		frappe.get_all("User", filters={"enabled": 1, "user_type": "System User"}, pluck="name")
 		if role in {"All", "Desk User"}
 		else get_users_with_role(role)
 	)
+
+
+@dataclass
+class _EligibilityReads:
+	role_users: dict[str, list[str]] = field(default_factory=dict)
+	source_access: dict[tuple[str, str, str], bool] = field(default_factory=dict)
+
+	def users_for_role(self, role):
+		if role not in self.role_users:
+			self.role_users[role] = _approval_role_users(role)
+		return self.role_users[role]
+
+	def can_read_source(self, doc, user):
+		key = (doc.doctype, doc.name, user)
+		if key not in self.source_access:
+			self.source_access[key] = _has_source_read_permission(doc, user)
+		return self.source_access[key]
+
+
+def _eligible_approvers(
+	doc: object, transition: object, *, for_update: bool = False, reads: _EligibilityReads | None = None,
+) -> list[str] | None:
+	"""Return None when every eligible role member gets a false condition."""
 	from dinext_common.workflow_approval.candidates import filter_approval_candidates
 
+	role = str(_value(transition, "allowed") or "")
+	users = reads.users_for_role(role) if reads else _approval_role_users(role)
+	can_read = reads.can_read_source if reads else _has_source_read_permission
 	users = filter_approval_candidates(doc, transition, users, for_update=for_update)
 	eligible = []
 	evaluated = False
 	evaluation_failed = False
 	for user in sorted(set(users)):
 		with workflow_source_user(user):
-			if not has_approval_access(user, doc, transition) or not _has_source_read_permission(doc, user):
+			if not has_approval_access(user, doc, transition) or not can_read(doc, user):
 				continue
 			try:
 				satisfied = is_transition_condition_satisfied(transition, doc)
@@ -1555,7 +1579,9 @@ def _round_vote_counts(
 	]
 
 
-def _live_eligibility(doc, workflow, state, *, for_update: bool = False) -> dict[str, set[str]] | None:
+def _live_eligibility(
+	doc, workflow, state, *, for_update: bool = False, reads: _EligibilityReads | None = None,
+) -> dict[str, set[str]] | None:
 	"""Re-evaluate the full workflow policy or just the transitions with a live scope."""
 	recheck_all = _value(workflow, "custom_recheck_approver_eligibility")
 	doctype = _value(doc, "doctype") or _value(workflow, "document_type")
@@ -1567,11 +1593,51 @@ def _live_eligibility(doc, workflow, state, *, for_update: bool = False) -> dict
 		scoped = recheck and recheck(row)
 		if recheck_all or scoped:
 			options = {"for_update": True} if for_update and scoped else {}
+			if reads is not None:
+				options["reads"] = reads
 			eligible[str(_value(row, "custom_transition_uuid") or "")] = set(_eligible_approvers(doc, row, **options) or ())
 	return eligible if recheck_all or eligible else None
 
 
-def eligible_task_transition_uuids(task, *, source=None, workflow=None) -> set[str] | None:
+def _uses_live_eligibility(task, workflow) -> bool:
+	doctype = _value(workflow, "document_type") or _value(task, "reference_doctype")
+	return bool(_value(workflow, "custom_recheck_approver_eligibility")
+		or (doctype and domain_handler(doctype, "recheck_transition_candidates")))
+
+
+def batch_eligible_task_transition_uuids(tasks, *, batch_size: int) -> dict[str, set[str] | None]:
+	"""Read sources for authorized task rows using the same controller rules as workflow routing."""
+	from dinext_common.workflow_approval.scenarios.read import load_documents
+
+	workflows = {}
+	options = {}
+	reads = _EligibilityReads()
+	for batch in create_batch(tasks, batch_size):
+		source_names = defaultdict(set)
+		for task in batch:
+			if not task.workflow:
+				continue
+			if task.workflow not in workflows:
+				try:
+					workflows[task.workflow] = frappe.get_cached_doc("Workflow", task.workflow)
+				except frappe.DoesNotExistError:
+					workflows[task.workflow] = None
+			workflow = workflows[task.workflow]
+			if workflow and _uses_live_eligibility(task, workflow):
+				source_names[task.reference_doctype].add(task.reference_name)
+		sources = {doctype: load_documents(doctype, sorted(names)) for doctype, names in source_names.items()}
+		for task in batch:
+			if task.workflow and workflows[task.workflow] is None:
+				options[task.name] = set()
+				continue
+			options[task.name] = eligible_task_transition_uuids(
+				task, source=sources.get(task.reference_doctype, {}).get(task.reference_name),
+				workflow=workflows.get(task.workflow), reads=reads,
+			)
+	return options
+
+
+def eligible_task_transition_uuids(task, *, source=None, workflow=None, reads=None) -> set[str] | None:
 	"""Return filtered action IDs for a live-policy task, or keep its stored options."""
 	workflow_name = _value(task, "workflow")
 	if not workflow_name:
@@ -1581,9 +1647,7 @@ def eligible_task_transition_uuids(task, *, source=None, workflow=None) -> set[s
 			workflow = frappe.get_cached_doc("Workflow", workflow_name)
 		except frappe.DoesNotExistError:
 			return set()
-	recheck_all = _value(workflow, "custom_recheck_approver_eligibility")
-	doctype = _value(workflow, "document_type") or _value(task, "reference_doctype")
-	if not recheck_all and not (doctype and domain_handler(doctype, "recheck_transition_candidates")):
+	if not _uses_live_eligibility(task, workflow):
 		return None
 	if source is None:
 		try:
@@ -1591,11 +1655,12 @@ def eligible_task_transition_uuids(task, *, source=None, workflow=None) -> set[s
 		except frappe.DoesNotExistError:
 			return set()
 	approver = task.approver
-	eligible = _live_eligibility(source, workflow, task.workflow_state)
+	options = {"reads": reads} if reads is not None else {}
+	eligible = _live_eligibility(source, workflow, task.workflow_state, **options)
 	if eligible is None:
 		return None
 	options = {transition_uuid for transition_uuid, users in eligible.items() if approver in users}
-	if not recheck_all:
+	if not _value(workflow, "custom_recheck_approver_eligibility"):
 		options.update(
 			transition_uuid for row in _voting_transitions(workflow, task.workflow_state)
 			if (transition_uuid := str(_value(row, "custom_transition_uuid") or "")) not in eligible and transition_uuid

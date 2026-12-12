@@ -115,7 +115,7 @@ class TestWorkflowApprovalAPI(unittest.TestCase):
 		with (
 			patch.object(api, "_select_task_rows", return_value=[task]),
 			patch.object(api, "_available_task_transitions", return_value={task.name: [transition]}),
-			patch.object(api.engine, "eligible_task_transition_uuids", return_value=None),
+			patch.object(api.engine, "batch_eligible_task_transition_uuids", return_value={task.name: None}),
 			patch.object(api.engine, "domain_handler", return_value=None),
 		):
 			rows = api._filtered_tasks({}, include_transitions=True)
@@ -130,7 +130,7 @@ class TestWorkflowApprovalAPI(unittest.TestCase):
 			status="Working", round_status="Open")
 		options = {task.name: [{"transition_uuid": uuid} for uuid in ("approved", "return", "manage")]}
 		with (
-			patch.object(api.engine, "eligible_task_transition_uuids", return_value={"return", "manage"}),
+			patch.object(api.engine, "batch_eligible_task_transition_uuids", return_value={task.name: {"return", "manage"}}),
 			patch.object(api.engine, "domain_handler",
 				return_value=lambda _workflow, transition: transition["custom_transition_uuid"] == "manage"),
 		):

@@ -329,6 +329,55 @@ class TestMyApprovalsStandardPermissions(FrappeTestCase):
 		self.assertEqual(card["value"], 2)
 		self.assertEqual(sum(row["manual_count"] for row in rows), 2)
 
+	def test_monitoring_analytics_include_authorized_tasks_beyond_former_limit(self):
+		from dinext_common.dinext_common.report.approval_duration import approval_duration
+		from dinext_common.dinext_common.report.approval_load import approval_load
+		from dinext_common.dinext_common.report.approval_monitoring import approval_monitoring
+		from dinext_common.workflow_approval import api
+		from dinext_common.workflow_approval.scenarios import service
+
+		frappe.share.add("Note", self.source.name, self.monitor, read=1)
+		stamp = datetime(2026, 1, 1)
+		source = {"reference_doctype": "Note", "reference_name": self.source.name, "source_created_at": self.source.creation}
+		key = service.source_key(self.source)
+		process = PREFIX + "Large monitoring process"
+		frappe.get_doc({
+			"doctype": service.PROCESS, "name": process, **source, "source_key": key, "active_source_key": key,
+			"workflow": self.workflow, "status": "Running", "initial_state": "Open", "current_state": "Open",
+		}).db_insert()
+		frappe.get_doc({"doctype": service.CONTEXT, "name": key, **source, "active_process": process}).db_insert()
+		frappe.db.set_value("Workflow Task", self.task.name, "round_status", "Transitioned")
+		first_round, last_round = PREFIX + "First round", PREFIX + "Last round"
+		task_names = [PREFIX + f"Large Task {index:05d}" for index in range(10_001)]
+		frappe.db.bulk_insert(
+			"Workflow Task",
+			fields=["name", "creation", "modified", "workflow", "workflow_process", *source,
+				"approval_round_id", "approver", "user", "status", "round_status", "round_manifest"],
+			values=(
+				(name, stamp, stamp, self.workflow, process, *source.values(),
+					last_round if index == 10_000 else first_round, self.alice, self.alice, "Working", "Open", "{}")
+				for index, name in enumerate(task_names)
+			),
+			chunk_size=500,
+		)
+		frappe.db.bulk_insert(
+			"Available Workflow Transitions",
+			fields=["name", "parent", "parenttype", "parentfield", "next_state", "action"],
+			values=((name, name, "Workflow Task", "available_workflow_transitions", "Closed", "Close") for name in task_names),
+			chunk_size=500,
+		)
+		frappe.set_user(self.monitor)
+		scope = {"workflow": self.workflow, "reference_doctype": "Note"}
+		card = api.open_control_round_count(scope)
+		rows = approval_monitoring.execute(card["route_options"])[1]
+		self.assertEqual(card["value"], 2)
+		self.assertEqual([(row.approval_round_id, row.active_task_count) for row in rows], [
+			(first_round, 10_000), (last_round, 1),
+		])
+		self.assertEqual(approval_load.execute(scope)[1][0]["open_tasks"], 10_001)
+		self.assertEqual(approval_duration.execute({**scope, "chart": "Open rounds"})[3]["data"]["datasets"][0]["values"], [2])
+		self.assertEqual([row.approval_round_id for row in api.get_monitoring_rows(scope, limit=1)], [first_round])
+
 	def test_linked_user_permission_and_task_share_cannot_restore_denied_list_row(self):
 		frappe.get_doc({"doctype": "User Permission", "user": self.bob,
 			"allow": "Workflow", "for_value": self.workflow,

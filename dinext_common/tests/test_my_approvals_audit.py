@@ -30,10 +30,33 @@ class TestMyApprovalsAudit(unittest.TestCase):
 				{"action": "Reject", "transition_uuid": "r", "threshold": 1}]}))
 		with patch.object(queue, "now_datetime", return_value=datetime(2026, 11, 7)), patch.object(queue, "get_personal_queue", return_value=[row]), patch.object(
 			queue, "_completed_votes", return_value=Counter({("R", "a"): 1})), patch.object(queue, "_", side_effect=lambda x: x):
-			self.assertEqual(queue.execute({"action": "Reject"})[1], [])
+			self.assertEqual(queue.execute({"action": "Approve"})[1], [row])
 			self.assertEqual(row.available_actions, "Approve")
 			self.assertEqual(row.progress, "Approve 1/2; Reject 0/1")
 			self.assertEqual(row.progress_transitions[0]["votes"], 1)
+			self.assertNotIn("round_manifest", row)
+			self.assertEqual(queue.execute({"action": "Reject"})[1], [])
+
+	def test_embedded_queue_chart_uses_the_action_filter_only_when_configured(self):
+		def read_queue(_filters, *, include_transitions, **_options):
+			row = frappe._dict(creation=datetime(2026, 11, 6), reference_doctype="Issue")
+			if include_transitions:
+				row.available_transitions = [{"action": "Approve"}]
+			return [row]
+
+		with (
+			patch.object(queue, "is_embedded_chart_request", return_value=True),
+			patch.object(queue, "get_personal_queue", side_effect=read_queue) as read,
+			patch.object(queue, "_completed_votes", side_effect=AssertionError("chart requested vote details")),
+		):
+			_, rows, _, chart = queue.execute()
+			self.assertEqual(rows, [])
+			self.assertEqual(chart["data"]["datasets"][0]["values"], [1])
+			self.assertFalse(read.call_args.kwargs["include_transitions"])
+			_, rows, _, chart = queue.execute({"action": "Reject"})
+			self.assertEqual(rows, [])
+			self.assertEqual(chart["data"]["datasets"][0]["values"], [])
+			self.assertTrue(read.call_args.kwargs["include_transitions"])
 
 	def test_queue_keeps_tasks_without_round_metadata(self):
 		rows = [

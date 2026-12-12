@@ -54,8 +54,10 @@ class TestApprovalSourceBatches(unittest.TestCase):
 			for row in tasks[:-1]
 		]
 
-		def get_all(doctype, *, fields, **kwargs):
+		def get_all(doctype, *, fields=None, pluck=None, **kwargs):
 			rows = contexts if doctype == service.CONTEXT else tasks
+			if pluck:
+				return [row[pluck] for row in rows]
 			return [frappe._dict({field: row.get(field) for field in fields}) for row in rows]
 
 		with (
@@ -299,6 +301,12 @@ class TestApprovalSourceBatches(unittest.TestCase):
 			calls.append((doctype, set(names)))
 			return set(names)
 
+		def candidates(_doctype, *, filters, pluck=None, **_kwargs):
+			if pluck:
+				return [row.name for row in rows]
+			names = set(filters["name"][1])
+			return [row for row in rows if row.name in names]
+
 		with (
 			patch.object(frappe, "session", frappe._dict(user="monitor")),
 			patch.object(frappe, "get_roles", return_value=["Monitor"]),
@@ -308,13 +316,7 @@ class TestApprovalSourceBatches(unittest.TestCase):
 			patch.object(permissions, "_is_workflow_monitor", return_value=True),
 			patch.object(api, "required_target_task_names", side_effect=lambda batch: {row.name for row in batch}),
 			patch.object(permissions, "_batch_read_helper", return_value=read),
-			patch.object(
-				frappe,
-				"get_all",
-				side_effect=lambda dt, **kw: rows[
-					kw["limit_start"] : kw["limit_start"] + kw["limit_page_length"]
-				],
-			),
+			patch.object(frappe, "get_all", side_effect=candidates),
 		):
 			self.assertEqual(api.open_control_round_count()["value"], 1)
 		self.assertEqual(calls, [("Issue", {"SOURCE"})])

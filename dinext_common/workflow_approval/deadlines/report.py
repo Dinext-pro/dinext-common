@@ -7,6 +7,7 @@ import frappe
 from frappe import _
 
 from dinext_common.workflow_approval.control import REPORT_CHART_OPTIONS
+from dinext_common.workflow_approval.dashboard import is_embedded_chart_request
 from dinext_common.workflow_approval.deadlines.discipline import metrics
 from dinext_common.workflow_approval.deadlines.errors import display_deadline_error
 from dinext_common.workflow_approval.email_presentation import full_name
@@ -15,6 +16,9 @@ from dinext_common.workflow_approval.email_presentation import full_name
 def execute(filters=None):
 	filters = frappe._dict(filters or {})
 	result = metrics(filters)
+	chart = _trend_chart(result["rows"])
+	if is_embedded_chart_request():
+		return [], [], None, chart
 	rows = result["rows"] + [
 		row for row in result["all_rows"] if row["discipline_status"] in ("Error", "Unknown")
 	]
@@ -89,31 +93,6 @@ def execute(filters=None):
 				("deadline_error", "Deadline Calculation Error", "Data", 280, {}),
 			]
 		]
-	weeks = defaultdict(lambda: [0, 0])
-	for row in result["rows"]:
-		if row["discipline_status"] not in ("On Time", "Completed Late", "Overdue"):
-			continue
-		week = row["due_date"] - timedelta(days=row["due_date"].weekday())
-		weeks[str(week)][0] += row["discipline_status"] == "On Time"
-		weeks[str(week)][1] += 1
-	labels = sorted(weeks)
-	chart = (
-		dict(
-			data=dict(
-				labels=labels,
-				datasets=[
-					dict(
-						name=_("On-time approvals, %"),
-						values=[round(100 * weeks[key][0] / weeks[key][1], 1) for key in labels],
-					)
-				],
-			),
-			type="line",
-			lineOptions=dict(showDots=len(labels) == 1),
-			height=230,
-			**REPORT_CHART_OPTIONS,
-		)
-	)
 	summary = [
 		dict(
 			label=_(label),
@@ -129,3 +108,29 @@ def execute(filters=None):
 		]
 	]
 	return columns, data, None, chart, summary
+
+
+def _trend_chart(rows):
+	weeks = defaultdict(lambda: [0, 0])
+	for row in rows:
+		if row["discipline_status"] not in ("On Time", "Completed Late", "Overdue"):
+			continue
+		week = row["due_date"] - timedelta(days=row["due_date"].weekday())
+		weeks[str(week)][0] += row["discipline_status"] == "On Time"
+		weeks[str(week)][1] += 1
+	labels = sorted(weeks)
+	return dict(
+		data=dict(
+			labels=labels,
+			datasets=[
+				dict(
+					name=_("On-time approvals, %"),
+					values=[round(100 * weeks[key][0] / weeks[key][1], 1) for key in labels],
+				)
+			],
+		),
+		type="line",
+		lineOptions=dict(showDots=len(labels) == 1),
+		height=230,
+		**REPORT_CHART_OPTIONS,
+	)

@@ -3,10 +3,14 @@
 from frappe import _
 
 from dinext_common.workflow_approval.api import get_monitoring_rows
+from dinext_common.workflow_approval.dashboard import uses_configured_report_rows
 
 
 def execute(filters=None):
-	rows = get_monitoring_rows(filters)
+	rows = get_monitoring_rows(filters, limit=None)
+	if not uses_configured_report_rows():
+		for row in rows:
+			row.pop("round_manifest", None)
 	return get_columns(), rows
 
 
