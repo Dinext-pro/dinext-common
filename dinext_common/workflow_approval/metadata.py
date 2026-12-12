@@ -386,32 +386,53 @@ def _upgrade_approval_chart(definition):
 	if frappe.db.get_value("Dashboard Chart Source", definition["source"], "module") != definition["module"]:
 		return
 	chart = _existing_standard_record(definition)
-	if not chart or chart.chart_type != "Report" or not chart.report_name:
-		return
-	if not frappe.db.exists("Report", chart.report_name):
+	if not chart:
 		return
 
-	report = get_reference_report(frappe.get_doc("Report", chart.report_name))
-	if not is_approval_report(report):
+	updates = {}
+	if chart.chart_type == "Report":
+		if not chart.report_name or not frappe.db.exists("Report", chart.report_name):
+			return
+		report = get_reference_report(frappe.get_doc("Report", chart.report_name))
+		if not is_approval_report(report):
+			return
+		if frappe.db.get_value("Dashboard Chart Source", report.name, "module") != definition["module"]:
+			return
+
+		config = get_filter_values(definition.get("filters_json")) if definition["source"] == report.name else {}
+		filters = {**config, **get_filter_values(chart.filters_json)}
+		filters.pop("report_name", None)
+		filters.pop(OPTIONAL_TRANSITIONS_FILTER, None)
+		updates.update({
+			"chart_type": "Custom",
+			"source": report.name,
+			"report_name": chart.report_name if chart.report_name != report.name else None,
+			"use_report_chart": 0,
+			"filters_json": frappe.as_json(filters),
+		})
+	elif chart.chart_type != "Custom" or not chart.source:
 		return
-	if frappe.db.get_value("Dashboard Chart Source", report.name, "module") != definition["module"]:
+	elif chart.source != definition["source"] and (
+		frappe.db.get_value("Dashboard Chart Source", chart.source, "module") != definition["module"]
+	):
 		return
 
-	config = get_filter_values(definition.get("filters_json")) if definition["source"] == report.name else {}
-	filters = {**config, **get_filter_values(chart.filters_json)}
-	filters.pop("report_name", None)
-	filters.pop(OPTIONAL_TRANSITIONS_FILTER, None)
-	frappe.db.set_value("Dashboard Chart", chart.name, {
-		"chart_type": "Custom",
-		"source": report.name,
-		"report_name": chart.report_name if chart.report_name != report.name else None,
-		"use_report_chart": 0,
-		"filters_json": frappe.as_json(filters),
-	}, update_modified=False)
-	if not chart.roles:
-		for role in definition["roles"]:
-			chart.append("roles", role).db_insert()
-	frappe.clear_document_cache("Dashboard Chart", chart.name)
+	default_options = get_filter_values(definition.get("custom_options"))
+	options = get_filter_values(chart.custom_options)
+	animation_options = {
+		key: default_options[key]
+		for key in ("animate", "disableEntryAnimation")
+		if key in default_options and key not in options
+	}
+	if animation_options:
+		updates["custom_options"] = frappe.as_json({**options, **animation_options})
+
+	if updates:
+		frappe.db.set_value("Dashboard Chart", chart.name, updates, update_modified=False)
+		if "chart_type" in updates and not chart.roles:
+			for role in definition["roles"]:
+				chart.append("roles", role).db_insert()
+		frappe.clear_document_cache("Dashboard Chart", chart.name)
 
 
 def _upgrade_approval_card(definition):

@@ -9,6 +9,7 @@ from frappe import _
 from frappe.utils import add_days, getdate, now_datetime
 
 from dinext_common.workflow_approval.api import get_personal_history
+from dinext_common.workflow_approval.control import REPORT_CHART_OPTIONS
 from dinext_common.workflow_approval.pending import requires_mandatory_targets
 
 
@@ -49,6 +50,7 @@ def _chart(rows):
 			],
 		},
 		"type": "line",
+		**REPORT_CHART_OPTIONS,
 	}
 
 

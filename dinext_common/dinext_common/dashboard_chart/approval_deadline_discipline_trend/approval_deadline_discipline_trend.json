@@ -2,7 +2,7 @@
  "chart_name": "Approval Deadline Discipline Trend",
  "chart_type": "Custom",
  "creation": "2026-11-09 02:49:02.494240",
- "custom_options": "{\"lineOptions\": {\"showDots\": true}}",
+ "custom_options": "{\"lineOptions\": {\"showDots\": true}, \"animate\": false, \"disableEntryAnimation\": true}",
  "docstatus": 0,
  "doctype": "Dashboard Chart",
  "filters_json": "{}",

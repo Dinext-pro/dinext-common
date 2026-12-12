@@ -67,6 +67,9 @@ class TestWorkflowApprovalMetadata(unittest.TestCase):
 				self.assertEqual(chart["chart_type"], "Custom")
 				self.assertIn(chart["source"], sources)
 				self.assertIn(chart["source"], reports)
+				options = json.loads(chart["custom_options"])
+				self.assertIs(options["animate"], False)
+				self.assertIs(options["disableEntryAnimation"], True)
 		fixture_doctypes = {entry["doctype"] for entry in hooks.fixtures if isinstance(entry, dict)}
 		self.assertNotIn("Dashboard Chart", fixture_doctypes)
 
@@ -95,6 +98,36 @@ class TestWorkflowApprovalMetadata(unittest.TestCase):
 
 		self.assertEqual(db.set_value.call_args.args[2]["source"], "Approval Load")
 		self.assertEqual(json.loads(db.set_value.call_args.args[2]["filters_json"]), {})
+
+	def test_adds_missing_chart_options_without_replacing_existing_settings(self):
+		metadata = self.metadata()
+		path = APP_ROOT / "dinext_common/dashboard_chart/approval_deadline_discipline_trend"
+		definition = json.loads((path / "approval_deadline_discipline_trend.json").read_text())
+		chart = metadata.frappe._dict({
+			**definition,
+			"source": "Approval Duration",
+			"filters_json": '{"workflow": "Selected flow"}',
+			"custom_options": '{"animate": true, "lineOptions": {"showDots": false}}',
+		})
+		db = Mock()
+		db.get_value.return_value = definition["module"]
+		db.set_value.side_effect = lambda _doctype, _name, values, **_kwargs: chart.update(values)
+		with (
+			patch.object(metadata.frappe, "db", db),
+			patch.object(metadata.frappe, "get_doc", return_value=chart),
+			patch.object(metadata.frappe, "clear_document_cache"),
+		):
+			metadata._upgrade_approval_chart(definition)
+			metadata._upgrade_approval_chart(definition)
+
+		self.assertEqual(
+			json.loads(chart.custom_options),
+			{"animate": True, "disableEntryAnimation": True, "lineOptions": {"showDots": False}},
+		)
+		self.assertEqual(chart.source, "Approval Duration")
+		self.assertEqual(chart.filters_json, '{"workflow": "Selected flow"}')
+		self.assertEqual(set(db.set_value.call_args.args[2]), {"custom_options"})
+		db.set_value.assert_called_once()
 
 	def test_repairs_existing_standard_card_without_replacing_its_configuration(self):
 		metadata = self.metadata()

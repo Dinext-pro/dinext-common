@@ -9,6 +9,7 @@ from frappe import _
 from frappe.utils import cint, date_diff, now_datetime
 
 from dinext_common.workflow_approval.api import get_personal_queue
+from dinext_common.workflow_approval.control import REPORT_CHART_OPTIONS
 from dinext_common.workflow_approval.pending import requires_mandatory_targets
 
 QUEUE_PAGE_SIZE = 100
@@ -45,6 +46,7 @@ def execute(filters=None):
 			"datasets": [{"name": _("Pending on this page") if page else _("Pending"), "values": list(counts.values())}],
 		},
 		"type": "bar",
+		**REPORT_CHART_OPTIONS,
 	}
 	return get_columns(), rows, None, chart
 

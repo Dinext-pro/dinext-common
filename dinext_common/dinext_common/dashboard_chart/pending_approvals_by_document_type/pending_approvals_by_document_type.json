@@ -3,6 +3,7 @@
  "chart_type": "Custom",
  "creation": "2026-10-05 00:45:00.971814",
  "currency": "RUB",
+ "custom_options": "{\"animate\": false, \"disableEntryAnimation\": true}",
  "docstatus": 0,
  "doctype": "Dashboard Chart",
  "filters_json": "{}",

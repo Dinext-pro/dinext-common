@@ -3,6 +3,7 @@
  "chart_type": "Custom",
  "creation": "2026-10-05 02:22:24.245309",
  "currency": "RUB",
+ "custom_options": "{\"animate\": false, \"disableEntryAnimation\": true}",
  "docstatus": 0,
  "doctype": "Dashboard Chart",
  "filters_json": "{\"chart\": \"Open age\"}",

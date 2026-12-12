@@ -36,6 +36,30 @@ describe("My Approvals workspace", () => {
 		});
 	}
 
+	function assertChartCanRedraw(win, options, label) {
+		const wrapper = win.document.createElement("div");
+		wrapper.style.cssText = "position: absolute; left: -1000px; width: 400px";
+		win.document.body.append(wrapper);
+
+		const data = { labels: ["Issue"], datasets: [{ values: [2] }] };
+		const chart = win.frappe.utils.make_chart(wrapper, { type: "bar", ...options, data });
+		try {
+			// Invoke the resize callback before an animated frame could finish.
+			chart.update(data, true);
+			wrapper.style.width = "350px";
+			expect(() => chart.boundDrawFn(), label + " resize during the first draw").not.to.throw();
+			expect(chart.svg.getAttribute("width")).to.eq("350");
+
+			chart.update({ labels: data.labels, datasets: [{ values: [4] }] });
+			wrapper.style.width = "300px";
+			expect(() => chart.boundDrawFn(), label + " resize during a data update").not.to.throw();
+			expect(chart.svg.getAttribute("width")).to.eq("300");
+		} finally {
+			chart.destroy();
+			wrapper.remove();
+		}
+	}
+
 	it("switches from My Approvals to the standard Approval Monitoring URL", () => {
 		cy.login(fixture.monitor, fixture.password);
 		cy.openDesk("/app/query-report/My%20Approvals");
@@ -87,11 +111,20 @@ describe("My Approvals workspace", () => {
 		cy.contains(".ce-header", "My Approvals").should("be.visible");
 		cy.get(".number-widget-box").should("have.length.at.least", 4);
 		cy.contains(".dashboard-widget-box", "Pending approvals by document type").should("be.visible");
+		cy.window().then(async (win) => {
+			const definition = await win.frappe.model.with_doc("Dashboard Chart", "Pending approvals by document type");
+			assertChartCanRedraw(win, JSON.parse(definition.custom_options || "{}"), "Workspace chart");
+		});
 		cy.contains(".ce-header", "Approval Control").should("not.exist");
 		cy.contains(".shortcut-widget-box", "Approval Monitoring").should("be.visible");
 		cy.screenshot("01-my-approvals-workspace");
 		card("New Approvals Today", 1).find(".widget-body").click();
 		reportSources(["Today"]);
+		cy.window().then((win) => {
+			const { chart_options } = win.frappe.query_report;
+			expect(chart_options.data.labels, "report chart labels").to.have.length(1);
+			assertChartCanRedraw(win, chart_options, "Report chart");
+		});
 		cy.window().should((win) => expect(win.frappe.query_report.get_filter_value("created_on")).to.match(/^\d{4}-\d{2}-\d{2}$/));
 		returnToWorkspace();
 		card("Awaiting My Decision", 2).find(".widget-body").click();
