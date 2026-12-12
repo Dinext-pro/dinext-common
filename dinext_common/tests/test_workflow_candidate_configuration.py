@@ -1,4 +1,5 @@
 import unittest
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -85,6 +86,65 @@ class TestWorkflowCandidateConfiguration(unittest.TestCase):
 			selected = candidates.filter_approval_candidates(doc, transition, {"alice@example.test", "carol@example.test"})
 
 		self.assertEqual(selected, {"alice@example.test"})
+
+	def test_self_approval_controls_assignments_for_each_candidate_source(self):
+		from dinext_common.workflow_approval import candidates
+
+		owner, reviewer = "owner@example.test", "reviewer@example.test"
+		role_users = {owner, reviewer}
+		reviewer_field = SimpleNamespace(fieldname="reviewer", fieldtype="Link", options="User", label="Reviewer")
+		review_table = SimpleNamespace(fieldname="reviews", fieldtype="Table", options="Review Row", label="Reviews")
+		fields = {"Example": [reviewer_field, review_table], "Review Row": [reviewer_field]}
+		resolver = Mock(return_value=role_users)
+		cases = (
+			("Role", {}, None),
+			("User Field", {"custom_approver_field": "reviewer"}, owner),
+			("User Field", {"custom_approver_field": "reviewer"}, reviewer),
+			("User Group", {"custom_approver_group": "Reviewers"}, None),
+			("Child Table", {"custom_approver_field": "reviews.reviewer"}, None),
+			("Registered Source", {"custom_approver_provider": "Team"}, None),
+		)
+		with (
+			patch.object(engine, "get_users_with_role", return_value=role_users),
+			patch.object(engine, "workflow_source_user", return_value=nullcontext()),
+			patch.object(engine, "_has_source_read_permission", return_value=True),
+			patch.object(
+				engine, "domain_handler",
+				side_effect=lambda doctype, operation: resolver if operation == "resolve_approvers" else None,
+			),
+			patch.object(frappe, "get_meta", side_effect=lambda doctype: SimpleNamespace(fields=fields[doctype])),
+			patch.object(frappe, "get_all", return_value=role_users),
+			patch.object(frappe, "get_hooks", return_value={"Example": ["Team"]}),
+			patch.object(candidates, "_", str),
+			patch.object(engine, "_", side_effect=lambda message, **kwargs: message),
+		):
+			for mode, settings, field_user in cases:
+				for enabled in (0, 1):
+					with self.subTest(mode=mode, field_user=field_user, allow_self_approval=enabled):
+						doc = frappe._dict(
+							doctype="Example", name="EX-1", owner=owner, reviewer=field_user,
+							reviews=[{"reviewer": owner}, {"reviewer": reviewer}],
+						)
+						transition = frappe._dict(
+							state="Open", next_state="Closed", action="Approve", allowed="Reviewer",
+							condition=None, allow_self_approval=enabled, custom_approver_source=mode,
+							custom_transition_uuid="self-approval", **settings,
+						)
+						workflow = frappe._dict(name="Review", document_type="Example", transitions=[transition])
+						rows = engine._current_transitions(doc, workflow, "Open")
+						expected = {field_user} if field_user else role_users.copy()
+						if not enabled:
+							expected.discard(owner)
+
+						self.assertEqual(len(rows), 1)
+						self.assertCountEqual(rows[0]["eligible_approvers"], expected)
+						if expected:
+							_, assignments = engine._round_manifest_for(doc, workflow, "Open", rows)
+							self.assertEqual(set(assignments), expected)
+						else:
+							with self.assertRaises(engine.NoEligibleApproversError) as error:
+								engine._round_manifest_for(doc, workflow, "Open", rows)
+							self.assertEqual(error.exception.details["code"], "no_eligible_approvers")
 
 	def test_live_quorum_keeps_votes_and_excludes_revoked_pending_approvers(self):
 		manifest = {"transitions": [{"transition_uuid": "approve", "threshold": 2}]}
