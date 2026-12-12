@@ -476,6 +476,11 @@ def _upgrade_approval_report_filters():
 			continue
 		existing = {row.fieldname: row for row in report.filters}
 		changed = False
+		if definition["name"] == "My Approvals" and "queue_page" in existing:
+			frappe.db.delete("Report Filter", {
+				"parent": report.name, "parenttype": "Report", "parentfield": "filters", "fieldname": "queue_page",
+			})
+			changed = True
 		for field in definition["filters"]:
 			if field["fieldname"] not in (OPTIONAL_TRANSITIONS_FILTER, "created_on", "completed_since", "action"):
 				continue

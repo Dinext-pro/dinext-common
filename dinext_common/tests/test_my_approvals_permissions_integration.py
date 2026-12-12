@@ -84,8 +84,8 @@ class TestMyApprovalsStandardPermissions(FrappeTestCase):
 		frappe.db.delete("Available Workflow Transitions", {"parent": ["like", PREFIX + "%"], "parenttype": "Workflow Task"})
 		frappe.db.delete("Workflow Task", {"name": ["like", PREFIX + "%"]})
 		for doctype in ("Workflow Document Context", "Workflow Process"):
-			frappe.db.delete(doctype, {"reference_doctype": "Note", "reference_name": PREFIX + "Private"})
-		frappe.db.delete("Note", {"name": PREFIX + "Private"})
+			frappe.db.delete(doctype, {"reference_doctype": "Note", "reference_name": ["like", PREFIX + "%"]})
+		frappe.db.delete("Note", {"name": ["like", PREFIX + "%"]})
 		frappe.db.delete("Has Role", {"parent": PREFIX + "Workflow", "parenttype": "Workflow"})
 		frappe.db.delete("Workflow Document State", {"parent": ["like", PREFIX + "%"], "parenttype": "Workflow"})
 		frappe.db.delete("Workflow", {"name": ["like", PREFIX + "%"]})
@@ -257,6 +257,53 @@ class TestMyApprovalsStandardPermissions(FrappeTestCase):
 		rows = {row.approval_round_id: row for row in get_monitoring_rows(include_optional)}
 		self.assertEqual(len(rows), 2)
 		self.assertEqual(rows[self.task.approval_round_id].active_task_count, 2)
+
+	def test_queue_card_drilldown_shows_every_matching_task(self):
+		from dinext_common.dinext_common.report.my_approvals import my_approvals
+		from dinext_common.workflow_approval import api
+		from dinext_common.workflow_approval.scenarios import service
+
+		frappe.db.set_value("Workflow Task", self.task.name, "status", "Completed")
+		expected = []
+		for index, (owner, target) in enumerate([(self.alice, "Closed")] * 120 + [
+			(self.alice, "Open"), (self.bob, "Closed"),
+		]):
+			name = PREFIX + f"Queue Source {index}"
+			note = frappe.get_doc({"doctype": "Note", "name": name, "title": name, "owner": owner, "public": 0})
+			note.db_insert()
+			frappe.db.set_value("Note", name, "owner", owner)
+			source = {"reference_doctype": "Note", "reference_name": name, "source_created_at": note.creation}
+			key = service.source_key(note)
+			process = PREFIX + f"Queue Process {index}"
+			frappe.get_doc({
+				"doctype": service.PROCESS, "name": process, **source, "source_key": key, "active_source_key": key,
+				"workflow": self.workflow, "status": "Running", "initial_state": "Open", "current_state": "Open",
+			}).db_insert()
+			frappe.get_doc({
+				"doctype": service.CONTEXT, "name": key, **source, "active_process": process,
+			}).db_insert()
+			task_name = PREFIX + f"Queue Task {index}"
+			frappe.get_doc({
+				"doctype": "Workflow Task", "name": task_name, **source, "workflow": self.workflow,
+				"workflow_process": process, "workflow_state": "Open", "approval_round_id": task_name,
+				"round_manifest": "{}", "status": "Working", "round_status": "Open",
+				"approver": self.alice, "user": self.alice,
+			}).db_insert()
+			self._add_target(task_name, target)
+			if owner == self.alice and target == "Closed":
+				expected.append(task_name)
+
+		frappe.set_user(self.alice)
+		card = api.open_approval_count({"workflow": self.workflow})
+		self.assertEqual(card["value"], len(expected))
+		for options in (card["route_options"], {**card["route_options"], "queue_page": 2}):
+			with self.subTest(options=options):
+				_, rows, _, chart = my_approvals.execute(options)
+				self.assertCountEqual([row.name for row in rows], expected)
+				self.assertEqual(chart["data"]["datasets"][0]["values"], [card["value"]])
+		_, rows, _, chart = my_approvals.execute({**card["route_options"], "include_optional_transitions": 1})
+		self.assertCountEqual([row.name for row in rows], [*expected, PREFIX + "Queue Task 120"])
+		self.assertEqual(chart["data"]["datasets"][0]["values"], [card["value"] + 1])
 
 	def test_control_card_and_drilldown_share_rolling_timestamp_boundary(self):
 		from dinext_common.workflow_approval import api
@@ -454,6 +501,27 @@ class TestMyApprovalsStandardPermissions(FrappeTestCase):
 			patch("frappe.desk.doctype.number_card.number_card.get_allowed_report_names", return_value=["My Approvals"]),
 		):
 			self.assertEqual(frappe.get_list("Number Card", filters={"name": name}, pluck="name"), [])
+
+	def test_upgrade_removes_queue_page_and_keeps_other_report_filters(self):
+		from dinext_common.workflow_approval.metadata import _upgrade_approval_report_filters
+
+		report = frappe.get_doc("Report", "My Approvals")
+		checkpoint = "approval_queue_page_filter"
+		frappe.db.savepoint(checkpoint)
+		try:
+			if not any(row.fieldname == "queue_page" for row in report.filters):
+				report.append("filters", {
+					"fieldname": "queue_page", "fieldtype": "Int", "default": "1", "label": "Queue page",
+				}).db_insert()
+			remaining = {row.fieldname: row.name for row in report.filters if row.fieldname != "queue_page"}
+			_upgrade_approval_report_filters()
+			_upgrade_approval_report_filters()
+			updated = frappe.get_doc("Report", report.name)
+			self.assertNotIn("queue_page", [row.fieldname for row in updated.filters])
+			self.assertEqual({row.fieldname: row.name for row in updated.filters if row.fieldname in remaining}, remaining)
+		finally:
+			frappe.db.rollback(save_point=checkpoint)
+			frappe.clear_document_cache("Report", report.name)
 
 	def test_existing_queue_link_filter_is_upgraded_without_setup_permissions(self):
 		from dinext_common.workflow_approval.metadata import _upgrade_approval_report_filters

@@ -49,15 +49,9 @@ class TestMyApprovalsAudit(unittest.TestCase):
 			patch.object(queue, "get_personal_queue", return_value=rows),
 			patch.object(queue, "_completed_votes", return_value=Counter()),
 		):
-			visible = queue.execute({"queue_page": 1})[1]
+			visible = queue.execute()[1]
 		self.assertEqual([row.name for row in visible], ["OLD-0", "OLD-1", "OLD-2", "OLD-3"])
 		self.assertTrue(all(row.available_actions == "Approve" and row.progress == "" for row in visible))
-
-	def test_interactive_queue_loads_only_the_requested_page(self):
-		filters = {"queue_page": 2}
-		with patch.object(queue, "get_personal_queue", return_value=[]) as read:
-			queue.execute(filters)
-		read.assert_called_once_with(filters, include_transitions=True, required_targets_only=True, limit=100, offset=100)
 
 	def test_completed_votes_are_grouped_by_uuid(self):
 		with patch.object(frappe, "get_all", return_value=[

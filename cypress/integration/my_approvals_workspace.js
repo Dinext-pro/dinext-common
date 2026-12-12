@@ -129,6 +129,11 @@ describe("My Approvals workspace", () => {
 		returnToWorkspace();
 		card("Awaiting My Decision", 2).find(".widget-body").click();
 		reportSources(["Earlier", "Today"]);
+		cy.get('.page-form [data-fieldname="queue_page"]').should("not.exist");
+		cy.window().should((win) => {
+			const { chart } = win.frappe.query_report.raw_data;
+			expect(chart.data.datasets[0].values).to.deep.eq([2]);
+		});
 		cy.screenshot("02-my-approvals-personal-queue");
 		cy.noPermissionDialog();
 		cy.get(".modal:visible").should("not.exist");
