@@ -810,9 +810,9 @@ def get_bulk_workflow_job(job_id: str) -> BulkJobResponse:
 	return {"status": "pending"}
 
 def _task_row_batches(filters, fields, order_by, limit):
-	if limit and limit <= TASK_READ_BATCH_SIZE:
-		# Small API requests can stop as soon as enough authorized rows have been read.
-		page_size = min(limit, TASK_READ_BATCH_SIZE) if limit > 0 else TASK_READ_BATCH_SIZE
+	if order_by == "name asc" or (limit and limit <= TASK_READ_BATCH_SIZE):
+		# The primary-key order and small result limits can use direct pages.
+		page_size = min(limit, TASK_READ_BATCH_SIZE) if limit and limit > 0 else TASK_READ_BATCH_SIZE
 		start = 0
 		while True:
 			rows = frappe.get_all(
