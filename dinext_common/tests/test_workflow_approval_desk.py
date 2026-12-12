@@ -17,21 +17,134 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 		helper.start()
 		self.addCleanup(helper.stop)
 
-	def test_open_card_reads_task_rows_without_loading_transitions(self):
-		row = frappe._dict(name="TASK-1", approver="Administrator", reference_doctype="Issue", reference_name="ISS-1")
+	def test_open_card_counts_only_tasks_with_a_mandatory_target(self):
+		rows = [
+			frappe._dict(
+				name=name, workflow="W", approver="Administrator",
+				reference_doctype="Issue", reference_name=name,
+			)
+			for name in ("required", "mixed", "optional", "unknown")
+		]
+
+		def read(doctype, *, fields, **_options):
+			if doctype == "Workflow Task":
+				self.assertNotIn("round_manifest", fields)
+				return rows
+			if doctype == "Workflow Document State":
+				return [frappe._dict(parent="W", state="Required")]
+			self.assertEqual(doctype, "Available Workflow Transitions")
+			self.assertEqual(fields, ["parent", "next_state"])
+			return [
+				frappe._dict(parent=name, next_state=target)
+				for name, target in (
+					("required", "Required"), ("mixed", "Required"),
+					("mixed", "Optional"), ("optional", "Optional"),
+					("unknown", "Missing"),
+				)
+			]
+
 		with (
 			patch.object(frappe, "session", frappe._dict(user="Administrator")),
-			patch.object(frappe, "get_all", return_value=[row]) as get_all,
-			patch.object(frappe, "get_doc", return_value=row) as get_doc,
+			patch.object(frappe, "get_all", side_effect=read),
+			patch.object(frappe, "get_doc") as get_doc,
 			patch("dinext_common.workflow_approval.permissions._has_source_read_permission", return_value=True),
 		):
 			result = api.open_approval_count()
 
-		self.assertEqual(result["value"], 1)
+		self.assertEqual(result["value"], 2)
 		self.assertEqual(result["route"], ["query-report", "My Approvals"])
+		self.assertEqual(result["route_options"]["include_optional_transitions"], 0)
 		get_doc.assert_not_called()
-		self.assertEqual(get_all.call_count, 1)
-		self.assertNotIn("round_manifest", get_all.call_args.kwargs["fields"])
+
+	def test_number_card_uses_its_configured_scope_for_count_and_route(self):
+		with (
+			patch.object(frappe, "session", frappe._dict(user="approver@example.invalid")),
+			patch.object(api, "_iter_task_rows", return_value=iter([object()])) as read,
+		):
+			result = api.open_approval_count({
+				"workflow": "Review", "reference_doctype": "Issue", "include_optional_transitions": 1,
+			})
+
+		self.assertEqual(read.call_args.args[0]["workflow"], "Review")
+		self.assertEqual(read.call_args.args[0]["reference_doctype"], "Issue")
+		self.assertTrue(read.call_args.kwargs["required_targets_only"])
+		self.assertEqual(result["value"], 1)
+		self.assertEqual(result["route_options"]["workflow"], "Review")
+		self.assertEqual(result["route_options"]["reference_doctype"], "Issue")
+		self.assertEqual(result["route_options"]["include_optional_transitions"], 0)
+
+	def test_copied_dashboard_chart_uses_the_stored_report_and_mandatory_targets(self):
+		from unittest.mock import Mock
+
+		from dinext_common.workflow_approval import dashboard
+
+		chart = frappe._dict(
+			chart_type="Custom", source="Approval Duration", report_name="",
+			filters_json='{"workflow": "Saved Workflow"}',
+			check_permission=Mock(),
+		)
+		chart_data = {"labels": ["Issue"], "datasets": [{"values": [2]}]}
+		with (
+			patch.object(frappe, "get_doc", return_value=chart),
+			patch.object(dashboard, "get_report_doc", return_value=frappe._dict(
+				name="Approval Duration", ref_doctype="Workflow Task",
+				filters=[frappe._dict(fieldname="include_optional_transitions", fieldtype="Check")],
+			)),
+			patch.object(dashboard, "run", return_value={"chart": {"data": chart_data}}) as run_report,
+		):
+			data = dashboard.get_chart_data("Copied approval chart", {
+				"workflow": "Review", "include_optional_transitions": 1, "report_name": "Approval Load",
+			})
+
+			chart.check_permission.assert_called_once_with("read")
+			run_report.assert_called_once_with(
+				"Approval Duration",
+				filters={"workflow": "Review", "include_optional_transitions": 0},
+				ignore_prepared_report=True, are_default_filters=False,
+			)
+			self.assertEqual(data, chart_data)
+			dashboard.get_chart_data("Copied approval chart", {})
+			self.assertEqual(run_report.call_args.kwargs["filters"], {"include_optional_transitions": 0})
+			dashboard.get_chart_data("Copied approval chart")
+			self.assertEqual(run_report.call_args.kwargs["filters"], {
+				"workflow": "Saved Workflow", "include_optional_transitions": 0,
+			})
+
+	def test_native_source_preserves_legacy_axes_and_custom_report_filters(self):
+		from unittest.mock import Mock
+
+		from dinext_common.workflow_approval import dashboard
+
+		chart = frappe._dict(
+			chart_type="Custom", source="Approval Duration", report_name="Regional approval view",
+			x_field="region", y_axis=[frappe._dict(y_field="duration")],
+			use_report_chart=0, check_permission=Mock(),
+		)
+		report = frappe._dict(
+			name=chart.source, ref_doctype="Workflow Task",
+			filters=[frappe._dict(fieldname="include_optional_transitions", fieldtype="Check")],
+			custom_filters={"workflow": "Regional approvals", "include_optional_transitions": 1},
+		)
+		report_result = {
+			"columns": [
+				{"fieldname": "region", "label": "Region"},
+				{"fieldname": "duration", "label": "Duration"},
+			],
+			"result": [{"region": "North", "duration": 12}, {"region": "Total", "duration": 12}],
+			"add_total_row": 1,
+		}
+		with (
+			patch.object(frappe, "get_doc", return_value=chart),
+			patch.object(dashboard, "get_report_doc", return_value=report),
+			patch.object(dashboard, "run", return_value=report_result) as run_report,
+		):
+			data = dashboard.get_chart_data("Regional chart", {"include_optional_transitions": 1})
+
+		run_report.assert_called_once_with(
+			chart.report_name, filters={"workflow": "Regional approvals", "include_optional_transitions": 0},
+			ignore_prepared_report=True, are_default_filters=False,
+		)
+		self.assertEqual(data, {"labels": ["North"], "datasets": [{"name": "Duration", "values": [12]}]})
 
 	def test_counter_does_not_build_rendered_queue_rows(self):
 		user = "approver@example.invalid"
@@ -44,6 +157,7 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 			patch.object(frappe, "get_roles", return_value=[]),
 			patch.object(frappe, "get_all", return_value=rows),
 			patch.object(api, "get_personal_queue", side_effect=AssertionError("rendered queue")),
+			patch.object(api, "required_target_task_names", return_value={"A", "B", "C"}),
 			patch("dinext_common.workflow_approval.permissions._has_source_read_permission",
 				side_effect=lambda task, user: task["reference_name"] == "visible") as read,
 		):
@@ -75,6 +189,7 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 			patch.object(api, "now_datetime", return_value=now),
 			patch.object(notifications, "_recipient_timezone", return_value="Europe/Moscow"),
 			patch.object(frappe, "get_all", return_value=list(rows.values())) as get_all,
+			patch.object(api, "required_target_task_names", return_value={"TODAY"}),
 			patch.object(frappe, "get_doc", side_effect=lambda _doctype, name: rows[name]),
 			patch.object(permissions, "_has_source_read_permission", return_value=True) as can_read,
 		):
@@ -170,6 +285,7 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 			patch.object(frappe, "session", frappe._dict(user="monitor@example.com")),
 			patch.object(frappe, "get_roles", return_value=["Monitor"]),
 			patch.object(api, "get_monitorable_workflows", return_value=["W"]),
+			patch.object(api, "required_target_task_names", return_value=set(rows)),
 			patch("dinext_common.workflow_approval.scenarios.service.current_task_rows", side_effect=lambda rows: rows),
 			patch.object(
 				frappe,
@@ -202,6 +318,60 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 		):
 			result = api._filtered_tasks({"name": "TASK-1"})
 		self.assertEqual(result[0].completed_at, "2026-01-02 00:00:00")
+
+	def test_monitoring_applies_card_scope_before_selecting_a_limited_set(self):
+		scope = {"workflow": "Selected flow", "reference_doctype": "Issue"}
+		rows = [
+			frappe._dict(
+				name=name, approval_round_id=name, workflow=workflow, reference_doctype=doctype,
+				creation=frappe.utils.now_datetime(), status="Working", approver="monitor@example.com",
+				round_manifest="{}", round_status="Open",
+			)
+			for name, workflow, doctype in [
+				("different-flow", "Other flow", "Issue"),
+				("different-type", "Selected flow", "Note"),
+				("matching", "Selected flow", "Issue"),
+			]
+		]
+
+		def select_tasks(filters, *, limit, **kwargs):
+			return [
+				row for row in rows
+				if all(not filters.get(field) or row[field] == filters[field] for field in scope)
+			][:limit]
+
+		with patch.object(api, "_select_task_rows", side_effect=select_tasks):
+			result = api.get_monitoring_rows({**scope, "round_status": "Open"}, limit=1)
+		self.assertEqual([row.approval_round_id for row in result], ["matching"])
+
+	def test_native_approval_chart_access_requires_access_to_its_report(self):
+		from dinext_common.hooks import has_permission as permission_hooks
+
+		chart = frappe._dict(chart_type="Custom", source="Approval Load", report_name=None)
+		report = frappe._dict(
+			name=chart.source, ref_doctype="Workflow Task", disabled=0,
+			roles=[frappe._dict(role="Reviewer")],
+		)
+		user = "approver@example.com"
+		hook = permission_hooks.get("Dashboard Chart")
+		check_chart = frappe.get_attr(hook) if hook else lambda **kwargs: None
+
+		with (
+			patch.object(frappe, "get_cached_value", side_effect=["Dinext Common", "Workflow Task"] * 4),
+			patch.object(frappe, "get_cached_doc", return_value=report),
+			patch.object(frappe, "has_permission", return_value=True) as has_permission,
+			patch.object(frappe, "get_roles", return_value=["Desk User", "Reviewer"]),
+			patch("frappe.core.doctype.custom_role.custom_role.get_custom_allowed_roles", return_value=[]) as custom_roles,
+		):
+			self.assertIsNone(check_chart(doc=chart, ptype="read", user=user))
+			custom_roles.return_value = ["Control Manager"]
+			self.assertIs(check_chart(doc=chart, ptype="read", user=user), False)
+			custom_roles.return_value = []
+			report.disabled = 1
+			self.assertIs(check_chart(doc=chart, ptype="read", user=user), False)
+			report.disabled = 0
+			has_permission.return_value = False
+			self.assertIs(check_chart(doc=chart, ptype="read", user=user), False)
 
 	def test_monitoring_attention_filter_keeps_stalled_and_conflicted(self):
 		def row(name, status):

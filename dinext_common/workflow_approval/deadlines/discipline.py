@@ -4,6 +4,13 @@ from collections import defaultdict
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
+from dinext_common.workflow_approval.dashboard import get_card_scope
+from dinext_common.workflow_approval.pending import (
+	OPTIONAL_TRANSITIONS_FILTER,
+	required_target_task_names,
+	requires_mandatory_targets,
+)
+
 
 def _datetime(value, site_timezone="UTC"):
 	if not value:
@@ -199,11 +206,18 @@ def visible_rows(filters=None):
 
 
 def metrics(filters=None):
-	from frappe.utils import add_days, get_system_timezone, now_datetime, nowdate
+	from frappe.utils import add_days, create_batch, get_system_timezone, now_datetime, nowdate
 
 	filters = filters or {}
+	rows = visible_rows(filters)
+	if requires_mandatory_targets(filters):
+		selected = []
+		for batch in create_batch(rows, 500):
+			required = required_target_task_names(batch)
+			selected.extend(row for row in batch if row["name"] in required)
+		rows = selected
 	return summarize(
-		visible_rows(filters),
+		rows,
 		from_date=filters.get("from_date") or add_days(nowdate(), -29),
 		to_date=filters.get("to_date") or nowdate(),
 		now=now_datetime(),
@@ -212,18 +226,19 @@ def metrics(filters=None):
 	)
 
 
-def _card(key, *, percent=False):
+def _card(key, filters=None, *, percent=False):
 	import frappe
 
 	if frappe.session.user == "Guest":
 		raise frappe.PermissionError
-	value = metrics()[key]
+	scope = get_card_scope(filters)
+	value = metrics(scope)[key]
 	return {
 		"value": round(value, 1) if value is not None else frappe._("No observations"),
 		"fieldtype": ("Percent" if percent else "Int") if value is not None else "Data",
 		**({"precision": 1} if percent and value is not None else {}),
 		"route": ["query-report", "Approval Deadline Discipline"],
-		"route_options": {},
+		"route_options": {**scope, OPTIONAL_TRANSITIONS_FILTER: 0},
 	}
 
 
@@ -231,20 +246,20 @@ import frappe
 
 
 @frappe.whitelist()
-def overdue_card():
-	return _card("open_overdue")
+def overdue_card(filters=None):
+	return _card("open_overdue", filters)
 
 
 @frappe.whitelist()
-def on_time_card():
-	return _card("on_time_percent", percent=True)
+def on_time_card(filters=None):
+	return _card("on_time_percent", filters, percent=True)
 
 
 @frappe.whitelist()
-def late_card():
-	return _card("completed_late")
+def late_card(filters=None):
+	return _card("completed_late", filters)
 
 
 @frappe.whitelist()
-def errors_card():
-	return _card("errors")
+def errors_card(filters=None):
+	return _card("errors", filters)

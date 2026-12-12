@@ -1,6 +1,7 @@
 frappe.query_reports["Approval Duration"] = {
 	formatter(...args) { return frappe.dinext.approvalReportFormatter(...args); },
 	filters: [
+		frappe.dinext.approvalOptionalTransitionsFilter(),
 		{fieldname: "completed_since", label: __("Completed Since"), fieldtype: "Data", hidden: 1},
 		{
 			fieldname: "from_date",

@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 import frappe
 from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from frappe.desk.query_report import get_reference_report
 
 from dinext_common.workflow_approval.candidates import APPROVER_SOURCES, validate_approver_source
+from dinext_common.workflow_approval.dashboard import get_filter_values, is_approval_report
+from dinext_common.workflow_approval.pending import OPTIONAL_TRANSITIONS_FILTER
 from dinext_common.workflow_approval.policy import normalize_policy, policy_from_legacy_flag
 
 EMAIL_ENABLED_CONDITION = "eval:doc.send_email_alert"
@@ -358,238 +363,145 @@ def ensure_workflow_approval_email_templates() -> None:
 		).insert(ignore_permissions=True)
 
 
-CHART_NAME = "Pending approvals by document type"
-QUEUE_SHORTCUT = "My Approvals"
-HISTORY_SHORTCUT = "My Approval History"
-MONITORING_SHORTCUT = "Approval Monitoring"
-OBSOLETE_APPROVALS_BLOCK = "My Approvals Dashboard"
-OPEN_ROUNDS_CARD = "Открытые раунды"
-ATTENTION_CARD = "Сбои"
-LONGEST_WAIT_CARD = "Самое долгое ожидание"
-CONTROL_DECISIONS_CARD = "Решений за 30 дней"
-LOAD_COUNT_CHART = "Open tasks by approver"
-LOAD_AGE_CHART = "Open task age by approver"
-OPEN_ROUNDS_CHART = "Open rounds by document type"
-DURATION_CHART = "Approval duration by document type"
-LOAD_SHORTCUT = "Approval Load"
-DURATION_SHORTCUT = "Approval Duration"
-CONTROL_CARDS = (
-	(
-		OPEN_ROUNDS_CARD,
-		"Open Approval Rounds",
-		"dinext_common.workflow_approval.api.open_control_round_count",
-		"#ECAD4B",
-	),
-	(
-		ATTENTION_CARD,
-		"Approval Issues",
-		"dinext_common.workflow_approval.api.attention_control_round_count",
-		"#CB2929",
-	),
-	(
-		LONGEST_WAIT_CARD,
-		"Longest Approval Wait",
-		"dinext_common.workflow_approval.api.longest_control_wait",
-		"#ED6396",
-	),
-	(
-		CONTROL_DECISIONS_CARD,
-		"Decisions in the Last 30 Days",
-		"dinext_common.workflow_approval.api.control_decision_count",
-		"#449CF0",
-	),
-)
-CONTROL_CHARTS = (
-	(LOAD_COUNT_CHART, LOAD_SHORTCUT, '{"chart": "Open count"}'),
-	(LOAD_AGE_CHART, LOAD_SHORTCUT, '{"chart": "Open age"}'),
-	(
-		OPEN_ROUNDS_CHART,
-		DURATION_SHORTCUT,
-		'{"chart": "Open rounds", "group_by": "Document Type"}',
-	),
-	(
-		DURATION_CHART,
-		DURATION_SHORTCUT,
-		'{"chart": "Completed duration", "group_by": "Document Type"}',
-	),
-)
+def _standard_records(folder):
+	"""Read the same module exports used by the Frappe model and dashboard syncs."""
+	module_folder = Path(frappe.get_module_path("Dinext Common", folder))
+	for filename in module_folder.glob("*/*.json"):
+		yield json.loads(filename.read_text(encoding="utf-8"))
+
+
+def _existing_standard_record(definition):
+	doctype, name = definition["doctype"], definition["name"]
+	if not frappe.db.exists(doctype, name):
+		return None
+	doc = frappe.get_doc(doctype, name)
+	if doc.module == definition["module"] and doc.is_standard == definition["is_standard"]:
+		return doc
+	return None
+
+
+def _upgrade_approval_chart(definition):
+	if definition["chart_type"] != "Custom" or not definition.get("source"):
+		return
+	if frappe.db.get_value("Dashboard Chart Source", definition["source"], "module") != definition["module"]:
+		return
+	chart = _existing_standard_record(definition)
+	if not chart:
+		return
+
+	updates = {}
+	if chart.chart_type == "Report":
+		if not chart.report_name or not frappe.db.exists("Report", chart.report_name):
+			return
+		linked_report = frappe.get_doc("Report", chart.report_name)
+		report = get_reference_report(linked_report)
+		if not is_approval_report(report):
+			return
+		if frappe.db.get_value("Dashboard Chart Source", report.name, "module") != definition["module"]:
+			return
+
+		config = chart.filters_json
+		if not config and definition["source"] == report.name:
+			config = definition.get("filters_json")
+		filters = dict(get_filter_values(config))
+		filters.pop("report_name", None)
+		filters.pop(OPTIONAL_TRANSITIONS_FILTER, None)
+		updates.update({
+			"chart_type": "Custom",
+			"source": report.name,
+			"report_name": linked_report.name if linked_report.name != report.name else None,
+			"filters_json": frappe.as_json(filters),
+		})
+	elif chart.chart_type != "Custom" or not chart.source:
+		return
+	elif chart.source != definition["source"] and (
+		frappe.db.get_value("Dashboard Chart Source", chart.source, "module") != definition["module"]
+	):
+		return
+
+	default_options = get_filter_values(definition.get("custom_options"))
+	options = get_filter_values(chart.custom_options)
+	animation_options = {
+		key: default_options[key]
+		for key in ("animate", "disableEntryAnimation")
+		if key in default_options and key not in options
+	}
+	if animation_options:
+		updates["custom_options"] = frappe.as_json({**options, **animation_options})
+
+	if updates:
+		frappe.db.set_value("Dashboard Chart", chart.name, updates, update_modified=False)
+		if "chart_type" in updates and not chart.roles:
+			for role in definition["roles"]:
+				chart.append("roles", role).db_insert()
+		frappe.clear_document_cache("Dashboard Chart", chart.name)
+
+
+def _upgrade_approval_card(definition):
+	from dinext_common.workflow_approval.permissions import (
+		MONITORING_APPROVAL_CARD_METHODS,
+		PUBLIC_APPROVAL_CARD_METHODS,
+	)
+
+	method = definition.get("method")
+	is_monitoring = method in MONITORING_APPROVAL_CARD_METHODS
+	if not is_monitoring and method not in PUBLIC_APPROVAL_CARD_METHODS:
+		return
+	card = _existing_standard_record(definition)
+	if not card or card.type != "Custom" or card.method != method:
+		return
+	updates = {}
+	if card.document_type in (None, "", "User Timesheet Position"):
+		updates["document_type"] = definition["document_type"]
+	if not card.filters_config:
+		updates["filters_config"] = definition["filters_config"]
+	if not card.filters_json:
+		updates["filters_json"] = definition["filters_json"]
+	if is_monitoring:
+		if card.is_public:
+			updates["is_public"] = 0
+		if card.owner != "Administrator":
+			updates["owner"] = "Administrator"
+	if updates:
+		frappe.db.set_value("Number Card", card.name, updates, update_modified=False)
+		frappe.clear_document_cache("Number Card", card.name)
+
+
+def _upgrade_approval_report_filters():
+	for definition in _standard_records("report"):
+		if definition.get("ref_doctype") != "Workflow Task" or not definition.get("filters"):
+			continue
+		report = _existing_standard_record(definition)
+		if not report or report.ref_doctype != "Workflow Task":
+			continue
+		existing = {row.fieldname: row for row in report.filters}
+		changed = False
+		for field in definition["filters"]:
+			if field["fieldname"] not in (OPTIONAL_TRANSITIONS_FILTER, "created_on", "completed_since", "action"):
+				continue
+			old = existing.get(field["fieldname"])
+			if not old:
+				report.append("filters", field).db_insert()
+				changed = True
+			elif field["fieldname"] == "action" and field["fieldtype"] == "Data" and old.fieldtype == "Link":
+				# Older installs required Workflow setup access to filter the personal queue.
+				frappe.db.set_value("Report Filter", old.name, {"fieldtype": "Data", "options": ""})
+				changed = True
+		if changed:
+			frappe.clear_document_cache("Report", report.name)
 
 
 def ensure_workflow_approval_desk_records() -> None:
-	"""Install personal cards, the queue chart, and report shortcuts."""
-	cards = {
-		"My open approvals": (
-			"Awaiting My Decision",
-			"dinext_common.workflow_approval.api.open_approval_count",
-			"#2490EF",
-		),
-		"Новые сегодня": (
-			"New Approvals Today",
-			"dinext_common.workflow_approval.api.new_approval_count",
-			"#39E4A5",
-		),
-		"My completed approvals": (
-			"My Decisions in the Last 30 Days",
-			"dinext_common.workflow_approval.api.completed_approval_count",
-			"#29CD42",
-		),
-		"Автоматически выполнено за 30 дней": (
-			"Automatic Decisions in the Last 30 Days",
-			"dinext_common.workflow_approval.api.automatic_approval_count",
-			"#7C5CFC",
-		),
-	}
-	for name, (label, method, color) in cards.items():
-		_ensure_number_card(name, label, method, color, is_public=1)
-	for obsolete in (
-		"My approvals requiring attention",
-		"My Approvals Requiring Attention",
-	):
-		if frappe.db.exists("Number Card", obsolete):
-			frappe.delete_doc("Number Card", obsolete, ignore_permissions=True)
+	"""Update legacy approval records while retaining local widget settings."""
+	_upgrade_approval_report_filters()
+	for definition in _standard_records("dashboard_chart"):
+		_upgrade_approval_chart(definition)
+	for definition in _standard_records("number_card"):
+		_upgrade_approval_card(definition)
 
-	for name, label, method, color in CONTROL_CARDS:
-		_ensure_number_card(name, label, method, color)
-	_ensure_pending_approvals_chart()
-	_ensure_control_charts()
-	_ensure_personal_report_filters()
 	from dinext_common.workflow_approval.report_access import ensure_live_workflow_reports
+
 	ensure_live_workflow_reports()
-
-	if frappe.db.exists("Custom HTML Block", OBSOLETE_APPROVALS_BLOCK):
-		frappe.delete_doc(
-			"Custom HTML Block",
-			OBSOLETE_APPROVALS_BLOCK,
-			ignore_permissions=True,
-			force=True,
-		)
-
-
-def _ensure_personal_report_filters() -> None:
-	"""Upgrade existing reports whose metadata is newer than the shipped export."""
-	for name, fieldname, label, fieldtype in (
-		(QUEUE_SHORTCUT, "created_on", "Created On", "Date"),
-		(HISTORY_SHORTCUT, "completed_since", "Completed Since", "Data"),
-		(DURATION_SHORTCUT, "completed_since", "Completed Since", "Data"),
-	):
-		if not frappe.db.exists("Report", name):
-			continue
-		report = frappe.get_doc("Report", name)
-		if report.prepared_report or not report.disable_prepared_report_automation:
-			frappe.db.set_value(
-				"Report", name, {"prepared_report": 0, "disable_prepared_report_automation": 1}
-			)
-		if any(row.fieldname == fieldname for row in report.filters):
-			continue
-		report.append(
-			"filters", {"fieldname": fieldname, "label": label, "fieldtype": fieldtype}
-		).db_insert()
-		frappe.clear_document_cache("Report", name)
-
-	_ensure_queue_action_filter()
-
-
-def _ensure_queue_action_filter() -> None:
-	"""The personal queue filter must not require workflow setup read access."""
-	if not frappe.db.exists("Report", QUEUE_SHORTCUT):
-		return
-	report = frappe.get_doc("Report", QUEUE_SHORTCUT)
-	action = next((row for row in report.filters if row.fieldname == "action"), None)
-	if action is None:
-		report.append("filters", {"fieldname": "action", "label": "Action", "fieldtype": "Data"}).db_insert()
-	elif action.fieldtype != "Data" or action.options:
-		frappe.db.set_value("Report Filter", action.name, {"fieldtype": "Data", "options": ""})
-	else:
-		return
-	frappe.clear_document_cache("Report", QUEUE_SHORTCUT)
-
-
-def _ensure_number_card(name: str, label: str, method: str, color: str, *, is_public: int = 0) -> None:
-	if frappe.db.exists("Number Card", name):
-		card = frappe.get_doc("Number Card", name)
-		if not (card.is_standard and card.module == "Dinext Common" and card.type == "Custom" and card.method == method):
-			return
-		updates = {}
-		if card.document_type == "User Timesheet Position":
-			updates["document_type"] = "Workflow Task"
-		if not is_public:
-			if card.is_public:
-				updates["is_public"] = 0
-			if card.owner != "Administrator":
-				updates["owner"] = "Administrator"
-		if updates:
-			frappe.db.set_value("Number Card", name, updates, update_modified=False)
-		return
-
-	values = {
-		"label": label,
-		"method": method,
-		"color": color,
-		"type": "Custom",
-		"document_type": "Workflow Task",
-		"currency": "",
-		"show_percentage_stats": 0,
-		"show_full_number": 0 if name == LONGEST_WAIT_CARD else 1,
-	}
-	card = frappe.get_doc(
-		{
-			"doctype": "Number Card",
-			"name": name,
-			"is_public": is_public,
-			"owner": "Administrator",
-			"is_standard": 1,
-			"module": "Dinext Common",
-			**values,
-		}
-	)
-	card.insert(ignore_permissions=True)
-
-
-def _ensure_control_charts() -> None:
-	for chart_name, report_name, filters_json in CONTROL_CHARTS:
-		_ensure_report_chart(chart_name, report_name, filters_json)
-
-
-def _ensure_report_chart(chart_name: str, report_name: str, filters_json: str) -> None:
-	values = {
-		"chart_name": chart_name,
-		"chart_type": "Report",
-		"report_name": report_name,
-		"use_report_chart": 1,
-		"type": "Bar",
-		"filters_json": filters_json,
-		"is_public": 1,
-		"is_standard": 1,
-		"module": "Dinext Common",
-		"timeseries": 0,
-	}
-	if frappe.db.exists("Dashboard Chart", chart_name):
-		frappe.db.set_value("Dashboard Chart", chart_name, values, update_modified=False)
-		return
-	chart = frappe.get_doc({"doctype": "Dashboard Chart", "name": chart_name, **values})
-	chart.flags.ignore_validate = True
-	chart.insert(ignore_permissions=True)
-
-
-def _ensure_pending_approvals_chart() -> None:
-	values = {
-		"chart_name": CHART_NAME,
-		"chart_type": "Report",
-		"report_name": QUEUE_SHORTCUT,
-		"use_report_chart": 1,
-		"type": "Bar",
-		"filters_json": "{}",
-		"is_public": 1,
-		"is_standard": 1,
-		"module": "Dinext Common",
-		"timeseries": 0,
-	}
-	if frappe.db.exists("Dashboard Chart", CHART_NAME):
-		frappe.db.set_value("Dashboard Chart", CHART_NAME, values, update_modified=False)
-		return
-	chart = frappe.get_doc({"doctype": "Dashboard Chart", "name": CHART_NAME, **values})
-	chart.flags.ignore_validate = True
-	chart.insert(ignore_permissions=True)
 
 
 def ensure_transition_identity() -> None:

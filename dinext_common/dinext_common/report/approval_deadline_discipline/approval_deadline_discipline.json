@@ -8,7 +8,14 @@
  "docstatus": 0,
  "doctype": "Report",
  "doctype_to_sync": [],
- "filters": [],
+ "filters": [
+  {
+   "fieldname": "include_optional_transitions",
+   "fieldtype": "Check",
+   "label": "Optional Transitions",
+   "default": "0"
+  }
+ ],
  "idx": 0,
  "is_standard": "Yes",
  "letter_head": null,

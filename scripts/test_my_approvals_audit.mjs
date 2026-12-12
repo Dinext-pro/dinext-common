@@ -102,3 +102,57 @@ for (const lang of ['ru', 'en', 'ru']) {
   assert.equal(filter.df.options[0], '', 'blank options must remain scalar for deployed Select controls');
 }
 console.log('history completion filter translates labels and retains canonical values across reuse: PASS');
+
+{
+  const filters = [
+    frappe.dinext.approvalOptionalTransitionsFilter(),
+    { fieldname: "workflow", on_change() {} },
+  ];
+  frappe.dashboards = { chart_sources: {} };
+  frappe.provide = () => {};
+  frappe.report_utils = { async get_report_filters(reportName) {
+    assert.equal(reportName, "My Approvals");
+    return filters;
+  } };
+  const path = "dinext_common/dinext_common/dashboard_chart_source/my_approvals/my_approvals.js";
+  vm.runInNewContext(fs.readFileSync(path, "utf8"), context);
+
+  const source = frappe.dashboards.chart_sources["My Approvals"];
+  assert.equal(source.method, "dinext_common.workflow_approval.dashboard.get_chart_data");
+  const sourceFilters = await source.filters;
+  assert.equal(sourceFilters.some(({ fieldname }) => fieldname === "include_optional_transitions"), false);
+  assert.equal(sourceFilters.find(({ fieldname }) => fieldname === "workflow").on_change, undefined);
+  assert.equal(filters[0].default, 0);
+  assert.equal(typeof filters[1].on_change, "function");
+
+  const core = {
+    dashboard_utils: { get_all_filters() {}, get_filters_for_chart_type() {} },
+    widget: { widget_factory: { chart: class { fetch() {} setup_filter_dialog() {} } } },
+  };
+  const getFilters = core.dashboard_utils.get_filters_for_chart_type;
+  const { fetch, setup_filter_dialog } = core.widget.widget_factory.chart.prototype;
+  vm.runInNewContext(fs.readFileSync("dinext_common/public/js/dashboard_filters_fix.js", "utf8"), { frappe: core });
+  assert.equal(core.dashboard_utils.get_filters_for_chart_type, getFilters);
+  assert.equal(core.widget.widget_factory.chart.prototype.fetch, fetch);
+  assert.equal(core.widget.widget_factory.chart.prototype.setup_filter_dialog, setup_filter_dialog);
+  console.log("The native chart source preserves report filters and standard chart methods: PASS");
+}
+
+{
+  const router = {
+    on() {},
+    render() {},
+    convert_to_standard_route(route) { return route; },
+    slug(name) { return name.toLowerCase(); },
+  };
+  const { render, convert_to_standard_route } = router;
+  const frappe = { dinext: {}, router };
+
+  vm.runInNewContext(fs.readFileSync("dinext_common/public/js/workflow_approval.js", "utf8"), {
+    frappe, window: { frappe }, document: {}, $: () => ({ on() {} }),
+  });
+
+  assert.equal(router.render, render);
+  assert.equal(router.convert_to_standard_route, convert_to_standard_route);
+  console.log("The approval script preserves both Frappe router methods: PASS");
+}

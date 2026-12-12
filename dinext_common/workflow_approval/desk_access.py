@@ -7,7 +7,7 @@ from frappe.query_builder import Criterion
 from frappe.utils import cint
 
 from dinext_common.workflow_approval.permissions import (
-	MONITORING_APPROVAL_NUMBER_CARDS,
+	MONITORING_APPROVAL_CARD_METHODS,
 	WORKFLOW_READ_DOCTYPES,
 	may_read_monitoring_cards,
 	require_no_workflow_shares,
@@ -23,23 +23,28 @@ WORKFLOW_CARD_QUERY = "dinext_common.workflow_approval.desk_access.get_cards_for
 def get_cards_for_user(doctype, txt, searchfield, start, page_len, filters):
 	if doctype != "Number Card":
 		frappe.throw(frappe._("Expected a Number Card lookup."), frappe.ValidationError)
-	ordinary = [
-		row for row in get_standard_cards(doctype, txt, searchfield, start, page_len, filters)
-		if row[0] not in MONITORING_APPROVAL_NUMBER_CARDS
-	]
+	card = frappe.qb.DocType(doctype)
+	monitoring = (card.type == "Custom") & card.method.isin(sorted(MONITORING_APPROVAL_CARD_METHODS))
+	ordinary = get_standard_cards(doctype, txt, searchfield, start, page_len, filters) or []
+	if ordinary:
+		monitoring_names = set(
+			frappe.qb.from_(card).select(card.name)
+			.where(monitoring & card.name.isin([row[0] for row in ordinary]))
+			.run(pluck=True)
+		)
+		ordinary = [row for row in ordinary if row[0] not in monitoring_names]
 	user = frappe.session.user
 	if not may_read_monitoring_cards(user):
 		return ordinary
 
 	require_no_workflow_shares(doctype, user)
-	card = frappe.qb.DocType(doctype)
 	allowed_modules = [
 		module["module_name"] for module in get_modules_from_all_apps_for_user()
 	]
 	query = (
 		frappe.qb.get_query(doctype, filters=frappe.parse_json(filters), validate_filters=True)
 		.select(card.name, card.label, card.document_type)
-		.where(card.name.isin(sorted(MONITORING_APPROVAL_NUMBER_CARDS)))
+		.where(monitoring)
 		.where(card.module.isin(allowed_modules) | card.module.isnull() | (card.module == ""))
 	)
 	if txt:

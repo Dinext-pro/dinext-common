@@ -74,6 +74,7 @@ def cleanup():
 	base._guard()
 	for user in [ORDINARY_USER, *(user for user, _language in LOCALE_USERS)]:
 		if frappe.db.exists("User", user):
+			frappe.sessions.clear_sessions(user=user, force=True)
 			frappe.delete_doc("User", user, force=True, ignore_permissions=True)
 	return base.cleanup()
 

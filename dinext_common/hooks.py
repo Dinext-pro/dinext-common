@@ -122,10 +122,10 @@ app_include_js = [
     "/assets/dinext_common/js/listview_resize.js",
     "/assets/dinext_common/js/dinext-tour.js",
     "/assets/dinext_common/js/dinext-desk.js",
-    "/assets/dinext_common/js/dashboard_filters_fix.js",
+    "/assets/dinext_common/js/dashboard_filters_fix.js?v=20261212-2",
     "/assets/dinext_common/js/workspace_sidebar_hover.js",
     "/assets/dinext_common/js/workflow_scenarios.js?v=20261210-1",
-    "/assets/dinext_common/js/workflow_approval.js?v=20261208-1",
+    "/assets/dinext_common/js/workflow_approval.js?v=20261212-4",
     "/assets/dinext_common/js/infosec-form-audit.js",
     "/assets/dinext_common/js/infosec-report-pdf.js",
 ]
@@ -300,6 +300,7 @@ has_permission = {
 		".dinext_workspace_settings.has_permission"
 	),
 	"Number Card": "dinext_common.workflow_approval.permissions.has_public_number_card_permission",
+	"Dashboard Chart": "dinext_common.workflow_approval.dashboard.has_approval_chart_permission",
 }
 
 # DocType Class
@@ -656,6 +657,7 @@ final_permission_query_conditions = {
 	for doctype in _audit_storage_doctypes
 }
 final_permission_query_conditions["File"] = "dinext_common.infosec.privacy_export.file_query_conditions"
+final_permission_query_conditions["Number Card"] = permission_query_conditions["Number Card"]
 permission_query_conditions.update(final_permission_query_conditions)
 for _doctype in _audit_storage_doctypes:
 	has_permission[_doctype] = "dinext_common.infosec.report_access.deny_raw_document"
