@@ -7,6 +7,9 @@ from datetime import datetime
 MANUAL_SOURCES = frozenset({"Manual", "Bulk", "Signed Link"})
 AUTOMATIC_SOURCE = "Automatic Unchanged"
 
+# Frappe Charts may resize while an animated SVG is detached.
+REPORT_CHART_OPTIONS = {"animate": False, "disableEntryAnimation": True}
+
 
 def hours_between(end, start) -> float:
 	end_at = _as_datetime(end)
@@ -158,7 +161,7 @@ def _open_group_labels(row, group_by: str, names: dict[str, str]) -> list[str]:
 
 
 def _bar_chart(labels: list[str], datasets: list[dict]) -> dict:
-	return {"data": {"labels": labels, "datasets": datasets}, "type": "bar"}
+	return {"data": {"labels": labels, "datasets": datasets}, "type": "bar", **REPORT_CHART_OPTIONS}
 
 
 def _as_datetime(value):

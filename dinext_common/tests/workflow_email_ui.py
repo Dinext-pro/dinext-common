@@ -20,6 +20,7 @@ def cleanup():
     if frappe.db.exists('Workflow', NAME):
         frappe.delete_doc('Workflow', NAME, force=True, ignore_permissions=True)
     if frappe.db.exists('User', EDITOR):
+        frappe.sessions.clear_sessions(user=EDITOR, force=True)
         frappe.delete_doc('User', EDITOR, force=True, ignore_permissions=True)
     frappe.db.delete('Custom DocPerm', {'name': NAME})
     for dt in ('DocPerm','Custom DocPerm','DocType Permission Condition'):

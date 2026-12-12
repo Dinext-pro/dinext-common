@@ -9,6 +9,7 @@ from dinext_common.workflow_approval.api import (
 	get_monitored_tasks,
 )
 from dinext_common.workflow_approval.control import aggregate_load, load_chart
+from dinext_common.workflow_approval.pending import requires_mandatory_targets
 
 CHART_CHOICES = ("Open count", "Open age")
 
@@ -21,7 +22,8 @@ def execute(filters=None):
 			"round_status": "Open",
 			"workflow": filters.get("workflow"),
 			"reference_doctype": filters.get("reference_doctype"),
-		}
+		},
+		required_targets_only=requires_mandatory_targets(filters),
 	)
 	names = approver_display_names(
 		[task.get("approver") or task.get("user") for task in tasks]

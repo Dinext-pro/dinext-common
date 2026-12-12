@@ -15,6 +15,7 @@ MONITOR = "dinext-approval-workspace.ru@example.invalid"
 MONITOR_ROLE = PREFIX + "Monitor"
 READER_ROLE = PREFIX + "Reader"
 WORKFLOW = PREFIX + "Issue"
+PROJECT = PREFIX + "Project"
 
 
 def _guard():
@@ -31,12 +32,19 @@ def _guard():
 
 def cleanup():
 	_guard()
-	frappe.db.delete("Workflow Task", {"name": ["like", PREFIX + "%"]})
+	task_names = frappe.get_all("Workflow Task", filters={"name": ["like", PREFIX + "%"]}, pluck="name")
+	if task_names:
+		frappe.db.delete(
+			"Available Workflow Transitions", {"parent": ["in", task_names], "parenttype": "Workflow Task"}
+		)
+		frappe.db.delete("Workflow Task", {"name": ["in", task_names]})
+	frappe.db.delete("Workflow Document State", {"parent": WORKFLOW, "parenttype": "Workflow"})
 	for doctype in (service.CONTEXT, service.PROCESS):
 		frappe.db.delete(doctype, {"reference_doctype": "Issue", "reference_name": ["like", PREFIX + "%"]})
 	frappe.db.delete("Has Role", {"parent": WORKFLOW, "parenttype": "Workflow"})
 	frappe.db.delete("Workflow", {"name": WORKFLOW})
 	frappe.db.delete("Issue", {"name": ["like", PREFIX + "%"]})
+	frappe.db.delete("Project", {"name": PROJECT})
 	for user in (APPROVER, MONITOR):
 		if frappe.db.exists("User", user):
 			clear_sessions(user=user, force=True)
@@ -135,11 +143,20 @@ def seed():
 		}
 	).db_insert()
 
+	for state, optional in (("Resolved", 0), ("Open", 1)):
+		frappe.get_doc({
+			"doctype": "Workflow Document State", "parent": WORKFLOW, "parenttype": "Workflow",
+			"parentfield": "states", "state": state, "is_optional_state": optional,
+		}).db_insert()
+
+	frappe.get_doc({"doctype": "Project", "name": PROJECT, "project_name": PROJECT}).db_insert()
 	now = now_datetime()
 	yesterday = add_days(now, -1)
 	for suffix, status, stamp, completion in (
 		("Today", "Working", now, None),
 		("Earlier", "Working", add_days(now, -2), None),
+		("Optional", "Working", now, None),
+		("OptionalDecision", "Completed", now, "Manual"),
 		("Manual", "Completed", yesterday, "Manual"),
 		("Automatic", "Completed", now, "Automatic Unchanged"),
 		("Archived", "Completed", now, "Manual"),
@@ -147,11 +164,13 @@ def seed():
 		("Outside", "Completed", add_days(now, -31), "Manual"),
 	):
 		name = PREFIX + suffix
-		deadline = yesterday if suffix in {"Today", "Manual"} else None
+		deadline = yesterday if suffix in {"Today", "Manual", "Optional"} else None
 		source_created_at = None
 		process = None
 		if suffix != "Archived":
-			source = frappe.get_doc({"doctype": "Issue", "name": name, "subject": name, "status": "Open"})
+			source = frappe.get_doc({
+				"doctype": "Issue", "name": name, "subject": name, "status": "Open", "project": PROJECT,
+			})
 			source.db_insert()
 			source_created_at = source.creation
 			if status == "Working":
@@ -168,6 +187,7 @@ def seed():
 				"workflow": WORKFLOW,
 				"workflow_process": process,
 				"workflow_state": "Open",
+				"next_state": "Open" if suffix in {"Manual", "OptionalDecision"} else None,
 				"reference_doctype": "Issue",
 				"reference_name": name,
 				"source_created_at": source_created_at,
@@ -186,6 +206,15 @@ def seed():
 				"deadline_timezone": frappe.utils.get_system_timezone() if deadline else None,
 			}
 		).db_insert()
+		targets = ["Open"] if suffix in {"Optional", "OptionalDecision"} else ["Resolved"]
+		if suffix == "Manual":
+			targets.append("Open")
+		for target in targets:
+			frappe.get_doc({
+				"doctype": "Available Workflow Transitions", "parent": PREFIX + "Task-" + suffix,
+				"parenttype": "Workflow Task", "parentfield": "available_workflow_transitions",
+				"next_state": target, "action": target,
+			}).db_insert()
 	frappe.clear_cache(user=APPROVER)
 	frappe.db.commit()
 	return {"approver": APPROVER, "monitor": MONITOR, "password": PASSWORD, "prefix": PREFIX}

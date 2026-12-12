@@ -14,11 +14,14 @@ from frappe.utils import add_days, get_datetime, getdate, now_datetime
 
 from dinext_common.workflow_approval import acting, engine, request_receipts
 from dinext_common.workflow_approval.comments import WorkflowCommentResponse, get_latest_round_comments
+from dinext_common.workflow_approval.dashboard import get_card_scope
 from dinext_common.workflow_approval.validation import discard_collected_comment_messages
 from dinext_common.workflow_approval.pending import (
+	OPTIONAL_TRANSITIONS_FILTER,
 	PendingApproverTask,
 	get_required_state_pending_tasks,
 	required_target_task_names,
+	requires_mandatory_targets,
 )
 from dinext_common.workflow_approval.permissions import (
 	get_monitorable_workflows,
@@ -803,7 +806,9 @@ def get_bulk_workflow_job(job_id: str) -> BulkJobResponse:
 		return {"status": "failed"}
 	return {"status": "pending"}
 
-def _iter_task_rows(filters, *, fields, order_by, limit, predicate=None, monitored_only=False):
+def _iter_task_rows(
+	filters, *, fields, order_by, limit, predicate=None, monitored_only=False, required_targets_only=False
+):
 	fields = list(dict.fromkeys((*fields, *TASK_ACCESS_FIELDS)))
 	user = frappe.session.user
 	if monitored_only and user != "Administrator" and "System Manager" not in frappe.get_roles(user):
@@ -832,6 +837,9 @@ def _iter_task_rows(filters, *, fields, order_by, limit, predicate=None, monitor
 		from dinext_common.workflow_approval.scenarios.service import current_task_rows
 		selected = current_task_rows(rows)
 		selected = [row for row in selected if predicate(row)] if predicate else selected
+		if required_targets_only:
+			required = required_target_task_names(selected)
+			selected = [row for row in selected if row["name"] in required]
 		prepare_source_permissions(selected, user, source_permissions)
 		readable = (row for row in selected if can_read(row))
 		if limit is not None and limit < 0:
@@ -849,9 +857,12 @@ def _iter_task_rows(filters, *, fields, order_by, limit, predicate=None, monitor
 		page_size = batch_size
 
 
-def _select_task_rows(filters, *, fields, order_by, limit, predicate=None, monitored_only=False):
+def _select_task_rows(
+	filters, *, fields, order_by, limit, predicate=None, monitored_only=False, required_targets_only=False
+):
 	return list(_iter_task_rows(
-		filters, fields=fields, order_by=order_by, limit=limit, predicate=predicate, monitored_only=monitored_only,
+		filters, fields=fields, order_by=order_by, limit=limit, predicate=predicate,
+		monitored_only=monitored_only, required_targets_only=required_targets_only,
 	))
 
 
@@ -921,10 +932,14 @@ def _filter_live_task_options(tasks, options):
 	return options
 
 
-def _filtered_tasks(filters, *, limit=None, offset=0, include_transitions=False, predicate=None, fields=QUEUE_FIELDS):
+def _filtered_tasks(
+	filters, *, limit=None, offset=0, include_transitions=False, predicate=None,
+	fields=QUEUE_FIELDS, required_targets_only=False,
+):
 	rows = _select_task_rows(
 		filters, fields=fields, order_by=PERSONAL_TASK_ORDER,
 		limit=(limit + offset) if limit else limit, predicate=predicate,
+		required_targets_only=required_targets_only,
 	)[offset:]
 	if not include_transitions:
 		return [frappe._dict({field: row.get(field) for field in fields}) for row in rows]
@@ -971,11 +986,15 @@ def _personal_queue_filters(filters):
 	return task_filters, predicate
 
 
-def get_personal_queue(filters=None, *, limit=None, offset=0, include_transitions=False, fields=QUEUE_FIELDS):
+def get_personal_queue(
+	filters=None, *, limit=None, offset=0, include_transitions=False, fields=QUEUE_FIELDS,
+	required_targets_only=False,
+):
 	task_filters, predicate = _personal_queue_filters(filters)
 	return _filtered_tasks(
 		task_filters, limit=limit, offset=offset,
-		include_transitions=include_transitions, predicate=predicate, fields=fields
+		include_transitions=include_transitions, predicate=predicate, fields=fields,
+		required_targets_only=required_targets_only,
 	)
 
 
@@ -1004,7 +1023,9 @@ def get_my_source_transitions(doctype: str, names: str | list[str]) -> dict[str,
 		for name, tasks in groups.items() if len(tasks) == 1}
 
 
-def get_personal_history(filters=None, *, limit=None, include_transitions=False, fields=HISTORY_FIELDS):
+def get_personal_history(
+	filters=None, *, limit=None, include_transitions=False, fields=HISTORY_FIELDS, required_targets_only=False
+):
 	values = frappe._dict(filters or {})
 	task_filters = {
 		"approver": frappe.session.user,
@@ -1015,7 +1036,10 @@ def get_personal_history(filters=None, *, limit=None, include_transitions=False,
 	for field in ("workflow", "reference_doctype", "action", "completion_source"):
 		if values.get(field):
 			task_filters[field] = values[field]
-	return _filtered_tasks(task_filters, limit=limit, include_transitions=include_transitions, fields=fields)
+	return _filtered_tasks(
+		task_filters, limit=limit, include_transitions=include_transitions, fields=fields,
+		required_targets_only=required_targets_only,
+	)
 
 
 @frappe.whitelist()
@@ -1621,26 +1645,23 @@ def _number_card(
 	route: str,
 	route_options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-	result = {
+	return {
 		"value": value,
 		"fieldtype": "Int",
 		"route": ["query-report", route],
+		"route_options": {**(route_options or {}), OPTIONAL_TRANSITIONS_FILTER: 0},
 	}
-	if route_options:
-		result["route_options"] = route_options
-	return result
 
 
 @frappe.whitelist()
-def open_approval_count() -> dict[str, Any]:
-	return _queue_card({})
+def open_approval_count(filters=None) -> dict[str, Any]:
+	return _queue_card(get_card_scope(filters))
 
 
 @frappe.whitelist()
-def new_approval_count() -> dict[str, Any]:
+def new_approval_count(filters=None) -> dict[str, Any]:
 	day, _ = _queue_day_filter()
-	filters = {"created_on": str(day)}
-	return _queue_card(filters)
+	return _queue_card({**get_card_scope(filters), "created_on": str(day)})
 
 
 def _queue_card(filters):
@@ -1651,7 +1672,7 @@ def _queue_card(filters):
 	task_filters, predicate = _personal_queue_filters(filters)
 	rows = _iter_task_rows(
 		task_filters, fields=("creation",) if predicate else (), order_by=PERSONAL_TASK_ORDER,
-		limit=None, predicate=predicate,
+		limit=None, predicate=predicate, required_targets_only=True,
 	)
 	return _number_card(
 		sum(1 for _ in rows),
@@ -1660,91 +1681,94 @@ def _queue_card(filters):
 	)
 
 
-def _completed_approval_card(*, automatic_only=False):
-	filters = {"completed_since": str(add_days(now_datetime(), -30))}
+def _completed_approval_card(filters=None, *, automatic_only=False):
+	filters = {**get_card_scope(filters), "completed_since": str(add_days(now_datetime(), -30))}
 	if automatic_only:
 		filters["completion_source"] = "Automatic Unchanged"
 	route_options = dict.fromkeys(
 		("workflow", "reference_doctype", "action", "completion_source", "from_date", "to_date"), ""
 	)
 	return _number_card(
-		len(get_personal_history(filters, fields=())),
+		len(get_personal_history(filters, fields=(), required_targets_only=True)),
 		"My Approval History",
 		{**route_options, **filters, "ignore_prepared_report": True},
 	)
 
 
 @frappe.whitelist()
-def completed_approval_count() -> dict[str, Any]:
-	return _completed_approval_card()
+def completed_approval_count(filters=None) -> dict[str, Any]:
+	return _completed_approval_card(filters)
 
 
 @frappe.whitelist()
-def automatic_approval_count() -> dict[str, Any]:
-	return _completed_approval_card(automatic_only=True)
+def automatic_approval_count(filters=None) -> dict[str, Any]:
+	return _completed_approval_card(filters, automatic_only=True)
 
 
 @frappe.whitelist()
 def attention_approval_count() -> dict[str, Any]:
 	rows = _filtered_tasks(
 		{"approver": frappe.session.user, "round_status": ("in", ("Stalled", "Conflicted"))},
-		limit=10000,
+		limit=10000, required_targets_only=True,
 	)
 	return _number_card(len(rows), "My Approvals")
 
 
-def _control_rounds(round_status):
+def _control_rounds(round_status, scope):
 	rounds = {}
-	for row in _monitoring_candidates(("approval_round_id", "round_status", "creation"), 10000):
+	for row in _monitoring_candidates(
+		("approval_round_id", "round_status", "creation"), 10000,
+		required_targets_only=True, scope=scope,
+	):
 		rounds.setdefault(row.approval_round_id, row)
 	return [row for row in rounds.values() if _round_status_matches(row.round_status, round_status)]
 
 
 @frappe.whitelist()
-def open_control_round_count() -> dict[str, Any]:
-	rows = _control_rounds("Open")
-	return _number_card(len(rows), "Approval Monitoring", {"round_status": "Open"})
+def open_control_round_count(filters=None) -> dict[str, Any]:
+	scope = get_card_scope(filters)
+	rows = _control_rounds("Open", scope)
+	return _number_card(len(rows), "Approval Monitoring", {**scope, "round_status": "Open"})
 
 
 @frappe.whitelist()
-def attention_control_round_count() -> dict[str, Any]:
+def attention_control_round_count(filters=None) -> dict[str, Any]:
+	scope = get_card_scope(filters)
 	rows = []
 	if frappe.db.exists(
 		"Workflow Task",
 		{"round_status": ("in", ("Stalled", "Conflicted")), "source_deleted_at": ("is", "not set")},
 	):
-		rows = _control_rounds("Attention")
-	return _number_card(
-		len(rows),
-		"Approval Monitoring",
-		{"round_status": "Attention"},
-	)
+		rows = _control_rounds("Attention", scope)
+	return _number_card(len(rows), "Approval Monitoring", {**scope, "round_status": "Attention"})
 
 
 @frappe.whitelist()
-def longest_control_wait() -> dict[str, Any]:
+def longest_control_wait(filters=None) -> dict[str, Any]:
 	from frappe.utils import now_datetime, time_diff_in_hours
 
 	from dinext_common.workflow_approval.control import longest_open_round_days
 
 	now = now_datetime()
-	rows = _control_rounds("Open")
+	scope = get_card_scope(filters)
+	rows = _control_rounds("Open", scope)
 	result = _number_card(
 		longest_open_round_days(max(0, time_diff_in_hours(now, row.creation)) for row in rows),
 		"Approval Monitoring",
-		{"round_status": "Open"},
+		{**scope, "round_status": "Open"},
 	)
 	result["fieldtype"] = "Float"
 	return result
 
 
 @frappe.whitelist()
-def control_decision_count() -> dict[str, Any]:
+def control_decision_count(filters=None) -> dict[str, Any]:
 	from dinext_common.workflow_approval.control import aggregate_duration, manual_total
 
 	since = add_days(now_datetime(), -30)
+	scope = get_card_scope(filters)
 	tasks = get_monitored_tasks(
-		{"status": "Completed", "completed_since": since},
+		{**scope, "status": "Completed", "completed_since": since}, required_targets_only=True,
 	)
 	rows = aggregate_duration(tasks, "Document Type", {})
 	return _number_card(
@@ -1758,6 +1782,7 @@ def control_decision_count() -> dict[str, Any]:
 			"to_date": str(getdate(now_datetime())),
 			"group_by": "Document Type",
 			"chart": "Completed duration",
+			**scope,
 		},
 	)
 
@@ -1765,8 +1790,8 @@ def control_decision_count() -> dict[str, Any]:
 @frappe.whitelist()
 def get_approval_dashboard() -> dict[str, Any]:
 	"""Return personal queue/history/chart and source-safe monitoring rows."""
-	queue = get_my_queue()
-	history = get_my_history()
+	queue = get_personal_queue(limit=500, include_transitions=True, required_targets_only=True)
+	history = get_personal_history(limit=500, include_transitions=True, required_targets_only=True)
 	by_doctype: dict[str, int] = {}
 	for row in queue:
 		doctype = row["reference_doctype"]
@@ -1785,13 +1810,14 @@ def get_approval_dashboard() -> dict[str, Any]:
 	}
 
 
-def _monitoring_candidates(fields, limit):
+def _monitoring_candidates(fields, limit, *, required_targets_only, scope=None):
 	return _select_task_rows(
-		{"round_status": ("in", MONITORING_STATUSES), "source_deleted_at": ("is", "not set")},
+		{**(scope or {}), "round_status": ("in", MONITORING_STATUSES), "source_deleted_at": ("is", "not set")},
 		fields=fields,
 		order_by="creation asc, name asc",
 		limit=int(limit),
 		monitored_only=True,
+		required_targets_only=required_targets_only,
 	)
 
 
@@ -1802,7 +1828,9 @@ def get_monitoring_rows(
 ) -> list[dict[str, Any]]:
 	values = frappe.parse_json(filters) if isinstance(filters, str) else dict(filters or {})
 	grouped: dict[str, dict[str, Any]] = {}
-	for row in _monitoring_candidates(QUEUE_FIELDS, limit):
+	for row in _monitoring_candidates(
+		QUEUE_FIELDS, limit, required_targets_only=requires_mandatory_targets(values), scope=get_card_scope(values),
+	):
 		payload = grouped.setdefault(
 			row.approval_round_id,
 			{
@@ -1905,6 +1933,8 @@ def approver_display_names(approvers: list[str]) -> dict[str, str]:
 def get_monitored_tasks(
 	filters: str | dict[str, Any] | None = None,
 	limit: int = 10000,
+	*,
+	required_targets_only: bool = False,
 ) -> list[dict[str, Any]]:
 	"""Return source-readable tasks from workflows the user monitors."""
 	values = frappe.parse_json(filters) if isinstance(filters, str) else dict(filters or {})
@@ -1933,6 +1963,7 @@ def get_monitored_tasks(
 		order_by="creation asc, name asc",
 		limit=int(limit),
 		monitored_only=True,
+		required_targets_only=required_targets_only,
 	)
 
 

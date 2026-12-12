@@ -12,7 +12,11 @@ class TestWorkflowNativeAccess(TestCase):
 	def test_all_protected_reads_use_standard_query_hooks(self):
 		protected = {"Workflow Task", "Workflow Process", "Workflow Document Context", "Number Card"}
 		self.assertTrue(protected <= hooks.permission_query_conditions.keys())
-		self.assertFalse(protected & getattr(hooks, "final_permission_query_conditions", {}).keys())
+		self.assertFalse((protected - {"Number Card"}) & hooks.final_permission_query_conditions.keys())
+		self.assertEqual(
+			hooks.final_permission_query_conditions["Number Card"],
+			hooks.permission_query_conditions["Number Card"],
+		)
 		self.assertIn("DocShare", hooks.doc_events)
 
 	def test_protected_share_grants_are_refused_and_revocation_is_allowed(self):
@@ -31,7 +35,10 @@ class TestWorkflowNativeAccess(TestCase):
 			)
 
 	def test_monitoring_card_permission_uses_role_even_for_private_definitions(self):
-		doc = frappe._dict(name="Открытые раунды", is_public=0)
+		doc = frappe._dict(
+			name="Copied monitoring card", is_public=0, type="Custom",
+			method="dinext_common.workflow_approval.api.open_control_round_count",
+		)
 		with (
 			patch.object(permissions, "require_no_workflow_shares"),
 			patch.object(permissions, "_is_system_manager", return_value=False),

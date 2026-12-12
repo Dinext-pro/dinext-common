@@ -9,6 +9,8 @@ from frappe import _
 from frappe.utils import add_days, getdate, now_datetime
 
 from dinext_common.workflow_approval.api import get_personal_history
+from dinext_common.workflow_approval.control import REPORT_CHART_OPTIONS
+from dinext_common.workflow_approval.pending import requires_mandatory_targets
 
 
 def execute(filters=None):
@@ -19,7 +21,7 @@ def execute(filters=None):
 		today = now_datetime()
 		from_date = from_date or getdate(add_days(today, -30))
 		to_date = to_date or getdate(today)
-	rows = get_personal_history(filters)
+	rows = get_personal_history(filters, required_targets_only=requires_mandatory_targets(filters))
 	rows = [row for row in rows if _matches(row, filters, from_date, to_date)]
 	for row in rows:
 		row.event_at = row.completed_at or row.cancelled_at
@@ -48,6 +50,7 @@ def _chart(rows):
 			],
 		},
 		"type": "line",
+		**REPORT_CHART_OPTIONS,
 	}
 
 

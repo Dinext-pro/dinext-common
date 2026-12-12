@@ -242,6 +242,8 @@
 "Approval Monitoring","Мониторинг согласований",""
 "Approval Load","Нагрузка согласующих",""
 "Approval Duration","Сроки согласований",""
+"Select an approval report source for this chart.","Выберите источник отчёта по согласованиям для этого графика.",""
+"Select a source with a matching approval report.","Выберите источник, которому соответствует отчёт по согласованиям.",""
 "Open tasks by approver","Открытые задачи по согласующим",""
 "Open task age by approver","Возраст открытых задач по согласующим",""
 "Open rounds by document type","Открытые раунды по видам документов",""
@@ -527,6 +529,7 @@ Original assignment time is unknown,Исходное время назначен
 Deadline policy snapshot is missing,Не сохранены исходные настройки срока
 Deadline extension must return a timezone-aware datetime,Расчёт срока должен вернуть дату и время с часовым поясом
 Approval Deadline Discipline,Дисциплина согласования
+Optional Transitions,Не обязательные переходы
 Overdue Approval Assignments,Просроченные согласования
 On-time Approvals,Согласования в срок
 Approvals Completed Late,Согласования с опозданием
@@ -642,9 +645,6 @@ The Workflow request has expired. Refresh the document before acting.,Срок �
 The background submission no longer has an active job.,Фоновое проведение больше не связано с активным заданием.
 Opening workflow action,Открывается действие согласования
 Enable JavaScript to open the approval preview.,Включите JavaScript для предпросмотра решения.
-Queue page,Страница очереди
-Enter 0 to show all results,Введите 0 для показа всех результатов
-Pending on this page,На согласовании на этой странице
 Performed By,Выполнил
 Acted As,От чьего имени
 {0} voted {1} on behalf of {2}{3},{0} выполнил действие {1} от имени {2}{3}

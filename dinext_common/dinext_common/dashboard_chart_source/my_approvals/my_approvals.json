@@ -1,0 +1,11 @@
+{
+ "creation": "2026-12-12 00:00:00",
+ "docstatus": 0,
+ "doctype": "Dashboard Chart Source",
+ "modified": "2026-12-12 00:00:00",
+ "module": "Dinext Common",
+ "name": "My Approvals",
+ "owner": "Administrator",
+ "source_name": "My Approvals",
+ "timeseries": 0
+}

@@ -7,6 +7,8 @@
  "document_type": "Workflow Task",
  "function": "Count",
  "idx": 0,
+ "filters_config": "[{\"fieldname\": \"workflow\", \"fieldtype\": \"Link\", \"label\": \"Workflow\", \"options\": \"Workflow\"}, {\"fieldname\": \"reference_doctype\", \"fieldtype\": \"Link\", \"label\": \"Document Type\", \"options\": \"DocType\"}]",
+ "filters_json": "{}",
  "is_public": 1,
  "is_standard": 1,
  "label": "New Approvals Today",

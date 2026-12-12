@@ -6,6 +6,7 @@ from datetime import timedelta
 import frappe
 from frappe import _
 
+from dinext_common.workflow_approval.control import REPORT_CHART_OPTIONS
 from dinext_common.workflow_approval.deadlines.discipline import metrics
 from dinext_common.workflow_approval.deadlines.errors import display_deadline_error
 from dinext_common.workflow_approval.email_presentation import full_name
@@ -110,6 +111,7 @@ def execute(filters=None):
 			type="line",
 			lineOptions=dict(showDots=len(labels) == 1),
 			height=230,
+			**REPORT_CHART_OPTIONS,
 		)
 	)
 	summary = [
