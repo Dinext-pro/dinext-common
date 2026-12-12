@@ -307,6 +307,7 @@ has_permission = {
 # Override standard doctype classes
 
 override_doctype_class = {
+	"Website Theme": "dinext_common.overrides.website_theme.DinextWebsiteTheme",
 	"Auto Email Report": "dinext_common.infosec.report_access.AuditAutoEmailReport",
 	"User": "dinext_common.infosec.admin_events.AuditUser",
 	"Role Profile": "dinext_common.infosec.role_conflicts.ProtectedRoleProfile",

@@ -1176,3 +1176,4 @@ Select an installed approval candidate source for this document type.,Выбер
 You no longer meet the requirements for this Workflow vote.,Ваши текущие полномочия не позволяют проголосовать в этом процессе.,
 "The assigned user's current role, condition and source must still qualify when they vote.","Перед голосом система повторно проверяет роль согласующего, условие перехода и источник согласующих.",
 Strict keeps the configured minimum. An empty setting on an existing transition uses available approvers.,Строгий режим сохраняет заданный минимум. При пустом значении в существующем переходе учитывается число доступных согласующих.,
+Website theme compilation failed.,Не удалось скомпилировать тему сайта.,

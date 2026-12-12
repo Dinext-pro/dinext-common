@@ -7,6 +7,10 @@ from pathlib import Path
 
 
 def main():
+	bind = os.environ.get("GUNICORN_BIND")
+	if not bind:
+		raise SystemExit("Set GUNICORN_BIND to the private address used by the Bench Nginx upstream.")
+
 	command = [
 		sys.executable,
 		"-m",
@@ -33,19 +37,11 @@ def main():
 			sys.executable,
 			"-m",
 			"gunicorn",
-			"--workers",
-			"8",
-			"--worker-class",
-			"gevent",
-			"--worker-connections",
-			"50",
+			"--config",
+			str(Path(__file__).resolve().with_name("localhost_web_gunicorn.py")),
 			"--bind",
-			"0.0.0.0:8000",
-			"--timeout",
-			"120",
-			"--keep-alive",
-			"0",
-			"dinext_common.local_web:create_application()",
+			bind,
+			"frappe.app:application",
 		]
 	)
 	os.execv(sys.executable, command)
