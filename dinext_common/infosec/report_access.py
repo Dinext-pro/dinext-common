@@ -8,7 +8,7 @@ from frappe.email.doctype.auto_email_report.auto_email_report import AutoEmailRe
 from dinext_common.infosec import journal
 from dinext_common.infosec.access_events import request_target, route_command, selector
 from dinext_common.infosec.identity import REGISTRY
-from dinext_common.infosec.management import authorize
+from dinext_common.infosec.management import authorize, can_read_journal
 from dinext_common.infosec.privacy_access import PrivacyAttachmentMixin
 from dinext_common.infosec.privacy_export import SubjectExportFileMixin, is_export_attachment
 from dinext_common.infosec.recorder import make_event, record_observation
@@ -52,12 +52,23 @@ def _reject_delivery(report_name, operation):
 	frappe.throw(_("Open the Information Security workspace to use this audit operation."), frappe.PermissionError)
 
 
+def _is_live_report(report_name, protected):
+	return report_name == protected.name and protected.name in REPORT_STREAMS
+
+
+def hub_report_access(report_name):
+	report = _protected_report(report_name)
+	if not report:
+		return None
+	return _is_live_report(report_name, report) and can_read_journal(REPORT_STREAMS[report.name])
+
+
 def _authorize_report(report_name):
 	report = _protected_report(report_name)
 	if not report:
 		return False
 	frappe.local.audit_private_response = True
-	if report.name not in REPORT_STREAMS or report_name != report.name:
+	if not _is_live_report(report_name, report):
 		# Protected data is served by the standard views. A saved derivative can
 		# add columns and reuse filters or stored results outside this projection.
 		_reject_delivery(report_name, "report")

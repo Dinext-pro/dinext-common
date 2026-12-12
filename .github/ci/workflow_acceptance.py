@@ -53,6 +53,7 @@ SPECS = {
         "infosec_privacy_consent.js",
         "infosec_personal_data.js",
         "workspace_sidebar_desk.js",
+        "workspace_hub_access.js",
     ),
     "dinext_timesheets": (
         "timesheet_team_lead.js", "worker_calendar_deadlines.js", "ut_form_workflow_position_failures.js",
@@ -78,6 +79,7 @@ SERVER_TESTS = {
         "test_infosec_admin": (),
         "test_infosec_deletion": (),
         "test_infosec_workspace": (),
+        "test_workspace_hub_access": (),
         "test_infosec_privacy_core": (),
         "test_infosec_privacy_consent": (),
         "test_infosec_privacy_export": (),

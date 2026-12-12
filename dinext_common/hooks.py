@@ -458,6 +458,8 @@ get_changelog_feed = "dinext_common.changelog_feed.get_feed"
 # Overriding Methods
 # ------------------------------
 #
+dinext_hub_target_access = ["dinext_common.infosec.workspace.hub_target_access"]
+
 override_whitelisted_methods = {
 	"frappe.utils.print_format.report_to_pdf": "dinext_common.infosec.output_events.report_to_pdf",
 	"frappe.utils.print_format.download_multi_pdf": "dinext_common.infosec.output_events.download_multi_pdf",

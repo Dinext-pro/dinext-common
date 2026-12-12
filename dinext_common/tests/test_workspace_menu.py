@@ -39,14 +39,15 @@ from dinext_common.setup.workspace import (
 )
 from dinext_common.workspace_hub import (
 	SETTINGS_CHILDREN as HUB_SETTINGS_CHILDREN,
+)
+from dinext_common.workspace_hub import (
 	SETTINGS_CONFIGURATION,
-	_get_route,
-	_get_safe_url,
 	default_settings_hub_items,
 	get_dinext_hub,
 	get_settings_hub,
 	get_workspace_hub,
 )
+from dinext_common.workspace_hub_access import HubAccess
 from dinext_common.workspace_hub_lists import parse_attention_filter, parse_list_filter
 
 SAMPLE_HUB_ITEM = {
@@ -763,14 +764,14 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		from unittest.mock import patch
 
 		configure_workspace_menu()
-		original = _get_route
+		original = HubAccess.card_route
 
-		def fake_route(element_type, target):
+		def fake_route(access, element_type, target):
 			if element_type == "DocType" and target == "Log Settings":
 				return None
-			return original(element_type, target)
+			return original(access, element_type, target)
 
-		with patch("dinext_common.workspace_hub._get_route", side_effect=fake_route):
+		with patch.object(HubAccess, "card_route", fake_route):
 			payload = get_settings_hub()
 		labels = {
 			item["label"]
@@ -870,19 +871,20 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 
 	def test_hub_route_helpers(self):
 		configure_workspace_menu()
-		self.assertEqual(_get_route("Workspace", DINEXT_WORKSPACE), "/app/dinext")
-		self.assertEqual(_get_route("DocType", "User"), "/app/user")
+		access = HubAccess()
+		self.assertEqual(access.card_route("Workspace", DINEXT_WORKSPACE), "/app/dinext")
+		self.assertEqual(access.card_route("DocType", "User"), "/app/user")
 		if frappe.db.exists("Report", "Database Storage Usage By Tables"):
 			self.assertEqual(
-				_get_route("Report", "Database Storage Usage By Tables"),
+				access.card_route("Report", "Database Storage Usage By Tables"),
 				"/app/query-report/Database%20Storage%20Usage%20By%20Tables",
 			)
 		if frappe.db.exists("Page", "permission-manager"):
-			self.assertEqual(_get_route("Page", "permission-manager"), "/app/permission-manager")
-		self.assertEqual(_get_route("URL", "https://example.com/path"), "https://example.com/path")
-		self.assertEqual(_get_route("URL", "/app/user"), "/app/user")
-		self.assertIsNone(_get_safe_url("javascript:alert(1)"))
-		self.assertIsNone(_get_route("DocType", "Not Installed Dinext Target"))
+			self.assertEqual(access.card_route("Page", "permission-manager"), "/app/permission-manager")
+		self.assertEqual(access.card_route("URL", "https://example.com/path"), "https://example.com/path")
+		self.assertEqual(access.card_route("URL", "/app/user"), "/app/user")
+		self.assertIsNone(access.card_route("URL", "javascript:alert(1)"))
+		self.assertIsNone(access.card_route("DocType", "Not Installed Dinext Target"))
 
 	def test_hub_fixture_scripts_use_set_route_and_sprite_urls(self):
 		path = Path(frappe.get_app_path("dinext_common")) / "fixtures" / "custom_html_block.json"
@@ -1025,9 +1027,8 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		self.assertNotIn("action.icon", script)
 		self.assertNotIn("make_doctype_block", script)
 		self.assertIn("frappe.route_history", script)
-		self.assertIn("frequently_visited_links", script)
-		self.assertIn("show_frequent_pages", script)
-		self.assertIn("show_recent_pages", script)
+		self.assertIn("page_routes", script)
+		self.assertIn("recent_routes", script)
 		self.assertIn("Frequent Pages", script)
 		self.assertIn("Recent Pages", script)
 		self.assertLess(script.index("Recent Pages"), script.index("Frequent Pages"))
