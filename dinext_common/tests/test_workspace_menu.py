@@ -1639,6 +1639,7 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 	def test_page_list_flags_ignore_doctype_recently_opened(self):
 		configure_workspace_menu()
 		settings = _scratch_hub_settings(self)
+		note = self._insert_public_note(f"hub-page-list-{random_string(6)}")
 		self.assertTrue(settings.meta.has_field("show_frequent_pages"))
 		self.assertTrue(settings.meta.has_field("show_recent_pages"))
 		self.assertFalse(
@@ -1657,6 +1658,7 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 					"document_type": "Note",
 					"show_recently_opened": 1,
 					"show_assigned": 1,
+					"list_filter": [["name", "=", note.name]],
 				}
 			],
 			source_app="dinext_common",
@@ -1669,12 +1671,17 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		self.assertTrue(payload["show_frequent_pages"])
 		self.assertTrue(payload["show_recent_pages"])
 		self.assertEqual(payload["page_list_limit"], 5)
+		self.assertNotIn("Page Lists", {section["label"] for section in payload["sections"]})
+
+		self._assign_note(note)
+		payload = get_workspace_hub(settings.name)
 		section = next(s for s in payload["sections"] if s["label"] == "Page Lists")
 		lists = section["lists"]
 		self.assertNotIn("show_recently_opened", lists)
 		self.assertNotIn("recent_doctypes", lists)
 		self.assertNotIn("recent", lists)
 		self.assertTrue(lists["show_assigned"])
+		self.assertEqual([row["name"] for row in lists["assigned"]], [note.name])
 
 	def _insert_public_note(self, title):
 		note = frappe.get_doc({"doctype": "Note", "title": title, "public": 1})
