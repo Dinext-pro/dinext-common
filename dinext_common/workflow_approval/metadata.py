@@ -82,7 +82,7 @@ def get_workflow_approval_custom_fields() -> dict[str, list[dict[str, Any]]]:
 			},
 			{
 				"default": "Role", "fieldname": "custom_approver_source", "fieldtype": "Select",
-				"insert_after": "custom_minimum_policy", "label": "Approval Candidate Source",
+				"insert_after": "allowed", "label": "Approval Candidate Source",
 				"options": "\n".join(APPROVER_SOURCES),
 			},
 			{
@@ -104,7 +104,7 @@ def get_workflow_approval_custom_fields() -> dict[str, list[dict[str, Any]]]:
 				"default": "0",
 				"fieldname": "custom_comment_is_required",
 				"fieldtype": "Check",
-				"insert_after": "custom_approver_provider",
+				"insert_after": "custom_minimum_approvals",
 				"label": "Comment Is Required",
 			},
 			{
