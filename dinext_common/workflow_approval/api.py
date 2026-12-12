@@ -1829,7 +1829,7 @@ def get_monitoring_rows(
 	values = frappe.parse_json(filters) if isinstance(filters, str) else dict(filters or {})
 	grouped: dict[str, dict[str, Any]] = {}
 	for row in _monitoring_candidates(
-		QUEUE_FIELDS, limit, required_targets_only=requires_mandatory_targets(values)
+		QUEUE_FIELDS, limit, required_targets_only=requires_mandatory_targets(values), scope=get_card_scope(values),
 	):
 		payload = grouped.setdefault(
 			row.approval_round_id,

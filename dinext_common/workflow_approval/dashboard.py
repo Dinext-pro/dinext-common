@@ -28,6 +28,31 @@ def is_approval_report(report):
 	)
 
 
+def has_approval_chart_permission(doc, ptype=None, user=None, **_kwargs):
+	"""Keep the report's access restrictions for native approval Chart Sources."""
+	from frappe.core.doctype.custom_role.custom_role import get_custom_allowed_roles
+
+	if ptype not in ("read", "select") or doc.chart_type != "Custom" or not doc.source:
+		return None
+	if frappe.get_cached_value("Dashboard Chart Source", doc.source, "module") != "Dinext Common":
+		return None
+	reference_doctype = frappe.get_cached_value("Report", doc.source, "ref_doctype")
+	if reference_doctype != "Workflow Task":
+		return None
+	if not frappe.has_permission(reference_doctype, "report", user=user):
+		return False
+
+	roles = set(frappe.get_roles(user))
+	for name in {doc.source, doc.report_name or doc.source}:
+		report = frappe.get_cached_doc("Report", name)
+		if report.disabled:
+			return False
+		allowed = get_custom_allowed_roles("report", name) or [row.role for row in report.roles]
+		if allowed and not roles.intersection(allowed):
+			return False
+	return None
+
+
 @frappe.whitelist()
 def get_chart_data(chart_name: str, filters: str | dict | None = None, **_chart_options):
 	chart = frappe.get_doc("Dashboard Chart", chart_name)

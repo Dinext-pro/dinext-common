@@ -283,6 +283,60 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 			result = api._filtered_tasks({"name": "TASK-1"})
 		self.assertEqual(result[0].completed_at, "2026-01-02 00:00:00")
 
+	def test_monitoring_applies_card_scope_before_selecting_a_limited_set(self):
+		scope = {"workflow": "Selected flow", "reference_doctype": "Issue"}
+		rows = [
+			frappe._dict(
+				name=name, approval_round_id=name, workflow=workflow, reference_doctype=doctype,
+				creation=frappe.utils.now_datetime(), status="Working", approver="monitor@example.com",
+				round_manifest="{}", round_status="Open",
+			)
+			for name, workflow, doctype in [
+				("different-flow", "Other flow", "Issue"),
+				("different-type", "Selected flow", "Note"),
+				("matching", "Selected flow", "Issue"),
+			]
+		]
+
+		def select_tasks(filters, *, limit, **kwargs):
+			return [
+				row for row in rows
+				if all(not filters.get(field) or row[field] == filters[field] for field in scope)
+			][:limit]
+
+		with patch.object(api, "_select_task_rows", side_effect=select_tasks):
+			result = api.get_monitoring_rows({**scope, "round_status": "Open"}, limit=1)
+		self.assertEqual([row.approval_round_id for row in result], ["matching"])
+
+	def test_native_approval_chart_access_requires_access_to_its_report(self):
+		from dinext_common.hooks import has_permission as permission_hooks
+
+		chart = frappe._dict(chart_type="Custom", source="Approval Load", report_name=None)
+		report = frappe._dict(
+			name=chart.source, ref_doctype="Workflow Task", disabled=0,
+			roles=[frappe._dict(role="Reviewer")],
+		)
+		user = "approver@example.com"
+		hook = permission_hooks.get("Dashboard Chart")
+		check_chart = frappe.get_attr(hook) if hook else lambda **kwargs: None
+
+		with (
+			patch.object(frappe, "get_cached_value", side_effect=["Dinext Common", "Workflow Task"] * 4),
+			patch.object(frappe, "get_cached_doc", return_value=report),
+			patch.object(frappe, "has_permission", return_value=True) as has_permission,
+			patch.object(frappe, "get_roles", return_value=["Desk User", "Reviewer"]),
+			patch("frappe.core.doctype.custom_role.custom_role.get_custom_allowed_roles", return_value=[]) as custom_roles,
+		):
+			self.assertIsNone(check_chart(doc=chart, ptype="read", user=user))
+			custom_roles.return_value = ["Control Manager"]
+			self.assertIs(check_chart(doc=chart, ptype="read", user=user), False)
+			custom_roles.return_value = []
+			report.disabled = 1
+			self.assertIs(check_chart(doc=chart, ptype="read", user=user), False)
+			report.disabled = 0
+			has_permission.return_value = False
+			self.assertIs(check_chart(doc=chart, ptype="read", user=user), False)
+
 	def test_monitoring_attention_filter_keeps_stalled_and_conflicted(self):
 		def row(name, status):
 			return frappe._dict(

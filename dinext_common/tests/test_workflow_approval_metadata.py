@@ -99,6 +99,45 @@ class TestWorkflowApprovalMetadata(unittest.TestCase):
 		self.assertEqual(db.set_value.call_args.args[2]["source"], "Approval Load")
 		self.assertEqual(json.loads(db.set_value.call_args.args[2]["filters_json"]), {})
 
+	def test_chart_upgrade_keeps_native_axes_custom_report_and_explicit_empty_filters(self):
+		metadata = self.metadata()
+		path = APP_ROOT / "dinext_common/dashboard_chart/open_rounds_by_document_type"
+		definition = json.loads((path / "open_rounds_by_document_type.json").read_text())
+		canonical = metadata.frappe._dict(
+			name=definition["source"], ref_doctype="Workflow Task", report_type="Script Report",
+			filters=[metadata.frappe._dict(fieldname="include_optional_transitions", fieldtype="Check")],
+		)
+		custom = metadata.frappe._dict(
+			name="Regional round overview", report_type="Custom Report", reference_report=canonical.name,
+		)
+		for name, report, chart_settings in [
+			("native axes", canonical, {"x_field": "group_label", "y_axis": [{"y_field": "open_rounds"}]}),
+			("custom report", custom, {"use_report_chart": 1}),
+			("explicit empty", canonical, {"use_report_chart": 1}),
+		]:
+			with self.subTest(name=name):
+				chart = metadata.frappe._dict(
+					name=definition["name"], module=definition["module"], is_standard=1,
+					chart_type="Report", report_name=report.name, filters_json="{}", roles=[{}],
+					**chart_settings,
+				)
+				records = [chart, report] if report is canonical else [chart, report, canonical]
+				db = Mock()
+				db.get_value.return_value = definition["module"]
+				with (
+					patch.object(metadata.frappe, "db", db),
+					patch.object(metadata.frappe, "get_doc", side_effect=records),
+					patch.object(metadata.frappe, "clear_document_cache"),
+				):
+					metadata._upgrade_approval_chart(definition)
+
+				updates = db.set_value.call_args.args[2]
+				if name == "explicit empty":
+					self.assertEqual(updates["chart_type"], "Custom")
+					self.assertEqual(json.loads(updates["filters_json"]), {})
+				else:
+					self.assertEqual(set(updates), {"custom_options"})
+
 	def test_adds_missing_chart_options_without_replacing_existing_settings(self):
 		metadata = self.metadata()
 		path = APP_ROOT / "dinext_common/dashboard_chart/approval_deadline_discipline_trend"

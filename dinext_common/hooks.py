@@ -300,6 +300,7 @@ has_permission = {
 		".dinext_workspace_settings.has_permission"
 	),
 	"Number Card": "dinext_common.workflow_approval.permissions.has_public_number_card_permission",
+	"Dashboard Chart": "dinext_common.workflow_approval.dashboard.has_approval_chart_permission",
 }
 
 # DocType Class
