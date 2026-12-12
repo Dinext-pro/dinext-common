@@ -136,7 +136,7 @@
     "repository": "https://github.com/Dinext-pro/dinext_platform.git",
     "branch": "dinext/main/v15",
     "dependencies": [],
-    "ci_sha": "3b73839e0c5080f638d007fe96e2da02225d6674"
+    "ci_sha": "3396c53543aa2ba8bfcdc87a6b3abc773ac792f6"
   },
   "dinext_timesheets": {
     "repository": "https://github.com/Dinext-pro/dinext-timesheets.git",
