@@ -110,6 +110,42 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 				"workflow": "Saved Workflow", "include_optional_transitions": 0,
 			})
 
+	def test_native_source_preserves_legacy_axes_and_custom_report_filters(self):
+		from unittest.mock import Mock
+
+		from dinext_common.workflow_approval import dashboard
+
+		chart = frappe._dict(
+			chart_type="Custom", source="Approval Duration", report_name="Regional approval view",
+			x_field="region", y_axis=[frappe._dict(y_field="duration")],
+			use_report_chart=0, check_permission=Mock(),
+		)
+		report = frappe._dict(
+			name=chart.source, ref_doctype="Workflow Task",
+			filters=[frappe._dict(fieldname="include_optional_transitions", fieldtype="Check")],
+			custom_filters={"workflow": "Regional approvals", "include_optional_transitions": 1},
+		)
+		report_result = {
+			"columns": [
+				{"fieldname": "region", "label": "Region"},
+				{"fieldname": "duration", "label": "Duration"},
+			],
+			"result": [{"region": "North", "duration": 12}, {"region": "Total", "duration": 12}],
+			"add_total_row": 1,
+		}
+		with (
+			patch.object(frappe, "get_doc", return_value=chart),
+			patch.object(dashboard, "get_report_doc", return_value=report),
+			patch.object(dashboard, "run", return_value=report_result) as run_report,
+		):
+			data = dashboard.get_chart_data("Regional chart", {"include_optional_transitions": 1})
+
+		run_report.assert_called_once_with(
+			chart.report_name, filters={"workflow": "Regional approvals", "include_optional_transitions": 0},
+			ignore_prepared_report=True, are_default_filters=False,
+		)
+		self.assertEqual(data, {"labels": ["North"], "datasets": [{"name": "Duration", "values": [12]}]})
+
 	def test_counter_does_not_build_rendered_queue_rows(self):
 		user = "approver@example.invalid"
 		rows = [

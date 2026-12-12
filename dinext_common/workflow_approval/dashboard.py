@@ -2,6 +2,7 @@
 
 import frappe
 from frappe.desk.query_report import get_report_doc, run
+from frappe.utils import flt
 
 from dinext_common.workflow_approval.pending import OPTIONAL_TRANSITIONS_FILTER
 
@@ -65,10 +66,33 @@ def get_chart_data(chart_name: str, filters: str | dict | None = None, **_chart_
 		frappe.throw(frappe._("Select a source with a matching approval report."))
 
 	# Dashboard Chart sends the complete filter set, including when all filters are cleared.
-	values = dict(get_filter_values(chart.filters_json if filters is None else filters))
+	values = {
+		**get_filter_values(chart.filters_json if filters is None else filters),
+		**get_filter_values(report.get("custom_filters")),
+	}
 	values.pop("report_name", None)
 	values[OPTIONAL_TRANSITIONS_FILTER] = 0
 	result = run(
 		report_name, filters=values, ignore_prepared_report=True, are_default_filters=False
 	)
+	if not chart.use_report_chart and chart.x_field and chart.y_axis:
+		return _report_axes_data(chart, result)
 	return (result.get("chart") or {}).get("data") or {"labels": [], "datasets": []}
+
+
+def _report_axes_data(chart, result):
+	"""Render the fields saved on a migrated Report chart using the filtered report rows."""
+	labels = {column["fieldname"]: column["label"] for column in result.get("columns") or ()}
+	rows = [row for row in result.get("result") or () if row]
+	if result.get("add_total_row"):
+		rows = rows[:-1]
+	return {
+		"labels": [row.get(chart.x_field) for row in rows],
+		"datasets": [
+			{
+				"name": labels.get(axis.y_field) or frappe._(frappe.unscrub(axis.y_field)),
+				"values": [flt(row.get(axis.y_field)) for row in rows],
+			}
+			for axis in chart.y_axis
+		],
+	}

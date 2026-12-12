@@ -132,11 +132,11 @@ class TestWorkflowApprovalMetadata(unittest.TestCase):
 					metadata._upgrade_approval_chart(definition)
 
 				updates = db.set_value.call_args.args[2]
-				if name == "explicit empty":
-					self.assertEqual(updates["chart_type"], "Custom")
-					self.assertEqual(json.loads(updates["filters_json"]), {})
-				else:
-					self.assertEqual(set(updates), {"custom_options"})
+				self.assertEqual(updates["chart_type"], "Custom")
+				self.assertEqual(updates["source"], canonical.name)
+				self.assertEqual(updates["report_name"], custom.name if report is custom else None)
+				self.assertEqual(json.loads(updates["filters_json"]), {})
+				self.assertTrue({"x_field", "y_axis", "use_report_chart"}.isdisjoint(updates))
 
 	def test_adds_missing_chart_options_without_replacing_existing_settings(self):
 		metadata = self.metadata()

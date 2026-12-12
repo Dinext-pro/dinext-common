@@ -400,21 +400,18 @@ def _upgrade_approval_chart(definition):
 		if frappe.db.get_value("Dashboard Chart Source", report.name, "module") != definition["module"]:
 			return
 
-		has_native_axes = not chart.use_report_chart and (chart.x_field or chart.y_axis)
-		if linked_report.name == report.name and not has_native_axes:
-			config = chart.filters_json
-			if not config and definition["source"] == report.name:
-				config = definition.get("filters_json")
-			filters = dict(get_filter_values(config))
-			filters.pop("report_name", None)
-			filters.pop(OPTIONAL_TRANSITIONS_FILTER, None)
-			updates.update({
-				"chart_type": "Custom",
-				"source": report.name,
-				"report_name": None,
-				"use_report_chart": 0,
-				"filters_json": frappe.as_json(filters),
-			})
+		config = chart.filters_json
+		if not config and definition["source"] == report.name:
+			config = definition.get("filters_json")
+		filters = dict(get_filter_values(config))
+		filters.pop("report_name", None)
+		filters.pop(OPTIONAL_TRANSITIONS_FILTER, None)
+		updates.update({
+			"chart_type": "Custom",
+			"source": report.name,
+			"report_name": linked_report.name if linked_report.name != report.name else None,
+			"filters_json": frappe.as_json(filters),
+		})
 	elif chart.chart_type != "Custom" or not chart.source:
 		return
 	elif chart.source != definition["source"] and (
