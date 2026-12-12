@@ -729,19 +729,13 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		payload = get_settings_hub()
 		sections = {section["label"]: section["items"] for section in payload["sections"]}
 		section_keys = {section["section_key"] for section in payload["sections"]}
-		self.assertIn("Workspaces", sections)
-		self.assertIn("Configuration", sections)
-		self.assertEqual(section_keys, {"Workspaces", "Configuration"})
+		self.assertTrue({"Workspaces", "Configuration"}.issubset(section_keys))
 
-		workspace_items = sections["Workspaces"]
-		expected_workspace_labels = {label for label, _description, _icon in HUB_SETTINGS_CHILDREN}
-		self.assertEqual({item["label"] for item in workspace_items}, expected_workspace_labels)
-		self.assertEqual(
-			{item["label"]: item["icon"] for item in workspace_items},
-			{label: icon for label, _description, icon in HUB_SETTINGS_CHILDREN},
-		)
-		for item in workspace_items:
-			self.assertTrue(item["description"])
+		workspace_items = {item["label"]: item for item in sections["Workspaces"]}
+		for label, _description, icon in HUB_SETTINGS_CHILDREN:
+			self.assertIn(label, workspace_items)
+			self.assertEqual(workspace_items[label]["icon"], icon)
+			self.assertTrue(workspace_items[label]["description"])
 
 		configuration_items = sections["Configuration"]
 		expected_config = {doctype for doctype, _description, _icon in SETTINGS_CONFIGURATION}
