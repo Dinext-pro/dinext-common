@@ -2,7 +2,7 @@
  "chart_name": "Open tasks by approver",
  "chart_type": "Custom",
  "creation": "2026-10-05 02:22:24.236497",
- "currency": "RUB",
+ "currency": "",
  "custom_options": "{\"animate\": false, \"disableEntryAnimation\": true}",
  "docstatus": 0,
  "doctype": "Dashboard Chart",

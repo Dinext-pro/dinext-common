@@ -2,7 +2,7 @@
  "chart_name": "Approval duration by document type",
  "chart_type": "Custom",
  "creation": "2026-10-05 02:22:24.260129",
- "currency": "RUB",
+ "currency": "",
  "custom_options": "{\"animate\": false, \"disableEntryAnimation\": true}",
  "docstatus": 0,
  "doctype": "Dashboard Chart",
