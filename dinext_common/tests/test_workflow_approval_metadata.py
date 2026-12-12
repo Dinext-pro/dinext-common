@@ -65,6 +65,7 @@ class TestWorkflowApprovalMetadata(unittest.TestCase):
 			with self.subTest(chart=row["chart_name"]):
 				chart = charts[row["chart_name"]]
 				self.assertEqual(chart["chart_type"], "Custom")
+				self.assertFalse(chart.get("currency"))
 				self.assertIn(chart["source"], sources)
 				self.assertIn(chart["source"], reports)
 				options = json.loads(chart["custom_options"])

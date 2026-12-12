@@ -291,6 +291,37 @@ describe("My Approvals workspace", () => {
 		cy.get(".modal:visible").should("not.exist");
 	});
 
+	it("shows approval counts and fractional hours as numbers in chart tooltips", () => {
+		const valuesByChart = new Map([
+			["Open tasks by approver", 2],
+			["Open task age by approver", 4.25],
+		]);
+		cy.login(fixture.monitor, fixture.password);
+		cy.intercept("**/api/method/dinext_common.workflow_approval.dashboard.get_chart_data", (request) => {
+			const name = typeof request.body === "string"
+				? new URLSearchParams(request.body).get("chart_name")
+				: request.body?.chart_name;
+			if (!valuesByChart.has(name)) return;
+			request.continue((response) => {
+				expect(response.statusCode).to.eq(200);
+				response.body.message = {
+					labels: ["Approval QA"],
+					datasets: [{ name, values: [valuesByChart.get(name)] }],
+				};
+			});
+		});
+		cy.openDesk("/app/my-approvals");
+		cy.window().then((win) => {
+			for (const [name, value] of valuesByChart) {
+				cy.contains(".dashboard-widget-box", win.__(name)).within(() => {
+					cy.get(".frappe-chart .bar").first().scrollIntoView()
+						.trigger("mousemove", { eventConstructor: "MouseEvent" });
+					cy.get(".graph-svg-tip .tooltip-value").should("be.visible").and("have.text", String(value));
+				});
+			}
+		});
+	});
+
 	it("uses the report filter in approval load and both duration chart views", () => {
 		cy.login(fixture.monitor, fixture.password);
 		cy.openDesk("/app/my-approvals");
