@@ -5,7 +5,7 @@ describe("Portal search and live Desk announcements", () => {
 
 	it("finds an unseen surname form in the header and the native report", () => {
 		cy.login(fixture.reader, fixture.password);
-		cy.visit("/app/note");
+		cy.visit("/app/note/" + encodeURIComponent(fixture.article));
 		cy.get("#navbar-search").should("be.visible").focus().invoke("val", "Соловьёвой").trigger("input");
 		cy.contains(".awesomplete li", fixture.staff).should("be.visible");
 		cy.contains(".awesomplete li", fixture.private).should("not.exist");
@@ -19,7 +19,7 @@ describe("Portal search and live Desk announcements", () => {
 		cy.task("portalDeskSetPublic", [0, 0]);
 		cy.viewport(390, 844);
 		cy.login(fixture.reader, fixture.password);
-		cy.visit("/app/note");
+		cy.visit("/app/note/" + encodeURIComponent(fixture.article));
 		cy.get("[data-dinext-live-announcement]").should("exist").and("not.be.visible");
 		cy.window().its("frappe.realtime.socket.connected").should("eq", true);
 		cy.window().then((win) => { win.portalOpenTab = true; });
@@ -41,7 +41,7 @@ describe("Portal search and live Desk announcements", () => {
 	it("keeps the announcement out of responses for users outside the audience", () => {
 		cy.task("portalDeskSetPublic", [1, 0]);
 		cy.login(fixture.other, fixture.password);
-		cy.visit("/app/note");
+		cy.visit("/app/note/" + encodeURIComponent(fixture.article));
 		cy.get("[data-dinext-live-announcement]").should("exist").and("not.be.visible");
 		cy.request("/api/method/dinext_common.portal.announcements.current")
 			.then(({ body }) => expect(body.message).not.to.exist);

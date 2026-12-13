@@ -68,7 +68,7 @@ def seed():
 	})
 	index.rebuild()
 	frappe.db.commit()
-	return {"reader": fixture["users"][0], "other": fixture["users"][1], "password": password, "news": NEWS, "staff": STAFF, "private": PRIVATE}
+	return {"reader": fixture["users"][0], "other": fixture["users"][1], "password": password, "news": NEWS, "staff": STAFF, "private": PRIVATE, "article": fixture["notes"][0]}
 
 
 def set_public(public, expire=False):
