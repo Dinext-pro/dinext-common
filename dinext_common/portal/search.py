@@ -11,7 +11,6 @@ from dinext_common.portal.access import eligible_record, form_route, readable_fi
 from dinext_common.portal.index import PortalIndex
 from dinext_common.portal.language import SearchQuery, excerpt, fold
 
-REPORT = "Portal Search"
 MAX_RESULTS = 100
 
 
@@ -120,7 +119,7 @@ def awesomebar(query):
 		{
 			"label": escape(_("Search the portal")),
 			"value": "Portal Search",
-			"route": ["query-report", REPORT],
+			"route": ["query-report", search_settings.REPORT],
 			"route_options": {"query": query},
 			"index": 95,
 		},

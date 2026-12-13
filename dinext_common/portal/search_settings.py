@@ -7,6 +7,7 @@ from frappe.utils import cstr
 from dinext_common.portal.access import DATE_FIELDS, FILTER_FIELDS, TEXT_FIELDS, validate_field, validate_source
 
 SETTINGS = "Portal Search Settings"
+REPORT = "Portal Search"
 
 
 def settings():
@@ -75,3 +76,11 @@ def queue_rebuild():
 def rebuild_index():
 	frappe.only_for("System Manager")
 	queue_rebuild()
+
+def share_report_metadata():
+	"""Allow Desk to load the report definition without exposing other reports."""
+	from frappe.share import add_docshare
+
+	share = {"share_doctype": "Report", "share_name": REPORT, "everyone": 1, "read": 1}
+	if frappe.db.exists("Report", REPORT) and not frappe.db.exists("DocShare", share):
+		add_docshare("Report", REPORT, everyone=1, flags={"ignore_share_permission": True})
