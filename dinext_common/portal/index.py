@@ -39,7 +39,7 @@ class PortalIndex(FullTextSearch):
 		sources = [
 			(
 				s.document_type, s.title_field, s.index_fields,
-				s.publication_field, s.publication_value, s.date_field,
+				s.publication_field, s.publication_value, s.date_field, s.published_from_field,
 			)
 			for s in config.sources
 		]
@@ -82,7 +82,7 @@ class PortalIndex(FullTextSearch):
 		return generation
 
 	def _records(self, source, name=None):
-		filters = {"docstatus": ["<", 2], **search_settings.publication_filters(source)}
+		filters = {"docstatus": ["<", 2], **search_settings.publication_filters(source, for_index=True)}
 		if name:
 			filters["name"] = name
 		fields = list(dict.fromkeys(["name", source.title_field, *search_settings.lines(source.index_fields)]))

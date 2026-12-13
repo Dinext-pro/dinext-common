@@ -2,7 +2,7 @@
 
 import frappe
 from frappe import _
-from frappe.utils import cstr
+from frappe.utils import cstr, now_datetime
 
 from dinext_common.portal.access import DATE_FIELDS, FILTER_FIELDS, TEXT_FIELDS, validate_field, validate_source
 
@@ -40,16 +40,18 @@ def validate(doc):
 			validate_field(meta, field, TEXT_FIELDS)
 		validate_field(meta, source.publication_field, FILTER_FIELDS)
 		validate_field(meta, source.date_field, DATE_FIELDS)
+		validate_field(meta, source.published_from_field, DATE_FIELDS)
 		if bool(source.publication_field) != bool(source.publication_value):
 			frappe.throw(_("Set both the publication field and its value."))
 	if set(lines(doc.enabled_providers)) - set(providers()):
 		frappe.throw(_("Select a registered portal search provider."))
 
 
-def publication_filters(source):
-	if source.publication_field:
-		return {source.publication_field: source.publication_value}
-	return {}
+def publication_filters(source, *, for_index=False):
+	filters = {source.publication_field: source.publication_value} if source.publication_field else {}
+	if source.published_from_field and not for_index:
+		filters[source.published_from_field] = ["<=", now_datetime()]
+	return filters
 
 
 def on_source_change(doc, method=None, *args, **kwargs):
