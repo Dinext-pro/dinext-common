@@ -10,6 +10,8 @@ from frappe.desk.utils import slug
 from frappe.utils import get_url, get_url_to_list
 from frappe.utils.data import get_absolute_url, get_url_to_report, quoted
 
+from dinext_common.permission_checks import quiet_permission_checks
+
 HUB_TARGET_ACCESS_HOOK = "dinext_hub_target_access"
 MAX_RECENT_ROUTES = 50
 DESK_SIDEBAR = "frappe.desk.desktop.get_workspace_sidebar_items"
@@ -166,10 +168,8 @@ class HubAccess:
 			self._routes[target] = self._checked_route(target)
 		return self._routes[target]
 
+	@quiet_permission_checks()
 	def _checked_route(self, target):
-		message_log = getattr(frappe.local, "message_log", [])
-		message_count = len(message_log)
-		error_message = frappe.flags.error_message
 		try:
 			if target.kind == "Workspace":
 				page = self._workspace(target.name)
@@ -196,8 +196,7 @@ class HubAccess:
 			if route and not any(check(target, "open") is False for check in self._checks):
 				return route
 		except (frappe.DoesNotExistError, frappe.PermissionError, frappe.ValidationError):
-			del message_log[message_count:]
-			frappe.flags.error_message = error_message
+			return None
 		return None
 
 	def _document_route(self, target):

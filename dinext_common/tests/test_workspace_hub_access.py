@@ -1,5 +1,7 @@
 """Integration tests for destination permissions and Hub projection."""
 
+from unittest.mock import patch
+
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
@@ -53,6 +55,27 @@ class TestWorkspaceHubAccess(FrappeTestCase):
 		revoked = get_workspace_hub(fixture.catalog, recent)
 		self.assertEqual(_card_labels(revoked), {"External help"})
 		self.assertEqual(revoked["page_routes"], {"recent": [], "frequent": []})
+
+	def test_target_checks_preserve_request_messages(self):
+		access = HubAccess()
+		existing_message = {"message": "Existing message"}
+		flags = frappe._dict(frappe.flags, mute_messages=False, error_message="Existing error")
+
+		def check_document(target):
+			frappe.flags.error_message = "Permission check"
+			frappe.msgprint("Permission check")
+			return ("/app/project" if target.name == "Project" else None), target
+
+		with (
+			patch.object(frappe.local, "message_log", [existing_message]),
+			patch.object(frappe.local, "flags", flags),
+			patch.object(access, "_document_route", side_effect=check_document),
+		):
+			self.assertEqual(access.card_route("DocType", "Project"), "/app/project")
+			self.assertIsNone(access.card_route("DocType", "User"))
+			self.assertEqual(frappe.get_message_log(), [existing_message])
+			self.assertFalse(frappe.flags.mute_messages)
+			self.assertEqual(frappe.flags.error_message, "Existing error")
 
 	def test_report_routes_and_broken_references(self):
 		self.addCleanup(frappe.set_user, frappe.session.user)
