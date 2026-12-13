@@ -1,3 +1,12 @@
+function dismissKanbanNotice() {
+	cy.window().then((win) => {
+		const dialog = win.frappe.msg_dialog;
+		if (dialog?.$wrapper?.is(":visible") && dialog.msg_area?.text().includes("Kanban Board")) {
+			dialog.hide();
+		}
+	});
+}
+
 describe("Portal search and live Desk announcements", () => {
 	let fixture;
 	before(() => cy.task("portalDeskSeed").then((value) => { fixture = value; }));
@@ -24,15 +33,21 @@ describe("Portal search and live Desk announcements", () => {
 		cy.window().its("frappe.realtime.socket.connected").should("eq", true);
 		cy.window().then((win) => { win.portalOpenTab = true; });
 		cy.task("portalDeskSetPublic", [1, 0]);
-		cy.contains("[data-dinext-live-announcement] a", fixture.news, {timeout: 5000}).should("be.visible");
+		cy.contains("[data-dinext-live-announcement] a", fixture.news, {timeout: 5000});
+		dismissKanbanNotice();
+		cy.get("[data-dinext-live-announcement] a").should("be.visible");
 		cy.get("[data-dinext-live-announcement] button").click();
 		cy.get("[data-dinext-live-announcement]").should("not.be.visible");
 		cy.task("portalDeskSetPublic", [1, 0]);
-		cy.contains("[data-dinext-live-announcement] a", fixture.news, {timeout: 5000}).should("be.visible");
+		cy.contains("[data-dinext-live-announcement] a", fixture.news, {timeout: 5000});
+		dismissKanbanNotice();
+		cy.get("[data-dinext-live-announcement] a").should("be.visible");
 		cy.task("portalDeskSetPublic", [1, 1]);
 		cy.get("[data-dinext-live-announcement]", {timeout: 5000}).should("not.be.visible");
 		cy.task("portalDeskSetPublic", [1, 0]);
-		cy.contains("[data-dinext-live-announcement] a", fixture.news, {timeout: 5000}).should("be.visible");
+		cy.contains("[data-dinext-live-announcement] a", fixture.news, {timeout: 5000});
+		dismissKanbanNotice();
+		cy.get("[data-dinext-live-announcement] a").should("be.visible");
 		cy.task("portalDeskSetPublic", [0, 0]);
 		cy.get("[data-dinext-live-announcement]", {timeout: 5000}).should("not.be.visible");
 		cy.window().its("portalOpenTab").should("eq", true);
