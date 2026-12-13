@@ -435,7 +435,8 @@
    "fieldtype": "Data",
    "hidden": 1,
    "label": "Deadline Assignment",
-   "read_only": 1
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "fieldname": "deadline_origin_task",

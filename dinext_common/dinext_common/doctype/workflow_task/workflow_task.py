@@ -45,6 +45,7 @@ def on_doctype_update() -> None:
 		["reference_doctype", "reference_name", "round_status"],
 		["approver", "status", "creation"],
 		["workflow", "round_status"],
+		["round_status", "status", "source_deleted_at", "creation"],
 		["transition_uuid", "approver", "status", "completed_at"],
 		["finalization_status", "modified"],
 	):

@@ -1,10 +1,22 @@
 """Standard Frappe widget data for approval reports."""
 
+from contextvars import ContextVar
+
 import frappe
 from frappe.desk.query_report import get_report_doc, run
 from frappe.utils import flt
 
 from dinext_common.workflow_approval.pending import OPTIONAL_TRANSITIONS_FILTER
+
+_chart_request = ContextVar("approval_chart_request", default=None)
+
+
+def is_embedded_chart_request():
+	return _chart_request.get() == "embedded"
+
+
+def uses_configured_report_rows():
+	return _chart_request.get() == "report rows"
 
 
 def get_filter_values(filters):
@@ -72,10 +84,17 @@ def get_chart_data(chart_name: str, filters: str | dict | None = None, **_chart_
 	}
 	values.pop("report_name", None)
 	values[OPTIONAL_TRANSITIONS_FILTER] = 0
-	result = run(
-		report_name, filters=values, ignore_prepared_report=True, are_default_filters=False
-	)
-	if not chart.use_report_chart and chart.x_field and chart.y_axis:
+	uses_report_axes = not chart.use_report_chart and chart.x_field and chart.y_axis
+	# Keep Frappe's report, role and Link-filter checks for both forms of chart.
+	# Only the server can request an embedded chart without the report table.
+	token = _chart_request.set("report rows" if uses_report_axes or report.get("is_custom_report") else "embedded")
+	try:
+		result = run(
+			report_name, filters=values, ignore_prepared_report=True, are_default_filters=False
+		)
+	finally:
+		_chart_request.reset(token)
+	if uses_report_axes:
 		return _report_axes_data(chart, result)
 	return (result.get("chart") or {}).get("data") or {"labels": [], "datasets": []}
 

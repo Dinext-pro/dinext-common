@@ -26,9 +26,11 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 			for name in ("required", "mixed", "optional", "unknown")
 		]
 
-		def read(doctype, *, fields, **_options):
+		def read(doctype, *, fields=(), pluck=None, **_options):
 			if doctype == "Workflow Task":
 				self.assertNotIn("round_manifest", fields)
+				if pluck:
+					return [row[pluck] for row in rows]
 				return rows
 			if doctype == "Workflow Document State":
 				return [frappe._dict(parent="W", state="Required")]
@@ -84,13 +86,18 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 			check_permission=Mock(),
 		)
 		chart_data = {"labels": ["Issue"], "datasets": [{"values": [2]}]}
+
+		def run_embedded(*_args, **_kwargs):
+			self.assertTrue(dashboard.is_embedded_chart_request())
+			return {"chart": {"data": chart_data}}
+
 		with (
 			patch.object(frappe, "get_doc", return_value=chart),
 			patch.object(dashboard, "get_report_doc", return_value=frappe._dict(
 				name="Approval Duration", ref_doctype="Workflow Task",
 				filters=[frappe._dict(fieldname="include_optional_transitions", fieldtype="Check")],
 			)),
-			patch.object(dashboard, "run", return_value={"chart": {"data": chart_data}}) as run_report,
+			patch.object(dashboard, "run", side_effect=run_embedded) as run_report,
 		):
 			data = dashboard.get_chart_data("Copied approval chart", {
 				"workflow": "Review", "include_optional_transitions": 1, "report_name": "Approval Load",
@@ -109,6 +116,10 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 			self.assertEqual(run_report.call_args.kwargs["filters"], {
 				"workflow": "Saved Workflow", "include_optional_transitions": 0,
 			})
+			run_report.side_effect = frappe.PermissionError
+			with self.assertRaises(frappe.PermissionError):
+				dashboard.get_chart_data("Copied approval chart")
+			self.assertFalse(dashboard.is_embedded_chart_request())
 
 	def test_native_source_preserves_legacy_axes_and_custom_report_filters(self):
 		from unittest.mock import Mock
@@ -133,10 +144,15 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 			"result": [{"region": "North", "duration": 12}, {"region": "Total", "duration": 12}],
 			"add_total_row": 1,
 		}
+
+		def run_with_axes(*_args, **_kwargs):
+			self.assertFalse(dashboard.is_embedded_chart_request())
+			return report_result
+
 		with (
 			patch.object(frappe, "get_doc", return_value=chart),
 			patch.object(dashboard, "get_report_doc", return_value=report),
-			patch.object(dashboard, "run", return_value=report_result) as run_report,
+			patch.object(dashboard, "run", side_effect=run_with_axes) as run_report,
 		):
 			data = dashboard.get_chart_data("Regional chart", {"include_optional_transitions": 1})
 
@@ -155,7 +171,8 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 		with (
 			patch.object(frappe, "session", frappe._dict(user=user)),
 			patch.object(frappe, "get_roles", return_value=[]),
-			patch.object(frappe, "get_all", return_value=rows),
+			patch.object(frappe, "get_all", side_effect=lambda *args, pluck=None, **kw:
+				[row[pluck] for row in rows] if pluck else rows),
 			patch.object(api, "get_personal_queue", side_effect=AssertionError("rendered queue")),
 			patch.object(api, "required_target_task_names", return_value={"A", "B", "C"}),
 			patch("dinext_common.workflow_approval.permissions._has_source_read_permission",
@@ -188,7 +205,8 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 			patch.object(frappe, "get_roles", return_value=[]),
 			patch.object(api, "now_datetime", return_value=now),
 			patch.object(notifications, "_recipient_timezone", return_value="Europe/Moscow"),
-			patch.object(frappe, "get_all", return_value=list(rows.values())) as get_all,
+			patch.object(frappe, "get_all", side_effect=lambda *args, pluck=None, **kw:
+				list(rows) if pluck else list(rows.values())) as get_all,
 			patch.object(api, "required_target_task_names", return_value={"TODAY"}),
 			patch.object(frappe, "get_doc", side_effect=lambda _doctype, name: rows[name]),
 			patch.object(permissions, "_has_source_read_permission", return_value=True) as can_read,
@@ -197,8 +215,8 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 
 		self.assertEqual(result["value"], 1)
 		self.assertEqual(result["route_options"]["created_on"], "2026-01-02")
-		self.assertEqual(get_all.call_args.kwargs["limit_page_length"], 500)
-		self.assertEqual(get_all.call_args.kwargs["filters"]["creation"], (
+		self.assertEqual(get_all.call_args_list[0].kwargs["pluck"], "name")
+		self.assertEqual(get_all.call_args_list[0].kwargs["filters"]["creation"], (
 			"between", (datetime(2025, 12, 31), datetime(2026, 1, 5)),
 		))
 		can_read.assert_called_once()
@@ -248,7 +266,8 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 		):
 			with (
 				self.subTest(dates=dates),
-				patch.object(my_approval_history, "get_personal_history", return_value=rows),
+				patch.object(my_approval_history, "get_personal_history", side_effect=lambda *args, predicate, **kw:
+					[row for row in rows if predicate(row)]),
 			):
 				_, details, _, chart = my_approval_history.execute({**card_filters, **dates})
 				self.assertEqual([row.name for row in details], expected)
@@ -274,18 +293,21 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 			)
 			for name, source in (("A", "VISIBLE"), ("B", "VISIBLE"), ("C", "HIDDEN"))
 		}
-		tasks = [rows["A"]] * 500 + [rows["B"], rows["C"]]
+		tasks = [frappe._dict({**rows["A"], "name": f"A{index:04d}"}) for index in range(500)] + [rows["B"], rows["C"]]
 
-		def candidates(doctype, *, limit_start=0, limit_page_length=500, **kwargs):
+		def candidates(doctype, *, filters, pluck=None, **kwargs):
 			if doctype == "Workflow Task":
-				return tasks[limit_start : limit_start + limit_page_length]
+				if pluck:
+					return [task.name for task in tasks]
+				names = set(filters["name"][1])
+				return [task for task in reversed(tasks) if task.name in names]
 			return ["Monitor"]
 
 		with (
 			patch.object(frappe, "session", frappe._dict(user="monitor@example.com")),
 			patch.object(frappe, "get_roles", return_value=["Monitor"]),
 			patch.object(api, "get_monitorable_workflows", return_value=["W"]),
-			patch.object(api, "required_target_task_names", return_value=set(rows)),
+			patch.object(api, "required_target_task_names", side_effect=lambda batch: {row.name for row in batch}),
 			patch("dinext_common.workflow_approval.scenarios.service.current_task_rows", side_effect=lambda rows: rows),
 			patch.object(
 				frappe,
@@ -304,7 +326,9 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 			self.assertEqual(result[0].active_task_count, 501)
 			get_doc.assert_not_called()
 			self.assertNotIn("source_deleted_at", result[0])
-			self.assertEqual(get_all.call_count, 3)
+			task_reads = [call.kwargs for call in get_all.call_args_list if call.args == ("Workflow Task",)]
+			self.assertEqual(sum(read.get("pluck") == "name" for read in task_reads), 1)
+			self.assertEqual(len(task_reads), 3)
 			self.assertEqual(can_read.call_count, 2)
 			can_read.side_effect = None
 			can_read.return_value = False
@@ -313,7 +337,7 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 	def test_queue_rows_keep_attribute_access(self):
 		row = {"name": "TASK-1", "completed_at": "2026-01-02 00:00:00"}
 		with (
-			patch.object(frappe, "get_all", side_effect=[[row], []]),
+			patch.object(frappe, "get_all", side_effect=[[row["name"]], [row]]),
 			patch.object(api, "get_task_read_checker", return_value=lambda _: True),
 		):
 			result = api._filtered_tasks({"name": "TASK-1"})
@@ -340,7 +364,7 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 				if all(not filters.get(field) or row[field] == filters[field] for field in scope)
 			][:limit]
 
-		with patch.object(api, "_select_task_rows", side_effect=select_tasks):
+		with patch.object(api, "_iter_task_rows", side_effect=select_tasks):
 			result = api.get_monitoring_rows({**scope, "round_status": "Open"}, limit=1)
 		self.assertEqual([row.approval_round_id for row in result], ["matching"])
 
@@ -463,7 +487,7 @@ class TestWorkflowApprovalReportRows(unittest.TestCase):
 		)
 		with (
 			patch.object(approval_duration, "get_monitored_tasks", return_value=tasks),
-			patch.object(approval_duration, "get_monitoring_rows", return_value=[open_round]),
+			patch.object(approval_duration, "_control_rounds", return_value=[open_round]),
 			patch.object(approval_duration, "approver_display_names", return_value={}),
 		):
 			_columns, rows, _message, chart = approval_duration.execute(
