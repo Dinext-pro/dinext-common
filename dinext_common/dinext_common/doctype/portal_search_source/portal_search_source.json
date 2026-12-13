@@ -1,0 +1,55 @@
+{
+	"doctype": "DocType",
+	"name": "Portal Search Source",
+	"module": "Dinext Common",
+	"engine": "InnoDB",
+	"fields": [
+		{
+			"fieldname": "document_type",
+			"label": "Document Type",
+			"fieldtype": "Link",
+			"options": "DocType",
+			"reqd": 1,
+			"in_list_view": 1
+		},
+		{
+			"fieldname": "title_field",
+			"label": "Title Field",
+			"fieldtype": "Data",
+			"reqd": 1,
+			"in_list_view": 1
+		},
+		{
+			"fieldname": "index_fields",
+			"label": "Indexed Fields",
+			"fieldtype": "Small Text",
+			"description": "Enter one field name per line."
+		},
+		{
+			"fieldname": "date_field",
+			"label": "Date Field",
+			"fieldtype": "Data"
+		},
+		{
+			"fieldname": "publication_field",
+			"label": "Publication Field",
+			"fieldtype": "Data"
+		},
+		{
+			"fieldname": "publication_value",
+			"label": "Publication Value",
+			"fieldtype": "Data"
+		}
+	],
+	"field_order": [
+		"document_type",
+		"title_field",
+		"index_fields",
+		"date_field",
+		"publication_field",
+		"publication_value"
+	],
+	"permissions": [],
+	"istable": 1,
+	"editable_grid": 1
+}

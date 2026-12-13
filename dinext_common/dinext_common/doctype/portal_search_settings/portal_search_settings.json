@@ -1,0 +1,77 @@
+{
+	"doctype": "DocType",
+	"name": "Portal Search Settings",
+	"module": "Dinext Common",
+	"engine": "InnoDB",
+	"fields": [
+		{
+			"fieldname": "enabled",
+			"label": "Enable Portal Search",
+			"fieldtype": "Check"
+		},
+		{
+			"fieldname": "language",
+			"label": "Language Profile",
+			"fieldtype": "Select",
+			"options": "ru\nliteral",
+			"default": "ru",
+			"permlevel": 1
+		},
+		{
+			"fieldname": "sources",
+			"label": "Sources",
+			"fieldtype": "Table",
+			"options": "Portal Search Source",
+			"permlevel": 1
+		},
+		{
+			"fieldname": "enabled_providers",
+			"label": "Enabled Search Providers",
+			"fieldtype": "Small Text",
+			"description": "Enter one registered provider per line.",
+			"permlevel": 1
+		},
+		{
+			"fieldname": "related_terms",
+			"label": "Related Terms",
+			"fieldtype": "Table",
+			"options": "Portal Search Term",
+			"permlevel": 1
+		},
+		{
+			"fieldname": "rebuild",
+			"label": "Rebuild Index",
+			"fieldtype": "Button",
+			"permlevel": 1
+		}
+	],
+	"field_order": [
+		"enabled",
+		"language",
+		"sources",
+		"enabled_providers",
+		"related_terms",
+		"rebuild"
+	],
+	"permissions": [
+		{
+			"role": "System Manager",
+			"read": 1,
+			"write": 1,
+			"create": 1,
+			"report": 1
+		},
+		{
+			"role": "System Manager",
+			"permlevel": 1,
+			"read": 1,
+			"write": 1
+		},
+		{
+			"role": "Desk User",
+			"read": 1,
+			"report": 1
+		}
+	],
+	"issingle": 1
+}

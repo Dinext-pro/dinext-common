@@ -1,0 +1,93 @@
+{
+	"doctype": "DocType",
+	"name": "Desk Announcement Settings",
+	"module": "Dinext Common",
+	"engine": "InnoDB",
+	"fields": [
+		{
+			"fieldname": "enabled",
+			"label": "Enable Live Announcements",
+			"fieldtype": "Check"
+		},
+		{
+			"fieldname": "document_type",
+			"label": "Document Type",
+			"fieldtype": "Link",
+			"options": "DocType"
+		},
+		{
+			"fieldname": "headline_field",
+			"label": "Headline Field",
+			"fieldtype": "Data"
+		},
+		{
+			"fieldname": "urgency_field",
+			"label": "Urgency Field",
+			"fieldtype": "Data"
+		},
+		{
+			"fieldname": "urgency_value",
+			"label": "Urgency Value",
+			"fieldtype": "Data"
+		},
+		{
+			"fieldname": "state_field",
+			"label": "Publication Field",
+			"fieldtype": "Data"
+		},
+		{
+			"fieldname": "state_value",
+			"label": "Publication Value",
+			"fieldtype": "Data"
+		},
+		{
+			"fieldname": "starts_field",
+			"label": "Publish From Field",
+			"fieldtype": "Data"
+		},
+		{
+			"fieldname": "ends_field",
+			"label": "Publish Until Field",
+			"fieldtype": "Data"
+		},
+		{
+			"fieldname": "required_role",
+			"label": "Required Reader Role",
+			"fieldtype": "Link",
+			"options": "Role"
+		},
+		{
+			"fieldname": "audience_field",
+			"label": "Audience Role Field",
+			"fieldtype": "Data"
+		},
+		{
+			"fieldname": "company_field",
+			"label": "Company Field",
+			"fieldtype": "Data"
+		}
+	],
+	"field_order": [
+		"enabled",
+		"document_type",
+		"headline_field",
+		"urgency_field",
+		"urgency_value",
+		"state_field",
+		"state_value",
+		"starts_field",
+		"ends_field",
+		"required_role",
+		"audience_field",
+		"company_field"
+	],
+	"permissions": [
+		{
+			"role": "System Manager",
+			"read": 1,
+			"write": 1,
+			"create": 1
+		}
+	],
+	"issingle": 1
+}

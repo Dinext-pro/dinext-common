@@ -54,6 +54,7 @@ SPECS = {
         "infosec_personal_data.js",
         "workspace_sidebar_desk.js",
         "workspace_hub_access.js",
+        "portal_desk.js",
     ),
     "dinext_timesheets": (
         "timesheet_team_lead.js", "worker_calendar_deadlines.js", "ut_form_workflow_position_failures.js",
@@ -80,6 +81,7 @@ SERVER_TESTS = {
         "test_infosec_deletion": (),
         "test_infosec_workspace": (),
         "test_workspace_hub_access": (),
+        "test_portal_language": (),
         "test_infosec_privacy_core": (),
         "test_infosec_privacy_consent": (),
         "test_infosec_privacy_export": (),
@@ -240,12 +242,21 @@ def run_browser(bench, app, artifacts, *, native=False):
     )
     phase = "-native" if native else ""
     report_prefix = f"browser-{app}{phase}-"
-    with (artifacts / f"{app}{phase}-web.log").open("w") as output:
+    with (
+        (artifacts / f"{app}{phase}-web.log").open("w") as output,
+        (artifacts / f"{app}{phase}-realtime.log").open("w") as realtime_output,
+    ):
         server = subprocess.Popen(
             ["bench", "--site", SITE, "serve", "--port", "8000", "--noreload"],
             cwd=bench, env=env, stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
         )
+        realtime = None
         try:
+            if app == "dinext_common" and not native:
+                realtime = subprocess.Popen(
+                    ["node", "apps/frappe/socketio.js"],
+                    cwd=bench, env=env, stdout=realtime_output, stderr=subprocess.STDOUT, start_new_session=True,
+                )
             for _ in range(60):
                 if server.poll() is not None:
                     raise RuntimeError("Disposable Desk server exited")
@@ -265,9 +276,10 @@ def run_browser(bench, app, artifacts, *, native=False):
                 cwd=bench, env=env, check=True, timeout=1500,
             )
         finally:
-            if server.poll() is None:
-                os.killpg(server.pid, signal.SIGTERM)
-                server.wait(timeout=30)
+            for process in (realtime, server):
+                if process is not None and process.poll() is None:
+                    os.killpg(process.pid, signal.SIGTERM)
+                    process.wait(timeout=30)
     report_paths = list(artifacts.glob(report_prefix + "*.xml"))
     if len(report_paths) < len(spec_paths):
         raise RuntimeError("Cypress did not report every selected spec")

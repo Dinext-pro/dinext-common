@@ -38,6 +38,10 @@ module.exports = {
 			const scenarioFixture = (method, args) => runFixture(method, "workflow_scenario_ui", 300000, args);
 			const actionDeskFixture = (method) => runFixture(method, "ui_test_helpers", 300000);
 			on("task", {
+				portalDeskSeed: () => runFixture("seed", "portal_desk_ui"),
+				portalDeskCleanup: () => runFixture("cleanup", "portal_desk_ui"),
+				portalDeskSetPublic: (args) => run("dinext_common.tests.portal_desk_ui.set_public",
+					["--args", JSON.stringify(args)]),
 				infosecAuditSeed: () => runFixture("seed", "infosec_audit_ui"),
 				infosecAuditCleanup: () => runFixture("cleanup", "infosec_audit_ui"),
 				infosecAuditResults: () => runFixture("results", "infosec_audit_ui"),

@@ -1,0 +1,29 @@
+{
+	"doctype": "DocType",
+	"name": "Portal Search Term",
+	"module": "Dinext Common",
+	"engine": "InnoDB",
+	"fields": [
+		{
+			"fieldname": "query",
+			"label": "Query",
+			"fieldtype": "Data",
+			"reqd": 1,
+			"in_list_view": 1
+		},
+		{
+			"fieldname": "related_query",
+			"label": "Related Query",
+			"fieldtype": "Data",
+			"reqd": 1,
+			"in_list_view": 1
+		}
+	],
+	"field_order": [
+		"query",
+		"related_query"
+	],
+	"permissions": [],
+	"istable": 1,
+	"editable_grid": 1
+}

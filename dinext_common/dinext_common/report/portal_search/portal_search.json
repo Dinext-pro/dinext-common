@@ -1,0 +1,16 @@
+{
+	"doctype": "Report",
+	"name": "Portal Search",
+	"report_name": "Portal Search",
+	"module": "Dinext Common",
+	"is_standard": "Yes",
+	"report_type": "Script Report",
+	"ref_doctype": "Portal Search Settings",
+	"add_total_row": 0,
+	"prepared_report": 0,
+	"roles": [
+		{
+			"role": "Desk User"
+		}
+	]
+}

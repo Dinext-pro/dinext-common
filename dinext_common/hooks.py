@@ -665,3 +665,21 @@ for _doctype in _audit_storage_doctypes:
 	has_permission[_doctype] = "dinext_common.infosec.report_access.deny_raw_document"
 for _doctype in ("File", "Prepared Report"):
 	has_permission[_doctype] = [has_permission[_doctype], final_has_permission[_doctype]]
+
+# Optional Desk portal features.
+awesomebar_search = ["dinext_common.portal.search.awesomebar"]
+app_include_js.append("dinext-portal-announcement.bundle.js")
+if isinstance(extend_bootinfo, str):
+    extend_bootinfo = [extend_bootinfo]
+extend_bootinfo.append("dinext_common.portal.announcements.add_to_boot")
+
+_portal_document_events = doc_events.setdefault("*", {})
+for _event in ("on_update", "after_delete", "on_cancel", "after_rename"):
+    _handlers = _portal_document_events.get(_event, [])
+    if isinstance(_handlers, str):
+        _handlers = [_handlers]
+    _portal_document_events[_event] = [
+        *_handlers,
+        "dinext_common.portal.search_settings.on_source_change",
+        "dinext_common.portal.announcements.on_source_change",
+    ]
