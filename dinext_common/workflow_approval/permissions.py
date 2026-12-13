@@ -14,6 +14,8 @@ import frappe
 from frappe.utils import cint
 from frappe.utils.caching import request_cache
 
+from dinext_common.permission_checks import quiet_permission_checks as _quiet_permission_checks
+
 READ_PERMISSION_TYPES = {"read", "report", "export", "print", "email", "select"}
 MUTATING_PERMISSION_TYPES = {"create", "write", "delete", "share", "submit", "cancel"}
 
@@ -68,19 +70,6 @@ def _source_reference(task: object) -> tuple[str | None, str | None]:
 		_get(task, "reference_doctype") or _get(task, "doc"),
 		_get(task, "reference_name") or _get(task, "wt_docname"),
 	)
-
-
-@contextmanager
-def _quiet_permission_checks():
-	"""A denied candidate is an omitted row, so keep its diagnostics out of Desk."""
-	previous_mute = frappe.flags.mute_messages
-	previous_error = frappe.flags.error_message
-	frappe.flags.mute_messages = True
-	try:
-		yield
-	finally:
-		frappe.flags.mute_messages = previous_mute
-		frappe.flags.error_message = previous_error
 
 
 @contextmanager

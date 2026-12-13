@@ -2,6 +2,7 @@ frappe.provide("dinext_common.workspace_hub");
 
 const DINEXT_WORKSPACE_HUB_CSS = "/assets/dinext_common/css/workspace_hub.css";
 const DINEXT_WORKSPACE_HUB_ASSETS = "generic-kit-1";
+const MAX_RECENT_ROUTES = 50;
 const DOCS_HELP_ROUTE = "https://docs.dinext.ru";
 const PAGE_SKIP = new Set(["setup-wizard", "social", "recorder"]);
 const mounted_hubs = new Set();
@@ -158,7 +159,7 @@ const is_useful_page = (parts) => {
 	if (["List", "Tree", "Workspaces", "query-report"].includes(parts[0])) {
 		return parts.length >= 2;
 	}
-	return false;
+	return parts.length === 1;
 };
 
 const allowed_workspaces = () =>
@@ -225,6 +226,9 @@ const page_label = (parts) => {
 	if (parts[0] === "Form" && parts.length >= 3) {
 		return parts.slice(2).join("/");
 	}
+	if (parts[0] === "List" && parts[2] === "Report" && parts[3]) {
+		return __("{0} Report", [__(parts.slice(3).join("/"))]);
+	}
 	if (parts[0] === "List" && parts[1]) {
 		return __("{0} List", [__(parts[1])]);
 	}
@@ -237,36 +241,12 @@ const page_label = (parts) => {
 		return __(title);
 	}
 	if (parts[0] === "query-report" && parts[1]) {
-		return __("{0} Report", [__(parts[1])]);
+		return __("{0} Report", [__(parts.slice(1).join("/"))]);
 	}
 	if (window.frappe && frappe.utils && frappe.utils.get_route_label) {
 		return frappe.utils.get_route_label(parts.join("/"));
 	}
 	return parts.join(" / ");
-};
-
-const page_href = (parts) => {
-	if (parts[0] === "Form" && parts.length >= 3) {
-		return `/app/${desk_slug(parts[1])}/${parts.slice(2).join("/")}`;
-	}
-	if (parts[0] === "Workspaces") {
-		const title = parts[parts.length - 1];
-		const slug =
-			window.frappe && frappe.router && frappe.router.slug
-				? frappe.router.slug(title)
-				: desk_slug(title);
-		if (parts[1] === "private") {
-			return `/app/private/${slug}`;
-		}
-		return `/app/${slug}`;
-	}
-	if (parts[0] === "List" && parts[1]) {
-		return `/app/${desk_slug(parts[1])}`;
-	}
-	if (parts[0] === "query-report" && parts[1]) {
-		return `/app/query-report/${encodeURIComponent(parts[1])}`;
-	}
-	return `/app/${parts.map((part) => encodeURIComponent(part)).join("/")}`;
 };
 
 const page_icon = (parts) => {
@@ -289,10 +269,10 @@ const page_icon = (parts) => {
 	return "file";
 };
 
-const make_page_item = (parts) => {
+const make_page_item = ({ parts, route }) => {
 	const item = {
 		title: page_label(parts),
-		route: page_href(parts),
+		route,
 		icon: page_icon(parts),
 		type_label: __(parts[0] || ""),
 	};
@@ -393,28 +373,6 @@ const enrich_form_titles = (items) => {
 	return Promise.all(jobs).then(() => items);
 };
 
-const frequent_pages = (limit) => {
-	if (limit < 1) {
-		return [];
-	}
-	const links = (window.frappe && frappe.boot && frappe.boot.frequently_visited_links) || [];
-	const seen = new Set();
-	const out = [];
-	links.forEach((link) => {
-		const parts = as_route_parts(link && link.route);
-		if (!is_useful_page(parts)) {
-			return;
-		}
-		const key = route_key(parts);
-		if (seen.has(key) || out.length >= limit) {
-			return;
-		}
-		seen.add(key);
-		out.push(make_page_item(parts));
-	});
-	return out;
-};
-
 const current_workspace_key = () => {
 	const route =
 		(window.frappe && frappe.get_route && frappe.get_route()) ||
@@ -426,10 +384,7 @@ const current_workspace_key = () => {
 	return "";
 };
 
-const recent_pages = (limit) => {
-	if (limit < 1) {
-		return [];
-	}
+const collect_recent_routes = () => {
 	const history = (window.frappe && frappe.route_history) || [];
 	const skip_current = current_workspace_key();
 	const seen = new Set();
@@ -444,8 +399,8 @@ const recent_pages = (limit) => {
 			continue;
 		}
 		seen.add(key);
-		out.push(make_page_item(parts));
-		if (out.length >= limit) {
+		out.push(parts);
+		if (out.length >= MAX_RECENT_ROUTES) {
 			break;
 		}
 	}
@@ -494,14 +449,6 @@ const make_page_row = (heading, items) => {
 	return wrap;
 };
 
-const collect_page_groups = (payload) => {
-	const limit = Math.max(1, parseInt(payload.page_list_limit, 10) || 5);
-	return {
-		recent: payload.show_recent_pages ? recent_pages(limit) : [],
-		frequent: payload.show_frequent_pages ? frequent_pages(limit) : [],
-	};
-};
-
 const make_page_lists_from_groups = (groups) => {
 	const wrap = document.createElement("div");
 	wrap.className = "dinext-workspace-hub__personal dinext-workspace-hub__pages";
@@ -522,18 +469,12 @@ const make_page_lists_from_groups = (groups) => {
 	return wrap;
 };
 
-const make_page_lists = (payload) => {
-	if (!payload) {
-		return null;
-	}
-	return make_page_lists_from_groups(collect_page_groups(payload));
-};
-
 const paint_page_lists = (payload) => {
-	if (!payload) {
-		return Promise.resolve(null);
-	}
-	const groups = collect_page_groups(payload);
+	const { recent = [], frequent = [] } = payload.page_routes || {};
+	const groups = {
+		recent: recent.map(make_page_item),
+		frequent: frequent.map(make_page_item),
+	};
 	const items = [...groups.recent, ...groups.frequent];
 	if (!items.length) {
 		return Promise.resolve(null);
@@ -896,10 +837,12 @@ const load_hub = (hub, settings_name) => {
 	const token = (hub_load_tokens.get(hub) || 0) + 1;
 	hub_load_tokens.set(hub, token);
 	const name = settings_name || hub.getAttribute("data-settings-name") || "Dinext";
+	hub_render_tokens.set(hub, (hub_render_tokens.get(hub) || 0) + 1);
+	hub.replaceChildren();
 	frappe
 		.call({
 			method: "dinext_common.workspace_hub.get_workspace_hub",
-			args: { settings_name: name },
+			args: { settings_name: name, recent_routes: JSON.stringify(collect_recent_routes()) },
 		})
 		.then(({ message }) => {
 			const payload = message || { sections: [] };

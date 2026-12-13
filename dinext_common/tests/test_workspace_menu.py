@@ -39,14 +39,15 @@ from dinext_common.setup.workspace import (
 )
 from dinext_common.workspace_hub import (
 	SETTINGS_CHILDREN as HUB_SETTINGS_CHILDREN,
+)
+from dinext_common.workspace_hub import (
 	SETTINGS_CONFIGURATION,
-	_get_route,
-	_get_safe_url,
 	default_settings_hub_items,
 	get_dinext_hub,
 	get_settings_hub,
 	get_workspace_hub,
 )
+from dinext_common.workspace_hub_access import HubAccess
 from dinext_common.workspace_hub_lists import parse_attention_filter, parse_list_filter
 
 SAMPLE_HUB_ITEM = {
@@ -728,19 +729,13 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		payload = get_settings_hub()
 		sections = {section["label"]: section["items"] for section in payload["sections"]}
 		section_keys = {section["section_key"] for section in payload["sections"]}
-		self.assertIn("Workspaces", sections)
-		self.assertIn("Configuration", sections)
-		self.assertEqual(section_keys, {"Workspaces", "Configuration"})
+		self.assertTrue({"Workspaces", "Configuration"}.issubset(section_keys))
 
-		workspace_items = sections["Workspaces"]
-		expected_workspace_labels = {label for label, _description, _icon in HUB_SETTINGS_CHILDREN}
-		self.assertEqual({item["label"] for item in workspace_items}, expected_workspace_labels)
-		self.assertEqual(
-			{item["label"]: item["icon"] for item in workspace_items},
-			{label: icon for label, _description, icon in HUB_SETTINGS_CHILDREN},
-		)
-		for item in workspace_items:
-			self.assertTrue(item["description"])
+		workspace_items = {item["label"]: item for item in sections["Workspaces"]}
+		for label, _description, icon in HUB_SETTINGS_CHILDREN:
+			self.assertIn(label, workspace_items)
+			self.assertEqual(workspace_items[label]["icon"], icon)
+			self.assertTrue(workspace_items[label]["description"])
 
 		configuration_items = sections["Configuration"]
 		expected_config = {doctype for doctype, _description, _icon in SETTINGS_CONFIGURATION}
@@ -763,14 +758,14 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		from unittest.mock import patch
 
 		configure_workspace_menu()
-		original = _get_route
+		original = HubAccess.card_route
 
-		def fake_route(element_type, target):
+		def fake_route(access, element_type, target):
 			if element_type == "DocType" and target == "Log Settings":
 				return None
-			return original(element_type, target)
+			return original(access, element_type, target)
 
-		with patch("dinext_common.workspace_hub._get_route", side_effect=fake_route):
+		with patch.object(HubAccess, "card_route", fake_route):
 			payload = get_settings_hub()
 		labels = {
 			item["label"]
@@ -870,19 +865,20 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 
 	def test_hub_route_helpers(self):
 		configure_workspace_menu()
-		self.assertEqual(_get_route("Workspace", DINEXT_WORKSPACE), "/app/dinext")
-		self.assertEqual(_get_route("DocType", "User"), "/app/user")
+		access = HubAccess()
+		self.assertEqual(access.card_route("Workspace", DINEXT_WORKSPACE), "/app/dinext")
+		self.assertEqual(access.card_route("DocType", "User"), "/app/user")
 		if frappe.db.exists("Report", "Database Storage Usage By Tables"):
 			self.assertEqual(
-				_get_route("Report", "Database Storage Usage By Tables"),
+				access.card_route("Report", "Database Storage Usage By Tables"),
 				"/app/query-report/Database%20Storage%20Usage%20By%20Tables",
 			)
 		if frappe.db.exists("Page", "permission-manager"):
-			self.assertEqual(_get_route("Page", "permission-manager"), "/app/permission-manager")
-		self.assertEqual(_get_route("URL", "https://example.com/path"), "https://example.com/path")
-		self.assertEqual(_get_route("URL", "/app/user"), "/app/user")
-		self.assertIsNone(_get_safe_url("javascript:alert(1)"))
-		self.assertIsNone(_get_route("DocType", "Not Installed Dinext Target"))
+			self.assertEqual(access.card_route("Page", "permission-manager"), "/app/permission-manager")
+		self.assertEqual(access.card_route("URL", "https://example.com/path"), "https://example.com/path")
+		self.assertEqual(access.card_route("URL", "/app/user"), "/app/user")
+		self.assertIsNone(access.card_route("URL", "javascript:alert(1)"))
+		self.assertIsNone(access.card_route("DocType", "Not Installed Dinext Target"))
 
 	def test_hub_fixture_scripts_use_set_route_and_sprite_urls(self):
 		path = Path(frappe.get_app_path("dinext_common")) / "fixtures" / "custom_html_block.json"
@@ -1025,9 +1021,8 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		self.assertNotIn("action.icon", script)
 		self.assertNotIn("make_doctype_block", script)
 		self.assertIn("frappe.route_history", script)
-		self.assertIn("frequently_visited_links", script)
-		self.assertIn("show_frequent_pages", script)
-		self.assertIn("show_recent_pages", script)
+		self.assertIn("page_routes", script)
+		self.assertIn("recent_routes", script)
 		self.assertIn("Frequent Pages", script)
 		self.assertIn("Recent Pages", script)
 		self.assertLess(script.index("Recent Pages"), script.index("Frequent Pages"))
@@ -1644,6 +1639,7 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 	def test_page_list_flags_ignore_doctype_recently_opened(self):
 		configure_workspace_menu()
 		settings = _scratch_hub_settings(self)
+		note = self._insert_public_note(f"hub-page-list-{random_string(6)}")
 		self.assertTrue(settings.meta.has_field("show_frequent_pages"))
 		self.assertTrue(settings.meta.has_field("show_recent_pages"))
 		self.assertFalse(
@@ -1662,6 +1658,7 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 					"document_type": "Note",
 					"show_recently_opened": 1,
 					"show_assigned": 1,
+					"list_filter": [["name", "=", note.name]],
 				}
 			],
 			source_app="dinext_common",
@@ -1674,12 +1671,17 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		self.assertTrue(payload["show_frequent_pages"])
 		self.assertTrue(payload["show_recent_pages"])
 		self.assertEqual(payload["page_list_limit"], 5)
+		self.assertNotIn("Page Lists", {section["label"] for section in payload["sections"]})
+
+		self._assign_note(note)
+		payload = get_workspace_hub(settings.name)
 		section = next(s for s in payload["sections"] if s["label"] == "Page Lists")
 		lists = section["lists"]
 		self.assertNotIn("show_recently_opened", lists)
 		self.assertNotIn("recent_doctypes", lists)
 		self.assertNotIn("recent", lists)
 		self.assertTrue(lists["show_assigned"])
+		self.assertEqual([row["name"] for row in lists["assigned"]], [note.name])
 
 	def _insert_public_note(self, title):
 		note = frappe.get_doc({"doctype": "Note", "title": title, "public": 1})

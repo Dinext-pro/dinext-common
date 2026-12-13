@@ -217,65 +217,32 @@ def get_export_streams():
 	return _allowed_export_streams()
 
 
-def can_view_hub_item(element_type, target):
-	"""Check the operation grant and the destination's own Desk permissions."""
-	action = CARD_ACTIONS.get((element_type, target))
-	if action and not can(action):
-		return False
-	if action == "export" and not _allowed_export_streams():
-		return False
+def _can_open_operation(action):
+	return can(action) and (action != "export" or bool(_allowed_export_streams()))
 
-	if element_type == "Report":
-		return _can_run_report(target)
-	if element_type == "DocType":
-		return bool(frappe.db.exists("DocType", target) and frappe.has_permission(target, "read"))
-	if element_type == "Page":
-		return bool(frappe.db.exists("Page", target) and frappe.get_doc("Page", target).is_permitted())
-	if element_type == "Workspace":
-		from frappe.desk.desktop import Workspace as DeskWorkspace
 
-		if target == WORKSPACE and not can_open_workspace():
-			return False
-		try:
-			workspace = DeskWorkspace({"name": target}, minimal=True)
-			return bool(workspace.doc.public and not workspace.doc.is_hidden and workspace.is_permitted())
-		except (frappe.PermissionError, frappe.DoesNotExistError):
-			return False
-	if element_type == "URL" and target == LAYOUT_URL:
+def hub_target_access(target, check):
+	"""Apply Information Security and report metadata grants to canonical Hub targets."""
+	from dinext_common.infosec.report_access import hub_report_access
+	from dinext_common.workflow_approval.monitoring import permits_report_only_metadata
+
+	if check == "report_metadata" and target.kind == "Report":
+		allowed = hub_report_access(target.name)
+		if allowed is not None:
+			return allowed
+		report = frappe.get_cached_doc("Report", target.name)
+		return True if permits_report_only_metadata(report) else None
+
+	action = CARD_ACTIONS.get((target.kind, target.name))
+	if action and not _can_open_operation(action):
+		return False
+	if target.kind == "Report":
+		return hub_report_access(target.name)
+	if target.kind == "Workspace" and target.name == WORKSPACE:
+		return can_open_workspace()
+	if target.kind == "DocType" and target.name == "Dinext Workspace Settings" and target.record_name == WORKSPACE:
 		return can_edit_layout() and frappe.has_permission("Dinext Workspace Settings", "write", WORKSPACE)
-	return True
-
-
-def hub_item_route(element_type, target):
-	from dinext_common.workspace_hub import _desk_route, _get_route
-
-	if not can_view_hub_item(element_type, target):
-		return None
-	if element_type == "Report":
-		report = frappe.get_cached_doc("Report", target)
-		if report.report_type == "Report Builder":
-			return f"{_desk_route(report.ref_doctype)}/view/report/{quote(target, safe='')}"
-		return _desk_route(target, "query-report")
-	if element_type in {"DocType", "Page"}:
-		return _desk_route(target)
-	return _get_route(element_type, target)
-
-
-def _can_run_report(name):
-	if stream := REPORT_STREAMS.get(name):
-		return can_read_journal(stream)
-	seen = set()
-	while name and name not in seen and frappe.db.exists("Report", name):
-		seen.add(name)
-		report = frappe.get_doc("Report", name)
-		if report.disabled or report.name in REPORT_STREAMS or report.ref_doctype in EVENT_DOCTYPES or not report.is_permitted():
-			return False
-		if not report.has_permission("read"):
-			return False
-		if report.report_type != "Custom Report":
-			return frappe.has_permission(report.ref_doctype, "report")
-		name = report.reference_report
-	return False
+	return None
 
 
 @frappe.whitelist()
@@ -299,7 +266,7 @@ def get_operations_page(name: str):
 	from frappe.desk.desk_page import getpage as original
 
 	action = OPERATION_PAGES.get(frappe.db.exists("Page", name))
-	if action and (not can(action) or (action == "export" and not _allowed_export_streams())):
+	if action and not _can_open_operation(action):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	return original(name)
 

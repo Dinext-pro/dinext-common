@@ -7,11 +7,14 @@ from __future__ import annotations
 
 from typing import TypedDict
 
+from typing_extensions import NotRequired
+
 
 class WorkspaceHubFormInput(TypedDict, total=False):
 	"""Input for `get_workspace_hub`."""
 
 	settings_name: str
+	recent_routes: str | list[list[str]]
 
 
 class WorkspaceHubCard(TypedDict):
@@ -67,6 +70,16 @@ class WorkspaceHubSection(TypedDict):
 	card_columns: int
 
 
+class WorkspaceHubPage(TypedDict):
+	parts: list[str]
+	route: str
+
+
+class WorkspaceHubPageRoutes(TypedDict):
+	recent: list[WorkspaceHubPage]
+	frequent: list[WorkspaceHubPage]
+
+
 class WorkspaceHubResponse(TypedDict):
 	"""Successful hub payload."""
 
@@ -74,3 +87,4 @@ class WorkspaceHubResponse(TypedDict):
 	show_recent_pages: bool
 	page_list_limit: int
 	sections: list[WorkspaceHubSection]
+	page_routes: NotRequired[WorkspaceHubPageRoutes]

@@ -12,8 +12,9 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from dinext_common import workspace_hub
-from dinext_common.infosec import workspace
+from dinext_common.infosec import report_access, workspace
 from dinext_common.setup.workspace import filter_workspace_navigation
+from dinext_common.workspace_hub_access import HubTarget
 
 
 class LocalContextTestCase(TestCase):
@@ -115,9 +116,9 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 	def test_standard_security_cards_enforce_purpose_even_without_configured_role(self):
 		with (
 			patch.object(workspace, "can", side_effect=lambda action: action == "application"),
-			patch.object(workspace, "_can_run_report", return_value=True) as check_report,
+			patch.object(report_access, "hub_report_access", return_value=True) as check_report,
 		):
-			self.assertTrue(workspace.can_view_hub_item("Report", "Application Audit Journal"))
+			self.assertTrue(workspace.hub_target_access(HubTarget("Report", "Application Audit Journal"), "open"))
 			for element_type, target in (
 				("Report", "Administrative Audit Journal"),
 				("Page", "audit-export"),
@@ -126,7 +127,7 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 				("DocType", "Information Security Settings"),
 			):
 				with self.subTest(target=target):
-					self.assertFalse(workspace.can_view_hub_item(element_type, target))
+					self.assertFalse(workspace.hub_target_access(HubTarget(element_type, target), "open"))
 			check_report.assert_called_once_with("Application Audit Journal")
 
 	def test_operation_pages_require_current_grant(self):
