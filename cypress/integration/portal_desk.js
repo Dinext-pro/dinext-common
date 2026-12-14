@@ -12,16 +12,46 @@ describe("Portal search and live Desk announcements", () => {
 	before(() => cy.task("portalDeskSeed").then((value) => { fixture = value; }));
 	after(() => cy.task("portalDeskCleanup"));
 
-	it("finds an unseen surname form in the header and the native report", () => {
+	function enterSearch() {
 		cy.login(fixture.reader, fixture.password);
 		cy.visit("/app/note/" + encodeURIComponent(fixture.article));
-		cy.get("#navbar-search").should("be.visible").focus().invoke("val", "Соловьёвой").trigger("input");
+		cy.window().its("cur_frm.doc.name").should("eq", fixture.article);
+		cy.window().then(win => win.frappe.after_ajax());
+		dismissKanbanNotice();
+		cy.get("#navbar-search").should("be.visible").type("Соловьёвой");
 		cy.contains(".awesomplete li", fixture.staff).should("be.visible");
 		cy.contains(".awesomplete li", fixture.private).should("not.exist");
-		cy.contains(".awesomplete li", "Search the portal").click();
-		cy.location("pathname").should("include", "/app/query-report/");
-		cy.contains(".report-wrapper a", fixture.staff).should("be.visible");
-		cy.contains(".report-wrapper", fixture.private).should("not.exist");
+		cy.contains(".awesomplete li", /Search the portal|Portal Search|Поиск по порталу/i).should("not.exist");
+		cy.intercept("POST", "**/api/method/frappe.utils.global_search.search").as("globalSearch");
+		cy.get("#navbar-search").type("{enter}");
+		cy.wait("@globalSearch").then(({ response }) => {
+			expect(response.statusCode).to.equal(200);
+			expect(response.body.message.map(row => row.name)).to.include(fixture.article);
+			expect(JSON.stringify(response.body)).not.to.include(fixture.private);
+		});
+		cy.get(".search-dialog:visible .search-input").should("have.value", "Соловьёвой");
+	}
+
+	it("opens the standard Global Search dialog on Enter and links to the original", () => {
+		enterSearch();
+		cy.contains(".search-dialog:visible .result-section-link", fixture.staff)
+			.should("have.attr", "href", "/app/note/" + fixture.article);
+		cy.get(".search-dialog:visible").should("not.contain", fixture.private);
+		cy.location("pathname").should("not.include", "/query-report/");
+		cy.contains(".search-dialog:visible .result-section-link", fixture.staff).click();
+		cy.get(".search-dialog:visible").should("not.exist");
+	});
+
+	it("runs a new inflected query inside the same dialog without offering a separate report", () => {
+		enterSearch();
+		cy.window().then(win => {
+			const reports = win.frappe.search.utils.get_reports("Portal Search");
+			expect(reports.some(item => item.route?.includes("Portal Search"))).to.equal(false);
+		});
+		cy.get(".search-dialog:visible .search-input").clear().type("договорами");
+		cy.wait("@globalSearch");
+		cy.contains(".search-dialog:visible .result-section-link", fixture.staff).should("be.visible");
+		cy.get(".search-dialog:visible").should("not.contain", fixture.private);
 	});
 
 	it("updates and withdraws a published announcement in an open mobile tab", () => {

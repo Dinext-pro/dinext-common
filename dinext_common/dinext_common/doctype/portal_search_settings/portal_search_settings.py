@@ -9,5 +9,4 @@ class PortalSearchSettings(Document):
 
 	def on_update(self):
 		if self.enabled:
-			search_settings.share_report_metadata()
 			search_settings.queue_rebuild()

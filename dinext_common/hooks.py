@@ -668,9 +668,12 @@ for _doctype in ("File", "Prepared Report"):
 
 # Optional Desk portal features.
 awesomebar_search = ["dinext_common.portal.search.awesomebar"]
+override_whitelisted_methods["frappe.utils.global_search.search"] = "dinext_common.portal.desk_search.search_global"
+app_include_js.append("dinext-global-search.bundle.js")
 app_include_js.append("dinext-portal-announcement.bundle.js")
 if isinstance(extend_bootinfo, str):
     extend_bootinfo = [extend_bootinfo]
+extend_bootinfo.append("dinext_common.portal.desk_search.add_to_boot")
 extend_bootinfo.append("dinext_common.portal.announcements.add_to_boot")
 
 _portal_document_events = doc_events.setdefault("*", {})

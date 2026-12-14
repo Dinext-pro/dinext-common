@@ -82,6 +82,7 @@ SERVER_TESTS = {
         "test_infosec_workspace": (),
         "test_workspace_hub_access": (),
         "test_portal_language": (),
+        "test_portal_global_search": (),
         "test_infosec_privacy_core": (),
         "test_infosec_privacy_consent": (),
         "test_infosec_privacy_export": (),

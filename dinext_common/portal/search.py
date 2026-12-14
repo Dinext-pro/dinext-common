@@ -1,4 +1,4 @@
-"""Portal results for Awesome Bar and the standard Desk report."""
+"""Authorized matches for Desk suggestions and Global Search."""
 
 from html import escape
 
@@ -14,9 +14,11 @@ from dinext_common.portal.language import SearchQuery, excerpt, fold
 MAX_RESULTS = 100
 
 
-def _can_search(config):
-	user = frappe.session.user
-	return bool(config and config.enabled and (user == "Administrator" or "Desk User" in frappe.get_roles()))
+def can_search(config):
+	return bool(
+		config and config.enabled
+		and (frappe.session.user == "Administrator" or "Desk User" in frappe.get_roles())
+	)
 
 
 def queries(query, config):
@@ -65,7 +67,7 @@ def _local_hit(source, identity, matching_queries):
 
 def search(query, source=None, from_date=None, to_date=None, *, limit=MAX_RESULTS):
 	config = search_settings.settings()
-	if not _can_search(config):
+	if not can_search(config):
 		return []
 	matching_queries = queries(query, config)
 	if not matching_queries[0].tokens:
@@ -109,28 +111,16 @@ def search(query, source=None, from_date=None, to_date=None, *, limit=MAX_RESULT
 
 
 def awesomebar(query):
-	config = search_settings.settings()
-	if not _can_search(config):
-		return []
 	query = SearchQuery(query).text
-	if len(query) < 2:
+	if len(query) < 2 or query.startswith("#"):
 		return []
 	return [
 		{
-			"label": escape(_("Search the portal")),
-			"value": "Portal Search",
-			"route": ["query-report", search_settings.REPORT],
-			"route_options": {"query": query},
-			"index": 95,
-		},
-		*[
-			{
-				"label": escape(row["title"]),
-				"value": row["route"],
-				"description": escape(_(row["source"]) + " · " + row["summary"]),
-				"route": row["route"],
-				"index": 90 - index,
-			}
-			for index, row in enumerate(search(query, limit=7))
-		],
+			"label": escape(row["title"]),
+			"value": row["route"],
+			"description": escape(_(row["source"]) + " · " + row["summary"]),
+			"route": row["route"],
+			"index": 90 - index,
+		}
+		for index, row in enumerate(search(query, limit=7))
 	]

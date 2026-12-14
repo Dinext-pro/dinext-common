@@ -26,7 +26,12 @@ def _assign(doc, values):
 	doc.update({k: v for k, v in values.items() if doc.meta.has_field(k) and k in doc.meta.get_valid_columns()})
 	for field in doc.meta.get_table_fields():
 		if field.fieldname in values:
-			doc.set(field.fieldname, values[field.fieldname])
+			# The temporary configuration replaced the original child rows.
+			# Recreate them on restore instead of updating deleted identifiers.
+			doc.set(field.fieldname, [
+				{key: value for key, value in row.items() if key != "name"}
+				for row in values[field.fieldname]
+			])
 	doc.save(ignore_permissions=True)
 
 
@@ -92,6 +97,10 @@ def cleanup():
 	frappe.set_user("Administrator")
 	_assign(frappe.get_doc(search_settings.SETTINGS), fixture["before"]["search"])
 	_assign(frappe.get_doc(announcements.SETTINGS), fixture["before"]["announcement"])
+	restored = frappe.get_doc(search_settings.SETTINGS)
+	for field in ("sources", "related_terms"):
+		if len(restored.get(field)) != len(fixture["before"]["search"].get(field) or []):
+			raise AssertionError("Search settings were not restored")
 	for name in fixture["notes"]:
 		frappe.delete_doc("Note", name, ignore_missing=True, ignore_permissions=True)
 	for email in fixture["users"]:
