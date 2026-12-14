@@ -80,6 +80,27 @@ describe("Portal search and live Desk announcements", () => {
 		cy.location("search").should("eq", "?revision=2");
 	});
 
+	it("matches ordinary Note inflections with no Dinext mapping and hides a private indexed Note", () => {
+		cy.task("portalDeskOrdinaryNotes").then(privateName => {
+			openDesk();
+			cy.get("#navbar-search").should("be.visible").type("согласованиями");
+			cy.contains(".awesomplete li", fixture.staff).should("be.visible");
+			cy.contains(".awesomplete li", fixture.private).should("not.exist");
+			cy.intercept("POST", "**/api/method/frappe.utils.global_search.search").as("ordinary");
+			cy.get("#navbar-search").type("{enter}");
+			cy.wait("@ordinary").then(({ response }) => {
+				expect(response.statusCode).to.equal(200);
+				const notes = response.body.message.filter(item => item.doctype === "Note");
+				expect(notes.filter(item => item.name === fixture.article)).to.have.length(1);
+				expect(JSON.stringify(response.body)).not.to.include(privateName);
+				expect(JSON.stringify(response.body)).not.to.include(fixture.private);
+			});
+			cy.contains(".search-dialog:visible .result-section-link", fixture.staff)
+				.should("have.attr", "href", "/app/note/" + fixture.article);
+			cy.get(".search-dialog:visible").should("not.contain", fixture.private);
+		});
+	});
+
 	it("updates and withdraws a published announcement in an open mobile tab", () => {
 		cy.task("portalDeskSetPublic", [0, 0]);
 		cy.viewport(390, 844);

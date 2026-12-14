@@ -38,6 +38,19 @@ def forms(word, language="ru"):
 	return tuple(dict.fromkeys((word, *lemmas)))[:4]
 
 
+@lru_cache(maxsize=2048)
+def inflections(word):
+	"""Expand a query word to surface forms already present in a standard index."""
+	if not RUSSIAN.fullmatch(word):
+		return (word,)
+	lemmas = set(forms(word))
+	variants = {word}
+	for parse in _russian_dictionary().parse(word):
+		if fold(parse.normal_form) in lemmas:
+			variants.update(form.word for form in parse.lexeme if RUSSIAN.fullmatch(form.word))
+	return tuple(sorted(variants | {fold(form) for form in variants}))
+
+
 def indexed_terms(value, language="ru"):
 	terms = dict.fromkeys(term for word in words(value) for term in forms(word, language))
 	return " ".join(terms)

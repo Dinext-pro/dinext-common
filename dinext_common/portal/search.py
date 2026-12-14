@@ -111,16 +111,18 @@ def search(query, source=None, from_date=None, to_date=None, *, limit=MAX_RESULT
 
 
 def awesomebar(query):
+	from dinext_common.portal.desk_search import suggestions
+
 	query = SearchQuery(query).text
 	if len(query) < 2 or query.startswith("#"):
 		return []
 	return [
 		{
-			"label": escape(row["title"]),
-			"value": row["route"],
-			"description": escape(_(row["source"]) + " · " + row["summary"]),
-			"route": row["route"],
+			"label": escape(row["dinext_title"]),
+			"value": row["dinext_path"],
+			"description": escape(" · ".join(filter(None, [_(row["doctype"]), row["dinext_excerpt"]]))),
+			"route": row["dinext_path"],
 			"index": 90 - index,
 		}
-		for index, row in enumerate(search(query, limit=7))
+		for index, row in enumerate(suggestions(query))
 	]

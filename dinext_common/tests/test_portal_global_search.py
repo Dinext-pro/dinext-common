@@ -3,7 +3,8 @@ from unittest.mock import Mock, patch
 
 import frappe
 
-from dinext_common.portal import desk_search
+from dinext_common.portal import desk_search, native_search
+from dinext_common.portal.language import SearchQuery
 
 
 def hit(doctype, name):
@@ -52,14 +53,14 @@ class TestDeskGlobalSearch(TestCase):
 		self.assertEqual([row.name for row in rows], ["b"])
 
 	def test_provider_uses_same_response_separately_from_raw_documents(self):
-		config = frappe._dict(sources=[frappe._dict(document_type="Note")])
+		config = frappe._dict(language="ru", sources=[frappe._dict(document_type="Note")])
 		with (
 			patch.object(frappe, "form_dict", {"cmd": desk_search.METHOD}),
 			patch.object(frappe, "response", {}) as response,
 			patch.object(desk_search.search_settings, "settings", return_value=config),
 			patch.object(desk_search.search, "can_search", return_value=True),
 			patch.object(desk_search.search, "search", return_value=[hit("Document", "revision")]),
-			patch.object(desk_search.global_search, "search", return_value=[]),
+			patch.object(native_search, "matches", return_value=[]),
 		):
 			self.assertEqual(desk_search.search_global("договоров"), [])
 			self.assertEqual(response["dinext_search_links"][0].name, "revision")
@@ -77,3 +78,108 @@ class TestDeskGlobalSearch(TestCase):
 		with patch.object(frappe, "form_dict", {"cmd": "dinext_common.portal.desk_search.search_global"}):
 			with self.assertRaises(frappe.PermissionError):
 				desk_search.search_global("договор")
+
+	def test_standard_types_follow_current_global_settings_and_access(self):
+		user = Mock()
+		user.get_can_read.return_value = ["Task", "Note", "Address"]
+		with (
+			patch.object(frappe, "get_user", return_value=user),
+			patch.object(native_search, "get_doctypes_for_global_search", return_value=["Note", "Item", "Task"]) as settings,
+		):
+			self.assertEqual(native_search.allowed_types(), ["Note", "Task"])
+			self.assertEqual(native_search.allowed_types("Address"), [])
+			self.assertEqual(native_search.allowed_types("Item"), [])
+			settings.return_value = ["Task"]
+			self.assertEqual(native_search.allowed_types(), ["Task"])
+			user.get_can_read.return_value = []
+			self.assertEqual(native_search.allowed_types("Task"), [])
+
+	def test_dynamic_types_remain_ordinary_results_alongside_revisions(self):
+		config = frappe._dict(language="ru", sources=[])
+		ordinary = hit("Task", "T-1")
+		ordinary["score"] = 40
+		with (
+			patch.object(frappe, "form_dict", {"cmd": desk_search.METHOD}),
+			patch.object(frappe, "response", {}) as response,
+			patch.object(desk_search.search_settings, "settings", return_value=config),
+			patch.object(desk_search.search, "can_search", return_value=True),
+			patch.object(desk_search.search, "search", return_value=[hit("Document", "revision")]),
+			patch.object(native_search, "matches", return_value=[ordinary]) as lookup,
+		):
+			self.assertEqual([r.name for r in desk_search.search_global("договоров")], ["T-1"])
+			self.assertEqual(response["dinext_search_links"][0].name, "revision")
+			self.assertEqual(lookup.call_args.args[3], {("Document", "revision")})
+
+	def test_ordinary_suggestions_follow_outer_filter_without_leaking_sidecar(self):
+		config = frappe._dict(language="ru", sources=[])
+		def outer(*args, **kwargs):
+			rows = desk_search.search_global(*args, **kwargs)
+			return [row for row in rows if row.name != "managed"]
+		with (
+			patch.object(frappe, "form_dict", {"cmd": "frappe.desk.search.awesomebar_search"}),
+			patch.object(frappe, "response", {}) as response,
+			patch.object(frappe, "override_whitelisted_method", return_value="site.outer"),
+			patch.object(frappe, "get_attr", return_value=outer),
+			patch.object(desk_search.search_settings, "settings", return_value=config),
+			patch.object(desk_search.search, "can_search", return_value=True),
+			patch.object(desk_search.search, "search", return_value=[hit("Document", "revision")]),
+			patch.object(native_search, "matches", return_value=[hit("Document", "managed"), hit("Note", "N")]),
+		):
+			self.assertEqual({r.name for r in desk_search.suggestions("договоров")}, {"N", "revision"})
+			self.assertNotIn("dinext_search_links", response)
+			self.assertIsNone(desk_search._suggestion_links.get())
+
+	def test_stale_index_does_not_match_unreadable_fields_or_unindexed_title(self):
+		doc = Mock(doctype="Note", docstatus=0, meta=Mock())
+		doc.meta.get_global_search_fields.return_value = [
+			frappe._dict(fieldname="secret", fieldtype="Data"),
+			frappe._dict(fieldname="safe", fieldtype="Data"),
+			frappe._dict(fieldname="passcode", fieldtype="Password"),
+		]
+		doc.meta.get_title_field.return_value = "title"
+		doc.meta.has_field.return_value = False
+		doc.meta.get_table_fields.return_value = []
+		values = dict(title="Протокол договора", secret="договор", passcode="договор", safe="соглашение")
+		doc.get.side_effect = values.get
+		doc.apply_fieldlevel_read_permissions.side_effect = lambda: values.pop("secret", None)
+		doc.has_permission.return_value = True
+		with patch.object(frappe, "get_doc", return_value=doc):
+			self.assertIsNone(native_search._project("Note", "N", [SearchQuery("договорами")], None))
+			doc.apply_fieldlevel_read_permissions.assert_called_once()
+			doc.has_permission.return_value = False
+			self.assertIsNone(native_search._project("Note", "N", [SearchQuery("соглашениями")], None))
+
+	def test_matches_searchable_child_rows_but_not_removed_rows(self):
+		child = Mock(docstatus=0)
+		child.parent = "N"
+		child.meta.get_global_search_fields.return_value = [frappe._dict(fieldname="value", fieldtype="Data")]
+		child.get.return_value = "протокол"
+		parent = Mock()
+		parent.name = "N"
+		parent.meta.get_global_search_fields.return_value = []
+		parent.meta.get_table_fields.return_value = [frappe._dict(fieldname="items")]
+		parent.get.return_value = [child]
+		self.assertEqual(list(native_search._visible_text(parent)), ["протокол"])
+		child.docstatus = 2
+		self.assertEqual(list(native_search._visible_text(parent)), [])
+		parent.get.return_value = None
+		self.assertEqual(list(native_search._visible_text(parent)), [])
+
+	def test_next_batch_does_not_reorder_visible_results(self):
+		data = [hit("Task", str(i)) for i in range(native_search.BATCH_SIZE + 1)]
+		data[-1]["score"] = 40
+		with patch.object(native_search, "matches", side_effect=lambda *args: data[:args[-1]]):
+			first, _ = desk_search._russian_page([], "", {}, [], 0, native_search.BATCH_SIZE)
+			more, _ = desk_search._russian_page([], "", {}, [], len(first), 10)
+		self.assertEqual(len(first), native_search.BATCH_SIZE)
+		self.assertEqual([r.name for r in more], [data[-1]["name"]])
+
+	def test_variants_quoted_literals_identifiers_and_prefixes(self):
+		self.assertIn("человек", native_search.inflections("людьми"))
+		self.assertIn("договор", native_search.inflections("договорами"))
+		self.assertEqual(native_search.russian_queries("project", "ru"), [])
+		self.assertEqual(native_search.russian_queries("договора", "literal"), [])
+		self.assertTrue(native_search._score(SearchQuery("договорными услугами"), "договорная услуга"))
+		self.assertFalse(native_search._score(SearchQuery('"договор"'), "договорами"))
+		self.assertFalse(native_search._score(SearchQuery("УК-14"), "УК-140"))
+		self.assertTrue(native_search._score(SearchQuery("специа"), "специалист"))

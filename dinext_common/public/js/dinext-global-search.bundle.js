@@ -5,7 +5,10 @@
 	const escape = value => frappe.utils.escape_html(String(value ?? ""));
 
 	function description(row, query) {
-		if (row.dinext_path) return escape(row.dinext_excerpt || row.name);
+		if (row.dinext_path) {
+			const identifier = row.name === row.dinext_title ? "" : row.name;
+			return escape(row.dinext_excerpt || identifier);
+		}
 		const needle = query.toLowerCase();
 		return (row.content || "").split(" ||| ")
 			.filter(part => part.toLowerCase().includes(needle))
