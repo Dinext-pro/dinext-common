@@ -34,10 +34,40 @@
 		return [...sets.values()];
 	}
 
+	function deskPath(value) {
+		if (typeof value !== "string" || !value.startsWith("/app/")) return;
+		const url = new URL(value, location.origin);
+		if (url.origin === location.origin && url.pathname.startsWith("/app/")) {
+			return url.pathname + url.search;
+		}
+	}
+
+	function prepareSuggestion(event) {
+		// Desk v15's set_route treats a query string as part of the last
+		// path component. Supply the native item's click action only for
+		// in-app results with parameters, leaving the default Enter action alone.
+		const value = event.text?.value;
+		const path = deskPath(value);
+		if (!path?.includes("?")) return;
+		const item = event.currentTarget.awesomplete?.get_item(value);
+		if (item?.route?.[0] !== value || item.onclick || item.route_options) return;
+		const original = event.originalEvent;
+		item.onclick = () => {
+			if (original?.ctrlKey || original?.metaKey || original?.shiftKey) {
+				window.open(path, "_blank", "noopener");
+			} else {
+				frappe.router.push_state(path);
+			}
+		};
+	}
+
 	function install() {
 		const dialog = frappe.searchdialog?.search;
 		if (!frappe.boot?.dinext_global_search || !dialog || dialog.dinext_search_enabled) return;
 		dialog.dinext_search_enabled = true;
+		document.getElementById("navbar-search")?.addEventListener(
+			"awesomplete-select", prepareSuggestion, true
+		);
 		frappe.search.utils.get_global_results = async (text, start, limit, doctype = "") => {
 			const response = await frappe.call({
 				method: "frappe.utils.global_search.search",
@@ -54,10 +84,8 @@
 		const render = dialog.render_result;
 		dialog.render_result = function (type, result) {
 			const element = render.call(this, type, result);
-			if (!result.dinext_path?.startsWith("/app/")) return element;
-			const url = new URL(result.dinext_path, location.origin);
-			if (url.origin !== location.origin || !url.pathname.startsWith("/app/")) return element;
-			const path = url.pathname + url.search;
+			const path = deskPath(result.dinext_path);
+			if (!path) return element;
 			element.find("a").attr("href", path).on("click", event => {
 				if (event.ctrlKey || event.metaKey || event.shiftKey) return;
 				// Preserve the document and exact revision in the URL, even

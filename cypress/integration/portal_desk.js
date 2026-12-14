@@ -1,9 +1,14 @@
 function dismissKanbanNotice() {
 	cy.window().then((win) => {
-		const dialog = win.frappe.msg_dialog;
-		if (dialog?.$wrapper?.is(":visible") && dialog.msg_area?.text().includes("Kanban Board")) {
-			dialog.hide();
-		}
+		// The unrelated Kanban permission notice can finish animating after the last AJAX request.
+		const closeNotice = () => {
+			const dialog = win.frappe.msg_dialog;
+			if (dialog?.$wrapper?.is(":visible") && dialog.msg_area?.text().includes("Kanban Board")) {
+				dialog.hide();
+			}
+		};
+		win.$(win.document).off("shown.bs.modal.portalDesk").on("shown.bs.modal.portalDesk", closeNotice);
+		closeNotice();
 	});
 }
 
@@ -12,12 +17,16 @@ describe("Portal search and live Desk announcements", () => {
 	before(() => cy.task("portalDeskSeed").then((value) => { fixture = value; }));
 	after(() => cy.task("portalDeskCleanup"));
 
-	function enterSearch() {
+	function openDesk() {
 		cy.login(fixture.reader, fixture.password);
 		cy.visit("/app/note/" + encodeURIComponent(fixture.article));
 		cy.window().its("cur_frm.doc.name").should("eq", fixture.article);
 		cy.window().then(win => win.frappe.after_ajax());
 		dismissKanbanNotice();
+	}
+
+	function enterSearch() {
+		openDesk();
 		cy.get("#navbar-search").should("be.visible").type("Соловьёвой");
 		cy.contains(".awesomplete li", fixture.staff).should("be.visible");
 		cy.contains(".awesomplete li", fixture.private).should("not.exist");
@@ -52,6 +61,23 @@ describe("Portal search and live Desk announcements", () => {
 		cy.wait("@globalSearch");
 		cy.contains(".search-dialog:visible .result-section-link", fixture.staff).should("be.visible");
 		cy.get(".search-dialog:visible").should("not.contain", fixture.private);
+	});
+
+	it("preserves parameters when a provider returns a direct suggestion link", () => {
+		openDesk();
+		const path = "/app/note/" + fixture.article + "?revision=2";
+		// An optional provider such as DMS is not installed on Common-only CI.
+		// Model its URL contract on the real authorized Note suggestion.
+		cy.intercept("POST", "**/api/method/frappe.desk.search.awesomebar_search", request => {
+			request.continue(response => {
+				const match = response.body.message.find(item => item.label === fixture.staff);
+				if (match) Object.assign(match, { value: path, route: [path] });
+			});
+		});
+		cy.get("#navbar-search").type("Соловьёвой");
+		cy.contains(".awesomplete li", fixture.staff).click();
+		cy.location("pathname").should("eq", "/app/note/" + fixture.article);
+		cy.location("search").should("eq", "?revision=2");
 	});
 
 	it("updates and withdraws a published announcement in an open mobile tab", () => {
