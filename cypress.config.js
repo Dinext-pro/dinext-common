@@ -40,6 +40,7 @@ module.exports = {
 			on("task", {
 				portalDeskSeed: () => runFixture("seed", "portal_desk_ui"),
 				portalDeskCleanup: () => runFixture("cleanup", "portal_desk_ui"),
+				portalDeskOrdinaryNotes: () => runFixture("ordinary_notes", "portal_desk_ui"),
 				portalDeskSetPublic: (args) => run("dinext_common.tests.portal_desk_ui.set_public",
 					["--args", JSON.stringify(args)]),
 				infosecAuditSeed: () => runFixture("seed", "infosec_audit_ui"),

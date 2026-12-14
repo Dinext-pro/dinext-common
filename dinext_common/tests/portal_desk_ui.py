@@ -78,6 +78,31 @@ def seed():
 	return {"reader": fixture["users"][0], "other": fixture["users"][1], "password": password, "news": news, "staff": STAFF, "private": PRIVATE, "article": fixture["notes"][0]}
 
 
+def ordinary_notes():
+	"""Exercise Frappe's own index with no matching Dinext source."""
+	from frappe.desk.doctype.global_search_settings.global_search_settings import get_doctypes_for_global_search
+	from frappe.utils import global_search
+
+	fixture = frappe.cache.get_value(FIXTURE)
+	if not fixture or not (frappe.conf.developer_mode or frappe.conf.allow_tests):
+		raise frappe.PermissionError
+	if "Note" not in get_doctypes_for_global_search():
+		raise AssertionError("The standard Note search type is required for this scenario")
+	frappe.set_user("Administrator")
+	_assign(frappe.get_doc(search_settings.SETTINGS), {"sources": []})
+	# Synchronize just the two fixture rows without draining another site's jobs.
+	for name in fixture["notes"][:2]:
+		doc = frappe.get_doc("Note", name)
+		fields = doc.meta.get_global_search_fields()
+		content = " ||| ".join(
+			global_search.get_formatted_value(doc.get(df.fieldname), df)
+			for df in fields if doc.get(df.fieldname)
+		)
+		global_search.sync_value(dict(doctype="Note", name=name, content=content, published=0, title="", route=""))
+	frappe.db.commit()
+	return fixture["notes"][1]
+
+
 def set_public(public, expire=False):
 	frappe.set_user("Administrator")
 	fixture = frappe.cache.get_value(FIXTURE)
