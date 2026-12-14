@@ -1174,3 +1174,23 @@ You no longer meet the requirements for this Workflow vote.,Ваши текущ�
 "The assigned user's current role, condition and source must still qualify when they vote.","Перед голосом система повторно проверяет роль согласующего, условие перехода и источник согласующих.",
 Strict keeps the configured minimum. An empty setting on an existing transition uses available approvers.,Строгий режим сохраняет заданный минимум. При пустом значении в существующем переходе учитывается число доступных согласующих.,
 Website theme compilation failed.,Не удалось скомпилировать тему сайта.,
+Dismiss announcement,Закрыть объявление
+Portal Search Settings,Настройки морфологии глобального поиска
+Desk Announcement Settings,Настройки срочных объявлений
+Enable Live Announcements,Обновлять срочные объявления
+Enable Portal Search,Учитывать словоформы в глобальном поиске
+Language Profile,Языковой профиль
+Indexed Fields,Индексируемые поля
+Enabled Search Providers,Подключённые источники поиска
+Related Terms,Связанные понятия
+Portal search index queued,Переиндексация глобального поиска поставлена в очередь
+Headline Field,Поле заголовка
+Urgency Field,Поле срочности
+Urgency Value,Значение срочности
+Publication Field,Поле публикации
+Publication Value,Значение публикации
+Publish From Field,Поле начала публикации
+Publish Until Field,Поле окончания публикации
+Required Reader Role,Обязательная роль читателя
+Audience Role Field,Поле роли аудитории
+Company Field,Поле компании

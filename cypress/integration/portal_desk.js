@@ -1,0 +1,120 @@
+function dismissKanbanNotice() {
+	cy.window().then((win) => {
+		// The unrelated Kanban permission notice can finish animating after the last AJAX request.
+		const closeNotice = () => {
+			const dialog = win.frappe.msg_dialog;
+			if (dialog?.$wrapper?.is(":visible") && dialog.msg_area?.text().includes("Kanban Board")) {
+				dialog.hide();
+			}
+		};
+		win.$(win.document).off("shown.bs.modal.portalDesk").on("shown.bs.modal.portalDesk", closeNotice);
+		closeNotice();
+	});
+}
+
+describe("Portal search and live Desk announcements", () => {
+	let fixture;
+	before(() => cy.task("portalDeskSeed").then((value) => { fixture = value; }));
+	after(() => cy.task("portalDeskCleanup"));
+
+	function openDesk() {
+		cy.login(fixture.reader, fixture.password);
+		cy.visit("/app/note/" + encodeURIComponent(fixture.article));
+		cy.window().its("cur_frm.doc.name").should("eq", fixture.article);
+		cy.window().then(win => win.frappe.after_ajax());
+		dismissKanbanNotice();
+	}
+
+	function enterSearch() {
+		openDesk();
+		cy.get("#navbar-search").should("be.visible").type("Соловьёвой");
+		cy.contains(".awesomplete li", fixture.staff).should("be.visible");
+		cy.contains(".awesomplete li", fixture.private).should("not.exist");
+		cy.contains(".awesomplete li", /Search the portal|Portal Search|Поиск по порталу/i).should("not.exist");
+		cy.intercept("POST", "**/api/method/frappe.utils.global_search.search").as("globalSearch");
+		cy.get("#navbar-search").type("{enter}");
+		cy.wait("@globalSearch").then(({ response }) => {
+			expect(response.statusCode).to.equal(200);
+			expect(response.body.message.map(row => row.name)).to.include(fixture.article);
+			expect(JSON.stringify(response.body)).not.to.include(fixture.private);
+		});
+		cy.get(".search-dialog:visible .search-input").should("have.value", "Соловьёвой");
+	}
+
+	it("opens the standard Global Search dialog on Enter and links to the original", () => {
+		enterSearch();
+		cy.contains(".search-dialog:visible .result-section-link", fixture.staff)
+			.should("have.attr", "href", "/app/note/" + fixture.article);
+		cy.get(".search-dialog:visible").should("not.contain", fixture.private);
+		cy.location("pathname").should("not.include", "/query-report/");
+		cy.contains(".search-dialog:visible .result-section-link", fixture.staff).click();
+		cy.get(".search-dialog:visible").should("not.exist");
+	});
+
+	it("runs a new inflected query inside the same dialog without offering a separate report", () => {
+		enterSearch();
+		cy.window().then(win => {
+			const reports = win.frappe.search.utils.get_reports("Portal Search");
+			expect(reports.some(item => item.route?.includes("Portal Search"))).to.equal(false);
+		});
+		cy.get(".search-dialog:visible .search-input").clear().type("договорами");
+		cy.wait("@globalSearch");
+		cy.contains(".search-dialog:visible .result-section-link", fixture.staff).should("be.visible");
+		cy.get(".search-dialog:visible").should("not.contain", fixture.private);
+	});
+
+	it("preserves parameters when a provider returns a direct suggestion link", () => {
+		openDesk();
+		const path = "/app/note/" + fixture.article + "?revision=2";
+		// An optional provider such as DMS is not installed on Common-only CI.
+		// Model its URL contract on the real authorized Note suggestion.
+		cy.intercept("POST", "**/api/method/frappe.desk.search.awesomebar_search", request => {
+			request.continue(response => {
+				const match = response.body.message.find(item => item.label === fixture.staff);
+				if (match) Object.assign(match, { value: path, route: [path] });
+			});
+		});
+		cy.get("#navbar-search").type("Соловьёвой");
+		cy.contains(".awesomplete li", fixture.staff).click();
+		cy.location("pathname").should("eq", "/app/note/" + fixture.article);
+		cy.location("search").should("eq", "?revision=2");
+	});
+
+	it("updates and withdraws a published announcement in an open mobile tab", () => {
+		cy.task("portalDeskSetPublic", [0, 0]);
+		cy.viewport(390, 844);
+		cy.login(fixture.reader, fixture.password);
+		cy.visit("/app/note/" + encodeURIComponent(fixture.article));
+		cy.get("[data-dinext-live-announcement]").should("exist").and("not.be.visible");
+		cy.window().its("frappe.realtime.socket.connected").should("eq", true);
+		cy.window().then((win) => { win.portalOpenTab = true; });
+		cy.task("portalDeskSetPublic", [1, 0]);
+		cy.contains("[data-dinext-live-announcement] a", fixture.news, {timeout: 5000});
+		dismissKanbanNotice();
+		cy.get("[data-dinext-live-announcement] a").should("be.visible");
+		cy.get("[data-dinext-live-announcement] button").click();
+		cy.get("[data-dinext-live-announcement]").should("not.be.visible");
+		cy.task("portalDeskSetPublic", [1, 0]);
+		cy.contains("[data-dinext-live-announcement] a", fixture.news, {timeout: 5000});
+		dismissKanbanNotice();
+		cy.get("[data-dinext-live-announcement] a").should("be.visible");
+		cy.task("portalDeskSetPublic", [1, 1]);
+		cy.get("[data-dinext-live-announcement]", {timeout: 5000}).should("not.be.visible");
+		cy.task("portalDeskSetPublic", [1, 0]);
+		cy.contains("[data-dinext-live-announcement] a", fixture.news, {timeout: 5000});
+		dismissKanbanNotice();
+		cy.get("[data-dinext-live-announcement] a").should("be.visible");
+		cy.task("portalDeskSetPublic", [0, 0]);
+		cy.get("[data-dinext-live-announcement]", {timeout: 5000}).should("not.be.visible");
+		cy.window().its("portalOpenTab").should("eq", true);
+	});
+
+	it("keeps the announcement out of responses for users outside the audience", () => {
+		cy.task("portalDeskSetPublic", [1, 0]);
+		cy.login(fixture.other, fixture.password);
+		cy.visit("/app/note/" + encodeURIComponent(fixture.article));
+		cy.get("[data-dinext-live-announcement]").should("exist").and("not.be.visible");
+		cy.request("/api/method/dinext_common.portal.announcements.current")
+			.then(({ body }) => expect(body.message).not.to.exist);
+	});
+});
