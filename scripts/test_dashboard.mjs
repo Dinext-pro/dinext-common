@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { pack, delta, stage, template } from "../dinext_common/public/js/dashboard/layout.mjs";
+
+test("editing after reset retains only changes made since reset", () => {
+	const reset = stage({ accent: "blue" }, null);
+	assert.equal(reset, null);
+	assert.deepEqual(stage(stage(reset, { title: "Updated" }), { x: 2 }), {
+		reset: true,
+		title: "Updated",
+		x: 2,
+	});
+});
+
+test("personal positions take precedence over shared positions and new content", () => {
+	const result = pack([
+		{ id: "new", w: 4, h: 2 },
+		{ id: "shared", x: 0, y: 0, w: 4, h: 2 },
+		{ id: "mine", x: 0, y: 0, w: 4, h: 2, positioned: true },
+	]);
+	assert.deepEqual(
+		[...result.values()].map(({ id, x }) => [id, x]),
+		[
+			["mine", 0],
+			["shared", 4],
+			["new", 8],
+		]
+	);
+});
+
+test("sections support five columns without mutating desktop settings", () => {
+	const rows = Array.from({ length: 9 }, (_, id) => ({ id, kind: "navigation" }));
+	const original = structuredClone(rows);
+	assert.deepEqual(
+		[...pack(rows, 5).values()].map((p) => p.x),
+		[0, 1, 2, 3, 4, 0, 1, 2, 3]
+	);
+	assert.equal(pack(rows, 1).get(1).y, 6);
+	assert.deepEqual(rows, original);
+});
+
+test("saving a template excludes position, derived values and records", () => {
+	assert.deepEqual(
+		template({ id: "r", kind: "liked", parent: "a", x: 2, w: 8, title: "Mine", data: { items: ["secret"] } }),
+		{ kind: "liked", title: "Mine" }
+	);
+});
+
+test("keep only explicit changes, including deliberate clears", () => {
+	assert.deepEqual(delta({ title: "old", accent: "red" }, { title: "old", accent: "", icon: "", y: 0 }), {
+		accent: "",
+		y: 0,
+	});
+});

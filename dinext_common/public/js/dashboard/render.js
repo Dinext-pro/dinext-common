@@ -1,0 +1,310 @@
+import { GridStack } from "gridstack";
+import { pack, delta } from "./layout.mjs";
+import { make_icon, navigation, sectionAnchors, clear_tour_anchors } from "./navigation";
+
+const nav = ["navigation", "create", "recent", "frequent", "assigned", "liked", "attention"];
+const history = ["recent", "frequent"];
+const lists = ["assigned", "liked", "attention"];
+
+export function element(tag, className, text) {
+	const node = document.createElement(tag);
+	node.className = className;
+	if (text) node.textContent = text;
+	return node;
+}
+
+export function button(label, callback, icon) {
+	const node = element("button", "btn btn-default btn-xs");
+	node.type = "button";
+	node.title = __(label);
+	node.setAttribute("aria-label", __(label));
+	if (icon) node.innerHTML = frappe.utils.icon(icon, "sm");
+	else node.textContent = __(label);
+	node.onclick = callback;
+	return node;
+}
+
+function decorate(node, row) {
+	node.dataset.widgetId = row.id;
+	node.dataset.kind = row.kind;
+	node.classList.add("dx-widget");
+	if (row.accent) node.style.setProperty("--dx-accent", `var(--${row.accent}-500)`);
+	if (row.background) node.style.setProperty("--dx-bg", `var(--${row.background}-100)`);
+	for (const key of ["density", "align", "border", "accent", "background"]) {
+		if (row[key]) node.dataset[key] = row[key];
+	}
+	return node;
+}
+
+export class View {
+	constructor(editor, host, result, editing) {
+		Object.assign(this, { editor, host, result, editing });
+		this.disposers = [];
+		this.grids = new Map();
+		this.rows = result.widgets;
+		this.root = element("div", "dinext-workspace-hub");
+		this.root.dataset.settingsName = editor.name;
+		host.append(this.root);
+		const top = this.rows.filter((row) => !row.parent);
+		if (top.length) this.renderGroup(this.root, top);
+		else this.root.append(element("p", "text-muted", __("No available directions.")));
+		sectionAnchors(this.root);
+	}
+
+	destroy() {
+		clear_tour_anchors(this.root);
+		this.disposers.reverse().forEach((dispose) => dispose());
+		this.root.remove();
+	}
+
+	// In automatic mode sections use the original fluid card and list layout.
+	renderGroup(host, rows, section) {
+		if (!rows.length) return;
+		const automatic =
+			!this.editing &&
+			rows.every(
+				(r) =>
+					r.x == null &&
+					r.y == null &&
+					!r.h &&
+					(section
+						? nav.includes(r.kind) && !r.w
+						: r.kind === "section" || history.includes(r.kind)) &&
+					(!r.w || r.w === 12)
+			);
+		if (!automatic) {
+			this.grid(host, rows, section);
+			return;
+		}
+		if (!section) {
+			const pages = element("div", "dinext-workspace-hub__personal dinext-workspace-hub__pages");
+			const group = element("div", "dinext-workspace-hub__page-rows");
+			pages.append(group);
+			for (const row of rows) {
+				if (history.includes(row.kind)) this.draw(group, row);
+				else this.draw(host, row);
+			}
+			if (group.childElementCount) host.prepend(pages);
+			return;
+		}
+		const cards = element("div", "dinext-workspace-hub__cards");
+		const personal = element("div", "dinext-workspace-hub__personal");
+		const actions = element("div", "dinext-workspace-hub__create-buttons");
+		const groups = element("div", "dinext-workspace-hub__lists");
+		for (const row of rows) {
+			const target = row.kind === "navigation" ? cards : row.kind === "create" ? actions : groups;
+			this.draw(target, row);
+		}
+		if (cards.childElementCount) {
+			cards.style.setProperty(
+				"--dinext-hub-card-columns",
+				Math.min(section.columns || 4, cards.childElementCount)
+			);
+			host.append(cards);
+		}
+		if (actions.childElementCount) personal.append(actions);
+		if (groups.childElementCount) personal.append(groups);
+		if (personal.childElementCount) host.append(personal);
+	}
+
+	grid(host, rows, section) {
+		const container = element("div", "grid-stack dx-grid");
+		host.append(container);
+		const columns = section?.columns || 12;
+		const grid = GridStack.init(
+			{
+				column: columns,
+				cellHeight: 32,
+				margin: 6,
+				float: true,
+				animate: false,
+				staticGrid: !this.editing,
+				handle: ".dx-move",
+				alwaysShowResizeHandle: this.editing,
+				columnOpts: { columnMax: columns, layout: "list", breakpoints: [{ w: 600, c: 1 }] },
+			},
+			container
+		);
+		this.disposers.push(() => grid.destroy(false));
+		const positions = pack(
+			rows.map((row) => {
+				if (row.h || row.kind !== "section") return row;
+				const children = this.rows.filter((r) => r.parent === row.id);
+				const inner = pack(children, row.columns || 12);
+				const height = Math.max(0, ...[...inner.values()].map((item) => item.y + item.h));
+				return { ...row, h: height + (this.editing ? 5 : 2) };
+			}),
+			columns
+		);
+		grid.batchUpdate();
+		for (const row of rows) {
+			const outer = element("div", "grid-stack-item");
+			const content = element("div", "grid-stack-item-content");
+			const body = element("div", "dx-body");
+			outer.append(content);
+			content.append(body);
+			container.append(outer);
+			if (this.editing) body.append(this.controls(row));
+			grid.makeWidget(outer, { ...positions.get(row.id) });
+			this.draw(body, row);
+		}
+		grid.batchUpdate(false);
+		if (this.editing) {
+			this.grids.set(grid, { columns, positions });
+			// GridStack dispatches nested drag and resize events on the root grid.
+			if (!grid.parentGridNode) {
+				grid.on("dragstop resizestop", (_event, el) => this.record(el.gridstackNode.grid));
+			}
+		}
+	}
+
+	record(grid) {
+		const { columns, positions } = this.grids.get(grid);
+		if (grid.getColumn() !== columns) return;
+		for (const { id, x, y, w, h } of grid.engine.nodes) {
+			const current = { x, y, w, h };
+			const before = positions.get(id);
+			if (!before) continue;
+			const diff = delta(before, current);
+			if (Object.keys(diff).length) {
+				this.editor.stage(id, { ...diff, x, y });
+				positions.set(id, current);
+			}
+		}
+	}
+
+	controls(row) {
+		const controls = element("div", "dx-controls");
+		const move = button("Move", () => this.editor.edit(row), "es-line-drag");
+		move.classList.add("dx-move");
+		move.onkeydown = (event) => {
+			if (!event.key.startsWith("Arrow")) return;
+			event.preventDefault();
+			const node = move.closest(".grid-stack-item").gridstackNode;
+			const grid = node.grid;
+			if (grid.getColumn() !== this.grids.get(grid).columns) return;
+			const dx = Number(event.key === "ArrowRight") - Number(event.key === "ArrowLeft");
+			const dy = Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
+			const { x, y, w, h } = node;
+			grid.update(node.el, event.shiftKey ? { w: w + dx, h: h + dy } : { x: x + dx, y: y + dy });
+			this.record(grid);
+		};
+		controls.append(
+			move,
+			element("span", "ellipsis mr-auto", row.title),
+			button("Edit", () => this.editor.edit(row), "es-line-edit"),
+			button("Duplicate", () => this.editor.duplicate(row), "es-line-duplicate"),
+			button("Save to Catalog", () => this.editor.savePreset(row), "es-line-star")
+		);
+		if (row.can_reset)
+			controls.append(button("Reset Widget", () => this.editor.resetWidget(row), "es-line-reload"));
+		controls.append(button("Remove", () => this.editor.remove(row), "es-line-delete"));
+		return controls;
+	}
+
+	draw(host, row) {
+		const { kind, data, title } = row;
+		if (nav.includes(kind)) {
+			const node = navigation(row);
+			if (node) {
+				if (lists.includes(kind) || kind === "create") node.dataset.list = "";
+				if (kind !== "navigation") {
+					const label = node.querySelector(".dinext-workspace-hub__list-title") || node;
+					if (row.icon) {
+						if (kind === "create")
+							node.querySelector(".dinext-workspace-hub__create-btn-icon")?.remove();
+						label.prepend(make_icon(row.icon));
+					}
+					if (row.description) {
+						if (kind === "create") node.title = row.description;
+						else label.after(element("small", "text-muted", row.description));
+					}
+				}
+				host.append(decorate(node, row));
+			} else if (this.editing || !row.ref) {
+				host.append(decorate(element("div", "text-muted", __("No Data")), row));
+			}
+			return;
+		}
+		if (kind === "section") {
+			const section = decorate(element("section", "dinext-workspace-hub__section"), row);
+			section.dataset.dinextSection = data.section || title;
+			const header = element("h3", "", title);
+			if (row.icon) header.prepend(make_icon(row.icon));
+			section.append(header);
+			if (row.description) section.append(element("p", "text-muted", row.description));
+			host.append(section);
+			this.renderGroup(
+				section,
+				this.rows.filter((r) => r.parent === row.id),
+				row
+			);
+			if (this.editing) section.append(button("Add Widget", () => this.editor.catalog(row.id)));
+			return;
+		}
+		const body = decorate(element("div", "dx-content"), row);
+		host.append(body);
+		this.mount(body, row).catch((error) => {
+			frappe.log_error?.(error.message);
+			body.replaceChildren(element("p", "text-muted", __("Unable to load widget.")));
+		});
+	}
+
+	async mount(body, row) {
+		const { kind, data, title, icon, description } = row;
+		if (kind === "spacer") return;
+		if (icon) body.append(make_icon(icon));
+		if (kind === "header" || kind === "paragraph") {
+			const text = element(kind === "header" ? "h4" : "p", "");
+			if (row.ref && !row.text && title === strip_html(data.text))
+				text.innerHTML = data.text; // sanitized by the native adapter
+			else text.textContent = row.text || title;
+			body.append(text);
+		} else if (this.result.types[kind]?.asset || dinext_common.dashboard.renderers.has(kind)) {
+			const spec = this.result.types[kind];
+			if (spec.asset) await frappe.require(spec.asset);
+			if (!body.isConnected) return;
+			const renderer = dinext_common.dashboard.renderers.get(kind);
+			const instance = await renderer.mount(body, row);
+			if (!body.isConnected) return instance?.destroy?.();
+			instance?.refresh?.(data);
+			const observer = new ResizeObserver(() => instance?.resize?.(body.getBoundingClientRect()));
+			observer.observe(body);
+			this.disposers.push(() => {
+				observer.disconnect();
+				instance?.destroy?.();
+			});
+		} else {
+			const options = {
+				...data,
+				name: row.id,
+				label: frappe.utils.escape_html(title),
+				container: $(body),
+				widget_type: kind === "card" ? "links" : kind,
+				options: { for_workspace: true },
+			};
+			if (kind === "chart") {
+				this.settings ||= frappe.dashboard_utils.get_dashboard_settings();
+				const settings = await this.settings;
+				if (!body.isConnected) return;
+				options.chart_settings = JSON.parse(settings?.chart_config || "{}")[data.chart_name] || {};
+			}
+			if (kind === "onboarding") options.steps = data.items;
+			if (kind === "card")
+				options.links = data.links.map((link) => ({
+					...link,
+					label: frappe.utils.escape_html(link.label),
+				}));
+			const instance = frappe.widget.make_widget(options);
+			// The stock links widget builds routes only for DocType, Page and Report.
+			if (kind === "card") {
+				data.links.forEach((link, index) => {
+					if (link.link_type === "URL" && link.url)
+						instance.link_list[index].attr("href", link.url);
+				});
+			}
+			this.disposers.push(() => instance?.dashboard_chart?.destroy?.());
+		}
+		if (description) body.append(element("p", "text-muted small", description));
+	}
+}

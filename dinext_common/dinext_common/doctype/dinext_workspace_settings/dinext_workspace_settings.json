@@ -24,7 +24,7 @@
  "fields": [
   {
    "bold": 1,
-   "description": "Unique key passed to the hub Custom HTML Block.",
+   "description": "Workspace or provider catalog name, for example Dinext.",
    "fieldname": "settings_name",
    "fieldtype": "Data",
    "in_list_view": 1,
@@ -60,7 +60,7 @@
    "label": "Access"
   },
   {
-   "description": "If set, only these roles can load this hub via the API.",
+   "description": "Limit the catalog to these roles, for example Workspace Manager.",
    "fieldname": "roles",
    "fieldtype": "Table",
    "label": "Roles",

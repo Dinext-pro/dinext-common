@@ -48,8 +48,7 @@ Domain applications (`dinext_*`) consume its API and assets and register their o
 In practice, the application does the following:
 
 - applies shared site configuration through fixtures: `Website Settings`,
-  `Navbar Settings`, `Web Page`, `Data Cleanup Rules`, `Server Script`,
-  `Custom HTML Block`;
+  `Navbar Settings`, `Web Page`, `Data Cleanup Rules`, `Server Script`.
 - includes shared Desk assets from `hooks.py`;
 - curates the workspace menu: `Dinext` and `Settings` roots, hubs with cards,
   page lists and personal DocType lists;
@@ -79,8 +78,7 @@ are not copied here: see [AGENTS.md](AGENTS.md).
   `website_context` in `dinext_common/hooks.py`.
 - Site configuration through fixtures: `Website Settings`, `Navbar Settings`,
   `Data Cleanup Rules`, homepage content, enabled `Server Script`,
-  `Client Script`, `Custom Field` records in the `Dinext Common` module, `Custom HTML Block`
-  (`Dinext Hub`, `Dinext Settings Hub`), `Holiday List` «Праздники и выходные РФ» (Russian Public Holidays and Weekends).
+  `Client Script`, `Custom Field` records in the `Dinext Common` module, `Holiday List` «Праздники и выходные РФ» (Russian Public Holidays and Weekends).
 - Desk workspace curation:
   - public root workspaces `Dinext` and `Settings`;
   - hiding public workspaces that do not belong to `dinext_*` modules;
@@ -88,11 +86,8 @@ are not copied here: see [AGENTS.md](AGENTS.md).
     (including Workspace Manager) and is not a landing page: `/app/home` → `/app/dinext`;
   - nesting `Users`, `Tools`, `Integrations`, `Build`, `Website` under `Settings`;
   - assigning `Dinext` as `default_workspace` for new users.
-- **Dinext Hub** on the `Dinext` workspace: navigation cards, **Frequent
-  Pages** / **Recent Pages** lists above sections, and compact personal lists of
-  DocType (quick create, assigned, liked, attention).
-- **Settings Hub** on the `Settings` workspace (`System Manager` /
-  `Workspace Manager` roles): child workspaces and Configuration cards.
+- [**Dinext Dashboard**](docs/dashboard.md) provides personal and shared pages, a widget
+  catalog, navigation cards, page history, quick actions and personal lists.
 - [**Information Security**](#information-security) workspace for audit journals,
   deletion snapshots, account and permission administration, and audit policy.
 - Registration of cards, section limits and DocType contributions from domain applications
@@ -235,25 +230,20 @@ unsaved document, Frappe continues to hide it until Save.
 
 The standard Frappe overlay remains at mobile widths.
 
-### Dinext Hub and Settings Hub
+### Dinext Dashboard
 
-The `Dinext` workspace displays **Dinext Hub**, while the
-`Settings` workspace displays **Dinext Settings Hub**. Both blocks are thin adapters: HTML sets
-`data-settings-name`, the script loads
-`/assets/dinext_common/js/workspace_hub.js` and calls
-`dinext_common.workspace_hub.mount(root_element)`. Styles are injected into the shadow
-root from `/assets/dinext_common/css/workspace_hub.css`. The blocks are attached during
-`configure_workspace_menu()` on install and migrate.
+Open the Dashboard menu on Dinext, Settings or Information Security and choose **Customize for Me**.
+On other Workspaces the owner of a private page or a Workspace Manager for a public page can
+choose **Enable Dashboard**. Desk retains the original blocks and roles. Use **Edit Shared Dashboard**
+for defaults and **New Dashboard** to create a personal page or copy the current one.
+[See the provider example and user guide](docs/dashboard.md).
 
-Administrators configure hub content through named **Dinext Workspace Settings** DocType
-records (write access: `System Manager` /
-`Workspace Manager`; hub reading is available to Desk User if the record has no
-restricting `roles`):
+**Dinext Workspace Settings** provides the navigation catalog and additional card restrictions.
 
 | Field / table | Purpose |
 | --- | --- |
 | `settings_name` | Unique record key (`Dinext`, `Settings`, or another application's key). The document name matches the key. |
-| `show_frequent_pages` / `show_recent_pages` | **Page Lists** section checkboxes (enabled by default). On the **`Settings`** record, both flags are forcibly disabled during configuration. |
+| `show_frequent_pages` / `show_recent_pages` | **Page Lists** section checkboxes (enabled by default). On the **`Settings`** record, both flags are off by default. |
 | `roles` | When specified, the hub API returns the catalog only to users holding one of these roles. For `Settings`, defaults are `System Manager`, `Workspace Manager`. |
 | `items` (`Dinext Workspace Settings Item`) | Navigation cards: section, type (`Workspace` / `DocType` / `Report` / `Page` / `URL`), target, label, description, icon, enabled, optional `required_role`. |
 | `sections` (`Dinext Workspace Settings Section`) | Personal list limit (`list_limit`, default **5**) and maximum card columns (`card_columns`, default **4**; the seeded `Settings` record has **3** / **3** for Workspaces and `card_columns` **5** for Configuration). When there are fewer cards than the limit, the row fills the width. Registration does not overwrite previously saved rows. |
@@ -261,21 +251,18 @@ restricting `roles`):
 
 Standard records created by `dinext_common`:
 
-- **`Dinext`** — the Dinext Hub catalog. Domain applications register
+- **`Dinext`** — the main navigation catalog. Domain applications register
   cards here through `register_hub_*` (the default name).
-- **`Settings`** — the Settings Hub catalog: Workspaces (`Users`, `Tools`,
+- **`Settings`** — the administration catalog with the Workspaces (`Users`, `Tools`,
   `Integrations`, `Build`, `Website`) and Configuration sections (five Frappe core
   Singles: System Settings, Session Default Settings, Document Naming
   Settings, Log Settings, Global Search Settings). Frequent Pages and Recent
-  Pages are disabled on this record.
+  Pages are disabled by default.
+- **`Information Security`** — the navigation catalog for security administrators.
+  Its widgets also check the permissions required for each action.
 
-Another application can:
-
-- add rows to `Dinext` or `Settings` without a new Custom HTML Block —
-  the corresponding hub will pick them up;
-- create its own named record; displaying it on a Workspace
-  requires a thin Custom HTML Block with `data-settings-name="<name>"` and a widget in
-  `Workspace.content`.
+Applications can contribute to these records or specify their own catalog in `pages` via
+`dinext_dashboard_providers`.
 
 **Shared API** (`dinext_common.workspace_hub.get_workspace_hub(settings_name)`):
 
@@ -295,7 +282,7 @@ Page lists are **rendered by the client**, not the API:
 
 | List | Source | Behavior |
 | --- | --- | --- |
-| Frequent Pages | `frappe.boot.frequently_visited_links` | Up to `page_list_limit` useful routes. |
+| Frequent Pages | `frequently_visited_links()` | Up to `page_list_limit` useful routes. |
 | Recent Pages | Session `frappe.route_history` | Newest first, no duplicates, excluding the current workspace page. |
 
 The client renders Frequent Pages and Recent Pages as **two rows of pills**
@@ -308,7 +295,7 @@ or `name` according to its Naming Rule, without a DocType prefix; full context r
 tooltip. Lists include `Form` / `List` / `Tree` / `Workspaces` /
 `query-report` routes. `setup-wizard`, `social`, `recorder` and
 `new-*` forms are skipped. Empty groups are hidden. Returning to Workspaces without a full
-reload refreshes the hub through `frappe.router.on("change")`. Lists do not
+reload refreshes the dashboard from the current session. Lists do not
 persist across a full Desk reload beyond the data available in boot and the session.
 
 A **Report** card opens as
@@ -800,7 +787,6 @@ Fixtures exported by the application:
 - `Client Script` records filtered by the `Dinext Common` module
 - `Server Script` records filtered by the `Dinext Common` module and `disabled = 0`
 - `Custom Field` records filtered by the `Dinext Common` module
-- `Custom HTML Block` records named `Dinext Hub`, `Dinext Settings Hub`
 - `Holiday List` named `Праздники и выходные РФ`
 
 Fixture behavior:
@@ -811,8 +797,6 @@ Fixture behavior:
 - `Navbar Settings` sets the logo and menu items: `Documentation`, `About`,
   `Мои замещения` (My Delegations);
 - `Web Page` publishes the dynamic homepage at the `homepage` route;
-- `Custom HTML Block` provides thin adapters for the Dinext / Settings hubs
-  (`data-settings-name` + `frappe.require` of the shared renderer);
 - `Data Cleanup Rules` is supplied with default retention rules: 90 days
   for version, communication, event, file and workflow, and 45 days for
   specialized comment rules.
@@ -904,7 +888,7 @@ Python tests for workspaces, the news feed, boot, chart of accounts, Fixture Ana
 - Hub settings DocType:
   `dinext_common/dinext_common/doctype/dinext_workspace_settings/`
 - News DocType: `dinext_common/dinext_common/doctype/dinext_news_feed/`
-- Hub Custom HTML Blocks: `dinext_common/fixtures/custom_html_block.json`
+- [Dinext Dashboard](docs/dashboard.md)
 - Fixture Analysis Desk page:
   `dinext_common/dinext_common/page/fixture_analysis/`
 - Backend Fixture Analysis: `dinext_common/dinext_common/fixture_analysis/`
@@ -993,17 +977,19 @@ dinext_common/
     ├── boot.py                       # Desk bootinfo
     ├── changelog_feed.py             # News Feed publisher/consumer
     ├── workflow_approval/            # Engine, API, notifications, retention
-    ├── workspace_hub.py              # Whitelisted hub API
-    ├── workspace_hub_lists.py        # Personal DocType lists
+    ├── dinext_dashboard/             # Layouts, catalog, providers and migrations
+    ├── workspace_hub.py              # Compatibility API for existing consumers
+    ├── workspace_hub_lists.py        # Compatibility imports for personal lists
     ├── workspace_hub_models.py       # TypedDict hub payload
     ├── fixture_analysis_api.py       # Whitelisted API Fixture Analysis
-    ├── modules.txt                   # Desk module name
+    ├── modules.txt                   # Desk module names
     ├── patches.txt                   # Migration patch list
     ├── patches/                      # Workspace settings and Workflow approval
     ├── fixtures/                     # Exported Frappe metadata
     ├── translations/ru.csv           # Russian translations
-    ├── public/css/                   # Shared styles, hubs, sidebar and AG Grid
-    ├── public/js/                    # Desk JS, hubs, tables, FCM and charts
+    ├── public/css/                   # Shared styles, sidebar and AG Grid
+    ├── public/js/                    # Desk JS, dashboards, tables, FCM and charts
+    ├── public/scss/                  # Dashboard styles
     ├── public/images/                # Dinext branding
     ├── setup/                        # Workspace menu, hub catalog, CoA
     ├── tests/                        # Python tests
@@ -1022,12 +1008,11 @@ Main components:
   hooks, install/migrate, news feed, Project JS, branding paths.
 - `dinext_common/install.py` — post-install: news feed + configure workspace
   menu.
-- `dinext_common/setup/workspace.py` — workspace menu curation and connection of
-  hub blocks.
+- `dinext_common/setup/workspace.py` — Workspace menu, dashboard flags and navigation defaults.
 - `dinext_common/setup/hub_catalog.py` — registration of cards/sections/DocType contributions.
 - `dinext_common/setup/company.py` and `chart_of_accounts.py` — Dinext CoA template.
-- `dinext_common/public/js/workspace_hub.js` — shared hub renderer, including
-  page lists.
+- `dinext_common/dinext_dashboard/` — API, Workspace, catalog.
+- `dinext_common/public/js/dashboard/` — GridStack, Desk.
 - `dinext_common/public/js/table/` — DinextTable core.
 - `dinext_common/public/js/form_conflict_merge/` — form conflict merging.
 - `openspec/config.yaml` — Store pointer; does not duplicate specs/changes.
@@ -1051,7 +1036,7 @@ flowchart LR
   fixtures --> website["Website Settings"]
   fixtures --> navbar["Navbar Settings"]
   fixtures --> homepage["Web Page"]
-  fixtures --> hubBlocks["Custom HTML Blocks"]
+  migrate --> dashboard["Dinext Dashboard"]
   fixtures --> cleanupRules["Data Cleanup Rules"]
   fixtures --> serverScripts["Server Scripts"]
   installApp --> afterInstall["after_install"]
@@ -1064,18 +1049,20 @@ flowchart LR
   build --> assets["Desk and website assets ready"]
 ```
 
-### Dinext Hub
+### Dinext Dashboard
 
 ```mermaid
 flowchart LR
   install["after_install / after_migrate"] --> configure["configure_workspace_menu"]
   configure --> settings["Dinext Workspace Settings"]
   domainApps["domain apps hub_catalog"] --> settings
-  settings --> hubApi["get_workspace_hub"]
+  settings --> hubApi["dinext_dashboard.api.get_dashboard"]
+  workspace["Workspace"] --> hubApi
+  presets["Layouts and presets"] --> hubApi
   hubApi --> cards["permission-filtered cards"]
   hubApi --> lists["personal DocType lists"]
   hubApi --> flags["page-list flags"]
-  cards --> deskHub["Hub renderer"]
+  cards --> deskHub["Dinext Dashboard"]
   lists --> deskHub
   flags --> deskHub
   boot["frequently_visited_links"] --> deskHub

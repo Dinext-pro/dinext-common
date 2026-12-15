@@ -1,0 +1,275 @@
+"""Compose a Workspace in the current request. Never cache a viewer's resolved data."""
+
+import json
+
+import frappe
+from frappe import _
+from frappe.desk.doctype.workspace.workspace import is_workspace_manager
+
+from dinext_common.permission_checks import quiet_permission_checks
+
+from . import layouts
+from .permissions import allowed_page, can_manage, require, visible_pages, with_roles
+from .providers.access import HubAccess
+from .providers.widgets import resolve_data
+from .providers.workspace import sources, stable
+from .registry import BUILTINS, NATIVE, registry
+
+
+def configuration(row):
+	"""Allow copies and presets to contain settings only, never resolved server data."""
+	return {
+		key: value
+		for key, value in row.items()
+		if key in layouts.TEXT | layouts.NUMBERS.keys() | layouts.CHOICES.keys()
+	}
+
+
+def overlay(base, updates):
+	result = dict(base)
+	for key, value in updates.items():
+		original = base.get(key, {})
+		if value.get("preset") and original.get("preset") != value["preset"]:
+			# Linking an existing instance preserves its position, not its old defaults.
+			original = {k: v for k, v in original.items() if k in layouts.PLACING or k == "roles"}
+		result[key] = {**original, **value}
+	return result
+
+
+def preset_rows():
+	for name in frappe.get_all(
+		layouts.PRESET, filters={"scope_user": ["in", [layouts.PUBLIC, frappe.session.user]]}, pluck="name"
+	):
+		doc = frappe.get_doc(layouts.PRESET, name)
+		roles = [r.role for r in doc.roles]
+		if not with_roles(roles):
+			continue
+		public = doc.scope_user == layouts.PUBLIC
+		yield (
+			name,
+			{
+				"title": doc.title,
+				"definition": json.loads(doc.definition),
+				"public": public,
+				"revision": str(doc.modified),
+				"roles": roles,
+				"editable": not public or is_workspace_manager(),
+			},
+		)
+
+
+class Dashboard:
+	def __init__(self, workspace, *, shared=False, recent=None, allow_native=False):
+		self.pages = visible_pages()
+		self.page = allowed_page(workspace, self.pages)
+		self.registry = registry()
+		self.access = HubAccess()
+		self.recent = recent or []
+		self.manage = can_manage(self.page)
+		require(not shared or self.manage)
+		self.scope = layouts.PUBLIC if shared or not self.page.public else frappe.session.user
+		self.managed = workspace in self.registry.pages
+		base = layouts.get_layout(workspace, layouts.PUBLIC)
+		require(allow_native or self.managed or (base and base.enabled))
+		self.cache = {}
+		self.presets = {
+			key: {"public": True, **p}
+			for key, p in self.registry.presets.items()
+			if with_roles(p.get("roles"))
+		}
+		self.presets.update(preset_rows())
+		self.defaults = {key: {"id": key, "source": workspace, "ref": key} for key in self.source(workspace)}
+		self.defaults.update({w["id"]: w for w in self.registry.pages.get(workspace, {}).get("widgets", [])})
+		self.defaults = self.registry.apply(workspace, self.defaults.values())
+		current = base
+		if self.scope != layouts.PUBLIC:
+			self.defaults = overlay(self.defaults, layouts.changes(base))
+			current = layouts.get_layout(workspace, self.scope)
+		self.layer = layouts.changes(current)
+		self.revision = stable(
+			str(frappe.db.get_value("Workspace", workspace, "modified")),
+			str(base.modified) if base else "",
+			str(current.modified) if current else "",
+			self.scope,
+		)
+
+	def source(self, name):
+		if name not in self.cache:
+			page = allowed_page(name, self.pages)
+			catalog = self.registry.pages.get(name, {}).get("catalog")
+			if (
+				not catalog
+				and page.get("dinext_dashboard")
+				and frappe.db.exists("Dinext Workspace Settings", name)
+			):
+				catalog = name
+			self.cache[name] = sources(page, catalog, self.recent)
+		return self.cache[name]
+
+	def resolve(self, row):
+		"""Expand references first, applying the sparse local settings last."""
+		if row.get("removed"):
+			return
+		if row.get("preset"):
+			preset = self.presets.get(row["preset"])
+			if not preset or (self.scope == layouts.PUBLIC and self.page.public and not preset.get("public")):
+				return
+			row = {**preset["definition"], **row}
+		if row.get("ref") or row.get("source"):
+			ref = self.source(row.get("source")).get(row.get("ref"))
+			if not ref or (row.get("kind") and row["kind"] != ref["kind"]):
+				return
+			row = {**ref, **row}
+		kind = row.get("kind")
+		if not kind or not with_roles(row.get("roles")):
+			return
+		data = row.get("data")
+		if data is None or row.get("target") or row.get("links") or row.get("text"):
+			data = resolve_data(self, row)
+		elif kind in ("frequent", "recent") and row.get("limit") != 5:
+			data = resolve_data(self, row)
+		elif row.get("_section") and row["limit"] > row["_limit"]:
+			from .providers.workspace import expanded_list
+
+			data = expanded_list(row)
+		if data is None:
+			return
+		if kind == "card" and row.get("links"):
+			# Do not expose the text of filtered links in the settings dialog.
+			row["links"] = "\n".join(
+				"|".join((item["link_type"], item.get("url") or item["link_to"], item["label"]))
+				for item in data["links"]
+			)
+		if "items" in data and row.get("limit"):
+			data = {**data, "items": data["items"][: row["limit"]]}
+		return {
+			**configuration(row),
+			"app": row.get("app"),
+			"data": data,
+			"title": row.get("title") or row.get("target") or _(BUILTINS.get(kind, kind)),
+		}
+
+	def safe(self, row):
+		with quiet_permission_checks():
+			try:
+				return self.resolve(row)
+			except (frappe.PermissionError, frappe.DoesNotExistError, frappe.ValidationError, ValueError):
+				return None
+
+	def widgets(self, layer):
+		rows = {}
+		for key, config in overlay(self.defaults, layer).items():
+			row = self.safe(config)
+			if row:
+				if "links" in config:
+					config = {**config, "links": row["links"]}
+				rows[key] = {
+					**row,
+					"id": key,
+					"changed": key in layer,
+					"settings": configuration(config),
+					"can_reset": key in self.defaults and key in layer,
+					"positioned": bool({"x", "y"} & layer.get(key, {}).keys()),
+				}
+		return {
+			key: row
+			for key, row in rows.items()
+			if not row.get("parent")
+			or (row["kind"] != "section" and rows.get(row["parent"], {}).get("kind") == "section")
+		}
+
+	def apply(self, patch, reset=False):
+		require(isinstance(patch, dict) and len(patch) <= 500)
+		layer = layouts.merge({} if reset else self.layer, patch)
+		require(len(layer) <= 1000)
+		after = self.widgets(layer)
+		if patch:
+			before = self.widgets(self.layer)
+			for key, values in patch.items():
+				if key in self.defaults or key in self.layer:
+					require(key in before or self.layer.get(key, {}).get("removed"))
+				else:
+					require(key.startswith("user-"))
+				if values is not None and not values.get("removed"):
+					require(key in after)
+					require(not values.get("kind") or after[key]["kind"] == values["kind"])
+		return layer, after
+
+	def describe(self, patch, reset=False):
+		layer, widgets = self.apply(patch, reset)
+		return {
+			"widgets": list(widgets.values()),
+			"revision": self.revision,
+			"manage": self.manage,
+			"managed": self.managed,
+			"changed": bool(layer),
+			"public": self.page.public,
+			"types": self.types(),
+			"publish": is_workspace_manager(),
+		}
+
+	def types(self):
+		types = {
+			kind: {"label": _(label), "category": "Workspace" if kind in NATIVE else "Dinext"}
+			for kind, label in BUILTINS.items()
+		}
+		for kind, spec in self.registry.types.items():
+			if with_roles(spec.get("roles")):
+				types[kind] = {
+					k: spec[k] for k in ("label", "asset", "fields", "app", "category") if k in spec
+				}
+		return types
+
+	def catalog(self, source=None):
+		entries = []
+		if source:
+			allowed_page(source, self.pages)
+			names = [source]
+		else:
+			names = [
+				name
+				for name, page in self.registry.pages.items()
+				if page.get("catalog") and name in self.pages
+			]
+			if self.page.name not in names:
+				names.append(self.page.name)
+		for name in names:
+			try:
+				with quiet_permission_checks():
+					items = self.source(name)
+			except frappe.PermissionError:
+				continue
+			for row in items.values():
+				if row["kind"] == "section":
+					continue
+				entries.append(
+					{
+						"title": row["title"],
+						"description": row.get("description"),
+						"app": row.get("app") or ("frappe" if row["kind"] in NATIVE else "dinext_common"),
+						"category": _(name),
+						"kind": row["kind"],
+						"definition": {"ref": row["id"], "source": name},
+					}
+				)
+		if source:
+			return entries
+		for key, preset in self.presets.items():
+			if self.scope == layouts.PUBLIC and self.page.public and not preset.get("public"):
+				continue
+			row = self.safe(preset["definition"])
+			if row:
+				entries.append(
+					{
+						"title": preset["title"],
+						"description": row.get("description"),
+						"category": _("Shared") if preset.get("public") else _("Private"),
+						"kind": row["kind"],
+						"app": preset.get("app"),
+						"definition": {"preset": key},
+						"edit": {k: preset.get(k) for k in ("title", "roles", "revision", "public")}
+						if preset.get("editable")
+						else None,
+					}
+				)
+		return entries

@@ -54,6 +54,7 @@ SPECS = {
         "infosec_personal_data.js",
         "workspace_sidebar_desk.js",
         "workspace_hub_access.js",
+        "dinext_dashboard.js",
         "portal_desk.js",
     ),
     "dinext_timesheets": (
@@ -81,6 +82,7 @@ SERVER_TESTS = {
         "test_infosec_deletion": (),
         "test_infosec_workspace": (),
         "test_workspace_hub_access": (),
+        "dinext_common.dinext_dashboard.tests.test_dashboard": (),
         "test_portal_language": (),
         "test_portal_global_search": (),
         "test_infosec_privacy_core": (),

@@ -1,16 +1,6 @@
-frappe.provide("dinext_common.workspace_hub");
-
-const DINEXT_WORKSPACE_HUB_CSS = "/assets/dinext_common/css/workspace_hub.css";
-const DINEXT_WORKSPACE_HUB_ASSETS = "generic-kit-1";
 const MAX_RECENT_ROUTES = 50;
 const DOCS_HELP_ROUTE = "https://docs.dinext.ru";
 const PAGE_SKIP = new Set(["setup-wizard", "social", "recorder"]);
-const mounted_hubs = new Set();
-const hub_mounted_at = new WeakMap();
-const hub_load_tokens = new WeakMap();
-const hub_render_tokens = new WeakMap();
-let router_refresh_bound = false;
-
 const resolve_sprite = (icon_name) => {
 	if (icon_name.startsWith("es-")) {
 		return "/assets/frappe/icons/espresso/icons.svg";
@@ -162,8 +152,7 @@ const is_useful_page = (parts) => {
 	return parts.length === 1;
 };
 
-const allowed_workspaces = () =>
-	(window.frappe && frappe.boot && frappe.boot.allowed_workspaces) || [];
+const allowed_workspaces = () => (window.frappe && frappe.boot && frappe.boot.allowed_workspaces) || [];
 
 const workspace_slug = (value) => {
 	if (window.frappe && frappe.router && frappe.router.slug) {
@@ -449,39 +438,6 @@ const make_page_row = (heading, items) => {
 	return wrap;
 };
 
-const make_page_lists_from_groups = (groups) => {
-	const wrap = document.createElement("div");
-	wrap.className = "dinext-workspace-hub__personal dinext-workspace-hub__pages";
-	const rows = document.createElement("div");
-	rows.className = "dinext-workspace-hub__page-rows";
-	const recent_node = make_page_row("Recent Pages", groups.recent);
-	if (recent_node) {
-		rows.append(recent_node);
-	}
-	const frequent_node = make_page_row("Frequent Pages", groups.frequent);
-	if (frequent_node) {
-		rows.append(frequent_node);
-	}
-	if (!rows.childElementCount) {
-		return null;
-	}
-	wrap.append(rows);
-	return wrap;
-};
-
-const paint_page_lists = (payload) => {
-	const { recent = [], frequent = [] } = payload.page_routes || {};
-	const groups = {
-		recent: recent.map(make_page_item),
-		frequent: frequent.map(make_page_item),
-	};
-	const items = [...groups.recent, ...groups.frequent];
-	if (!items.length) {
-		return Promise.resolve(null);
-	}
-	return enrich_form_titles(items).then(() => make_page_lists_from_groups(groups));
-};
-
 const make_record_link = (item) => {
 	const link = document.createElement("a");
 	link.className = "dinext-workspace-hub__record";
@@ -556,48 +512,6 @@ const make_create_bar = (actions) => {
 		buttons.append(button);
 	});
 	return buttons;
-};
-
-const make_section_lists = (lists) => {
-	if (!lists) {
-		return null;
-	}
-
-	const wrap = document.createElement("div");
-	wrap.className = "dinext-workspace-hub__personal";
-
-	const create_bar = make_create_bar(lists.create_actions || []);
-	if (create_bar) {
-		wrap.append(create_bar);
-	}
-
-	const groups = document.createElement("div");
-	groups.className = "dinext-workspace-hub__lists";
-
-	const list_nodes = [];
-	if (lists.show_attention) {
-		list_nodes.push(make_list("Needs Attention", lists.attention || []));
-	}
-	if (lists.show_assigned) {
-		list_nodes.push(make_list("Assigned to Me", lists.assigned || []));
-	}
-	if (lists.show_liked) {
-		list_nodes.push(make_list("Liked", lists.liked || []));
-	}
-	list_nodes.forEach((node) => {
-		if (node) {
-			groups.append(node);
-		}
-	});
-
-	if (groups.childElementCount) {
-		wrap.append(groups);
-	}
-
-	if (!wrap.childElementCount) {
-		return null;
-	}
-	return wrap;
 };
 
 const tour_kit = () => window.dinext_common && dinext_common.ui_tour;
@@ -677,234 +591,55 @@ const sync_tour_anchors = (hub) => {
 	if (!kit || typeof kit.observe !== "function") {
 		return;
 	}
-	ensure_light_hub_styles(hub);
 	kit.observe(hub);
 };
 
-const sync_mounted_tour_anchors = (hub) => {
-	if (hub) {
-		sync_tour_anchors(hub);
-		return;
+export { collect_recent_routes, make_icon, clear_tour_anchors, sync_tour_anchors };
+
+export function navigation(row) {
+	const { kind, title, data, icon, description } = row;
+	if (kind === "navigation") {
+		const card = make_card({ label: title, description, icon, route: data.route });
+		const id = card_tour_id(data.route);
+		if (id) add_tour_id(card, `card:${id}`);
+		if (is_docs_help_route(data.route)) add_tour_id(card, "help");
+		return card;
 	}
-	for (const mounted of [...mounted_hubs]) {
-		if (!mounted.isConnected) {
-			clear_tour_anchors(mounted);
-			mounted_hubs.delete(mounted);
-			continue;
+	if (kind === "create") {
+		return make_create_bar([{ ...data, label: title }]).firstElementChild;
+	}
+	if (kind === "recent" || kind === "frequent") {
+		const items = data.items.map(make_page_item);
+		const node = make_page_row(title, items);
+		if (node)
+			enrich_form_titles(items).then(() => {
+				if (node.isConnected) node.replaceChildren(...make_page_row(title, items).childNodes);
+			});
+		return node;
+	}
+	return make_list(title, data.items);
+}
+
+export function sectionAnchors(root) {
+	let directions = false;
+	let personal = false;
+	for (const group of root.querySelectorAll("[data-dinext-section]")) {
+		const key = group.dataset.dinextSection;
+		add_tour_id(group, `section:${tour_scrub(key)}`);
+		if (
+			!directions &&
+			!is_help_section_label(key) &&
+			group.querySelector(".dinext-workspace-hub__card")
+		) {
+			add_tour_id(group, "directions");
+			directions = true;
 		}
-		sync_tour_anchors(mounted);
-	}
-};
-
-const schedule_tour_anchors = (hub) => {
-	requestAnimationFrame(() => sync_tour_anchors(hub));
-};
-
-const render = (hub, payload) => {
-	const token = (hub_render_tokens.get(hub) || 0) + 1;
-	hub_render_tokens.set(hub, token);
-	hub.replaceChildren();
-	let stamped_directions = false;
-	let stamped_lists = false;
-	for (const section of payload.sections || []) {
-		const section_key = section.section_key || "";
-		const group = document.createElement("section");
-		group.className = "dinext-workspace-hub__section";
-		group.setAttribute("data-dinext-section", section_key || section.label || "");
-		if (section_key) {
-			add_tour_id(group, `section:${tour_scrub(section_key)}`);
+		const lists = group.querySelector(".dinext-workspace-hub__personal, [data-list]");
+		if (lists) {
+			add_tour_id(lists, `lists:${tour_scrub(key)}`);
+			if (!personal) add_tour_id(lists, "personal-lists");
+			personal = true;
 		}
-		const heading = document.createElement("h3");
-		heading.textContent = __(section.label);
-		group.append(heading);
-
-		const cards = document.createElement("div");
-		cards.className = "dinext-workspace-hub__cards";
-		const items = section.items || [];
-		const columns = Math.max(1, parseInt(section.card_columns, 10) || 4);
-		cards.style.setProperty(
-			"--dinext-hub-card-columns",
-			String(Math.min(columns, Math.max(1, items.length)))
-		);
-		items.forEach((item) => {
-			const card = make_card(item);
-			const card_id = card_tour_id(item.route);
-			if (card_id) {
-				add_tour_id(card, `card:${card_id}`);
-			}
-			if (is_docs_help_route(item.route)) {
-				add_tour_id(card, "help");
-			}
-			cards.append(card);
-		});
-		if (cards.childElementCount) {
-			group.append(cards);
-			if (
-				!stamped_directions &&
-				!is_help_section_label(section_key) &&
-				!is_help_section_label(section.label)
-			) {
-				add_tour_id(group, "directions");
-				stamped_directions = true;
-			}
-		}
-
-		const personal = make_section_lists(section.lists);
-		if (personal) {
-			if (section_key) {
-				add_tour_id(personal, `lists:${tour_scrub(section_key)}`);
-			}
-			if (!stamped_lists) {
-				add_tour_id(personal, "personal-lists");
-				stamped_lists = true;
-			}
-			group.append(personal);
-		}
-
-		hub.append(group);
 	}
-	paint_page_lists(payload)
-		.then((pages) => {
-			if (hub_render_tokens.get(hub) !== token || !hub.isConnected) {
-				return;
-			}
-			if (pages) {
-				hub.prepend(pages);
-			}
-			if (!hub.childElementCount) {
-				const empty = document.createElement("p");
-				empty.textContent = __("No available directions.");
-				hub.append(empty);
-			}
-			schedule_tour_anchors(hub);
-		})
-		.finally(() => {
-			schedule_tour_anchors(hub);
-		});
-};
-
-const hub_stylesheet_href = () => {
-	const version =
-		(window.frappe && frappe.boot && frappe.boot.versions && frappe.boot.versions.dinext_common) ||
-		"dev";
-	return `${DINEXT_WORKSPACE_HUB_CSS}?v=${encodeURIComponent(`${version}-${DINEXT_WORKSPACE_HUB_ASSETS}`)}`;
-};
-
-const attach_hub_stylesheet = (root, onload) => {
-	if (!root) {
-		return null;
-	}
-	const existing = root.querySelector("link[data-dinext-workspace-hub]");
-	if (existing) {
-		if (onload) {
-			if (existing.sheet) {
-				onload();
-			} else {
-				existing.addEventListener("load", onload, { once: true });
-			}
-		}
-		return existing;
-	}
-	const link = document.createElement("link");
-	link.rel = "stylesheet";
-	link.setAttribute("data-dinext-workspace-hub", "1");
-	link.href = hub_stylesheet_href();
-	if (onload) {
-		link.addEventListener("load", onload, { once: true });
-	}
-	root.append(link);
-	return link;
-};
-
-const ensure_light_hub_styles = (hub) => {
-	attach_hub_stylesheet(document.head, () => schedule_tour_anchors(hub));
-};
-
-const ensure_styles = (root_element) => {
-	attach_hub_stylesheet(root_element);
-	attach_hub_stylesheet(document.head);
-};
-
-const is_workspace_route = () => {
-	const route =
-		(window.frappe && frappe.get_route && frappe.get_route()) ||
-		(window.frappe && frappe.router && frappe.router.current_route) ||
-		[];
-	return Array.isArray(route) && route[0] === "Workspaces";
-};
-
-const load_hub = (hub, settings_name) => {
-	const token = (hub_load_tokens.get(hub) || 0) + 1;
-	hub_load_tokens.set(hub, token);
-	const name = settings_name || hub.getAttribute("data-settings-name") || "Dinext";
-	hub_render_tokens.set(hub, (hub_render_tokens.get(hub) || 0) + 1);
-	hub.replaceChildren();
-	frappe
-		.call({
-			method: "dinext_common.workspace_hub.get_workspace_hub",
-			args: { settings_name: name, recent_routes: JSON.stringify(collect_recent_routes()) },
-		})
-		.then(({ message }) => {
-			const payload = message || { sections: [] };
-			if (hub_load_tokens.get(hub) !== token || !hub.isConnected) {
-				return;
-			}
-			render(hub, payload);
-		})
-		.catch(() => {
-			if (hub_load_tokens.get(hub) !== token || !hub.isConnected) {
-				return;
-			}
-			render(hub, { sections: [] });
-		});
-};
-
-const refresh_connected_hubs = () => {
-	for (const hub of [...mounted_hubs]) {
-		if (!hub.isConnected) {
-			clear_tour_anchors(hub);
-			mounted_hubs.delete(hub);
-			continue;
-		}
-		const mounted_ms = Date.now() - (hub_mounted_at.get(hub) || 0);
-		if (mounted_ms < 400) {
-			continue;
-		}
-		load_hub(hub, hub.getAttribute("data-settings-name") || "Dinext");
-	}
-};
-
-const ensure_router_refresh = () => {
-	if (router_refresh_bound) {
-		return;
-	}
-	if (!(window.frappe && frappe.router && frappe.router.on)) {
-		return;
-	}
-	router_refresh_bound = true;
-	frappe.router.on("change", () => {
-		if (!is_workspace_route()) {
-			return;
-		}
-		refresh_connected_hubs();
-	});
-};
-
-dinext_common.workspace_hub.sync_tour_anchors = sync_mounted_tour_anchors;
-
-dinext_common.workspace_hub.mount = function (root_element, settings_name) {
-	if (!root_element) {
-		return;
-	}
-	const hub = root_element.querySelector(".dinext-workspace-hub");
-	if (!hub) {
-		return;
-	}
-	ensure_styles(root_element);
-	const name = settings_name || hub.getAttribute("data-settings-name") || "Dinext";
-	hub.setAttribute("data-settings-name", name);
-	mounted_hubs.add(hub);
-	hub_mounted_at.set(hub, Date.now());
-	ensure_router_refresh();
-	load_hub(hub, name);
-};
+	sync_tour_anchors(root);
+}
