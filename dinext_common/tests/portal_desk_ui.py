@@ -3,6 +3,7 @@
 from secrets import token_urlsafe
 
 import frappe
+from frappe.contacts.doctype.contact.contact import get_contact_name
 from frappe.sessions import clear_sessions
 from frappe.utils import add_days, getdate
 
@@ -79,7 +80,14 @@ def seed():
 				"roles": [{"role": reader_role}],
 			}
 		)
-		user.insert(ignore_permissions=True)
+		# Frappe creates the contact synchronously in tests. A queued creation
+		# may otherwise run after cleanup and reference a deleted fixture user.
+		previous = frappe.flags.in_test
+		try:
+			frappe.flags.in_test = True
+			user.insert(ignore_permissions=True)
+		finally:
+			frappe.flags.in_test = previous
 	for title, public in ((STAFF, 1), (PRIVATE, 0), (news, 0)):
 		fixture["notes"].append(_note(title, public))
 	frappe.cache.set_value(FIXTURE, fixture, expires_in_sec=5400)
@@ -181,6 +189,9 @@ def cleanup():
 		frappe.delete_doc("Note", name, ignore_missing=True, ignore_permissions=True)
 	for email in fixture["users"]:
 		clear_sessions(email, force=True)
+		contact = get_contact_name(email)
+		if contact and frappe.db.get_value("Contact", contact, "user") == email:
+			frappe.delete_doc("Contact", contact, ignore_permissions=True)
 		frappe.delete_doc_if_exists("User", email, force=True)
 	if role := fixture.get("role"):
 		frappe.delete_doc_if_exists("Role", role, force=True)
