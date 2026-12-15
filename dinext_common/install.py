@@ -21,3 +21,6 @@ def after_install() -> None:
 	setup_dinext_news_feed()
 	configure_workspace_menu()
 	ensure_default_apps()
+	from dinext_common.portal.news_setup import ensure_defaults as ensure_news_defaults
+
+	ensure_news_defaults()

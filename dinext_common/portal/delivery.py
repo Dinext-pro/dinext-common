@@ -9,6 +9,7 @@ from frappe.email.doctype.notification.notification import get_context
 from frappe.utils import cstr, get_datetime, now_datetime
 
 from dinext_common.portal import announcements as rules
+from dinext_common.portal import news
 from dinext_common.portal.access import eligible_record, readable_fields
 from dinext_common.workflow_approval.email_access import recipient_user, visible_document
 
@@ -26,6 +27,8 @@ def _start(config, doc):
 
 def _eligible(config, doc, now):
 	if not doc or doc.docstatus == 2 or cstr(doc.get(config.urgency_field)) != config.urgency_value:
+		return False
+	if doc.doctype == news.ARTICLE and doc.docstatus != 1:
 		return False
 	if config.state_field and cstr(doc.get(config.state_field)) != config.state_value:
 		return False

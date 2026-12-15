@@ -8,6 +8,8 @@ from frappe import _
 from frappe.realtime import get_site_room
 from frappe.utils import get_datetime, now_datetime
 
+from dinext_common.portal import news
+
 from dinext_common.portal.access import (
 	DATE_FIELDS,
 	FILTER_FIELDS,
@@ -155,7 +157,7 @@ def current():
 		return None
 
 	now = now_datetime()
-	filters = {"docstatus": ["<", 2], config.urgency_field: config.urgency_value}
+	filters = {"docstatus": 1 if doctype == news.ARTICLE else ["<", 2], config.urgency_field: config.urgency_value}
 	if config.state_field:
 		filters[config.state_field] = config.state_value
 	if config.starts_field:
@@ -169,6 +171,8 @@ def current():
 		for name in rows:
 			doc = eligible_record(doctype, name, filters)
 			if not doc:
+				continue
+			if doctype == news.ARTICLE and not news.is_published(doc, now):
 				continue
 			if not audience_allowed(config, doc, user):
 				continue

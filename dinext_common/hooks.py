@@ -243,6 +243,7 @@ after_migrate = [
 	"dinext_common.infosec.privacy_export.install_request_fields",
 	"dinext_common.infosec.privacy_access.install_file_field",
 	"dinext_common.infosec.integration.provision",
+	"dinext_common.portal.news_setup.ensure_defaults",
 ]
 
 # Uninstallation
@@ -669,6 +670,33 @@ for _doctype in ("File", "Prepared Report"):
 	has_permission[_doctype] = [has_permission[_doctype], final_has_permission[_doctype]]
 
 # Optional Desk portal features.
+for _doctype, _document_handler, _list_handler in (
+	("Corporate News", "news.article_permission", "news.article_query"),
+	("Publication Rating", "news.rating_permission", "news.rating_query"),
+	("Comment", "news_discussion.comment_permission", "news_discussion.comment_query"),
+):
+	_permission_handler = f"dinext_common.portal.{_document_handler}"
+	_query_handler = f"dinext_common.portal.{_list_handler}"
+	has_permission[_doctype] = _permission_handler
+	final_has_permission[_doctype] = _permission_handler
+	permission_query_conditions[_doctype] = _query_handler
+	final_permission_query_conditions[_doctype] = _query_handler
+
+override_doctype_class["Comment"] = "dinext_common.portal.news_discussion.NewsDiscussionComment"
+override_whitelisted_methods.update({
+	"frappe.desk.form.load.getdoc": "dinext_common.portal.news_discussion.getdoc",
+	"frappe.desk.form.load.get_docinfo": "dinext_common.portal.news_discussion.get_docinfo",
+	"frappe_comment_xt.overrides.whitelist.comment.get_all_replies":
+		"dinext_common.portal.news_discussion.get_all_replies",
+})
+for _doctype, _event, _handler in (
+	("DocShare", "validate", "dinext_common.portal.news.prevent_feedback_sharing"),
+	("Notification Log", "before_insert", "dinext_common.portal.news_discussion.validate_mention_delivery"),
+):
+	_events = doc_events.setdefault(_doctype, {})
+	_handlers = _events.get(_event, [])
+	_events[_event] = [*([_handlers] if isinstance(_handlers, str) else _handlers), _handler]
+
 awesomebar_search = ["dinext_common.portal.search.awesomebar"]
 override_whitelisted_methods["frappe.utils.global_search.search"] = "dinext_common.portal.desk_search.search_global"
 app_include_js.append("dinext-global-search.bundle.js")

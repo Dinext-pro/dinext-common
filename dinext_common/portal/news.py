@@ -1,0 +1,205 @@
+"""Article and feedback policy shared by Desk, lists and delivery."""
+
+import frappe
+from frappe import _
+from frappe.permissions import get_allowed_docs_for_doctype, get_user_permissions
+from frappe.utils import get_datetime, now_datetime
+from pypika.terms import LiteralValue
+
+ARTICLE = "Corporate News"
+CATEGORY = "Corporate News Category"
+RATING = "Publication Rating"
+AUTHOR = "Corporate News Author"
+CATEGORY_OWNER = "Corporate News Category Owner"
+READER = "Corporate News Reader"
+
+
+def category_owner(category, *, active_only=False, for_update=False):
+	if not category:
+		return None
+	row = frappe.db.get_value(
+		CATEGORY, category, ("category_owner", "disabled"), as_dict=True, for_update=for_update
+	)
+	if not row or (active_only and row.disabled):
+		return None
+	return row.category_owner
+
+
+def is_eligible_owner(user):
+	return bool(
+		user
+		and frappe.db.exists("User", {"name": user, "enabled": 1, "user_type": "System User"})
+		and CATEGORY_OWNER in frappe.get_roles(user)
+	)
+
+
+def is_published(doc, now=None):
+	now = now or now_datetime()
+	return bool(
+		doc.docstatus == 1
+		and doc.published_on
+		and get_datetime(doc.published_on) <= now
+		and (not doc.publish_until or now < get_datetime(doc.publish_until))
+	)
+
+
+def _restricted(user):
+	return user in {"Guest", "System"} or not frappe.db.get_value("User", user, "enabled")
+
+
+def _is_category_owner(doc, user):
+	return CATEGORY_OWNER in frappe.get_roles(user) and category_owner(doc.topic) == user
+
+
+def _author(doc, user):
+	return doc.owner == user and AUTHOR in frappe.get_roles(user)
+
+
+def manages_article(doc, user):
+	return user == "Administrator" or _author(doc, user) or _is_category_owner(doc, user)
+
+
+def article_permission(doc, ptype=None, user=None, **kwargs):
+	user = user or frappe.session.user
+	if ptype == "share":
+		return False
+	if user == "Administrator":
+		return None
+	if _restricted(user):
+		return False
+	if ptype == "create":
+		return None
+	if ptype in {"submit", "cancel"}:
+		return None if _is_category_owner(doc, user) else False
+	if ptype in {"write", "delete"}:
+		if doc.is_new():
+			return None
+		if doc.docstatus == 0 and _author(doc, user):
+			return None
+		if ptype == "write" and _is_category_owner(doc, user):
+			return None
+		return False
+	if manages_article(doc, user) or is_published(doc):
+		return None
+	return False
+
+
+def _value(value):
+	return LiteralValue(frappe.db.escape(str(value), percent=False))
+
+
+def _publication_condition(table, now):
+	stamp = _value(now)
+	return (
+		(table.docstatus == 1)
+		& (table.published_on <= stamp)
+		& (table.publish_until.isnull() | (table.publish_until > stamp))
+	)
+
+
+def _category_names(user):
+	table = frappe.qb.DocType(CATEGORY)
+	return frappe.qb.from_(table).select(table.name).where(table.category_owner == _value(user))
+
+
+def _article_condition(table, user):
+	roles = frappe.get_roles(user)
+	condition = _publication_condition(table, now_datetime())
+	if AUTHOR in roles:
+		condition |= table.owner == _value(user)
+	if CATEGORY_OWNER in roles:
+		condition |= table.topic.isin(_category_names(user))
+	# Include the linked article's organization constraints in feedback lists too.
+	permissions = get_user_permissions(user)
+	for field, doctype in (("company", "Company"), ("topic", CATEGORY), ("name", ARTICLE)):
+		allowed = get_allowed_docs_for_doctype(permissions.get(doctype, []), ARTICLE)
+		if allowed:
+			condition &= table[field].isin([_value(name) for name in allowed])
+	return condition
+
+
+def article_query(user=None, doctype=None):
+	user = user or frappe.session.user
+	if user == "Administrator":
+		return ""
+	if _restricted(user):
+		return "1=0"
+	return _article_condition(frappe.qb.DocType(ARTICLE), user).get_sql(quote_char="`", with_namespace=True)
+
+
+def _article_for_feedback(publication):
+	try:
+		return frappe.get_doc(ARTICLE, publication) if publication else None
+	except frappe.DoesNotExistError:
+		return None
+
+
+def _can_read_article(article, user):
+	return bool(
+		article
+		and frappe.has_permission(
+			ARTICLE,
+			doc=article,
+			user=user,
+			ignore_share_permissions=True,
+		)
+	)
+
+
+def rating_permission(doc, ptype=None, user=None, **kwargs):
+	user = user or frappe.session.user
+	if ptype == "share":
+		return False
+	if user == "Administrator":
+		return None
+	if _restricted(user):
+		return False
+	if ptype == "create" and not doc.publication:
+		return None
+	article = _article_for_feedback(doc.publication)
+	if not _can_read_article(article, user):
+		return False
+	if ptype in {"write", "create", "delete"}:
+		return None if (doc.is_new() or doc.owner == user) and is_published(article) else False
+	if article.rating_visibility == "Public" or doc.owner == user or manages_article(article, user):
+		return None
+	return False
+
+
+def rating_query(user=None, doctype=None):
+	user = user or frappe.session.user
+	if user == "Administrator":
+		return ""
+	if _restricted(user) or not frappe.has_permission(ARTICLE, user=user, ignore_share_permissions=True):
+		return "1=0"
+	rating = frappe.qb.DocType(RATING)
+	article = frappe.qb.DocType(ARTICLE)
+	roles = frappe.get_roles(user)
+	access = (article.rating_visibility == "Public") | (rating.owner == _value(user))
+	if AUTHOR in roles:
+		access |= article.owner == _value(user)
+	if CATEGORY_OWNER in roles:
+		access |= article.topic.isin(_category_names(user))
+	condition = _article_condition(article, user) & access
+	allowed = frappe.qb.from_(article).select(article.name).where(condition)
+	return rating.publication.isin(allowed).get_sql(quote_char="`", with_namespace=True)
+
+
+def validate_rating(doc):
+	article = _article_for_feedback(doc.publication)
+	user = frappe.session.user
+	if not _can_read_article(article, user) or not is_published(article):
+		frappe.throw(_("You can rate an available published article only."), frappe.PermissionError)
+	if not doc.is_new():
+		before = doc.get_doc_before_save()
+		if before and (before.publication != doc.publication or before.owner != doc.owner):
+			frappe.throw(_("The publication and evaluator of a saved rating cannot be changed."))
+	else:
+		doc.owner = user
+		if frappe.db.exists(RATING, {"publication": doc.publication, "owner": user}):
+			frappe.throw(_("You already rated this article. Open your rating to change it."))
+
+
+def prevent_feedback_sharing(doc, method=None):
+	if doc.share_doctype in {ARTICLE, RATING}:
+		frappe.throw(_("Manage access to news and ratings through role permissions."))
