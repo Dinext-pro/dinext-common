@@ -1,5 +1,7 @@
 """Regression tests for lifecycle bypasses and stale/skipped evidence."""
+import json
 import unittest
+from pathlib import Path
 from development_policy import Rejected, validate_route, validate_checks, needs_acceptance, current_checks
 
 
@@ -17,6 +19,28 @@ FORK = {'own': False, 'branches': ['dinext/main/v3'], 'legacy_branches': ['main/
 
 
 class PolicyTests(unittest.TestCase):
+    def test_project_integration_requires_server_and_desktop_contract_checks(self):
+        registry = json.loads(Path(__file__).with_name('development-repositories.json').read_text())
+        integration = registry.get('dinext-ms-project')
+        self.assertIsNotNone(integration, 'Project integration needs a reviewed policy profile')
+        validate_route(pr('feat/dinext_ms_project', 'develop'), integration, False)
+        paths = ['dinext_msproject/exchange.py']
+        self.assertEqual(
+            validate_checks(paths, integration, [check('App unit tests')]),
+            ['Desktop contract tests must execute successfully (not skip)'],
+        )
+        self.assertEqual(
+            validate_checks(paths, integration, [check('App unit tests'), check('Desktop contract tests')]),
+            [],
+        )
+
+    def test_project_integration_is_available_to_the_bench_runner(self):
+        catalog = json.loads(Path(__file__).with_name('public-apps.json').read_text())
+        integration = catalog['dinext_msproject']
+        self.assertEqual(integration['repository'], 'https://github.com/Dinext-pro/dinext-ms-project.git')
+        self.assertEqual(integration['branch'], 'main')
+        self.assertEqual(integration['dependencies'], ['erpnext'])
+
     def test_feature_to_develop(self):
         validate_route(pr('feature/codex-controls', 'develop'), OWN, False)
 

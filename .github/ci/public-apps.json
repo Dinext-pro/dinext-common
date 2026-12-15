@@ -67,6 +67,13 @@
     ],
     "ci_sha": "3aceebb17d2ea327e1957af4dbdbd202682319e0"
   },
+  "dinext_msproject": {
+    "repository": "https://github.com/Dinext-pro/dinext-ms-project.git",
+    "branch": "main",
+    "dependencies": [
+      "erpnext"
+    ]
+  },
   "dinext_projects": {
     "repository": "https://github.com/Dinext-pro/dinext-projects.git",
     "branch": "main",
