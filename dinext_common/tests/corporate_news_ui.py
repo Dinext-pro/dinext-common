@@ -1,8 +1,11 @@
 """Isolated Corporate News fixtures for the Desk acceptance scenarios."""
 
+import json
 import os
 from contextlib import contextmanager
+from pathlib import Path
 from secrets import token_urlsafe
+from tempfile import NamedTemporaryFile
 
 import frappe
 from frappe.contacts.doctype.contact.contact import get_contact_name
@@ -47,7 +50,21 @@ def _guard():
 
 
 def _remember(fixture):
-	frappe.cache.set_value(FIXTURE_KEY, fixture, expires_in_sec=10_800)
+	path = _fixture_path()
+	with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+		json.dump(fixture, stream, ensure_ascii=False)
+	os.replace(stream.name, path)
+
+
+def _fixture_path():
+	return Path(frappe.get_site_path("private", "dinext-corporate-news-cypress.json"))
+
+
+def _read_fixture():
+	path = _fixture_path()
+	if path.is_file():
+		return json.loads(path.read_text(encoding="utf-8"))
+	return frappe.cache.get_value(FIXTURE_KEY, expires=True)
 
 
 @contextmanager
@@ -278,7 +295,7 @@ def _seed(fixture, company, password):
 
 def publish_urgent():
 	_guard()
-	fixture = frappe.cache.get_value(FIXTURE_KEY, expires=True)
+	fixture = _read_fixture()
 	if not fixture:
 		raise frappe.PermissionError
 	name = fixture["articles"]["urgent"]["name"]
@@ -301,7 +318,7 @@ def publish_urgent():
 
 def withdraw_urgent():
 	_guard()
-	fixture = frappe.cache.get_value(FIXTURE_KEY, expires=True)
+	fixture = _read_fixture()
 	if not fixture:
 		raise frappe.PermissionError
 	_withdraw(fixture, fixture["articles"]["urgent"]["name"])
@@ -311,7 +328,7 @@ def withdraw_urgent():
 
 def cleanup():
 	_guard()
-	fixture = frappe.cache.get_value(FIXTURE_KEY, expires=True)
+	fixture = _read_fixture()
 	if not fixture:
 		return True
 
@@ -361,5 +378,6 @@ def cleanup():
 		frappe.delete_doc_if_exists("User", email, force=True)
 	frappe.delete_doc_if_exists("Role", fixture["audience_role"], force=True)
 	frappe.db.commit()
+	_fixture_path().unlink(missing_ok=True)
 	frappe.cache.delete_value(FIXTURE_KEY)
 	return True

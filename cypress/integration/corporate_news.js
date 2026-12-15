@@ -71,7 +71,7 @@ describe("Corporate News in Desk", () => {
 		cy.get('.page-container:visible [data-fieldname="feedback"] textarea:visible').clear().type(text);
 		cy.contains(".page-head .primary-action:visible", "Save").click();
 		return cy.window().should((win) => {
-			expect(win.cur_frm.is_new()).to.eq(false);
+			expect(Boolean(win.cur_frm.is_new())).to.eq(false);
 			expect(win.cur_frm.doc.__unsaved).not.to.eq(1);
 		}).then((win) => win.cur_frm.doc.name);
 	}
