@@ -16,6 +16,10 @@ frappe.ui.form.on("Fuzzy Search Settings", {
 });
 
 frappe.ui.form.on("Search Language Profile", {
+	language_profiles_add(frm, cdt, cdn) {
+		// Desk can prefill Language from the user's defaults without a change event.
+		if (locals[cdt][cdn].language) return frm.script_manager.trigger("language", cdt, cdn);
+	},
 	async language(frm, cdt, cdn) {
 		const row = locals[cdt][cdn];
 		const language = row.language;
@@ -23,7 +27,7 @@ frappe.ui.form.on("Search Language Profile", {
 			method: "dinext_common.portal.search_settings.language_mode",
 			type: "GET", args: { language },
 		})).message : "";
-		if (row.language === language) {
+		if (locals[cdt]?.[cdn] === row && row.language === language) {
 			row.search_mode = mode;
 			frm.refresh_field("language_profiles");
 		}

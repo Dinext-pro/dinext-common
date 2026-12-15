@@ -42,6 +42,18 @@ describe("Portal search and live Desk announcements", () => {
 			expect(frm.fields_dict.providers.grid.df.cannot_delete_rows).to.eq(1);
 		});
 		cy.get('.frappe-control[data-fieldname="providers"] .grid-add-row:visible').should("not.exist");
+		cy.get('.frappe-control[data-fieldname="language_profiles"]:visible .grid-add-row:visible')
+			.click({ scrollBehavior: "center" });
+		cy.window().should(win => {
+			const row = win.cur_frm.doc.language_profiles[1];
+			if (row.language) expect(row.search_mode).to.be.a("string").and.not.be.empty;
+		});
+		cy.window().then(win => {
+			const row = win.cur_frm.doc.language_profiles[1];
+			return win.frappe.model.set_value(row.doctype, row.name, "language", "ja", "Link");
+		});
+		cy.window().its("cur_frm.doc.language_profiles.1.search_mode").should("eq", "Standard");
+		cy.window().then(win => win.cur_frm.reload_doc());
 	});
 
 	it("supplements a confirmed query once without sending edits or displaying duplicates", () => {
