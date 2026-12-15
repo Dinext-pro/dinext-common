@@ -116,6 +116,20 @@
       "App unit tests"
     ]
   },
+  "dinext-ms-project": {
+    "own": true,
+    "branches": [
+      "main",
+      "develop",
+      "release/*"
+    ],
+    "mode": "frappe-app",
+    "frontend_tests": false,
+    "executed_checks": [
+      "App unit tests",
+      "Desktop contract tests"
+    ]
+  },
   "dinext-projects": {
     "own": true,
     "branches": [
