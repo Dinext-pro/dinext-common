@@ -1194,3 +1194,50 @@ Publish Until Field,Поле окончания публикации
 Required Reader Role,Обязательная роль читателя
 Audience Role Field,Поле роли аудитории
 Company Field,Поле компании
+Fuzzy Search Settings,Настройки нечёткого поиска
+Enable Fuzzy Search,Включить нечёткий поиск
+"Extend Desk search with language profiles, related terms and enabled providers.","Использовать языковые профили, связанные выражения и включённые провайдеры в поиске Desk."
+Language Profiles,Языковые профили
+Search Language Profile,Языковой профиль поиска
+Choose languages from Language. The search mode is selected automatically.,Выберите языки из справочника. Режим поиска определяется автоматически.
+Search Mode,Режим поиска
+Dictionary,По словарю
+Stemming,По основе слова
+Standard,Обычный поиск
+Search Providers,Поисковые провайдеры
+Search Provider,Поисковый провайдер
+Fuzzy Search Provider,Провайдер нечёткого поиска
+Provider ID,Идентификатор провайдера
+Select which installed providers can contribute to Desk. Local application settings are independent.,Выберите провайдеры для глобального поиска Desk. Настройки поиска внутри приложений сохраняются.
+Add an alternative search phrase for a query. Only text search uses these alternatives.,Задайте дополнительную фразу для запроса. Она используется только в текстовом поиске.
+Index Status,Состояние индекса
+Rebuild Index,Перестроить индекс
+Index Details,Сведения об индексе
+Last Text Index Build,Последняя сборка текстового индекса
+Rebuild searchable text in the background without running OCR or generating embeddings.,Перестроить текстовые индексы в фоне без повторного распознавания и создания векторов.
+Refresh Status,Обновить состояние
+Text index rebuild queued,Перестроение текстового индекса добавлено в очередь
+Save your changes before refreshing.,Сохраните изменения перед обновлением.
+Save your changes before rebuilding.,Сохраните изменения перед перестроением индекса.
+By meaning,По смыслу
+Select each installed search provider only once.,Каждый установленный провайдер можно выбрать только один раз.
+Select each language only once.,Каждый язык можно выбрать только один раз.
+Indexing,Идёт индексация
+Not Configured,Не настроен
+Unavailable,Недоступен
+Disabled,Отключён
+Publication End Field,Поле окончания публикации
+Urgency End Field,Поле окончания срочности
+Optional end of access to the publication. Urgency can expire earlier.,Необязательное поле конца публикации. Срок срочности может закончиться раньше.
+Choose a Custom system alert. Delivery starts at publication and respects the reader audience.,Выберите системное оповещение с событием «Пользовательское». Доставка начинается при публикации с учётом прав читателей.
+Select a Custom system notification of type Alert for the configured document type.,Выберите системное уведомление типа «Оповещение» с событием «Пользовательское» для заданного типа документа.
+The publication end must be later than its start.,Окончание публикации должно быть позже её начала.
+Access to timed publications is managed through roles.,Доступ к публикациям с заданным сроком определяется ролями.
+Desk Announcement Delivery,Доставка объявлений Desk
+Due At,Время доставки
+Attempts,Попытки
+Portal Search Term,Связанное выражение
+Related Query,Связанный запрос
+Recipient,Получатель
+Delivered,Доставлено
+Document Name,Имя документа

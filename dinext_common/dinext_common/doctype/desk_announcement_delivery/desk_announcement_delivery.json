@@ -1,0 +1,66 @@
+{
+	"doctype": "DocType",
+	"name": "Desk Announcement Delivery",
+	"module": "Dinext Common",
+	"engine": "InnoDB",
+	"fields": [
+		{
+			"fieldname": "document_type",
+			"label": "Document Type",
+			"fieldtype": "Link",
+			"options": "DocType",
+			"reqd": 1
+		},
+		{
+			"fieldname": "document_name",
+			"label": "Document Name",
+			"fieldtype": "Data",
+			"reqd": 1
+		},
+		{
+			"fieldname": "notification",
+			"label": "Notification",
+			"fieldtype": "Data",
+			"reqd": 1
+		},
+		{
+			"fieldname": "recipient",
+			"label": "Recipient",
+			"fieldtype": "Data"
+		},
+		{
+			"fieldname": "due_at",
+			"label": "Due At",
+			"fieldtype": "Datetime",
+			"search_index": 1
+		},
+		{
+			"fieldname": "status",
+			"label": "Status",
+			"fieldtype": "Select",
+			"options": "Pending\nDelivered\nCancelled\nFailed",
+			"reqd": 1,
+			"search_index": 1
+		},
+		{
+			"fieldname": "attempts",
+			"label": "Attempts",
+			"fieldtype": "Int"
+		}
+	],
+	"field_order": [
+		"document_type",
+		"document_name",
+		"notification",
+		"recipient",
+		"due_at",
+		"status",
+		"attempts"
+	],
+	"permissions": [
+		{
+			"role": "System Manager",
+			"read": 1
+		}
+	]
+}

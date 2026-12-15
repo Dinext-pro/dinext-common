@@ -159,6 +159,7 @@ web_include_css = ["/assets/dinext_common/css/public_auth_header.css"]
 
 # include js in doctype views
 doctype_js = {
+	"Global Search Settings": "public/js/global_search_settings.js",
 	"Workflow": ["public/js/workflow_scenario_settings.js", "public/js/workflow_fingerprint_settings.js", "public/js/workflow_email_settings.js", "public/js/workflow_deadlines.js", "public/js/workflow_candidate_settings.js"],
 	"Project": "public/js/sticky-datatable.js",
 	"Workflow Action": "public/js/workflow_action_desk.js",
@@ -438,6 +439,7 @@ scheduler_events = {
 	],
 	"cron": {
 		"* * * * *": [
+			"dinext_common.portal.delivery.dispatch_due",
 			"dinext_common.workflow_approval.deadlines.delivery.dispatch_due_deadlines",
 			"dinext_common.workflow_approval.notifications.dispatch_due_notifications",
 			"dinext_common.workflow_approval.finalization.repair_pending_finalizations",
@@ -677,12 +679,17 @@ extend_bootinfo.append("dinext_common.portal.desk_search.add_to_boot")
 extend_bootinfo.append("dinext_common.portal.announcements.add_to_boot")
 
 _portal_document_events = doc_events.setdefault("*", {})
+for _event, _handler in (
+	("validate", "dinext_common.portal.announcements.validate_period"),
+	("validate_share", "dinext_common.portal.announcements.prevent_sharing"),
+):
+	_handlers = _portal_document_events.get(_event, [])
+	_portal_document_events[_event] = [*([_handlers] if isinstance(_handlers, str) else _handlers), _handler]
 for _event in ("on_update", "after_delete", "on_cancel", "after_rename"):
     _handlers = _portal_document_events.get(_event, [])
     if isinstance(_handlers, str):
         _handlers = [_handlers]
     _portal_document_events[_event] = [
         *_handlers,
-        "dinext_common.portal.search_settings.on_source_change",
         "dinext_common.portal.announcements.on_source_change",
     ]

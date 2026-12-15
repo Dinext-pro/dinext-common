@@ -730,6 +730,48 @@ CoA selection substitute the **Dinext** template from
 `dinext_common/setup/data/coa_importer_template.xlsx` if the company is not
 copying the chart of accounts from an existing company.
 
+### Search in Desk
+
+Open **Global Search Settings → Fuzzy Search Settings** as a System Manager.
+Keep the searchable document types in Global Search Settings. Set **In Global
+Search** on the fields to include and use **Title Field** for the form title.
+Desk checks the current record, child rows and readable fields before displaying
+a hit. It uses Frappe's full-text index. There is no separate source list.
+
+1. Enable fuzzy search and select active languages from **Language**. Russian
+   uses the pymorphy3 dictionary. Other languages use available Whoosh stemmers
+   or standard search. For multiple languages Desk selects compatible profiles
+   locally by script and Lingua. Quoted phrases and identifiers stay literal.
+2. Use **Related Terms** for alternative text queries. Enable installed
+   **Search Providers** individually. New providers start disabled. Review
+   their descriptions before enabling an external model. Only a submitted
+   query goes to confirmed providers, once per search. Typing and paging stay
+   local. Results marked **By meaning** supplement the ordinary results.
+3. Save, then use **Refresh Status** to see the provider state. **Rebuild Index**
+   queues text indexing. Keep the long queue worker running.
+
+Apps register Python methods with `portal_search_providers`. Each entry in
+`portal_search_provider_info` identifies a method, label, application, mode,
+description, optional health method and optional `confirmed` flag. Providers
+enforce their own record and field permissions. Use `portal_search_rebuilders`
+for asynchronous index updates when the active language set changes.
+
+### Timed Desk announcements
+
+Set the publication window in the source DocType's permissions for both lists
+and individual records. Include the start and exclude the end. A blank end
+keeps an item published. Limit editorial exceptions to the intended owners.
+Check existing shares before enabling timed publications.
+
+In **Desk Announcement Settings**, map the source, headline, urgency, optional
+state, publication dates, urgency end, role and company. The banner disappears
+at the earlier end. Desk updates open tabs via Realtime and polls every 30 seconds.
+To deliver bell alerts, select an enabled **Notification** with event **Custom**,
+channel **System Notification** and type **Alert**. Configure its recipients.
+The short worker handles immediate delivery after commit. The scheduler checks
+**Desk Announcement Delivery** every minute for due and failed items. Delivery
+checks access again and stores a receipt per recipient to prevent duplicate alerts.
+
 ## 📦 Technologies
 
 - **Backend:** Python 3.10+, Frappe Framework, ERPNext.

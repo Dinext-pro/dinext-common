@@ -25,6 +25,48 @@ describe("Portal search and live Desk announcements", () => {
 		dismissKanbanNotice();
 	}
 
+	it("links the standard settings to language profiles and installed provider switches", () => {
+		cy.login(fixture.manager, fixture.password);
+		cy.visit("/app/global-search-settings");
+		dismissKanbanNotice();
+		cy.window().its("cur_frm.doctype").should("eq", "Global Search Settings");
+		cy.window().then(win => win.frappe.after_ajax());
+		cy.contains(".page-head:visible button:visible", "Fuzzy Search Settings").click({ scrollBehavior: "center" });
+		cy.window().its("cur_frm.doctype").should("eq", "Fuzzy Search Settings");
+		cy.window().should(win => {
+			const frm = win.cur_frm;
+			expect(frm.doc.language_profiles[0].language).to.eq("ru");
+			expect(frm.doc.language_profiles[0].search_mode).to.eq("Dictionary");
+			expect(frm.fields_dict.sources).not.to.exist;
+			expect(frm.fields_dict.providers.grid.df.cannot_add_rows).to.eq(1);
+			expect(frm.fields_dict.providers.grid.df.cannot_delete_rows).to.eq(1);
+		});
+		cy.get('.frappe-control[data-fieldname="providers"] .grid-add-row:visible').should("not.exist");
+	});
+
+	it("supplements a confirmed query once without sending edits or displaying duplicates", () => {
+		openDesk();
+		let calls = 0;
+		cy.intercept("POST", "**/api/method/dinext_common.portal.desk_search.confirmed_results", req => {
+			calls++;
+			const hit = (name, heading) => ({
+				name, doctype: "Note", rank: 0.95, dinext_title: heading,
+				dinext_path: "/app/note/" + name, dinext_excerpt: "Обслуживание",
+			});
+			req.reply({ body: { message: [hit(fixture.article, fixture.staff), hit(fixture.news, "Related document")] } });
+		});
+		cy.get("#navbar-search").type("Соловьёвой");
+		cy.contains(".awesomplete li", fixture.staff).should("be.visible").then(() => expect(calls).to.eq(0));
+		cy.get("#navbar-search").type("{enter}");
+		cy.contains(".search-dialog:visible .result-section-link", "Related document").should("be.visible");
+		cy.get(".search-dialog:visible .result-section-link:visible").filter((i, el) =>
+			el.textContent.includes(fixture.staff)).should("have.length", 1);
+		cy.intercept("POST", "**/api/method/frappe.utils.global_search.search").as("edited");
+		cy.get(".search-dialog:visible .search-input").clear().type("договорами");
+		cy.wait("@edited").then(() => expect(calls).to.eq(1));
+		cy.contains(".search-dialog:visible", "Related document").should("not.exist");
+	});
+
 	function enterSearch() {
 		openDesk();
 		cy.get("#navbar-search").should("be.visible").type("Соловьёвой");

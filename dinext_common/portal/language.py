@@ -1,9 +1,11 @@
-"""Literal and dictionary-based matching for portal search providers."""
+"""Site-independent language analysis shared by Desk and installed search providers."""
 
 import re
 import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
+
+from whoosh.lang import NoStemmer, stemmer_for_language
 
 WORD = re.compile(r"[^\W_]+", re.UNICODE)
 RUSSIAN = re.compile(r"[а-яё]+", re.IGNORECASE)
@@ -27,10 +29,80 @@ def _russian_dictionary():
 	return MorphAnalyzer(lang="ru")
 
 
-@lru_cache(maxsize=16384)
-def forms(word, language="ru"):
+def code(language):
+	return (language or "").replace("_", "-").split("-")[0].lower()
+
+
+@lru_cache(maxsize=128)
+def _stemmer(lang):
+	try:
+		stem = stemmer_for_language(lang)
+		stem("word")
+		return stem
+	except (NoStemmer, ImportError, ValueError, re.error):
+		return None
+
+
+def mode(language):
+	lang = code(language)
+	if lang == "ru":
+		return "Dictionary"
+	return "Stemming" if _stemmer(lang) else "Standard"
+
+
+def profiles(language):
+	values = (language,) if isinstance(language, str) else language
+	return tuple(sorted({code(lang) for lang in values if mode(lang) != "Standard"}))
+
+
+@lru_cache(maxsize=8)
+def _detector(languages):
+	from lingua import Language, LanguageDetectorBuilder
+
+	active = [lang for lang in Language.all() if lang.iso_code_639_1.name.lower() in languages]
+	if len(active) > 1:
+		return LanguageDetectorBuilder.from_languages(*active).with_minimum_relative_distance(0.25).build()
+	return None
+
+
+def _compatible(word, languages):
+	if RUSSIAN.fullmatch(word):
+		return ("ru",) if "ru" in languages else ()
+	if word.isalpha():
+		script = unicodedata.name(word[0], "").split(" ")[0]
+		if script == "ARABIC":
+			return ("ar",) if "ar" in languages else ()
+		if script == "LATIN":
+			return tuple(lang for lang in languages if lang not in {"ru", "ar"})
+	return ()
+
+
+@lru_cache(maxsize=8192)
+def _detect(word, languages):
+	if len(languages) > 1 and (detector := _detector(languages)):
+		if language := detector.detect_language_of(word):
+			return (language.iso_code_639_1.name.lower(),)
+	return languages
+
+
+@lru_cache(maxsize=32768)
+def forms(word, language="ru", *, query=False):
+	languages = _compatible(word, profiles(language))
+	if "ru" in languages:
+		return _russian_forms(word)
+	if query:
+		languages = _detect(word, languages)
+	terms = [word]
+	for lang in languages:
+		if stem := _stemmer(lang)(word):
+			# Keep stems from different languages in separate term spaces.
+			terms.append(f"dx{lang}x{stem}")
+	return tuple(terms)
+
+
+def _russian_forms(word):
 	"""Keep the observed form and the most likely distinct dictionary forms."""
-	if language != "ru" or not RUSSIAN.fullmatch(word):
+	if not RUSSIAN.fullmatch(word):
 		return (word,)
 	parses = _russian_dictionary().parse(word)
 	threshold = parses[0].score / 5
@@ -39,10 +111,16 @@ def forms(word, language="ru"):
 
 
 @lru_cache(maxsize=2048)
-def inflections(word):
-	"""Expand a query word to surface forms already present in a standard index."""
-	if not RUSSIAN.fullmatch(word):
-		return (word,)
+def inflections(word, language="ru"):
+	"""Generate full-text anchors. Always verify against the current visible fields."""
+	languages = _compatible(word, profiles(language))
+	if "ru" not in languages:
+		anchors = {word}
+		for lang in _detect(word, languages):
+			stem = _stemmer(lang)(word)
+			if len(stem) >= 3:
+				anchors.add(stem)
+		return tuple(sorted(anchors))
 	lemmas = set(forms(word))
 	variants = {word}
 	for parse in _russian_dictionary().parse(word):
@@ -59,7 +137,8 @@ def indexed_terms(value, language="ru"):
 @dataclass(frozen=True)
 class SearchQuery:
 	text: str
-	language: str = "ru"
+	language: str | tuple[str, ...] = "ru"
+	related: bool = False
 
 	def __post_init__(self):
 		object.__setattr__(self, "text", " ".join((self.text or "")[:MAX_QUERY_LENGTH].split()))
@@ -83,9 +162,9 @@ class SearchQuery:
 	@property
 	def groups(self):
 		tokens = self.tokens
-		if self.language == "ru" and not self.literal and not self.identifier:
+		if "ru" in profiles(self.language) and not self.literal and not self.identifier:
 			tokens = [word for word in tokens if word not in RU_STOP_WORDS] or tokens
-		return tuple(forms(word, self.language) for word in dict.fromkeys(tokens))
+		return tuple(forms(word, self.language, query=True) for word in dict.fromkeys(tokens))
 
 	def literal_in(self, text):
 		needle = fold(self.phrase)

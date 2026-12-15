@@ -9,8 +9,12 @@ from dinext_common.portal.language import SearchQuery
 
 def hit(doctype, name):
 	return {
-		"doctype": doctype, "name": name, "title": "Соловьева", "score": 20,
-		"summary": "Договор", "route": "/app/note/" + name,
+		"doctype": doctype,
+		"name": name,
+		"title": "Соловьева",
+		"score": 20,
+		"summary": "Договор",
+		"route": "/app/note/" + name,
 	}
 
 
@@ -36,24 +40,8 @@ class TestDeskGlobalSearch(TestCase):
 			desk_search.add_to_boot(boot)
 			self.assertEqual(boot.frequently_visited_links, links)
 
-	def test_fresh_projection_replaces_raw_fields_and_unpublished_records(self):
-		native = [
-			{"doctype": "Note", "name": "a", "content": "private field"},
-			{"doctype": "Note", "name": "b", "content": "unpublished"},
-			{"doctype": "Task", "name": "t", "content": "visible"},
-		]
-		rows = desk_search._merge([hit("Note", "a")], native, {"Note"}, 0, 10)
-		self.assertEqual([row["name"] for row in rows], ["a", "t"])
-		self.assertNotIn("private", str(rows))
-		self.assertEqual(rows[1], native[2])
-
-	def test_page_counts_only_distinct_authorized_results(self):
-		matches = [hit("Note", name) for name in ("a", "a", "b", "c")]
-		rows = desk_search._merge(matches, [], {"Note"}, 1, 1)
-		self.assertEqual([row.name for row in rows], ["b"])
-
 	def test_provider_uses_same_response_separately_from_raw_documents(self):
-		config = frappe._dict(language="ru", sources=[frappe._dict(document_type="Note")])
+		config = frappe._dict(enabled=1, language_profiles=[frappe._dict(language="ru", enabled=1)])
 		with (
 			patch.object(frappe, "form_dict", {"cmd": desk_search.METHOD}),
 			patch.object(frappe, "response", {}) as response,
@@ -65,7 +53,7 @@ class TestDeskGlobalSearch(TestCase):
 			self.assertEqual(desk_search.search_global("договоров"), [])
 			self.assertEqual(response["dinext_search_links"][0].name, "revision")
 
-	def test_disabled_site_preserves_global_search(self):
+	def test_uninstalled_settings_preserve_global_search(self):
 		with (
 			patch.object(frappe, "form_dict", {"cmd": desk_search.METHOD}),
 			patch.object(desk_search.search_settings, "settings", return_value=None),
@@ -84,7 +72,9 @@ class TestDeskGlobalSearch(TestCase):
 		user.get_can_read.return_value = ["Task", "Note", "Address"]
 		with (
 			patch.object(frappe, "get_user", return_value=user),
-			patch.object(native_search, "get_doctypes_for_global_search", return_value=["Note", "Item", "Task"]) as settings,
+			patch.object(
+				native_search, "get_doctypes_for_global_search", return_value=["Note", "Item", "Task"]
+			) as settings,
 		):
 			self.assertEqual(native_search.allowed_types(), ["Note", "Task"])
 			self.assertEqual(native_search.allowed_types("Address"), [])
@@ -95,7 +85,7 @@ class TestDeskGlobalSearch(TestCase):
 			self.assertEqual(native_search.allowed_types("Task"), [])
 
 	def test_dynamic_types_remain_ordinary_results_alongside_revisions(self):
-		config = frappe._dict(language="ru", sources=[])
+		config = frappe._dict(enabled=1, language_profiles=[frappe._dict(language="ru", enabled=1)])
 		ordinary = hit("Task", "T-1")
 		ordinary["score"] = 40
 		with (
@@ -108,13 +98,15 @@ class TestDeskGlobalSearch(TestCase):
 		):
 			self.assertEqual([r.name for r in desk_search.search_global("договоров")], ["T-1"])
 			self.assertEqual(response["dinext_search_links"][0].name, "revision")
-			self.assertEqual(lookup.call_args.args[3], {("Document", "revision")})
+			self.assertEqual(lookup.call_args.args[2], {("Document", "revision")})
 
 	def test_ordinary_suggestions_follow_outer_filter_without_leaking_sidecar(self):
-		config = frappe._dict(language="ru", sources=[])
+		config = frappe._dict(enabled=1, language_profiles=[frappe._dict(language="ru", enabled=1)])
+
 		def outer(*args, **kwargs):
 			rows = desk_search.search_global(*args, **kwargs)
 			return [row for row in rows if row.name != "managed"]
+
 		with (
 			patch.object(frappe, "form_dict", {"cmd": "frappe.desk.search.awesomebar_search"}),
 			patch.object(frappe, "response", {}) as response,
@@ -123,7 +115,9 @@ class TestDeskGlobalSearch(TestCase):
 			patch.object(desk_search.search_settings, "settings", return_value=config),
 			patch.object(desk_search.search, "can_search", return_value=True),
 			patch.object(desk_search.search, "search", return_value=[hit("Document", "revision")]),
-			patch.object(native_search, "matches", return_value=[hit("Document", "managed"), hit("Note", "N")]),
+			patch.object(
+				native_search, "matches", return_value=[hit("Document", "managed"), hit("Note", "N")]
+			),
 		):
 			self.assertEqual({r.name for r in desk_search.suggestions("договоров")}, {"N", "revision"})
 			self.assertNotIn("dinext_search_links", response)
@@ -144,10 +138,10 @@ class TestDeskGlobalSearch(TestCase):
 		doc.apply_fieldlevel_read_permissions.side_effect = lambda: values.pop("secret", None)
 		doc.has_permission.return_value = True
 		with patch.object(frappe, "get_doc", return_value=doc):
-			self.assertIsNone(native_search._project("Note", "N", [SearchQuery("договорами")], None))
+			self.assertIsNone(native_search._project("Note", "N", [SearchQuery("договорами")]))
 			doc.apply_fieldlevel_read_permissions.assert_called_once()
 			doc.has_permission.return_value = False
-			self.assertIsNone(native_search._project("Note", "N", [SearchQuery("соглашениями")], None))
+			self.assertIsNone(native_search._project("Note", "N", [SearchQuery("соглашениями")]))
 
 	def test_matches_searchable_child_rows_but_not_removed_rows(self):
 		child = Mock(docstatus=0)
@@ -168,17 +162,17 @@ class TestDeskGlobalSearch(TestCase):
 	def test_next_batch_does_not_reorder_visible_results(self):
 		data = [hit("Task", str(i)) for i in range(native_search.BATCH_SIZE + 1)]
 		data[-1]["score"] = 40
-		with patch.object(native_search, "matches", side_effect=lambda *args: data[:args[-1]]):
-			first, _ = desk_search._russian_page([], "", {}, [], 0, native_search.BATCH_SIZE)
-			more, _ = desk_search._russian_page([], "", {}, [], len(first), 10)
+		with patch.object(native_search, "matches", side_effect=lambda *args: data[: args[-1]]):
+			first, _ = desk_search._page([], "", [], 0, native_search.BATCH_SIZE)
+			more, _ = desk_search._page([], "", [], len(first), 10)
 		self.assertEqual(len(first), native_search.BATCH_SIZE)
 		self.assertEqual([r.name for r in more], [data[-1]["name"]])
 
 	def test_variants_quoted_literals_identifiers_and_prefixes(self):
 		self.assertIn("человек", native_search.inflections("людьми"))
 		self.assertIn("договор", native_search.inflections("договорами"))
-		self.assertEqual(native_search.russian_queries("project", "ru"), [])
-		self.assertEqual(native_search.russian_queries("договора", "literal"), [])
+		self.assertEqual(native_search.inflections("project", ()), ("project",))
+		self.assertEqual(native_search.inflections("договора", ()), ("договора",))
 		self.assertTrue(native_search._score(SearchQuery("договорными услугами"), "договорная услуга"))
 		self.assertFalse(native_search._score(SearchQuery('"договор"'), "договорами"))
 		self.assertFalse(native_search._score(SearchQuery("УК-14"), "УК-140"))
