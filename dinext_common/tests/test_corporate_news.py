@@ -484,9 +484,10 @@ class TestCorporateNews(FrappeTestCase):
 			(self.category_owner, True),
 			("Administrator", True),
 		):
-			with self.subTest(user=user):
+			with self.subTest(user=user), patch.object(frappe.local, "message_log", []) as messages:
 				info = self._discussion(article, user)
 				self.assertEqual(bool(info.permissions.get("cancel")), can_cancel)
+				self.assertFalse(any(not message.get("message") for message in messages))
 
 	def test_desk_report_metadata_is_available_to_a_category_owner(self):
 		method = frappe.get_attr(frappe.override_whitelisted_method("frappe.desk.form.load.getdoc"))

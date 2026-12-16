@@ -48,7 +48,7 @@ def _clean_docinfo(name):
 	user = frappe.session.user
 	article = frappe.get_doc(news.ARTICLE, name)
 	if article.docstatus == 1 and info.permissions.get("cancel"):
-		info.permissions["cancel"] = int(article.has_permission("cancel", user=user))
+		info.permissions["cancel"] = int(frappe.has_permission(ptype="cancel", doc=article, user=user))
 	if not news.manages_article(article, user):
 		for key in (
 			"workflow_logs",
