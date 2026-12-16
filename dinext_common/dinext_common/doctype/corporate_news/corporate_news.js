@@ -93,33 +93,31 @@
 	frappe.ui.form.on("Corporate News", {
 		refresh(frm) {
 			const article = frm.get_field("article");
-			const reading = Boolean(
-				article && !frm.is_new() && frm.doc.docstatus !== 0 && !frm.doc.__onload?.corporate_news_editor
-			);
+			const reading = Boolean(article && frm.doc.docstatus === 1);
+			const { create, cancel, print, email } = frm.perm[0];
 			frm.$wrapper.toggleClass("dinext-news-reader", reading);
-			frm.$wrapper.find(".dinext-news-details").remove();
+			frm.$wrapper.toggleClass("dinext-news-reader-menu", reading && Boolean(create || cancel || print || email));
+			frm.$wrapper.find(".dinext-news-details, .dinext-news-feedback").remove();
 			localizeDiscussion(frm);
-			const publication = frm.doc.name;
-			const canReadRatings = frappe.model.can_read(RATING_DOCTYPE);
-			const canRate = frm.doc.__onload?.corporate_news_can_rate;
-			if (!reading) {
-				if (frm.doc.docstatus === 1 && canReadRatings) {
-					frm.add_custom_button(__("View Ratings"), () => viewRatings(publication));
-				}
-				if (canRate) frm.add_custom_button(__("Rate"), () => rate(frm, publication));
-				return;
-			}
+			if (!reading) return;
+
+			frm.set_df_property(frm.meta.title_field, "read_only", 1);
+			frm.page.$title_area.removeClass("editable-title");
 			article.$wrapper.closest(".form-section").addClass("dinext-news-body-section");
 			const details = $('<div class="dinext-news-details">').insertAfter(article.$wrapper);
 			showDate(details, frm.doc.published_on);
-			const actions = $('<div class="dinext-news-feedback">').appendTo(details);
+
+			const publication = frm.doc.name;
+			const canReadRatings = frappe.model.can_read(RATING_DOCTYPE);
+			const canRate = frm.doc.__onload?.corporate_news_can_rate;
+			if (!canReadRatings && !canRate) return;
+			const actions = $('<div class="dinext-news-feedback">').prependTo(frm.footer.wrapper);
 			if (canRate) {
 				makeButton(actions, "rate_article", __("Rate"), () => rate(frm, publication));
 			}
 			if (canReadRatings) {
 				makeButton(actions, "view_article_ratings", __("View Ratings"), () => viewRatings(publication));
 			}
-			if (!actions.children().length) actions.remove();
 		},
 	});
 })();

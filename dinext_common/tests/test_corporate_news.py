@@ -430,6 +430,21 @@ class TestCorporateNews(FrappeTestCase):
 			method(NEWS, article)
 			return frappe.response.docinfo
 
+	def test_submitted_desk_actions_use_the_articles_category_permissions(self):
+		article = self._article()
+		self._approve(article)
+		unrelated_owner = self._user("another-owner", CATEGORY_OWNER, READER)
+		for user, can_cancel in (
+			(self.reader, False),
+			(self.author, False),
+			(unrelated_owner, False),
+			(self.category_owner, True),
+			("Administrator", True),
+		):
+			with self.subTest(user=user):
+				info = self._discussion(article, user)
+				self.assertEqual(bool(info.permissions.get("cancel")), can_cancel)
+
 	def test_desk_report_metadata_is_available_to_a_category_owner(self):
 		method = frappe.get_attr(frappe.override_whitelisted_method("frappe.desk.form.load.getdoc"))
 		with (

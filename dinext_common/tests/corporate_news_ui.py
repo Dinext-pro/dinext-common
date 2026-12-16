@@ -252,7 +252,7 @@ def _seed(fixture, company, password):
 		("author", "Ксения Воронцова", [AUTHOR, READER]),
 		("owner", "Мария Филатова", [CATEGORY_OWNER, READER]),
 		("reader", "Анна Савина", [READER, fixture["audience_role"]]),
-		("other", "Михаил Серов", [READER]),
+		("other", "Михаил Серов", [CATEGORY_OWNER, READER]),
 		("ru", "Павел Поляков", [READER]),
 	):
 		_create_user(fixture["users"][key], password, label, roles, company, "ru" if key == "ru" else "en")

@@ -483,9 +483,10 @@ the audit journal export and archive.
 
 ### Corporate News in Desk
 
-Open **Corporate News** in Desk. Readers see the article, publication date, comments
-and rating actions on the same Desk route used by the list, Global Search and
-urgent announcement. The article uses the standard Text Editor. Sites with
+Open **Corporate News** in Desk. Submitted articles open in reading mode for every
+user who can access them. The title, formatted text and publication date appear
+above the comments and rating actions on the original Desk route. The native menu
+and workflow actions follow the user's permissions on the article. Sites with
 Frappe Comment Xt also show threaded replies, mentions and comment visibility.
 
 1. Assign **Corporate News Author**, **Corporate News Category Owner** and

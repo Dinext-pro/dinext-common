@@ -9,10 +9,6 @@ from dinext_common.portal.news_setup import APPROVED, CANCELLED, DRAFT, PENDING,
 
 class CorporateNews(Document):
 	def onload(self):
-		user = frappe.session.user
-		editable_draft = self.docstatus == 0 and self.workflow_state != PENDING and news._author(self, user)
-		can_manage = self.docstatus != 2 and news._is_category_owner(self, user)
-		self.set_onload("corporate_news_editor", user == "Administrator" or editable_draft or can_manage)
 		self.set_onload(
 			"corporate_news_can_rate",
 			news.is_published(self)

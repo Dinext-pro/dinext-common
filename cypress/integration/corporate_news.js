@@ -145,6 +145,37 @@ describe("Corporate News in Desk", () => {
 		expectTransition("approve");
 	});
 
+	it("opens a submitted article in reading mode and shows permitted native actions", () => {
+		const title = `${readerMode} .title-text`;
+		const menuButton = `${readerMode} .menu-btn-group > button`;
+		const cancelButton = `${readerMode} .standard-actions > .btn-secondary`;
+		for (const user of ["reader", "author", "other", "owner"]) {
+			login(user);
+			const article = openArticle("public");
+			cy.get(title).should("have.text", article.headline);
+			cy.get(`${readerMode} .title-area`).should("not.have.class", "editable-title");
+			cy.get(`${readerMode} .form-viewers`).should("not.be.visible");
+			cy.get(articleBody).should("be.visible");
+			cy.get(`${readerMode} .dinext-news-date`).should("be.visible");
+			cy.get(`${readerMode} .form-page [data-fieldname="company"]`).should("not.be.visible");
+			cy.get(`${readerMode} .form-page [data-fieldname="article"] [contenteditable="true"]:visible`)
+				.should("not.exist");
+			cy.get(menuButton).should(user === "author" || user === "owner" ? "be.visible" : "not.be.visible");
+			if (user === "owner") {
+				cy.contains(cancelButton, "Cancel").should("be.visible");
+			} else {
+				cy.get(cancelButton).should("not.be.visible");
+			}
+		}
+		cy.viewport(390, 844);
+		cy.get(title).should("be.visible").and("have.css", "font-size", "28px");
+		cy.get(menuButton).should("be.visible");
+		cy.contains(cancelButton, "Cancel").should("be.visible");
+		cy.get(articleBody).should(([$body]) => {
+			expect($body.getBoundingClientRect().right).to.be.at.most($body.ownerDocument.defaultView.innerWidth);
+		});
+	});
+
 	it("opens a formatted article from the news list and Desk search in both themes and languages", () => {
 		login("reader");
 		const { name, headline } = fixture.articles.public;
@@ -178,6 +209,9 @@ describe("Corporate News in Desk", () => {
 		cy.get(`${readerMode} .dinext-news-date`).should("contain.text", "Опубликовано");
 		cy.contains(`${readerMode} button`, "Оценить").should("be.visible");
 		cy.get(`${readerMode} .comment-box`).should("be.visible");
+		cy.get(`${readerMode} .comment-box .btn-comment`).should(([$button]) => {
+			expect($button.getBoundingClientRect().right).to.be.at.most($button.ownerDocument.defaultView.innerWidth);
+		});
 		cy.get(articleBody).should(([$body]) => {
 			expect($body.getBoundingClientRect().right).to.be.at.most($body.ownerDocument.defaultView.innerWidth);
 		});
