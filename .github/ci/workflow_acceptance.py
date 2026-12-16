@@ -83,6 +83,7 @@ SERVER_TESTS = {
         "test_infosec_workspace": (),
         "test_workspace_hub_access": (),
         "dinext_common.dinext_dashboard.tests.test_dashboard": (),
+        "dinext_common.dinext_dashboard.tests.test_transfer": (),
         "test_portal_language": (),
         "test_portal_global_search": (),
         "test_infosec_privacy_core": (),

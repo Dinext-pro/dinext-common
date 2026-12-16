@@ -73,13 +73,23 @@ def preset_rows():
 
 
 class Dashboard:
-	def __init__(self, workspace, *, shared=False, recent=None, allow_native=False, catalog_only=False):
+	def __init__(
+		self,
+		workspace,
+		*,
+		shared=False,
+		recent=None,
+		allow_native=False,
+		catalog_only=False,
+		metadata_only=False,
+	):
 		self.pages = visible_pages()
 		self.page = allowed_page(workspace, self.pages)
 		self.registry = registry()
 		self.access = HubAccess(self.pages)
 		self.records = Records()
 		self.recent = recent or []
+		self.metadata_only = metadata_only
 		self.manage = can_manage(self.page)
 		require(not shared or self.manage)
 		self.scope = layouts.PUBLIC if shared or not self.page.public else frappe.session.user
@@ -123,7 +133,9 @@ class Dashboard:
 				catalog = name
 			if name not in self.baselines:
 				self.baselines[name] = layouts.snapshot(layouts.get_layout(name, layouts.PUBLIC))
-			self.cache[name] = sources(page, catalog, self.recent, self.access, self.baselines[name])
+			self.cache[name] = sources(
+				page, catalog, self.recent, self.access, self.baselines[name], metadata=self.metadata_only
+			)
 		return self.cache[name]
 
 	def resolve(self, row):

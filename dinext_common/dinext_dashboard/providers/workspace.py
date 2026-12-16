@@ -20,23 +20,19 @@ from .snapshot import workspace_content
 
 # Defaults from the Desk Workspace block constructors for blocks without a col.
 WIDTH = {"number_card": 4, "shortcut": 3, "quick_list": 4, "card": 4}
+CUSTOM_CARDS = ("Custom Documents", "Custom Reports")
 
 
 def stable(*parts):
 	return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:20]
 
 
-def native_widgets(page, access, snapshot=None, *, metadata=False):
-	blocks = list(snapshot["blocks"]) if snapshot is not None else json.loads(page.content or "[]")
-	if not blocks:
-		return
-	with workspace_content(page, snapshot, metadata=metadata):
-		data = desk_method("get_desktop_page", page=frappe.as_json(page))
+def identified_blocks(blocks):
+	blocks = list(blocks)
 	cards = [i for i, block in enumerate(blocks) if block.get("type") == "card"]
 	if cards:
 		blocks[cards[-1] + 1 : cards[-1] + 1] = [
-			{"type": "card", "data": {"card_name": title, "col": 4}}
-			for title in ("Custom Documents", "Custom Reports")
+			{"type": "card", "data": {"card_name": title, "col": 4}} for title in CUSTOM_CARDS
 		]
 	seen = set()
 	for index, block in enumerate(blocks):
@@ -46,8 +42,20 @@ def native_widgets(page, access, snapshot=None, *, metadata=False):
 		while key in seen:
 			key = stable(key, index)
 		seen.add(key)
+		yield "native-" + stable(key), block
+
+
+def native_widgets(page, access, snapshot=None, *, metadata=False):
+	blocks = snapshot["blocks"] if snapshot is not None else json.loads(page.content or "[]")
+	if not blocks:
+		return
+	with workspace_content(page, snapshot, metadata=metadata):
+		data = desk_method("get_desktop_page", page=frappe.as_json(page))
+	for key, block in identified_blocks(blocks):
+		kind, config = block.get("type"), block.get("data", {})
+		name = config.get(f"{kind}_name")
 		if snapshot is not None and "widget" in block:
-			yield {**block["widget"], "id": "native-" + stable(key)}
+			yield {**block["widget"], "id": key}
 			continue
 		if kind not in NATIVE:
 			continue
@@ -75,7 +83,7 @@ def native_widgets(page, access, snapshot=None, *, metadata=False):
 				continue
 			label = value.get("label")
 		yield {
-			"id": "native-" + stable(key),
+			"id": key,
 			"kind": kind,
 			"title": label or _(NATIVE[kind]),
 			"w": min(12, max(1, frappe.utils.cint(config.get("col")) or WIDTH.get(kind, 12))),
@@ -118,6 +126,7 @@ def catalog_widgets(name, recent_routes, access, metadata):
 		for card in section["items"]:
 			yield {
 				"id": "card-" + card["key"],
+				"_identity": stable(label, card["route"]),
 				"kind": "navigation",
 				"parent": group,
 				"title": card["label"],

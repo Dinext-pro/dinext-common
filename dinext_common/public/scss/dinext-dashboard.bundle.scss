@@ -1,6 +1,47 @@
 @import "../../../node_modules/gridstack/dist/gridstack";
 @import "dashboard_navigation";
 
+.dx-transfer-file.form-control {
+	height: auto;
+	margin-bottom: var(--margin-md);
+	&::file-selector-button {
+		margin-right: var(--margin-sm);
+		padding: 4px var(--padding-sm);
+		border: 1px solid var(--border-color);
+		border-radius: var(--border-radius);
+		background: var(--control-bg);
+		color: var(--text-color);
+		cursor: pointer;
+	}
+}
+.dx-transfer-list {
+	max-height: 38vh;
+	overflow-y: auto;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius);
+}
+.dx-transfer-row {
+	display: flex;
+	align-items: center;
+	gap: var(--margin-sm);
+	margin: 0;
+	padding: var(--padding-sm);
+	font-weight: normal;
+	& + & {
+		border-top: 1px solid var(--border-color);
+	}
+	.dx-transfer-name {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.indicator-pill {
+		max-width: 55%;
+		height: auto;
+		white-space: normal;
+	}
+}
+
 .dinext-dashboard {
 	isolation: isolate;
 	padding: 14px 7px 2rem;

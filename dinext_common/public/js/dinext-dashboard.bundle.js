@@ -2,6 +2,7 @@ import { View, button, element } from "./dashboard/render";
 import { collect_recent_routes } from "./dashboard/navigation";
 import { catalog, configure, create, presetDialog, transientDialog } from "./dashboard/dialogs";
 import { stage, template } from "./dashboard/layout.mjs";
+import { exportDashboard, importDashboard } from "./dashboard/transfer";
 
 const api = dinext_common.dashboard;
 const newId = () => "user-" + frappe.utils.get_random(16);
@@ -73,6 +74,10 @@ class Dashboard {
 					await this.call("set_enabled", { enabled: 0 });
 					location.reload();
 				});
+		}
+		if (frappe.user.has_role("System Manager")) {
+			if (this.result.manage) this.addMenu("Export Dashboard", () => exportDashboard(this));
+			this.addMenu("Import Dashboard", () => importDashboard(this));
 		}
 		this.addMenu("Refresh", () => this.refresh());
 	}

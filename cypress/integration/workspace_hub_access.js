@@ -33,6 +33,13 @@ context("Dinext Hub destination access", () => {
 
 	it("shows the configured links only to users who can open them", () => {
 		openCatalog(fixture, fixture.reader);
+		cy.get("#page-Workspaces .dx-dashboard-menu:visible").siblings(".dropdown-menu")
+			.should("not.contain", "Export Dashboard").and("not.contain", "Import Dashboard");
+		for (const method of ["export_dashboard", "preview_dashboard_import", "import_dashboard"]) {
+			cy.call("dinext_common.dinext_dashboard.api." + method, {
+				workspace: fixture.catalog, package: "{}", revision: "test",
+			}, {failOnStatusCode: false}).its("status").should("eq", 403);
+		}
 		cy.contains(card, "Page card").should("be.visible");
 		cy.contains(card, "Page URL card").should("be.visible");
 		cy.contains(card, "Project record card").should("be.visible").click();

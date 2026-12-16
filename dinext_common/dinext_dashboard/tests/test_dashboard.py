@@ -436,6 +436,25 @@ class TestDashboard(FrappeTestCase):
 		self.assertEqual(rows[8]["data"]["custom_block_name"], custom.name)
 		self.assertEqual(rows[9]["data"]["items"][0]["name"], step.name)
 
+		# Whether onboarding is visible today must not affect the saved configuration.
+		with patch.object(frappe.get_cached_doc("System Settings"), "enable_onboarding", 0):
+			file = api.export_dashboard(page.name)
+			self.assertEqual(
+				{d["doctype"] for d in file["dependencies"]},
+				{"Number Card", "Dashboard Chart", "Custom HTML Block", "Module Onboarding"},
+			)
+			raw = json.dumps(file)
+			title = self.tag + " Copy"
+			preview = api.preview_dashboard_import(page.name, raw, title=title)
+			self.assertTrue(preview["ready"], preview)
+			api.import_dashboard(page.name, raw, preview["revision"], title=title)
+		with patch.object(frappe.get_cached_doc("System Settings"), "enable_onboarding", 1):
+			copied = api.get_dashboard(title)["widgets"]
+			self.assertEqual([w["kind"] for w in copied], types)
+			self.assertEqual(copied[0]["accent"], "blue")
+			self.assertEqual(copied[2]["data"]["stats_filter"], query)
+			self.assertEqual(copied[4]["data"]["quick_list_filter"], query)
+
 	def test_existing_opt_in_is_upgraded_once_with_both_layers(self):
 		doc = frappe.get_doc(
 			doctype="Workspace",

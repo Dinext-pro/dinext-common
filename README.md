@@ -237,6 +237,9 @@ On other Workspaces the owner of a private page or a Workspace Manager for a pub
 choose **Enable Dashboard** to copy the blocks and their settings once. Desk retains the original
 Workspace and controls access. Data and permissions stay current. Use **Edit Shared Dashboard**
 for defaults and **New Dashboard** to create a personal page or copy the current one.
+System Managers can use **Export Dashboard** and **Import Dashboard** to transfer saved layouts
+and selected dependencies in JSON. Preview checks access and lists missing or differing dependencies.
+Existing records retain their local settings. Workspace management permissions still apply.
 [See the provider example and user guide](docs/dashboard.md).
 
 **Dinext Workspace Settings** provides the navigation catalog and additional card restrictions.

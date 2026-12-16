@@ -6,7 +6,7 @@ import frappe
 from frappe.desk.doctype.workspace.workspace import is_workspace_manager, new_page
 from frappe.utils import cint
 
-from . import layouts
+from . import layouts, transfer
 from .composition import Dashboard, configuration, overlay
 from .permissions import allowed_page, can_manage, require, visible_pages
 from .providers.snapshot import capture
@@ -15,6 +15,24 @@ from .registry import registry
 
 def _lock(workspace):
 	require(frappe.db.get_value("Workspace", workspace, "name", for_update=True))
+
+
+@frappe.whitelist(methods=["POST"])
+def export_dashboard(workspace):
+	return transfer.export(workspace)
+
+
+@frappe.whitelist(methods=["POST"])
+def preview_dashboard_import(workspace, package, title=None, replace=0):
+	return transfer.plan(workspace, package, title, replace).preview()
+
+
+@frappe.whitelist(methods=["POST"])
+def import_dashboard(workspace, package, revision, title=None, replace=0, confirm=0):
+	transfer.authorize()
+	if cint(replace):
+		_lock(workspace)
+	return transfer.plan(workspace, package, title, replace).apply(revision, confirm)
 
 
 @frappe.whitelist()

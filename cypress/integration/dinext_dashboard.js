@@ -3,6 +3,8 @@ const title = "Dashboard UI " + Date.now();
 const name = title + "-Administrator";
 const sharedTitle = title + " Shared";
 const settingsTitle = title + " Settings";
+const transferTitle = title + " Transfer";
+const importedTitle = transferTitle + " Copy";
 const path = "/app/private/" + title.toLowerCase().replaceAll(" ", "-");
 const menu = (label) => {
 	cy.get("#page-Workspaces .dx-dashboard-menu:visible")
@@ -45,6 +47,20 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 	after(() => {
 		cy.login();
 		cy.openDesk("/app/dinext");
+		for (const page of [importedTitle, transferTitle]) {
+			cy.call(
+				"frappe.desk.doctype.workspace.workspace.delete_page",
+				{
+					page: JSON.stringify({ name: page, public: 1, title: page }),
+				},
+				{ failOnStatusCode: false }
+			);
+		}
+		cy.call(
+			"frappe.client.delete",
+			{ doctype: "Number Card", name: transferTitle },
+			{ failOnStatusCode: false }
+		);
 		cy.call("frappe.desk.doctype.workspace.workspace.delete_page", {
 			page: JSON.stringify({ name, public: 0, title }),
 		});
@@ -135,6 +151,67 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		switchEditor(0);
 		cy.window().then((win) => win.frappe.set_route("Form", "Workspace", "Dinext"));
 		checkTabs("Dinext", false);
+	});
+
+	it("downloads selected dependencies and previews the JSON before importing a copy", () => {
+		const workspace = transferTitle;
+		const pathFor = (value) => "/app/" + value.toLowerCase().replaceAll(" ", "-");
+		cy.call("frappe.client.insert", {
+			doc: {
+				doctype: "Number Card",
+				label: workspace,
+				type: "Document Type",
+				document_type: "User",
+				function: "Count",
+				is_public: 1,
+				is_standard: 0,
+			},
+		});
+		cy.call(api + "create_dashboard", { title: workspace, public: 1 });
+		cy.call(api + "get_dashboard", { workspace, shared: 1 })
+			.its("body.message.revision")
+			.then((revision) =>
+				cy.call(api + "save_layout", {
+					workspace,
+					shared: 1,
+					revision,
+					patch: { "user-1": { kind: "number_card", target: workspace, accent: "blue" } },
+				})
+			);
+		cy.openDesk(pathFor(workspace));
+		cy.get('.dx-widget[data-kind="number_card"]').should("be.visible");
+		let download;
+		cy.window().then((win) => {
+			cy.stub(win.URL, "createObjectURL").callsFake((blob) => {
+				download = blob;
+				return "blob:download";
+			});
+			cy.stub(win.HTMLAnchorElement.prototype, "click").as("download");
+		});
+		menu("Export Dashboard");
+		cy.get(".modal.show .dx-transfer-row input").should("be.checked");
+		cy.contains(".modal.show .btn-primary", "Download JSON").click();
+		cy.get("@download").should("have.been.calledOnce");
+		cy.get(".modal.show").should("not.exist");
+		menu("Import Dashboard");
+		cy.then(() => download.text()).then((raw) => {
+			const packet = JSON.parse(raw);
+			expect(packet.dependencies[0].definition.label).to.equal(workspace);
+			cy.get(".modal.show input[type=file]").selectFile({
+				contents: Cypress.Buffer.from(raw),
+				fileName: "dashboard.json",
+			});
+		});
+		cy.get(".modal.show [data-fieldname=new_title] input")
+			.should("have.value", workspace)
+			.type("{selectAll}" + importedTitle)
+			.should("have.value", importedTitle);
+		cy.contains(".modal.show .btn-primary", "Preview Import").click();
+		cy.get(".modal.show h5").should("have.text", importedTitle);
+		cy.contains(".modal.show .dx-transfer-row", workspace).should("contain", "Use existing");
+		cy.contains(".modal.show .btn-primary", "Import Dashboard").click();
+		cy.location("pathname").should("eq", pathFor(importedTitle));
+		cy.get('.dx-widget[data-kind="number_card"][data-accent="blue"]').should("be.visible");
 	});
 
 	it("inherits shared edits, keeps personal fields and resets one widget", () => {
@@ -236,9 +313,12 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 				cy.window().should((win) => {
 					const driver = win.frappe.ui.currentTourInstance.driver;
 					expect(driver.currentStep).to.eq(i);
-					expect(
-						driver.getHighlightedElement().node.getBoundingClientRect().width
-					).to.be.greaterThan(0);
+					const step = driver.getHighlightedElement();
+					expect(step.node.getBoundingClientRect().width).to.be.greaterThan(0);
+					// The driver increments its counter before mounting the next popover.
+					expect(step.popover?.node?.isConnected).to.be.true;
+					const button = step.popover.node.querySelector(".driver-next-btn");
+					expect(button?.textContent).to.equal(i === steps - 1 ? "Done" : "Next");
 				});
 				if (workspace === "Settings" && i === 1) {
 					cy.get(".sticky-top").then(($header) => {
