@@ -4,7 +4,7 @@
 	box-shadow: none;
 }
 
-.dinext-news-reader :is(.page-head > .container, .page-body) {
+.dinext-news-reader :is(.page-head > .container, .std-form-layout, .form-footer) {
 	width: 100%;
 	max-width: 48rem;
 	margin-inline: auto;
@@ -57,7 +57,7 @@ body:has(.page-container.dinext-news-reader:not([style*="display: none"])) #navb
 	.page-head .sidebar-toggle-btn,
 	.page-head .more-button,
 	.page-head .form-viewers,
-	.layout-side-section,
+	.layout-side-section:not(.dinext-ws-rail-section:has(.desk-sidebar)),
 	.form-dashboard,
 	.form-message,
 	.form-page .form-section:not(.dinext-news-body-section),

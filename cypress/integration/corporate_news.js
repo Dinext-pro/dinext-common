@@ -2,6 +2,8 @@ const ARTICLE = "Corporate News";
 const RATING = "Publication Rating";
 const readerMode = ".page-container.dinext-news-reader:visible";
 const articleBody = `${readerMode} [data-fieldname="article"] .control-value:visible`;
+const workspaceRail = `${readerMode} .dinext-ws-rail-section`;
+const deskNavigation = `${workspaceRail} .desk-sidebar`;
 const actionsMenu = ".page-head:visible .actions-btn-group";
 const releaseBanner = "[data-dinext-live-announcement]";
 const resource = (type, name) => `/api/resource/${encodeURIComponent(type)}/${encodeURIComponent(name)}`;
@@ -27,7 +29,7 @@ describe("Corporate News in Desk", () => {
 		cy.window().then((win) => {
 			const dismissKanbanNotice = () => {
 				const dialog = win.frappe.msg_dialog;
-				if (dialog?.$wrapper?.is(":visible") && /Kanban Board|Доска Канбан/i.test(dialog.msg_area?.text())) {
+				if (dialog?.$wrapper?.is(":visible") && /Kanban Board|Доска Канбан|Канбан-доска/i.test(dialog.msg_area?.text())) {
 					dialog.hide();
 				}
 			};
@@ -168,6 +170,7 @@ describe("Corporate News in Desk", () => {
 	});
 
 	it("opens a submitted article in reading mode and shows permitted native actions", () => {
+		cy.viewport(1440, 960);
 		const title = `${readerMode} .title-text`;
 		const menuButton = `${readerMode} .menu-btn-group > button`;
 		const cancelButton = `${readerMode} .standard-actions > .btn-secondary`;
@@ -178,6 +181,7 @@ describe("Corporate News in Desk", () => {
 			cy.get(`${readerMode} .title-area`).should("not.have.class", "editable-title");
 			cy.get(`${readerMode} .form-viewers`).should("not.be.visible");
 			cy.get(articleBody).should("be.visible");
+			cy.get(deskNavigation).should("be.visible");
 			cy.get(`${readerMode} .dinext-news-date`).should("be.visible");
 			cy.get(`${readerMode} .form-page [data-fieldname="company"]`).should("not.be.visible");
 			cy.get(`${readerMode} .form-page [data-fieldname="article"] [contenteditable="true"]:visible`)
@@ -199,6 +203,7 @@ describe("Corporate News in Desk", () => {
 	});
 
 	it("opens a formatted article from the news list and Desk search in both themes and languages", () => {
+		cy.viewport(1440, 960);
 		login("reader");
 		const { name, headline } = fixture.articles.public;
 		openDesk(`/app/corporate-news?name=${encodeURIComponent(name)}`);
@@ -207,7 +212,7 @@ describe("Corporate News in Desk", () => {
 		cy.get(`${readerMode} .title-text`).should("have.text", headline);
 		cy.get(articleBody).find("a").should("have.attr", "href", "/app").and("have.text", "Desk");
 		cy.get(`${readerMode} [data-fieldname="company"]`).should("not.be.visible");
-		cy.get(`${readerMode} .layout-side-section`).should("not.be.visible");
+		cy.get(`${readerMode} .form-sidebar:visible`).should("not.exist");
 		cy.get(`${readerMode} .dinext-news-date`).should("contain.text", "Published");
 		cy.contains(`${readerMode} button`, "Rate").should("be.visible");
 
@@ -215,6 +220,7 @@ describe("Corporate News in Desk", () => {
 			cy.window().then((win) => win.frappe.ui.set_theme(theme));
 			cy.document().its("documentElement").should("have.attr", "data-theme", theme);
 			cy.get(articleBody).should("be.visible");
+			cy.get(deskNavigation).should("be.visible");
 		}
 		const query = headline.split(" ").at(-1);
 		cy.intercept("POST", "**/api/method/frappe.utils.global_search.search").as("articleSearch");
@@ -225,9 +231,21 @@ describe("Corporate News in Desk", () => {
 			.should("have.attr", "href", articleRoute(name)).click();
 		cy.location("pathname").should("eq", articleRoute(name));
 
+		cy.get(workspaceRail).trigger("mouseover", { eventConstructor: "MouseEvent" });
+		cy.get("body").should("have.class", "dinext-ws-sidebar-hover-open");
+		cy.get(`${deskNavigation} .item-anchor[href="/app/dinext"]:visible`).click({ scrollBehavior: false });
+		cy.location("pathname").should("eq", "/app/dinext");
+		cy.get('.page-container[data-page-route="Workspaces"]:visible').should("exist");
+
 		cy.viewport(390, 844);
 		login("ru");
 		openArticle("public");
+		cy.get(".navbar-home").should("be.visible");
+		cy.get(`${workspaceRail}:visible`).should("not.exist");
+		cy.document().should((doc) => {
+			const viewport = doc.documentElement;
+			expect(viewport.scrollWidth).to.be.at.most(viewport.clientWidth + 1);
+		});
 		cy.get(`${readerMode} .dinext-news-date`).should("contain.text", "Опубликовано");
 		cy.contains(`${readerMode} button`, "Оценить").should("be.visible");
 		cy.get(`${readerMode} .comment-box`).should("be.visible");
