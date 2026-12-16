@@ -1,10 +1,59 @@
 import { delta } from "./layout.mjs";
 import { button, element, skeleton } from "./render";
 
+// Bootstrap stores just one scrollbar compensation per element. A second modal
+// overwrites it, so keep the Desk and first modal states for the whole stack.
+let dialogStack;
+
+function captureScroll() {
+	const { body } = document;
+	const modalOpen = body.classList.contains("modal-open");
+	const { overflowX, overflowY, paddingRight } = body.style;
+	const offsets = Array.from(
+		document.querySelectorAll(".fixed-top, .fixed-bottom, .is-fixed, .sticky-top"),
+		(el) => {
+			const saved = { paddingRight: el.style.paddingRight };
+			if (el.matches(".sticky-top")) saved.marginRight = el.style.marginRight;
+			return [el.style, saved];
+		}
+	);
+	return () => {
+		body.classList.toggle("modal-open", modalOpen);
+		Object.assign(body.style, { overflowX, overflowY, paddingRight });
+		for (const [style, saved] of offsets) Object.assign(style, saved);
+	};
+}
+
 // Desk retains dialogs for reuse. These dialogs belong to just one edit or preview.
 export function transientDialog(options) {
 	const dialog = new frappe.ui.Dialog(options);
-	dialog.$wrapper.one("hidden.bs.modal", () => dialog.$wrapper.remove());
+	dialog.$wrapper
+		.one("show.bs.modal", () => {
+			if (!dialogStack) {
+				dialogStack = { count: 0, restorePage: captureScroll() };
+			} else {
+				// Undo the second compensation before the first frame of the opening animation.
+				dialogStack.restoreParent ??= captureScroll();
+				queueMicrotask(dialogStack.restoreParent);
+			}
+			dialogStack.count++;
+		})
+		.on("keydown", (event) => {
+			// Bootstrap closes the child. Desk would handle the same Escape on its parent.
+			if (event.key === "Escape" && dialogStack.count > 1) event.stopPropagation();
+		})
+		.one("hide.bs.modal", () => {
+			// Frappe unlocks the body before the closing animation starts.
+			if (dialogStack.count > 1) dialogStack.restoreParent();
+		})
+		.one("hidden.bs.modal", () => {
+			dialog.$wrapper.remove();
+			if (--dialogStack.count) dialogStack.restoreParent();
+			else {
+				dialogStack.restorePage();
+				dialogStack = null;
+			}
+		});
 	return dialog;
 }
 
@@ -21,7 +70,7 @@ const field = (fieldname, label, fieldtype = "Data", props = {}) => ({
 	...props,
 });
 
-export function configure(editor, row, callback, { preset = false, adding = false } = {}) {
+export function configure(editor, row, callback, { preset = false, catalogDialog } = {}) {
 	const kind = row.kind;
 	const type = editor.result.types[kind];
 	const appearance = editor.result.appearance;
@@ -169,7 +218,7 @@ export function configure(editor, row, callback, { preset = false, adding = fals
 		title: __(type.label),
 		fields,
 		size: "large",
-		primary_action_label: adding ? __("Add Widget") : __("Apply"),
+		primary_action_label: catalogDialog ? __("Add Widget") : __("Apply"),
 		primary_action: async (values) => {
 			if (row.ref && !row.target && !values.change_source) {
 				for (const key of ["target", "target_type", "destination", "links", "text", "view"])
@@ -201,9 +250,10 @@ export function configure(editor, row, callback, { preset = false, adding = fals
 			const diff = delta({ ...initial, target: row.target }, values);
 			if (values.target && values.target_type && !row.target_type)
 				diff.target_type = values.target_type;
-			if ("parent" in diff && !adding) Object.assign(diff, { x: null, y: null });
+			if ("parent" in diff && !catalogDialog) Object.assign(diff, { x: null, y: null });
 			await callback(diff);
 			dialog.hide();
+			catalogDialog?.hide();
 		},
 	});
 	dialog.show();
@@ -432,7 +482,7 @@ export function catalog(editor, parent) {
 	load();
 }
 
-export function presetDialog(editor, row, callback, preset) {
+export function presetDialog(editor, row, callback, preset, catalogDialog) {
 	const fields = [field("title", "Title", "Data", { reqd: 1, default: preset?.title || row.title })];
 	if (editor.result.publish) {
 		fields.push(
@@ -454,6 +504,7 @@ export function presetDialog(editor, row, callback, preset) {
 		primary_action: async (values) => {
 			await callback(values);
 			dialog.hide();
+			catalogDialog?.hide();
 		},
 	});
 	dialog.show();

@@ -217,11 +217,8 @@ class Dashboard {
 		configure(
 			this,
 			{ ...resolved, parent },
-			async (values) => {
-				await this.change({ [newId()]: { ...def, parent, ...values } });
-				dialog.hide();
-			},
-			{ adding: true }
+			(values) => this.change({ [newId()]: { ...def, parent, ...values } }),
+			{ catalogDialog: dialog }
 		);
 	}
 
@@ -240,7 +237,6 @@ class Dashboard {
 					preset: row.preset && preset ? row.preset : undefined,
 				});
 				this.entries = null;
-				dialog?.hide();
 				if (!preset) {
 					// Link this instance and let all of its unmodified fields follow the new preset.
 					await this.change({
@@ -252,7 +248,8 @@ class Dashboard {
 				} else await this.refresh();
 				frappe.show_alert({ message: __("Saved"), indicator: "green" });
 			},
-			preset
+			preset,
+			dialog
 		);
 	}
 

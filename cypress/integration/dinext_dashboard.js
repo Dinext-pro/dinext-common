@@ -100,6 +100,8 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 				cy.get(".btn-primary").click();
 			});
 		cy.contains(".dinext-dashboard h4", "Personal heading").should("be.visible");
+		cy.get(".modal-backdrop, .dx-catalog").should("not.exist");
+		cy.window().its("frappe.ui.open_dialogs").should("be.empty");
 		cy.contains(".dx-toolbar button", "Save").click();
 		cy.get(".dx-toolbar").should("not.exist");
 		cy.reload();
@@ -293,6 +295,67 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		cy.get(".modal.show [data-fieldname=kind] select").should("have.value", "number_card");
 		cy.window().then((win) => win.cur_dialog.hide());
 		cy.get(".dx-catalog").should("not.exist");
+	});
+
+	it("restores Desk scrolling after repeated previews and configuration in the catalog", () => {
+		const state = (doc) => {
+			const root = doc.scrollingElement;
+			const header = doc.querySelector(".sticky-top");
+			return {
+				width: root.scrollWidth,
+				height: root.scrollHeight,
+				workspaceTop: doc.querySelector("#page-Workspaces .layout-main-section-wrapper").scrollTop,
+				headerRight: header.getBoundingClientRect().right,
+				margin: header.style.marginRight,
+				padding: header.style.paddingRight,
+				bodyPadding: doc.body.style.paddingRight,
+				overflow: doc.body.style.overflow,
+				modalOpen: doc.body.classList.contains("modal-open"),
+			};
+		};
+		const filter = ".modal.show [data-fieldname=kind] select";
+		const dialogs = (count) => cy.window().its("frappe.ui.open_dialogs").should("have.length", count);
+		const close = () => cy.get(".modal.show .btn-modal-close").last().click({ scrollBehavior: false });
+		let initial, locked;
+		menu("Customize for Me");
+		cy.get(".dx-toolbar").should("be.visible");
+		cy.document().then((doc) => {
+			initial = state(doc);
+		});
+		cy.contains(".dx-toolbar button", "Add Widget").click({ scrollBehavior: false });
+		dialogs(1);
+		cy.get(".dx-catalog", { timeout: 60000 }).should("not.have.attr", "aria-busy");
+		cy.get(filter).select("navigation");
+		cy.get("body").should("have.class", "modal-open").and("have.css", "overflow", "hidden");
+		cy.document().then((doc) => {
+			locked = state(doc);
+		});
+		for (let i = 0; i < 5; i++) {
+			cy.get('.dx-card[data-kind="navigation"] [aria-label="Preview"]')
+				.eq(i % 2)
+				.click({ scrollBehavior: false });
+			dialogs(2);
+			cy.get('.modal.show [data-fieldname="preview"] .dx-widget').should("be.visible");
+			cy.document().should((doc) => expect(state(doc)).to.deep.equal(locked));
+			if (i % 2) cy.focused().trigger("keydown", { key: "Escape", which: 27, keyCode: 27 });
+			else close();
+			cy.get(".modal-backdrop").should("have.length", 1);
+			dialogs(1);
+			cy.get(filter).should("have.value", "navigation");
+			cy.document().should((doc) => expect(state(doc)).to.deep.equal(locked));
+		}
+		cy.contains('.dx-card[data-kind="navigation"] button', "Configure").click({
+			scrollBehavior: false,
+		});
+		dialogs(2);
+		cy.get('.modal.show [data-fieldname="title"] input').should("be.visible");
+		close();
+		cy.get(".modal-backdrop").should("have.length", 1);
+		cy.document().should((doc) => expect(state(doc)).to.deep.equal(locked));
+		close();
+		cy.get(".modal-backdrop, .dx-catalog").should("not.exist");
+		dialogs(0);
+		cy.document().should((doc) => expect(state(doc)).to.deep.equal(initial));
 	});
 
 	for (const [workspace, steps] of [
