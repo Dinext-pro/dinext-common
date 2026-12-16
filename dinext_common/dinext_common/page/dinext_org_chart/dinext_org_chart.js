@@ -553,7 +553,7 @@ class OrganizationChart {
 			},
 			toolbox: this.toolbox(colors),
 			thumbnail: {
-				show: true, seriesId: ORG_SERIES, bottom: 12, right: 12,
+				show: true, seriesId: ORG_SERIES, bottom: width < 500 ? 56 : 12, right: 12,
 				width: width < 500 ? 84 : 148, height: width < 500 ? 58 : 102,
 				itemStyle: { color: colors.background, borderColor: colors.border, borderWidth: 1 },
 				windowStyle: { color: colors.muted, borderColor: colors.muted, opacity: 0.23 },
