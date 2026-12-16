@@ -1,7 +1,7 @@
 {
  "doctype": "DocType",
  "name": "Dinext Organization Chart Settings",
- "module": "Dinext Common",
+ "module": "Dinext Portal",
  "issingle": 1,
  "engine": "InnoDB",
  "field_order": [

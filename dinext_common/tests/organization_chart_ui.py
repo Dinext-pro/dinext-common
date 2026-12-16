@@ -57,7 +57,7 @@ def seed():
 	for label, employers in (("viewer", (company, other)), ("restricted", (company,))):
 		email = f"organization-chart-{run}-{label}@example.invalid"
 		frappe.get_doc({
-			"doctype": "User", "email": email, "first_name": "Сотрудник", "language": "en",
+			"doctype": "User", "email": email, "first_name": "Сотрудник", "language": "ru" if label == "restricted" else "en",
 			"user_type": "System User", "send_welcome_email": 0, "new_password": password,
 			"roles": [{"role": "HR Manager"}],
 		}).insert(ignore_permissions=True)

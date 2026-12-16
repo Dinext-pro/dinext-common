@@ -11,7 +11,7 @@ frappe.pages["dinext-org-chart"].on_page_show = function (wrapper) {
 	wrapper.organizationChart?.show();
 };
 
-const ORG_CHART_API = "dinext_common.organization_chart.";
+const ORG_CHART_API = "dinext_common.portal.organization_chart.";
 const ORG_SERIES = "organization";
 const ORG_NODE_TYPES = ["company", "branch", "department", "employee"];
 const ORG_CARD = { width: 216, groupHeight: 58, employeeHeight: 96, padding: 12 };
@@ -163,8 +163,8 @@ class OrganizationChart {
 
 	makeFilters() {
 		const labels = {
-			company: __("Company"), branch: __("Branch"), department: __("Department"),
-			designation: __("Designation"), employee: __("Employee"),
+			company: __("Company"), branch: __("Branch"), department: __("Department", null, "Organization Chart"),
+			designation: __("Designation", null, "Organization Chart"), employee: __("Employee"),
 		};
 		for (const [field, label] of Object.entries(labels)) {
 			this.filters[field] = this.page.add_field({
@@ -725,11 +725,11 @@ class OrganizationChart {
 			feature: {
 				myZoomIn: action(__("Zoom In"), "in", () => this.stepZoom(1.25)),
 				myZoomOut: action(__("Zoom Out"), "out", () => this.stepZoom(0.8)),
-				myFit: action(__("Fit to Screen"), "fit", () => this.render("both")),
+				myFit: action(__("Fit to Screen", null, "Organization Chart"), "fit", () => this.render("both")),
 				myFitWidth: action(__("Fit to Width"), "width", () => this.render("width")),
 				myFitHeight: action(__("Fit to Height"), "height", () => this.render("height")),
-				myExpandAll: action(__("Expand All"), "expand", () => this.toggleAll(true)),
-				myCollapseAll: action(__("Collapse All"), "collapse", () => this.toggleAll(false)),
+				myExpandAll: action(__("Expand All", null, "Organization Chart"), "expand", () => this.toggleAll(true)),
+				myCollapseAll: action(__("Collapse All", null, "Organization Chart"), "collapse", () => this.toggleAll(false)),
 				myVertical: action(__("Top to Bottom"), "vertical", () => { this.orientation = "vertical"; this.render("both"); }),
 				myHorizontal: action(__("Left to Right"), "horizontal", () => { this.orientation = "horizontal"; this.render("both"); }),
 				saveAsImage: {

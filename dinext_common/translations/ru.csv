@@ -1195,6 +1195,14 @@ Required Reader Role,Обязательная роль читателя
 Audience Role Field,Поле роли аудитории
 Company Field,Поле компании
 Organization Chart,Оргструктура
+Dinext Portal,Портал Dinext
+Department,Подразделение,Organization Chart
+Designation,Должность,Organization Chart
+Fit to Screen,Вписать целиком,Organization Chart
+Expand All,Развернуть все ветви,Organization Chart
+Collapse All,Свернуть все ветви,Organization Chart
+Zoom In,Увеличить масштаб
+Zoom Out,Уменьшить масштаб
 Dinext Organization Chart Settings,Настройки оргсхемы Dinext
 Organization Chart Settings,Настройки оргсхемы
 Directory Document Type,Тип документа справочника

@@ -33,6 +33,7 @@ Domain applications (`dinext_*`) consume its API and assets and register their o
 - [Features](#-features)
 - [Installation](#-installation)
 - [Usage](#-usage)
+  - [Organization chart in Dinext Portal](#organization-chart-in-dinext-portal)
 - [Technologies](#-technologies)
 - [Configuration](#-configuration)
 - [Requirements](#-requirements)
@@ -205,6 +206,16 @@ The application adds shared behavior to all Desk sessions:
 
 For the `Project` DocType, `sticky-datatable.js` provides a virtualized
 table with pinned rows, based on `frappe-datatable.min.js` and `hyperlist.js`.
+
+### Organization chart in Dinext Portal
+
+Open `/app/dinext-org-chart` in Desk. The chart shows ERPNext companies, branches and departments, with employee portraits, designations and reporting lines from `Employee.reports_to`.
+
+- Use the multi-select filters for company, branch, department, designation and employee. The level selector controls which types of cards appear.
+- Choose **Copy Chart Link** from the page menu to share the current filters, levels and orientation. Each viewer sees records according to their permissions.
+- Expand branches, pan and zoom with the toolbar and miniature navigator, or download the current view as a PNG.
+
+System Managers can open **Dinext Organization Chart Settings** to use a readable staff directory. The directory must link to `Employee`. Map its display name, designation and photo fields as needed. With the directory field empty, the chart uses the standard Employee permissions.
 
 ### Workspace sidebar hover-expand
 
@@ -998,6 +1009,8 @@ dinext_common/
     ├── workspace_hub_models.py       # TypedDict hub payload
     ├── fixture_analysis_api.py       # Whitelisted API Fixture Analysis
     ├── modules.txt                   # Desk module name
+    ├── dinext_portal/                # Organization chart Page and settings
+    ├── portal/                       # Shared portal APIs and organization chart logic
     ├── patches.txt                   # Migration patch list
     ├── patches/                      # Workspace settings and Workflow approval
     ├── fixtures/                     # Exported Frappe metadata

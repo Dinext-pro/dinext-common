@@ -1,4 +1,4 @@
-const API = "/api/method/dinext_common.organization_chart.";
+const API = "/api/method/dinext_common.portal.organization_chart.";
 let fixture;
 
 const chart = (win) => {
@@ -71,6 +71,23 @@ const toolbox = (icon) => cy.window().then((win) => {
 describe("Dinext Organization Chart", () => {
 	before(() => cy.task("organizationChartSeed", null, { log: false }).then((seed) => { fixture = seed; }));
 	after(() => { if (fixture) cy.task("organizationChartCleanup", fixture.run); });
+
+	it("opens the translated Portal chart from a saved selection", () => {
+		cy.login(fixture.restricted, fixture.password);
+		openChart({ filters: { employee: [fixture.alina] } });
+		cy.get("#page-dinext-org-chart .page-title .title-text").should("contain.text", "Оргструктура");
+		field("designation").find(".dinext-org-chart-filter-label").should("have.text", "Должность");
+		field("department").find(".dinext-org-chart-filter-label").should("have.text", "Подразделение");
+		cy.window().should((win) => {
+			expect(people(win)).to.deep.equal([fixture.alina]);
+			const tools = chart(win).getOption().toolbox[0].feature;
+			expect(tools.myZoomIn.title).to.equal("Увеличить масштаб");
+			expect(tools.myZoomOut.title).to.equal("Уменьшить масштаб");
+		});
+		cy.request({
+			url: "/api/method/frappe.desk.desk_page.getpage", qs: { name: "dinext-org-chart" },
+		}).its("body.docs.0.module").should("eq", "Dinext Portal");
+	});
 
 	it("navigates from a branch card to its manager", () => {
 		cy.login(fixture.viewer, fixture.password);

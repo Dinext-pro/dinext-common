@@ -3,7 +3,20 @@ from functools import partial
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from dinext_common.organization_chart import Organization, Person, names, parse_filters, parents, safe_photo
+from frappe.modules.utils import get_module_app
+
+from dinext_common import organization_chart as previous_api
+from dinext_common.portal import organization_chart
+from dinext_common.portal.organization_chart import (
+	PAGE,
+	SETTINGS,
+	Organization,
+	Person,
+	names,
+	parents,
+	parse_filters,
+	safe_photo,
+)
 
 
 class TestOrganizationChart(FrappeTestCase):
@@ -32,6 +45,14 @@ class TestOrganizationChart(FrappeTestCase):
 			},
 			"designation": {name: {"label": name} for name in ("Analyst", "Head")},
 		}
+
+	def test_metadata_and_compatibility(self):
+		self.assertEqual(frappe.get_cached_doc("Page", PAGE).module, "Dinext Portal")
+		self.assertEqual(frappe.get_meta(SETTINGS).module, "Dinext Portal")
+		self.assertEqual(get_module_app("Dinext Portal"), "dinext_common")
+		self.assertEqual(frappe.db.get_value("Module Def", "Dinext Portal", "app_name"), "dinext_common")
+		for method in ("get_chart", "get_filter_options", "get_employee_context"):
+			self.assertIs(getattr(previous_api, method), getattr(organization_chart, method))
 
 	def test_or_within_field_and_across_fields(self):
 		filters = parse_filters({"branch": ["South", "North"], "designation": ["Analyst"]})
