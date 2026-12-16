@@ -1,0 +1,76 @@
+from functools import partial
+
+import frappe
+from frappe.tests.utils import FrappeTestCase
+
+from dinext_common.organization_chart import Organization, Person, names, parse_filters, parents, safe_photo
+
+
+class TestOrganizationChart(FrappeTestCase):
+	def setUp(self):
+		self.org = Organization.__new__(Organization)
+		person = partial(Person, title="Аналитик", image=None, route="/app/employee")
+		self.org.people = [
+			person("boss", "boss", "Анна Иванова", company="A", branch="", department="D",
+				designation="Head", manager=""),
+			person("first", "first", "Олег Никитин", company="A", branch="North", department="D1",
+				designation="Analyst", manager="boss"),
+			person("second", "second", "Вера Сафронова", company="A", branch="South", department="D",
+				designation="Analyst", manager="boss"),
+			person("third", "third", "Илья Смирнов", company="B", branch="Other", department="E",
+				designation="Analyst", manager="hidden"),
+		]
+		self.org.by_employee = {person.employee: person for person in self.org.people}
+		self.org.by_key = {person.key: person for person in self.org.people}
+		self.org.dimensions = {
+			"company": {"A": {"label": "Альфа"}, "B": {"label": "Бета", "parent": "A"}},
+			"branch": {name: {"label": name} for name in ("North", "South", "Other")},
+			"department": {
+				"D": frappe._dict(label="Управление", company="A"),
+				"D1": frappe._dict(label="Отдел", company="A", parent="D"),
+				"E": frappe._dict(label="Управление", company="B"),
+			},
+			"designation": {name: {"label": name} for name in ("Analyst", "Head")},
+		}
+
+	def test_or_within_field_and_across_fields(self):
+		filters = parse_filters({"branch": ["South", "North"], "designation": ["Analyst"]})
+		self.assertEqual([row.key for row in self.org.matching(filters)], ["first", "second"])
+		filters["employee"] = {"second", "third"}
+		self.assertEqual([row.key for row in self.org.matching(filters)], ["second"])
+
+	def test_department_and_company_use_accessible_descendants(self):
+		self.assertEqual([row.key for row in self.org.matching({"department": {"D"}})], ["boss", "first", "second"])
+		self.assertEqual([row.key for row in self.org.matching({"company": {"A"}})], ["boss", "first", "second", "third"])
+
+	def test_projection_moves_employee_to_visible_branch(self):
+		roots = self.org.tree(
+			{"employee": {"first", "second"}}, {"employee", "branch"}, set(),
+		)["roots"]
+		self.assertEqual([(row["name"], row["children"][0]["key"]) for row in roots],
+			[("North", "first"), ("South", "second")])
+		self.assertEqual(self.org.tree({}, set(), set())["roots"], [])
+
+	def test_reporting_chain_and_level(self):
+		first = self.org.by_key["first"]
+		self.assertEqual(self.org.card(first)["level"], 2)
+		self.assertEqual(self.org.card(first)["manager"], "Анна Иванова")
+		self.assertIsNone(self.org.card(self.org.by_key["third"])["level"])
+		self.org.by_key["boss"].manager = first.employee
+		self.assertIsNone(self.org.card(first)["level"])
+		self.assertEqual(parents("x", {"x": {"parent": "y"}, "y": {"parent": "x"}}), ["x", "y"])
+
+	def test_options_scope_matches_other_filters_and_keeps_selected(self):
+		options = self.org.options("employee", {"branch": {"North"}}, {"second"}, "")
+		self.assertEqual({row["value"] for row in options}, {"first", "second"})
+		self.assertEqual(self.org.options("employee", {"branch": {"North"}}, set(), "смир"), [])
+		self.assertEqual(self.org.options("branch", {"designation": {"Head"}}, set(), ""), [])
+
+	def test_inputs_and_images_allow_only_expected_types(self):
+		with self.assertRaises(frappe.ValidationError):
+			parse_filters({"unknown": ["x"]})
+		with self.assertRaises(frappe.ValidationError):
+			names([{"name": "x"}])
+		self.assertEqual(safe_photo("/files/profile.png"), "/files/profile.png")
+		self.assertIsNone(safe_photo("https://cdn.example.invalid/profile.png"))
+		self.assertIsNone(safe_photo("/files/%2e%2e/private/files/profile.png"))

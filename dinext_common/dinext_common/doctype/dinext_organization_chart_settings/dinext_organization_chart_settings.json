@@ -1,0 +1,57 @@
+{
+ "doctype": "DocType",
+ "name": "Dinext Organization Chart Settings",
+ "module": "Dinext Common",
+ "issingle": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "directory_doctype",
+  "employee_link_field",
+  "display_name_field",
+  "designation_field",
+  "photo_field"
+ ],
+ "fields": [
+  {
+   "fieldname": "directory_doctype",
+   "label": "Directory Document Type",
+   "fieldtype": "Link",
+   "options": "DocType",
+   "description": "Leave empty to use the standard Employee access."
+  },
+  {
+   "fieldname": "employee_link_field",
+   "label": "Employee Link Field",
+   "fieldtype": "Select",
+   "depends_on": "eval:doc.directory_doctype"
+  },
+  {
+   "fieldname": "display_name_field",
+   "label": "Display Name Field",
+   "fieldtype": "Select",
+   "depends_on": "eval:doc.directory_doctype"
+  },
+  {
+   "fieldname": "designation_field",
+   "label": "Designation Field",
+   "fieldtype": "Select",
+   "depends_on": "eval:doc.directory_doctype"
+  },
+  {
+   "fieldname": "photo_field",
+   "label": "Photo Field",
+   "fieldtype": "Select",
+   "depends_on": "eval:doc.directory_doctype"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1
+  }
+ ],
+ "modified": "2026-12-16 12:00:00",
+ "modified_by": "Administrator",
+ "owner": "Administrator"
+}
