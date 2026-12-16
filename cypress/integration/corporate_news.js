@@ -130,7 +130,8 @@ describe("Corporate News in Desk", () => {
 		login("author");
 		openArticle("revision");
 		cy.get('.page-container:visible [data-fieldname="headline"] input:visible').type(" для сотрудников");
-		cy.contains(".page-head .primary-action:visible", "Save").click();
+		cy.scrollTo("top", { ensureScrollable: false });
+		cy.contains(".page-head:visible .primary-action:visible", "Save").click({ scrollBehavior: false });
 		cy.window().should((win) => {
 			expect(win.cur_frm.doc.headline).to.eq(article.headline + " для сотрудников");
 			expect(win.cur_frm.doc.__unsaved).not.to.eq(1);
