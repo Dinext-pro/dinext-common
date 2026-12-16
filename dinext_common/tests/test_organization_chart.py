@@ -6,6 +6,7 @@ from frappe.tests.utils import FrappeTestCase
 from frappe.modules.utils import get_module_app
 
 from dinext_common import organization_chart as previous_api
+from dinext_common.patches.v1_0.add_dinext_portal_module import execute as migrate_portal
 from dinext_common.portal import organization_chart
 from dinext_common.portal.organization_chart import (
 	PAGE,
@@ -53,6 +54,15 @@ class TestOrganizationChart(FrappeTestCase):
 		self.assertEqual(frappe.db.get_value("Module Def", "Dinext Portal", "app_name"), "dinext_common")
 		for method in ("get_chart", "get_filter_options", "get_employee_context"):
 			self.assertIs(getattr(previous_api, method), getattr(organization_chart, method))
+
+	def test_existing_records_keep_settings_when_moved(self):
+		before = frappe.db.get_singles_dict(SETTINGS)
+		for doctype, name in (("Page", PAGE), ("DocType", SETTINGS)):
+			frappe.db.set_value(doctype, name, "module", "Dinext Common", update_modified=False)
+		migrate_portal()
+		self.assertEqual(frappe.db.get_value("Page", PAGE, "module"), "Dinext Portal")
+		self.assertEqual(frappe.db.get_value("DocType", SETTINGS, "module"), "Dinext Portal")
+		self.assertEqual(frappe.db.get_singles_dict(SETTINGS), before)
 
 	def test_or_within_field_and_across_fields(self):
 		filters = parse_filters({"branch": ["South", "North"], "designation": ["Analyst"]})
