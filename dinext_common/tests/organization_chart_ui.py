@@ -107,6 +107,22 @@ def fixture_records(run):
 def cleanup(run):
 	check_site()
 	created = frappe.cache.get_value(CACHE_PREFIX + run) or fixture_records(run)
+	# User deletion touches shared tables on the development site.
+	for attempt in range(2):
+		try:
+			delete_fixture_records(created)
+			frappe.db.commit()
+			break
+		except (frappe.QueryTimeoutError, frappe.QueryDeadlockError):
+			frappe.db.rollback()
+			if attempt:
+				raise
+
+	frappe.cache.delete_value(CACHE_PREFIX + run)
+	return True
+
+
+def delete_fixture_records(created):
 	for doctype, name in reversed(created):
 		if doctype in ("User", "User Permission"):
 			if doctype == "User":
@@ -116,6 +132,3 @@ def cleanup(run):
 		else:
 			frappe.db.delete(doctype, {"name": name})
 		frappe.clear_document_cache(doctype, name)
-	frappe.cache.delete_value(CACHE_PREFIX + run)
-	frappe.db.commit()
-	return True

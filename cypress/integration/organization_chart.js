@@ -10,7 +10,7 @@ const data = (win) => chart(win)?.getOption().series?.[0]?.data || [];
 const people = (win) => data(win).filter((node) => node.key).map((node) => node.key).sort();
 
 const openChart = (options = {}) => {
-	const url = new URLSearchParams(Object.entries(options).map(([key, value]) => [key, JSON.stringify(value)]));
+	const url = new URLSearchParams(Object.entries(options).map(([key, value]) => [key, typeof value === "string" ? value : JSON.stringify(value)]));
 	cy.openDesk("/app/dinext-org-chart?" + url.toString());
 	cy.get(".dinext-org-chart__canvas").should("be.visible");
 	cy.window().should((win) => expect(data(win), "ECharts graph").not.to.be.empty);
@@ -29,6 +29,36 @@ const choose = (name, values, clear = false) => {
 };
 
 const coordinate = (win, item) => chart(win).convertToPixel({ seriesId: "organization" }, [item.x, item.y]);
+const assertRoutes = (win, horizontal) => {
+	const instance = chart(win);
+	const model = instance.getModel().getSeriesByIndex(0);
+	const option = instance.getOption().series[0];
+	const cards = option.data.filter((node) => node.name);
+	const nodes = new Map(option.data.map((node) => [node.id, node]));
+	let bends = 0;
+	model.getGraph().eachEdge((edge) => {
+		const [start, end, corner] = edge.getLayout();
+		const axial = (a, b) => Math.abs(a[0] - b[0]) < 0.01 || Math.abs(a[1] - b[1]) < 0.01;
+		if (corner) {
+			expect(axial(start, corner) && axial(corner, end), "right angle").to.equal(true);
+			expect(Math.hypot(start[0] - corner[0], start[1] - corner[1]), "corner radius").to.be.at.most(8);
+			bends += 1;
+		} else {
+			expect(axial(start, end), "straight axial segment").to.equal(true);
+		}
+	});
+	expect(bends, "rounded bends").to.be.greaterThan(0);
+	const arrows = option.links.filter((link) => link.symbol?.[1] === "arrow");
+	expect(arrows, "arrowheads").not.to.be.empty;
+	arrows.forEach((arrow) => {
+		const port = nodes.get(arrow.target);
+		expect(cards.some((card) => horizontal
+			? Math.abs(port.x - (card.x - card.symbolSize[0] / 2)) < 0.01 && port.y === card.y
+			: Math.abs(port.y - (card.y - card.symbolSize[1] / 2)) < 0.01 && port.x === card.x),
+		"arrow attached to a card").to.equal(true);
+	});
+};
+
 const toolbox = (icon) => cy.window().then((win) => {
 	const graph = chart(win);
 	const model = graph.getModel().getComponent("toolbox");
@@ -53,6 +83,50 @@ describe("Dinext Organization Chart", () => {
 		cy.contains(".dinext-org-chart__relative", "Олег Антонов").click();
 		cy.get(".dinext-org-chart__person").should("have.text", "Олег Антонов");
 		cy.contains(".dinext-org-chart__relative", "Алина Сафронова").should("be.visible");
+	});
+
+	it("shows large initials and distinct icons for all organizational levels", () => {
+		cy.login(fixture.viewer, fixture.password);
+		openChart({ filters: { company: [fixture.company], branch: [fixture.north, fixture.south] } });
+		cy.window().should((win) => {
+			const items = data(win);
+			const portrait = items.find((item) => item.portraitFor === fixture.alina);
+			expect(portrait.symbolSize).to.equal(64);
+			expect(portrait.label.formatter).to.equal("{initials|АС}");
+			const rich = chart(win).getOption().series[0].label.rich;
+			const icons = ["company", "branch", "department"].map((type) => {
+				const icon = items.find((node) => node.icon === type);
+				expect(icon, type).to.exist;
+				return rich[icon.image].backgroundColor.image;
+			});
+			icons.forEach((icon) => expect(icon).to.match(/^data:image\/svg\+xml,/));
+			expect(new Set(icons).size).to.equal(3);
+		});
+	});
+
+	it("rounds structural and reporting arrows without diagonal segments", () => {
+		cy.login(fixture.viewer, fixture.password);
+		openChart({ filters: { company: [fixture.company] } });
+		cy.window().should((win) => assertRoutes(win, false));
+		toolbox("myHorizontal");
+		cy.window().should((win) => assertRoutes(win, true));
+
+		openChart({ filters: { employee: [fixture.alina, fixture.lead] }, orientation: "horizontal" });
+		cy.window().then((win) => {
+			const [x, y] = coordinate(win, data(win).find((item) => item.key === fixture.alina));
+			cy.get(".dinext-org-chart__canvas").click(x, y);
+		});
+		cy.get(".dinext-org-chart__person").should("have.text", "Алина Сафронова");
+		cy.window().should((win) => {
+			const series = chart(win).getOption().series[0];
+			const employee = series.data.find((item) => item.key === fixture.alina);
+			const report = series.links.filter((link) => link.lineStyle.type === "dashed");
+			expect(report.length, "reporting chain segments").to.be.greaterThan(1);
+			const arrow = report.find((link) => link.symbol?.[1] === "arrow");
+			const target = series.data.find((item) => item.id === arrow.target);
+			expect(target.x).to.be.closeTo(employee.x + employee.symbolSize[0] / 2, 0.01);
+			expect(target.y).to.be.closeTo(employee.y + 22, 0.01);
+		});
 	});
 
 	it("combines all five filters with multiple selections", () => {
@@ -114,6 +188,13 @@ describe("Dinext Organization Chart", () => {
 				return dispatch.call(this, event);
 			});
 			toolbox("saveAsImage");
+			cy.window().should((window) => {
+				const instance = chart(window);
+				expect(instance.getOption().tooltip[0].renderMode).to.equal("html");
+				const paintedText = instance.getZr().storage.getDisplayList(true)
+					.filter((element) => element.type === "tspan").map((element) => element.style.text);
+				expect(paintedText).not.to.include("Save as Image");
+			});
 			cy.wrap(captured).should((images) => {
 				expect(images).to.have.length(1);
 				expect(images[0]).to.match(/^data:image\/png;base64,iVBOR/);
