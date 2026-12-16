@@ -211,7 +211,7 @@ class TestCorporateNews(FrappeTestCase):
 		with (
 			patch.object(engine, "_eligible_approvers", return_value=[]),
 			patch.object(frappe.local, "message_log", messages),
-			patch.object(frappe.local, "response", response),
+			patch.object(frappe.local, "response", response, create=True),
 			self.assertRaises(engine.NoEligibleApproversError) as rejected,
 		):
 			self._article(owner=author, topic=topic, company=company)
