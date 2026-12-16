@@ -65,11 +65,15 @@ describe("Corporate News in Desk", () => {
 	}
 
 	function selectRating(text, stars) {
+		cy.intercept("POST", "**/api/method/frappe.desk.form.save.savedocs").as("saveRating");
 		cy.contains(`${readerMode} .dinext-news-feedback button`, "Rate").click();
 		cy.window().its("cur_frm.doc.doctype").should("eq", RATING);
 		cy.get(`.page-container:visible [data-fieldname="score"] svg[data-rating="${stars}"]:visible`).click("right");
 		cy.get('.page-container:visible [data-fieldname="feedback"] textarea:visible').clear().type(text);
 		cy.contains(".page-head .primary-action:visible", "Save").click();
+		cy.wait("@saveRating").then(({ response }) => {
+			expect(response.statusCode, response.body?.exception || "Rating saved").to.eq(200);
+		});
 		return cy.window().should((win) => {
 			expect(Boolean(win.cur_frm.is_new())).to.eq(false);
 			expect(win.cur_frm.doc.__unsaved).not.to.eq(1);
@@ -88,8 +92,8 @@ describe("Corporate News in Desk", () => {
 
 		login("owner");
 		openDesk("/app/query-report/My%20Approvals");
-		cy.window().should((win) => {
-			expect(win.frappe.query_report.data?.map((row) => row.reference_name)).to.include(article.name);
+		cy.window().its("frappe.query_report.data").should((rows) => {
+			expect(rows.map((row) => row.reference_name)).to.include(article.name);
 		});
 		cy.get(`.report-wrapper a[href="${articleRoute(article.name)}"]:visible`).first().click();
 		cy.location("pathname").should("eq", articleRoute(article.name));
@@ -113,10 +117,13 @@ describe("Corporate News in Desk", () => {
 
 		login("owner");
 		openArticle("revision");
+		cy.intercept("POST", "**/api/method/frappe.model.workflow.apply_workflow").as("returnNews");
 		chooseAction("return");
 		const dialog = ".modal:visible";
-		cy.get(`${dialog} [data-fieldname="comment"] textarea`).type("Добавьте порядок обращения к диспетчеру");
-		cy.get(`${dialog} .btn-primary`).click();
+		cy.get(`${dialog} .modal-footer .btn-primary`).should("be.disabled");
+		cy.get(`${dialog} textarea[data-fieldname="comment"]`).type("Добавьте порядок обращения к диспетчеру").blur();
+		cy.contains(`${dialog} .modal-footer .btn-primary`, "Apply").should("be.enabled").click({ scrollBehavior: false });
+		cy.wait("@returnNews").its("response.statusCode").should("eq", 200);
 		expectTransition("return");
 		cy.window().its("cur_frm.doc.docstatus").should("eq", 0);
 

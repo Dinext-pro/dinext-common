@@ -66,9 +66,12 @@ def _clean_docinfo(name):
 
 @frappe.whitelist()
 def getdoc(doctype, name):
+	if doctype != news.ARTICLE:
+		from dinext_common.infosec.report_access import get_report_document
+
+		return get_report_document(doctype, name)
 	result = load.getdoc(doctype, name)
-	if doctype == news.ARTICLE:
-		_clean_docinfo(name)
+	_clean_docinfo(name)
 	return result
 
 

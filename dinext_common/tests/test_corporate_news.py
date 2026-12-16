@@ -430,6 +430,20 @@ class TestCorporateNews(FrappeTestCase):
 			method(NEWS, article)
 			return frappe.response.docinfo
 
+	def test_desk_report_metadata_is_available_to_a_category_owner(self):
+		method = frappe.get_attr(frappe.override_whitelisted_method("frappe.desk.form.load.getdoc"))
+		with (
+			workflow_source_user(self.category_owner),
+			patch.object(frappe.local, "response", frappe._dict(docs=[]), create=True),
+		):
+			self.assertFalse(frappe.get_doc("Report", "My Approvals").has_permission("read"))
+			method("Report", "My Approvals")
+			self.assertEqual(len(frappe.response.docs), 1)
+			metadata = frappe.response.docs[0]
+			self.assertEqual(metadata["report_name"], "My Approvals")
+			self.assertEqual(metadata["ref_doctype"], "Workflow Task")
+			self.assertNotIn("report_script", metadata)
+
 	def test_discussion_excludes_editorial_log_and_enforces_the_article_window(self):
 		end = self.stamp + timedelta(minutes=10)
 		article = self._article(publish_until=end)
