@@ -1232,3 +1232,96 @@ Top to Bottom,Сверху вниз
 Left to Right,Слева направо
 Save as Image,Сохранить как изображение
 Selection from Link,Значение из ссылки
+Dinext Dashboard,Дашборд Dinext
+Dinext Dashboard Layout,Раскладка дашборда Dinext
+Dinext Widget Preset,Вариант виджета Dinext
+New Dashboard,Создать дашборд
+Enable Dashboard,Подключить дашборд
+Disable Dashboard,Отключить дашборд
+Copy Current Workspace,Скопировать текущее рабочее место
+Customize for Me,Настроить для себя
+Edit Shared Dashboard,Изменить общую страницу
+Workspace Settings,Настройки рабочего места
+Reset Dashboard,Сбросить раскладку
+Reset this layout to its defaults?,Вернуть исходную раскладку этой страницы?
+Reset Widget,Сбросить настройки виджета
+Add Widget,Добавить виджет
+Widget Catalog,Каталог виджетов
+Save to Catalog,Сохранить в каталог
+Unable to load the dashboard.,Не удалось загрузить дашборд.
+Unable to load widget.,Не удалось загрузить виджет.
+This dashboard changed. Reload it before saving.,Дашборд изменился. Обновите страницу перед сохранением.
+Duplicate dashboard definition {0},Повторное определение элемента дашборда {0}
+Accent,Акцент
+Background,Фон
+Appearance,Оформление
+Alignment,Выравнивание
+Density,Плотность
+Border,Рамка
+Compact,Компактно
+Spacious,Просторно
+Line,Линия
+Navigation Card,Карточка навигации
+Link Card,Карточка ссылок
+Quick List,Быстрый список
+Shortcut,Ярлык
+Number Card,Числовая карточка
+Dashboard Chart,Диаграмма дашборда
+Onboarding,Знакомство с системой
+Custom HTML Block,Пользовательский HTML-блок
+Spacer,Отступ
+Heading,Заголовок
+Paragraph,Абзац
+Configure,Настроить
+Scope User,Пользователь раскладки
+Definition,Определение
+Shared,Общие
+Private,Личные
+Preview,Предпросмотр
+Duplicate,Дублировать
+Columns,Колонки
+Layout,Раскладка
+All applications,Все приложения
+All categories,Все категории
+Linked preset,Связанный вариант
+Saved to catalog,Сохранено в каталог
+Change Source,Изменить источник
+Keep the original source unless you select a new one.,Без выбора нового источника используется исходный.
+"One link per line. Use DocType|Task|Tasks, Report|Name or Page|Name.","По одной ссылке на строку. Формат — DocType|Task|Задачи, Report|Название или Page|Название."
+Invalid Workspace content,Некорректное содержимое рабочего места
+Dashboard cannot import Workspace blocks {0}.,Не удалось перенести в дашборд блоки рабочего места {0}.
+Export Dashboard,Экспортировать дашборд
+Import Dashboard,Импортировать дашборд
+Use existing,Использовать имеющийся объект
+Missing or inaccessible,Отсутствует или недоступен
+Local version differs,Местная версия отличается
+Reference only,Только ссылка
+Dashboard files must be at most 2 MB.,Размер файла дашборда не должен превышать 2 МБ.
+Save or cancel your changes first.,Сначала сохраните или отмените изменения.
+Only the saved shared layout is included. Personal changes and live data stay on this site.,В файл войдёт сохранённая общая раскладка. Личные изменения и данные виджетов останутся на сайте.
+The saved private dashboard will remain private after import.,Личный дашборд останется личным после импорта.
+Dependencies,Зависимости
+Include selected definitions. Other dependencies must already exist on the destination site.,"Отметьте настройки, которые нужно включить в файл. Остальные зависимости должны быть на целевом сайте."
+Replace current dashboard,Заменить текущий дашборд
+New dashboard title,Название нового дашборда
+Preview Import,Проверить перед импортом
+Dashboard JSON file,JSON-файл дашборда
+Invalid or unsupported dashboard file.,Файл дашборда повреждён или его формат не поддерживается.
+Replace the current dashboard layout? Workspace roles and personal changes will be kept.,Заменить раскладку текущего дашборда? Роли рабочего места и личные изменения сохранятся.
+Checking dependencies...,Проверяем зависимости…
+Widgets,Виджеты
+Resolve the dashboard import issues before continuing.,Перед импортом устраните указанные проблемы.
+Existing records will keep their local settings.,Имеющиеся записи сохранят свои настройки на этом сайте.
+Some dashboard sources are unavailable. Check widget access before exporting.,Некоторые источники недоступны. Перед экспортом проверьте доступ к виджетам.
+Shared and private dashboards cannot replace each other.,Общий дашборд нельзя заменить личным и наоборот.
+An application dashboard can only be restored from its own export.,"Для восстановления дашборда приложения выберите файл, экспортированный с этой же страницы."
+This Workspace already exists. Choose another title.,Рабочее место с таким названием уже существует. Выберите другое название.
+Confirm replacement of the current dashboard.,Подтвердите замену текущего дашборда.
+Widget Type,Тип виджета
+You do not have a role required by this dashboard.,"У вас нет ни одной из ролей, необходимых для этого дашборда."
+Dashboard Restrictions,Ограничения дашборда
+Prevent Layout Changes,Запретить изменение раскладки
+Prevent Adding Widgets,Запретить добавление виджетов
+Prevent Removing Widgets,Запретить удаление виджетов
+"Fix widget positions, sizes and sections. Users can still change content and appearance.","Положение, размеры и разделы фиксируются. Пользователи могут менять содержимое и оформление."
+Restrictions apply to personal views. Lifting a restriction restores the saved changes.,Ограничения действуют в личном виде страницы. После снятия запрета сохранённые изменения вернутся.

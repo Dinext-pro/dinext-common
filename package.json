@@ -1,6 +1,10 @@
 {
   "scripts": {
     "test:dinext-table": "node dinext_common/public/js/table/@tests/run.mjs",
-    "test:form-conflict-merge": "node scripts/test_form_conflict_merge_logic.mjs && node scripts/test_form_conflict_merge_scenarios.mjs"
+    "test:form-conflict-merge": "node scripts/test_form_conflict_merge_logic.mjs && node scripts/test_form_conflict_merge_scenarios.mjs",
+    "test:dashboard": "node --test scripts/test_dashboard.mjs"
+  },
+  "dependencies": {
+    "gridstack": "14.1.1"
   }
 }

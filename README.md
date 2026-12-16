@@ -217,6 +217,14 @@ Open `/app/dinext-org-chart` in Desk. The chart shows ERPNext companies, branche
 
 System Managers can open **Dinext Organization Chart Settings** to use a readable staff directory. The directory must link to `Employee`. Map its display name, designation and photo fields as needed. With the directory field empty, the chart uses the standard Employee permissions.
 
+### Configurable Desk dashboards
+
+Open a Workspace menu and choose **Customize for Me** to configure its widgets. Workspace Managers can edit the shared layout. System Managers can set limits on personal changes and export or preview an import from the dashboard menu.
+
+The widget catalog combines standard Workspace blocks with app-provided widgets. Links, lists and charts use the viewer's permissions. Shared layouts, personal changes and reusable presets are stored separately. Export includes layout configuration and selected dependencies.
+
+Apps register reusable widget types, presets and page defaults through `dinext_dashboard_providers`. A widget type can declare configuration fields, an installed data loader and a Desk asset that registers its renderer. Use a stable ID for a default widget so local changes continue to apply after upgrades.
+
 ### Workspace sidebar hover-expand
 
 The feature is **enabled** by default. Disable it through the site's `site_config.json`:
