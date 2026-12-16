@@ -128,7 +128,7 @@ def parse_filter_json(raw: Any, document_type: str, *, title: str) -> list | Non
 
 	normalized: list = []
 	for item in value:
-		if not isinstance(item, (list, tuple)) or len(item) < 3:
+		if not isinstance(item, list | tuple) or len(item) < 3:
 			frappe.log_error(
 				title=title,
 				message=f"DocType={document_type} bad clause={item!r}",
@@ -151,6 +151,7 @@ def build_section_personal_lists(
 	configs: list[dict[str, Any]],
 	*,
 	limit: int,
+	metadata=False,
 ) -> dict[str, Any] | None:
 	"""Aggregate personal lists and create actions for one Hub section."""
 	show_assigned = False
@@ -176,6 +177,12 @@ def build_section_personal_lists(
 					"icon": type_meta["icon"],
 				}
 			)
+
+		if metadata:
+			show_assigned |= bool(config.get("show_assigned"))
+			show_liked |= bool(config.get("show_liked"))
+			show_attention |= bool(config.get("show_attention"))
+			continue
 
 		if config.get("show_assigned"):
 			show_assigned = True

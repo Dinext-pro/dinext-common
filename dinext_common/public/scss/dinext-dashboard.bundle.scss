@@ -2,6 +2,7 @@
 @import "dashboard_navigation";
 
 .dinext-dashboard {
+	isolation: isolate;
 	padding: 14px 7px 2rem;
 	min-height: 220px;
 }
@@ -61,6 +62,7 @@
 		.dinext-workspace-hub__card-icon,
 		.widget-title,
 		> h3,
+		> h4,
 		.dinext-workspace-hub__card-title {
 			color: var(--dx-accent);
 		}
@@ -110,16 +112,32 @@
 	}
 }
 .dx-catalog {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
-	gap: var(--margin-sm);
-	max-height: 54vh;
-	overflow: auto;
+	max-height: min(50vh, 32rem);
+	overflow-y: auto;
+	overflow-anchor: none;
+	.dx-window {
+		display: grid;
+		--dx-row-height: 10rem;
+		grid-auto-rows: var(--dx-row-height);
+	}
+	.dx-card {
+		margin: var(--margin-xs);
+		min-width: 0;
+		overflow: hidden;
+		strong,
+		p {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			overflow: hidden;
+			margin: 0;
+		}
+	}
 	.dx-card {
 		display: flex;
 		flex-direction: column;
 		overflow-wrap: anywhere;
-		padding: var(--padding-md);
+		padding: var(--padding-sm);
 		border-radius: var(--border-radius-md);
 		border: 1px solid var(--border-color);
 		.dx-actions {
@@ -129,5 +147,70 @@
 		p {
 			font-size: var(--text-sm);
 		}
+	}
+}
+
+.dx-content {
+	position: relative;
+	&[aria-busy] > :not(.dx-skeleton) {
+		visibility: hidden;
+	}
+	&[aria-busy] {
+		min-height: 5rem;
+	}
+	.dx-skeleton {
+		position: absolute;
+		inset: 0;
+	}
+}
+.dx-skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: var(--margin-sm);
+	padding: var(--padding-md);
+	border-radius: var(--border-radius-lg);
+	background: var(--card-bg);
+	overflow: hidden;
+	span {
+		border-radius: var(--border-radius-sm);
+		background: var(--skeleton-bg, var(--control-bg));
+		width: 45%;
+		height: 0.8rem;
+		&:nth-child(2) {
+			width: 85%;
+			height: 1.3rem;
+		}
+		&:last-child {
+			width: 65%;
+		}
+	}
+}
+.dx-content[data-kind="chart"] .dx-skeleton span:nth-child(2) {
+	width: 100%;
+	flex: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.dx-skeleton span {
+		animation: dx-pulse 1.4s ease-in-out infinite;
+	}
+	.dx-loaded {
+		animation: dx-show 180ms ease-out;
+	}
+}
+@keyframes dx-pulse {
+	0%,
+	100% {
+		opacity: 0.45;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+@keyframes dx-show {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
 	}
 }

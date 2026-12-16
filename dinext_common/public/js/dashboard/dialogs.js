@@ -1,18 +1,13 @@
 import { delta } from "./layout.mjs";
-import { button, element } from "./render";
+import { button, element, skeleton } from "./render";
 
-const targets = {
-	chart: "Dashboard Chart",
-	number_card: "Number Card",
-	custom_block: "Custom HTML Block",
-	onboarding: "Module Onboarding",
-	quick_list: "DocType",
-	assigned: "DocType",
-	liked: "DocType",
-	create: "DocType",
-	attention: "DocType",
-};
-const colors = ["", "blue", "green", "red", "yellow", "orange", "purple", "gray", "pink", "cyan"];
+// Desk retains dialogs for reuse. These dialogs belong to just one edit or preview.
+export function transientDialog(options) {
+	const dialog = new frappe.ui.Dialog(options);
+	dialog.$wrapper.one("hidden.bs.modal", () => dialog.$wrapper.remove());
+	return dialog;
+}
+
 const select = (fieldname, label, options) => ({
 	fieldname,
 	label: __(label),
@@ -29,6 +24,10 @@ const field = (fieldname, label, fieldtype = "Data", props = {}) => ({
 export function configure(editor, row, callback, { preset = false, adding = false } = {}) {
 	const kind = row.kind;
 	const type = editor.result.types[kind];
+	const appearance = editor.result.appearance;
+	const targetType =
+		type.target_doctype ||
+		(["quick_list", "assigned", "liked", "create", "attention"].includes(kind) ? "DocType" : null);
 	const fields = [field("title", "Title"), field("description", "Description", "Small Text")];
 	const initial = { ...row };
 	const custom = type.fields || [];
@@ -48,7 +47,14 @@ export function configure(editor, row, callback, { preset = false, adding = fals
 				group.add_filters_to_filter_group(JSON.parse(row.filters));
 		});
 	};
-	const sourceTypes = ["navigation", "shortcut", "card", "header", "paragraph", ...Object.keys(targets)];
+	const sourceTypes = [
+		"navigation",
+		"shortcut",
+		"card",
+		"header",
+		"paragraph",
+		...(targetType ? [kind] : []),
+	];
 	if (row.ref && !row.target && sourceTypes.includes(kind)) {
 		fields.push(
 			field("change_source", "Change Source", "Check", {
@@ -90,9 +96,9 @@ export function configure(editor, row, callback, { preset = false, adding = fals
 					depends_on: "eval:doc.target_type=='DocType'",
 				});
 		}
-		if (targets[kind])
+		if (targetType)
 			fields.push(
-				field("target", "Target", "Link", { options: targets[kind], reqd: 1, onchange: filters })
+				field("target", "Target", "Link", { options: targetType, reqd: 1, onchange: filters })
 			);
 		if (filterable) fields.push(field("filter_area", "Filters", "HTML"));
 		if (kind === "card")
@@ -149,17 +155,17 @@ export function configure(editor, row, callback, { preset = false, adding = fals
 	fields.push(
 		field("style", "Appearance", "Section Break"),
 		field("icon", "Icon", "Icon"),
-		select("accent", "Accent", colors),
-		select("background", "Background", colors),
+		select("accent", "Accent", appearance.accent),
+		select("background", "Background", appearance.background),
 		{ fieldtype: "Column Break" },
-		select("border", "Border", ["", "none", "line", "accent"]),
-		select("density", "Density", ["", "compact", "normal", "spacious"]),
-		select("align", "Alignment", ["", "left", "center", "right"])
+		select("border", "Border", appearance.border),
+		select("density", "Density", appearance.density),
+		select("align", "Alignment", appearance.align)
 	);
 	for (const df of fields) {
 		if (df.fieldname && initial[df.fieldname] != null) df.default = initial[df.fieldname];
 	}
-	dialog = new frappe.ui.Dialog({
+	dialog = transientDialog({
 		title: __(type.label),
 		fields,
 		size: "large",
@@ -204,89 +210,226 @@ export function configure(editor, row, callback, { preset = false, adding = fals
 	filters();
 }
 
-export async function catalog(editor, parent) {
-	const entries = await editor.call("get_catalog");
+// Only mount the visible rows. Keyboard focus is retained while tabbing into the overscan.
+function windowedCatalog(host, card) {
+	const list = element("div", "dx-window");
+	let entries = [];
+	let start = -1;
+	let columns = 0;
+	let rowHeight = 0;
+	const draw = (force = false) => {
+		if (!host.clientWidth || !entries.length) return;
+		const nextColumns = Math.max(1, Math.floor(host.clientWidth / 240));
+		const nextHeight = Math.ceil(
+			parseFloat(getComputedStyle(list).getPropertyValue("--dx-row-height")) *
+				parseFloat(getComputedStyle(document.documentElement).fontSize)
+		);
+		const first = Math.max(0, Math.floor(host.scrollTop / nextHeight) - 2);
+		if (!force && first === start && columns === nextColumns && rowHeight === nextHeight) return;
+		start = first;
+		columns = nextColumns;
+		rowHeight = nextHeight;
+		const last = first + Math.ceil(host.clientHeight / rowHeight) + 5;
+		const count = Math.ceil(entries.length / columns);
+		list.style.gridTemplateColumns = "repeat(" + columns + ", minmax(0, 1fr))";
+		list.style.paddingBlockStart = first * rowHeight + "px";
+		list.style.paddingBlockEnd = Math.max(0, count - last) * rowHeight + "px";
+		const keep = new Map([...list.children].map((el) => [Number(el.dataset.index), el]));
+		let prev;
+		for (let i = first * columns; i < Math.min(entries.length, last * columns); i++) {
+			const node = keep.get(i) || card(entries[i]);
+			node.dataset.index = i;
+			if (node.previousElementSibling !== (prev || null) || !node.parentElement)
+				list.insertBefore(node, prev ? prev.nextElementSibling : list.firstChild);
+			prev = node;
+			keep.delete(i);
+		}
+		for (const node of keep.values()) node.remove();
+	};
+	const resize = new ResizeObserver(() => draw(true));
+	resize.observe(host);
+	host.onscroll = () => draw();
+	return {
+		show(items) {
+			entries = items;
+			list.replaceChildren();
+			host.replaceChildren(items.length ? list : element("p", "text-muted", __("No results found")));
+			host.scrollTop = 0;
+			draw(true);
+		},
+		destroy() {
+			resize.disconnect();
+			host.onscroll = null;
+		},
+	};
+}
+
+export function catalog(editor, parent) {
 	const types = Object.entries(editor.result.types).map(([kind, spec]) => ({
 		...spec,
 		title: __(spec.label),
-		category: __(spec.category || "Application"),
+		category: __("Create New"),
 		kind,
 		definition: { kind },
+		generic: true,
 	}));
-	let all = [...types, ...entries];
-	const distinct = (key) => ["", ...new Set(all.map((entry) => entry[key]).filter(Boolean))];
-	const dialog = new frappe.ui.Dialog({
+	const dialog = transientDialog({
 		title: __("Widget Catalog"),
 		size: "large",
 		fields: [
 			field("search", "Search"),
 			{ fieldtype: "Column Break" },
-			select("category", "Category", distinct("category")),
+			field("kind", "Type", "Select"),
 			{ fieldtype: "Column Break" },
-			select("app", "Application", distinct("app")),
+			field("category", "Category", "Select"),
 			{ fieldtype: "Section Break" },
 			field("workspace", "Workspace", "Select", {
 				options: [
 					{ value: "", label: __("Widget Catalog") },
-					...frappe.workspace.all_pages.map((page) => ({
-						value: page.name,
-						label: __(page.title),
-					})),
+					...frappe.workspace.all_pages
+						.filter((page) => !editor.shared || page.public)
+						.map((page) => ({
+							value: page.name,
+							label: __(page.title),
+						})),
 				],
 			}),
+			{ fieldtype: "Column Break" },
+			field("app", "Application", "Select"),
+			{ fieldtype: "Column Break" },
+			field("module", "Module", "Select"),
+			{ fieldtype: "Section Break" },
 			field("entries", "", "HTML"),
 		],
 	});
 	const host = dialog.get_field("entries").$wrapper[0];
 	host.classList.add("dx-catalog");
-	const refresh = () => {
-		host.replaceChildren();
-		const search = (dialog.get_value("search") || "").toLowerCase();
-		for (const entry of all) {
-			if (["category", "app"].some((k) => dialog.get_value(k) && dialog.get_value(k) !== entry[k]))
-				continue;
-			if (
-				![entry.title, entry.description, entry.app, entry.category]
-					.join(" ")
-					.toLowerCase()
-					.includes(search)
+	const label = (kind) => __(editor.result.types[kind]?.label || kind);
+	const cards = windowedCatalog(host, (entry) => {
+		const card = element("div", "dx-card");
+		card.dataset.kind = entry.kind;
+		const info = [entry.category, entry.module || entry.app].filter(Boolean).join(" · ");
+		const kind = label(entry.kind);
+		const target = entry.definition.target;
+		const detail = target && target !== entry.title ? target : kind;
+		card.append(
+			element("small", "text-muted ellipsis", info),
+			element("strong", "", entry.title),
+			element(
+				"p",
+				"text-muted",
+				entry.description || (![entry.title, entry.category].includes(detail) && detail)
 			)
-				continue;
-			const card = element("div", "dx-card");
-			card.append(
-				element("small", "text-muted", [entry.category, entry.app].filter(Boolean).join(" · ")),
-				element("strong", "", entry.title),
-				element("p", "text-muted", entry.description || editor.result.types[entry.kind]?.label)
-			);
-			const actions = element("div", "dx-actions");
+		);
+		card.title = [entry.title, entry.description, info].filter(Boolean).join("\n");
+		const actions = element("div", "dx-actions");
+		if (!entry.generic) {
+			const add = button("Add", async () => {
+				add.disabled = true;
+				try {
+					await editor.insert(entry, parent);
+					dialog.hide();
+				} finally {
+					add.disabled = false;
+				}
+			});
+			add.classList.replace("btn-default", "btn-primary");
 			actions.append(
-				button("Configure", async () => {
-					await editor.add(entry, parent, dialog);
-				})
+				add,
+				button("Preview", () => editor.preview(entry.definition), "es-line-preview")
 			);
-			if (entry.definition.ref || entry.definition.preset) {
-				actions.append(button("Preview", () => editor.preview(entry.definition)));
-			}
-			if (entry.edit) actions.append(button("Edit", () => editor.editPreset(entry, dialog)));
-			card.append(actions);
-			host.append(card);
 		}
-		if (!host.childElementCount) host.append(element("p", "text-muted", __("No results found")));
+		actions.append(button("Configure", () => editor.add(entry, parent, dialog)));
+		if (entry.edit)
+			actions.append(button("Edit", () => editor.editPreset(entry, dialog), "es-line-edit"));
+		card.append(actions);
+		return card;
+	});
+	let all = types;
+	let loading = false;
+	let sequence = 0;
+	const keys = ["kind", "category", "app", "module"];
+	const refresh = () => {
+		if (loading) return;
+		const search = (dialog.get_value("search") || "").trim().toLowerCase();
+		const filters = keys.map((key) => [key, dialog.get_value(key)]).filter(([, value]) => value);
+		const filtered = all.filter(
+			(entry) =>
+				filters.every(([key, value]) => entry[key] === value) &&
+				(!search ||
+					[
+						entry.title,
+						entry.definition.target,
+						entry.description,
+						entry.app,
+						entry.module,
+						entry.category,
+						entry.workspace,
+						label(entry.kind),
+					]
+						.join(" ")
+						.toLowerCase()
+						.includes(search))
+		);
+		if (search) {
+			const exact = (entry) => Number(entry.title.toLowerCase() === search);
+			filtered.sort((a, b) => exact(b) - exact(a));
+		}
+		cards.show(filtered);
+	};
+	const populate = (items, preserve = false) => {
+		const top = preserve ? host.scrollTop : 0;
+		all = items;
+		loading = true;
+		for (const key of keys) {
+			const previous = preserve && dialog.get_value(key);
+			const values = [...new Set(all.map((entry) => entry[key]).filter(Boolean))];
+			const options = values.map((value) => ({
+				value,
+				label: key === "kind" ? label(value) : __(value),
+			}));
+			options.sort((a, b) => a.label.localeCompare(b.label));
+			dialog.set_df_property(key, "options", [{ value: "", label: __("All") }, ...options]);
+			dialog.set_value(key, values.includes(previous) ? previous : "");
+		}
+		loading = false;
+		refresh();
+		host.scrollTop = top;
+	};
+	const load = async () => {
+		const token = ++sequence;
+		const source = dialog.get_value("workspace");
+		host.setAttribute("aria-busy", "true");
+		if (source) {
+			loading = true;
+			host.replaceChildren(skeleton());
+		} else {
+			populate([...editor.records, ...types]);
+		}
+		try {
+			const entries = await (source
+				? editor.call("get_catalog", { source })
+				: editor.catalogEntries());
+			if (token !== sequence) return;
+			populate(source ? entries : [...editor.records, ...entries, ...types], !source);
+		} catch (error) {
+			if (token === sequence) {
+				if (source) host.replaceChildren();
+				host.prepend(button("Retry", load));
+			}
+		} finally {
+			if (token === sequence) host.removeAttribute("aria-busy");
+		}
+	};
+	dialog.onhide = () => {
+		sequence++;
+		cards.destroy();
 	};
 	dialog.show();
-	dialog.$wrapper.on("input", "input", refresh).on("change", "select", refresh);
-	dialog.get_field("workspace").$input.on("change", async () => {
-		const source = dialog.get_value("workspace");
-		const result = source ? await editor.call("get_catalog", { source }) : [...types, ...entries];
-		if (dialog.get_value("workspace") !== source) return;
-		all = result;
-		for (const key of ["app", "category"]) {
-			dialog.set_df_property(key, "options", distinct(key));
-			dialog.set_value(key, "");
-		}
-		refresh();
-	});
-	refresh();
+	dialog.get_field("search").$input.on("input", refresh);
+	for (const key of keys) dialog.get_field(key).$input.on("change", refresh);
+	dialog.get_field("workspace").$input.on("change", load);
+	load();
 }
 
 export function presetDialog(editor, row, callback, preset) {
@@ -304,7 +447,7 @@ export function presetDialog(editor, row, callback, preset) {
 			})
 		);
 	}
-	const dialog = new frappe.ui.Dialog({
+	const dialog = transientDialog({
 		title: __("Save to Catalog"),
 		fields,
 		primary_action_label: __("Save"),
@@ -317,7 +460,7 @@ export function presetDialog(editor, row, callback, preset) {
 }
 
 export function create(page, manager) {
-	const dialog = new frappe.ui.Dialog({
+	const dialog = transientDialog({
 		title: __("New Dashboard"),
 		fields: [
 			field("title", "Title", "Data", { reqd: 1 }),

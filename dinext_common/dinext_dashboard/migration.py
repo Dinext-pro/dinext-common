@@ -4,7 +4,9 @@ import json
 
 import frappe
 
-from .registry import provision
+from . import layouts
+from .providers.snapshot import capture
+from .registry import provision, registry
 
 LEGACY_BLOCKS = {
 	"Dinext": "Dinext Hub",
@@ -53,8 +55,28 @@ def detach():
 			frappe.clear_document_cache("Workspace", name)
 
 
+def upgrade_layouts():
+	apps = registry()
+	for doc in frappe.get_all(
+		layouts.LAYOUT,
+		filters={"enabled": 1, "scope_user": layouts.PUBLIC},
+		fields=["workspace", "definition"],
+	):
+		if doc.workspace in apps.pages or layouts.snapshot(doc) is not None:
+			continue
+		try:
+			baseline = capture(doc.workspace, apps)
+		except frappe.ValidationError as error:
+			# A previously opted-in page must not render a partial conversion.
+			frappe.log_error(title="Dashboard migration", message=f"{doc.workspace}: {error}")
+			layouts.write(doc.workspace, layouts.PUBLIC, layouts.changes(doc), enabled=False)
+		else:
+			layouts.write(doc.workspace, layouts.PUBLIC, layouts.changes(doc), baseline=baseline)
+
+
 def install():
 	provision()
+	upgrade_layouts()
 	detach()
 	for name, block_name in LEGACY_BLOCKS.items():
 		if not frappe.db.exists("Custom HTML Block", block_name) or not frappe.db.exists("Workspace", name):

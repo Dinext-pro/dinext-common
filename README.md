@@ -232,9 +232,10 @@ The standard Frappe overlay remains at mobile widths.
 
 ### Dinext Dashboard
 
-Open the Dashboard menu on Dinext, Settings or Information Security and choose **Customize for Me**.
+Click the Dashboard icon on Dinext, Settings or Information Security and choose **Customize for Me**.
 On other Workspaces the owner of a private page or a Workspace Manager for a public page can
-choose **Enable Dashboard**. Desk retains the original blocks and roles. Use **Edit Shared Dashboard**
+choose **Enable Dashboard** to copy the blocks and their settings once. Desk retains the original
+Workspace and controls access. Data and permissions stay current. Use **Edit Shared Dashboard**
 for defaults and **New Dashboard** to create a personal page or copy the current one.
 [See the provider example and user guide](docs/dashboard.md).
 

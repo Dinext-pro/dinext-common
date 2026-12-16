@@ -30,8 +30,8 @@ def allowed_page(name, pages):
 
 	page = pages.get(name)
 	require(page and (page.public or page.for_user == frappe.session.user))
-	require(frappe.has_permission("Workspace", "read", doc=name))
-	check_desktop_page_access(frappe.as_json(page))
+	require(frappe.has_permission("Workspace", "read", doc=frappe.get_cached_doc("Workspace", name)))
+	check_desktop_page_access({"name": name})
 	return page
 
 

@@ -5,6 +5,7 @@ from functools import cached_property
 from urllib.parse import unquote, urlsplit, urlunsplit
 
 import frappe
+from frappe.boot import get_allowed_reports
 from frappe.desk.query_report import get_report_doc
 from frappe.desk.utils import slug
 from frappe.utils import get_url, get_url_to_list
@@ -30,7 +31,9 @@ class HubTarget:
 class HubAccess:
 	"""Reuse routing metadata and permission results for one Hub response."""
 
-	def __init__(self):
+	def __init__(self, pages=None):
+		if pages is not None:
+			self._workspaces = [page for page in pages.values() if not page.get("is_hidden")]
 		self._routes: dict[HubTarget, str | None] = {}
 
 	@cached_property
@@ -73,6 +76,32 @@ class HubAccess:
 		if kind in {"Workspace", "DocType", "Page", "Report"}:
 			return self._route(HubTarget(kind, value))
 		return None
+
+	@cached_property
+	def _reports(self):
+		return get_allowed_reports(cache=True)
+
+	@cached_property
+	def _singles(self):
+		return set(frappe.get_all("DocType", filters={"issingle": 1}, pluck="name"))
+
+	def discover(self, kind, value):
+		"""Check a Desk-filtered catalog label without fetching report data or routes."""
+		if not value:
+			return False
+		if kind == "DocType" and value not in self._singles:
+			if value not in self._doctype_slugs.values():
+				return False
+		elif kind == "Report" and value in self._reports:
+			report = self._reports[value]
+			if report.get("report_type") in ("Custom Report", "Report Builder"):
+				return bool(self.card_route(kind, value))
+			if not frappe.has_permission(report.get("ref_doctype"), "report"):
+				return False
+		else:
+			return bool(self.card_route(kind, value))
+		target = HubTarget(kind, value)
+		return not any(check(target, "open") is False for check in self._checks)
 
 	def history_routes(self, routes, *, limit):
 		visible = []

@@ -1,3 +1,4 @@
+import { bindTour } from "./tour";
 import { GridStack } from "gridstack";
 import { pack, delta } from "./layout.mjs";
 import { make_icon, navigation, sectionAnchors, clear_tour_anchors } from "./navigation";
@@ -11,6 +12,46 @@ export function element(tag, className, text) {
 	node.className = className;
 	if (text) node.textContent = text;
 	return node;
+}
+
+export function skeleton() {
+	const placeholder = element("div", "dx-skeleton");
+	placeholder.setAttribute("role", "status");
+	placeholder.setAttribute("aria-label", __("Loading..."));
+	placeholder.append(element("span", ""), element("span", ""), element("span", ""));
+	return placeholder;
+}
+
+// Desk widget constructors launch their own async work and don't expose a ready promise.
+const ready = {
+	number_card: (widget) => widget.body.find(".number").length,
+	quick_list: (widget) => widget.body.find(".quick-list-item, .list-no-data-state").length,
+	chart: (widget) => widget.dashboard_chart || widget.empty?.is(":visible"),
+	custom_block: (widget) => widget.body[0].shadowRoot || widget.body[0].childElementCount,
+};
+
+function waitForWidget(instance, kind, disposers) {
+	const complete = ready[kind];
+	if (!complete || complete(instance)) return;
+	return new Promise((resolve, reject) => {
+		const stop = () => {
+			observer.disconnect();
+			clearTimeout(timeout);
+		};
+		const done = () => {
+			stop();
+			resolve();
+		};
+		const observer = new MutationObserver(() => {
+			if (complete(instance)) done();
+		});
+		observer.observe(instance.body[0], { subtree: true, childList: true, attributes: true });
+		const timeout = setTimeout(() => {
+			stop();
+			reject(new Error(__("Unable to load widget.")));
+		}, 30000);
+		disposers.push(done);
+	});
 }
 
 export function button(label, callback, icon) {
@@ -40,6 +81,7 @@ export class View {
 	constructor(editor, host, result, editing) {
 		Object.assign(this, { editor, host, result, editing });
 		this.disposers = [];
+		this.loading = [];
 		this.grids = new Map();
 		this.rows = result.widgets;
 		this.root = element("div", "dinext-workspace-hub");
@@ -48,7 +90,14 @@ export class View {
 		const top = this.rows.filter((row) => !row.parent);
 		if (top.length) this.renderGroup(this.root, top);
 		else this.root.append(element("p", "text-muted", __("No available directions.")));
-		sectionAnchors(this.root);
+		if (!editing && host.classList.contains("dinext-dashboard")) {
+			this.disposers.push(bindTour(this.root, this.prepareTour()));
+		}
+	}
+
+	async prepareTour() {
+		if (this.loading.length) await Promise.all(this.loading);
+		if (this.root.isConnected) sectionAnchors(this.root);
 	}
 
 	destroy() {
@@ -60,6 +109,23 @@ export class View {
 	// In automatic mode sections use the original fluid card and list layout.
 	renderGroup(host, rows, section) {
 		if (!rows.length) return;
+		// Workspace columns wrap in document order and grow with their contents.
+		// Switch to fixed cells only for editing or an explicitly positioned layout.
+		if (
+			!this.editing &&
+			!section &&
+			rows.every((r) => this.result.types[r.kind]?.native && r.x == null && r.y == null && !r.h)
+		) {
+			const group = element("div", "row mx-n2");
+			host.append(group);
+			const positions = pack(rows);
+			for (const row of rows) {
+				const column = element("div", "p-2 col-sm-" + positions.get(row.id).w);
+				group.append(column);
+				this.draw(column, row);
+			}
+			return;
+		}
 		const automatic =
 			!this.editing &&
 			rows.every(
@@ -205,7 +271,7 @@ export class View {
 	draw(host, row) {
 		const { kind, data, title } = row;
 		if (nav.includes(kind)) {
-			const node = navigation(row);
+			const node = navigation(row, this.result.landmarks);
 			if (node) {
 				if (lists.includes(kind) || kind === "create") node.dataset.list = "";
 				if (kind !== "navigation") {
@@ -244,13 +310,34 @@ export class View {
 		}
 		const body = decorate(element("div", "dx-content"), row);
 		host.append(body);
-		this.mount(body, row).catch((error) => {
-			frappe.log_error?.(error.message);
-			body.replaceChildren(element("p", "text-muted", __("Unable to load widget.")));
-		});
+		this.loading.push(this.load(body, row));
 	}
 
-	async mount(body, row) {
+	async load(body, row) {
+		const waiting = skeleton();
+		body.setAttribute("aria-busy", "true");
+		body.replaceChildren(waiting);
+		const disposers = [];
+		this.disposers.push(() => disposers.splice(0).forEach((dispose) => dispose()));
+		try {
+			await this.mount(body, row, disposers);
+			if (!body.isConnected) return;
+			waiting.remove();
+			body.classList.add("dx-loaded");
+		} catch (error) {
+			disposers.splice(0).forEach((dispose) => dispose());
+			if (!body.isConnected) return;
+			console.error(error);
+			body.replaceChildren(
+				element("p", "text-muted", __("Unable to load widget.")),
+				button("Retry", () => this.load(body, row))
+			);
+		} finally {
+			body.removeAttribute("aria-busy");
+		}
+	}
+
+	async mount(body, row, disposers) {
 		const { kind, data, title, icon, description } = row;
 		if (kind === "spacer") return;
 		if (icon) body.append(make_icon(icon));
@@ -267,10 +354,11 @@ export class View {
 			const renderer = dinext_common.dashboard.renderers.get(kind);
 			const instance = await renderer.mount(body, row);
 			if (!body.isConnected) return instance?.destroy?.();
-			instance?.refresh?.(data);
+			await instance?.refresh?.(data);
+			if (!body.isConnected) return instance?.destroy?.();
 			const observer = new ResizeObserver(() => instance?.resize?.(body.getBoundingClientRect()));
 			observer.observe(body);
-			this.disposers.push(() => {
+			disposers.push(() => {
 				observer.disconnect();
 				instance?.destroy?.();
 			});
@@ -303,7 +391,8 @@ export class View {
 						instance.link_list[index].attr("href", link.url);
 				});
 			}
-			this.disposers.push(() => instance?.dashboard_chart?.destroy?.());
+			disposers.push(() => instance?.dashboard_chart?.destroy?.());
+			await waitForWidget(instance, kind, disposers);
 		}
 		if (description) body.append(element("p", "text-muted small", description));
 	}

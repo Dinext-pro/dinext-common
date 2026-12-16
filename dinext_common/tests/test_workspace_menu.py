@@ -10,6 +10,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import random_string
 
+from dinext_common.dinext_dashboard.registry import enabled_pages, standard_pages
 from dinext_common.setup.hub_catalog import (
 	DEFAULT_SECTION_CARD_COLUMNS,
 	DINEXT_HUB_SETTINGS,
@@ -137,6 +138,14 @@ def _scratch_hub_settings(test_case):
 
 class TestDinextWorkspaceMenu(FrappeTestCase):
 	def test_configure_ensures_roots_hides_standard_and_nests_children(self):
+		visibility = dict(
+			frappe.get_all(
+				"Workspace",
+				filters={"name": ["in", list(enabled_pages())], "public": 1},
+				fields=["name", "is_hidden"],
+				as_list=True,
+			)
+		)
 		configure_workspace_menu()
 
 		for name in (DINEXT_WORKSPACE, SETTINGS_WORKSPACE):
@@ -185,6 +194,10 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 				SETTINGS_WORKSPACE,
 				*get_settings_children(),
 			):
+				continue
+
+			if ws.name in visibility:
+				self.assertEqual(ws.is_hidden, visibility[ws.name], msg=ws.name)
 				continue
 
 			if ws.module in dinext_modules:
@@ -961,7 +974,9 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		self.assertIn("card:", script)
 		self.assertIn("lists:", script)
 		self.assertIn('"directions"', script)
-		self.assertIn('"help"', script)
+		self.assertIn("landmarks[", script)
+		landmarks = standard_pages()["pages"][DINEXT_WORKSPACE]["landmarks"]
+		self.assertEqual(landmarks[DINEXT_DOCUMENTATION_CARD["target"]], "help")
 		self.assertIn('"personal-lists"', script)
 		self.assertIn("frappe.set_route", script)
 		self.assertIn("navigate_route", script)

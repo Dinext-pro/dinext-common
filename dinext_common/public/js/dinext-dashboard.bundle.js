@@ -1,6 +1,6 @@
 import { View, button, element } from "./dashboard/render";
 import { collect_recent_routes } from "./dashboard/navigation";
-import { catalog, configure, create, presetDialog } from "./dashboard/dialogs";
+import { catalog, configure, create, presetDialog, transientDialog } from "./dashboard/dialogs";
 import { stage, template } from "./dashboard/layout.mjs";
 
 const api = dinext_common.dashboard;
@@ -23,18 +23,35 @@ class Dashboard {
 		this.shared = shared;
 		this.patch = {};
 		this.reset = false;
+		this.entries = null;
+		this.records = [];
+		if (editing) this.catalogEntries().catch(() => {});
 		await this.refresh(true);
 	}
 
 	async refresh(initial = false) {
 		const token = (this.token = Symbol());
-		const result = await this.call("get_dashboard", {
-			recent_routes: collect_recent_routes(),
-			patch: this.patch,
-			reset: Number(this.reset),
-		});
+		this.host.setAttribute("aria-busy", "true");
+		let result;
+		try {
+			result = await this.call("get_dashboard", {
+				recent_routes: collect_recent_routes(),
+				patch: this.patch,
+				include_records: Number(initial && this.editing),
+				reset: Number(this.reset),
+			});
+		} catch (error) {
+			if (this.token !== token) return;
+			if (this.view && !initial) throw error;
+			this.view?.destroy();
+			this.host.replaceChildren(button("Retry", () => this.refresh(initial)));
+			return;
+		} finally {
+			if (this.token === token) this.host.removeAttribute("aria-busy");
+		}
 		if (this.token !== token || !this.host.isConnected) return;
 		if (initial) this.revision = result.revision;
+		if (result.records) this.records = result.records;
 		this.result = result;
 		this.view?.destroy();
 		this.host.replaceChildren();
@@ -78,7 +95,11 @@ class Dashboard {
 		});
 		save.className = "btn btn-primary btn-sm";
 		bar.append(
-			element("strong", "mr-auto", this.shared ? __("Edit Shared Dashboard") : __("Customize for Me")),
+			element(
+				"strong",
+				"mr-auto",
+				this.shared ? __("Edit Shared Dashboard") : __("Customize for Me")
+			),
 			button("Add Widget", () => this.catalog()),
 			button("Reset Dashboard", () =>
 				frappe.confirm(__("Reset this layout to its defaults?"), () => {
@@ -142,6 +163,24 @@ class Dashboard {
 		return this.change(changes);
 	}
 
+	catalogEntries() {
+		// Share a single in-flight request within this edit session.
+		if (!this.entries) {
+			const request = this.call("get_catalog", { include_records: 0 });
+			this.entries = request;
+			request.catch(() => {
+				if (this.entries === request) this.entries = null;
+			});
+		}
+		return this.entries;
+	}
+
+	insert(entry, parent) {
+		return this.change({
+			[newId()]: { ...entry.definition, parent: entry.kind === "section" ? "" : parent },
+		});
+	}
+
 	catalog(parent = "") {
 		return catalog(this, parent);
 	}
@@ -152,7 +191,7 @@ class Dashboard {
 
 	async preview(definition) {
 		const row = await this.resolve(definition);
-		const dialog = new frappe.ui.Dialog({
+		const dialog = transientDialog({
 			title: __("Preview"),
 			fields: [{ fieldname: "preview", fieldtype: "HTML" }],
 		});
@@ -160,7 +199,7 @@ class Dashboard {
 		const view = new View(
 			this,
 			dialog.get_field("preview").$wrapper[0],
-			{ ...this.result, widgets: [{ ...row, parent: "", id: newId() }] },
+			{ ...this.result, widgets: [{ ...row, parent: "", w: 12, id: newId() }] },
 			false
 		);
 		dialog.onhide = () => view.destroy();
@@ -168,7 +207,7 @@ class Dashboard {
 
 	async add(entry, parent, dialog) {
 		const def = entry.definition;
-		const resolved = def.kind ? { kind: def.kind } : await this.resolve(def);
+		const resolved = entry.generic ? { kind: def.kind } : await this.resolve(def);
 		if (resolved.kind === "section") parent = "";
 		configure(
 			this,
@@ -195,6 +234,7 @@ class Dashboard {
 					revision: preset?.revision,
 					preset: row.preset && preset ? row.preset : undefined,
 				});
+				this.entries = null;
 				dialog?.hide();
 				if (!preset) {
 					// Link this instance and let all of its unmodified fields follow the new preset.

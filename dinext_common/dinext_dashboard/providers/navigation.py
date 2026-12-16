@@ -99,7 +99,9 @@ def default_settings_hub_items() -> list[dict]:
 	return items
 
 
-def read(settings_name=None, recent_routes=None, *, identify=False) -> WorkspaceHubResponse:
+def read(
+	settings_name=None, recent_routes=None, *, identify=False, access=None, metadata=False
+) -> WorkspaceHubResponse:
 	"""Return hub cards and lists for one named Dinext Workspace Settings record."""
 	from dinext_common.infosec.workspace import WORKSPACE, can_open_workspace
 
@@ -123,7 +125,7 @@ def read(settings_name=None, recent_routes=None, *, identify=False) -> Workspace
 	settings = frappe.get_doc("Dinext Workspace Settings", catalog)
 	_assert_record_access(settings)
 
-	access = HubAccess()
+	access = access or HubAccess()
 	section_cards: dict[str, list] = {}
 	for item in settings.items:
 		if not item.enabled or not _has_required_role(item.required_role):
@@ -152,8 +154,10 @@ def read(settings_name=None, recent_routes=None, *, identify=False) -> Workspace
 	section_lists: dict[str, dict] = {}
 	for section_name, configs in configs_by_section.items():
 		limit = section_limits.get(section_name, DEFAULT_SECTION_LIST_LIMIT)
-		lists = build_section_personal_lists(section_name, configs, limit=limit)
-		if lists and any(lists[key] for key in ("create_actions", "assigned", "liked", "attention")):
+		lists = build_section_personal_lists(section_name, configs, limit=limit, metadata=metadata)
+		if lists and (
+			metadata or any(lists[key] for key in ("create_actions", "assigned", "liked", "attention"))
+		):
 			section_lists[section_name] = lists
 
 	section_names = list(dict.fromkeys([*section_cards.keys(), *section_lists.keys()]))
@@ -187,7 +191,7 @@ def read(settings_name=None, recent_routes=None, *, identify=False) -> Workspace
 	# Installed RPC adapters may forward only the original argument.
 	if recent_routes is None:
 		recent_routes = form.get("recent_routes")
-	if recent_routes is not None:
+	if recent_routes is not None and not metadata:
 		recent = _recent_candidates(recent_routes) if payload["show_recent_pages"] else []
 		frequent = [row.route for row in frequently_visited_links()] if payload["show_frequent_pages"] else []
 		limit = payload["page_list_limit"]

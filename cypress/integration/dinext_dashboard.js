@@ -4,8 +4,11 @@ const name = title + "-Administrator";
 const sharedTitle = title + " Shared";
 const path = "/app/private/" + title.toLowerCase().replaceAll(" ", "-");
 const menu = (label) => {
-	cy.contains("#page-Workspaces .page-actions button", "Dashboard").click();
-	cy.contains("#page-Workspaces .dropdown-item:visible", label).click();
+	cy.get("#page-Workspaces .dx-dashboard-menu:visible")
+		.should("have.attr", "aria-label")
+		.and("not.be.empty");
+	cy.get("#page-Workspaces .dx-dashboard-menu:visible").click({ scrollBehavior: false });
+	cy.contains("#page-Workspaces .dropdown-item:visible", label).click({ scrollBehavior: false });
 };
 
 function drag(handle, dx, dy) {
@@ -31,7 +34,7 @@ function drag(handle, dx, dy) {
 	}
 }
 
-describe("Dinext Dashboard", () => {
+describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 	beforeEach(() => {
 		cy.login();
 		cy.openDesk("/app/dinext");
@@ -125,6 +128,108 @@ describe("Dinext Dashboard", () => {
 		cy.reload();
 		cy.contains('.dx-widget[data-accent="blue"] h4', "Updated heading").should("be.visible");
 	});
+
+	it("keeps the icon menu above the editor and shows configured cards before all sources load", () => {
+		const selector = "#page-Workspaces .dx-dashboard-menu:visible";
+		cy.get(selector).should("have.attr", "title", "Dashboard");
+		cy.get(selector)
+			.should(($button) => expect($button.text().trim()).to.eq(""))
+			.find("svg")
+			.should("be.visible");
+		let release;
+		const pending = new Cypress.Promise((resolve) => {
+			release = resolve;
+		});
+		cy.intercept("**/dinext_common.dinext_dashboard.api.get_catalog", () => pending).as("sources");
+		menu("Customize for Me");
+		cy.get(".dx-toolbar").should("be.visible");
+		cy.get(selector).click({ scrollBehavior: false });
+		cy.get(selector)
+			.siblings(".dropdown-menu")
+			.find(".dropdown-item:visible")
+			.should(($items) => {
+				expect($items.length).to.be.greaterThan(0);
+				for (const item of $items) {
+					const box = item.getBoundingClientRect();
+					const top = item.ownerDocument.elementFromPoint(
+						box.left + box.width / 2,
+						box.top + box.height / 2
+					);
+					expect(item.contains(top), item.innerText).to.be.true;
+				}
+			});
+		cy.get(selector).click({ scrollBehavior: false });
+		cy.contains(".dx-toolbar button", "Add Widget").click();
+		cy.get(".dx-catalog[aria-busy]").should("be.visible");
+		cy.get(".modal.show [data-fieldname=kind] select").select("number_card");
+		cy.window().then((win) => {
+			const records = win.frappe.workspace.dashboard.records.filter((r) => r.kind === "number_card");
+			if (records.length) {
+				cy.get('.dx-card[data-kind="number_card"]')
+					.first()
+					.should("contain", records[0].title)
+					.find('[aria-label="Preview"]')
+					.should("be.visible");
+			}
+			cy.then(() => release());
+		});
+		cy.wait("@sources", { responseTimeout: 60000 });
+		cy.get(".dx-catalog").should("not.have.attr", "aria-busy");
+		cy.get(".dx-card").should("have.length.lessThan", 60);
+		cy.get(".modal.show [data-fieldname=kind] select").should("have.value", "number_card");
+		cy.window().then((win) => win.cur_dialog.hide());
+		cy.get(".dx-catalog").should("not.exist");
+	});
+
+	for (const [workspace, steps] of [
+		["Dinext", 7],
+		["Settings", 4],
+	]) {
+		it("runs the standard " + workspace + " Workspace Orientation tour", () => {
+			if (workspace !== "Dinext") cy.openDesk("/app/" + workspace.toLowerCase());
+			cy.intercept("**/*update_user_status*", { body: { message: true } });
+			cy.get(".dinext-dashboard [data-dinext-tour]").should("exist");
+			cy.window().then(async (win) => {
+				const ui = win.frappe.ui;
+				const tour = (ui.currentTourInstance = new ui.OnboardingTour());
+				await tour.init({ tour_name: workspace + " Workspace Orientation", start_step: 0 });
+				expect(tour.driver_steps).to.have.length(steps);
+			});
+			for (let i = 0; i < steps; i++) {
+				cy.window().should((win) => {
+					const driver = win.frappe.ui.currentTourInstance.driver;
+					expect(driver.currentStep).to.eq(i);
+					expect(
+						driver.getHighlightedElement().node.getBoundingClientRect().width
+					).to.be.greaterThan(0);
+				});
+				if (workspace === "Settings" && i === 1) {
+					cy.get(".sticky-top").then(($header) => {
+						const padding = $header[0].style.paddingBottom;
+						$header[0].style.paddingBottom = "42px";
+						cy.window()
+							.should((win) => {
+								const driver = win.frappe.ui.currentTourInstance.driver;
+								const target = driver.getHighlightedElement().node.__dinextTourSource;
+								const stage = win.document.querySelector(
+									"#driver-highlighted-element-stage"
+								);
+								const gap =
+									target.getBoundingClientRect().top - stage.getBoundingClientRect().top;
+								expect(gap).to.be.closeTo(driver.options.padding, 2);
+							})
+							.then(() => {
+								$header[0].style.paddingBottom = padding;
+							});
+					});
+				}
+				cy.get(".driver-next-btn:visible").last().click({ scrollBehavior: false });
+			}
+			cy.get(".driver-next-btn:visible, #driver-highlighted-element-stage:visible").should(
+				"not.exist"
+			);
+		});
+	}
 
 	it("exposes each navigation card individually and cancels editing", () => {
 		cy.call(api + "get_dashboard", { workspace: "Dinext" })

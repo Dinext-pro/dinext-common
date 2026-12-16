@@ -9,8 +9,8 @@ from frappe.desk.doctype.route_history.route_history import frequently_visited_l
 from ..permissions import require, with_roles
 from .lists import build_section_personal_lists
 from .navigation import _recent_candidates
+from .records import RECORD_TYPES
 
-RECORD_TYPES = {"number_card": "Number Card", "chart": "Dashboard Chart", "custom_block": "Custom HTML Block"}
 LISTS = ("assigned", "liked", "attention")
 OPERATORS = {"=", "!=", ">", "<", ">=", "<=", "in", "not in", "like", "not like", "is", "between", "timespan"}
 
@@ -115,7 +115,7 @@ def resolve_data(context, row):
 		doctype = RECORD_TYPES[kind]
 		if (
 			not target
-			or not frappe.db.exists(doctype, target)
+			or target not in context.records.get(kind)
 			or not frappe.has_permission(doctype, doc=target)
 		):
 			return None
@@ -123,11 +123,11 @@ def resolve_data(context, row):
 			target
 		):
 			return None
+		if kind == "onboarding":
+			workspace = Workspace(context.page)
+			workspace.onboarding_list = [target]
+			return next(iter(workspace.get_onboardings() or []), None)
 		return {kind + "_name": target}
-	if kind == "onboarding" and target and frappe.db.exists("Module Onboarding", target):
-		workspace = Workspace(context.page)
-		workspace.onboarding_list = [target]
-		return next(iter(workspace.get_onboardings() or []), None)
 	spec = context.registry.types.get(kind)
 	if spec and with_roles(spec.get("roles")):
 		options = json.loads(row.get("options") or "{}")

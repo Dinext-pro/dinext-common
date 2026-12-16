@@ -20,6 +20,8 @@ def widget(page, key):
 class TestDashboard(FrappeTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
+		# Release locks on shared Workspace metadata before the next fixture.
+		self.addCleanup(frappe.db.rollback)
 		self.addCleanup(frappe.set_user, "Administrator")
 		self.tag = "Dashboard Fixture " + uuid4().hex[:8]
 
@@ -229,3 +231,264 @@ class TestDashboard(FrappeTestCase):
 		layouts.cleanup_user(frappe.get_doc("User", fixture.reader))
 		self.assertFalse(frappe.db.exists(layouts.PRESET, preset))
 		self.assertTrue(layouts.get_layout(fixture.catalog, layouts.PUBLIC))
+
+	def test_one_click_snapshot_keeps_repeated_shortcuts_and_order(self):
+		block = {"type": "shortcut", "data": {"shortcut_name": "Tasks", "col": 4}}
+		heading = {"type": "header", "data": {"text": "Original", "col": 12}}
+		doc = frappe.get_doc(
+			doctype="Workspace",
+			title=self.tag,
+			label=self.tag,
+			public=1,
+			content=json.dumps([block, heading, block]),
+			shortcuts=[{"label": "Tasks", "type": "DocType", "link_to": "User", "doc_view": "List"}],
+		).insert(ignore_permissions=True)
+		api.set_enabled(doc.name, 1)
+		rows = api.get_dashboard(doc.name)["widgets"]
+		self.assertEqual([row["w"] for row in rows], [4, 12, 4])
+		self.assertEqual(len({row["id"] for row in rows}), 3)
+		doc.content = "[]"
+		doc.set("shortcuts", [])
+		doc.save()
+		api.set_enabled(doc.name, 0)
+		api.set_enabled(doc.name, 1)
+		after = api.get_dashboard(doc.name)["widgets"]
+		self.assertEqual([w["id"] for w in after], [w["id"] for w in rows])
+		self.assertEqual(after[0]["data"]["link_to"], "User")
+		self.assertEqual(after[1]["title"], "Original")
+		self.assertEqual(doc.reload().content, "[]")
+
+	def test_unknown_block_aborts_activation(self):
+		doc = frappe.get_doc(
+			doctype="Workspace",
+			title=self.tag,
+			label=self.tag,
+			public=1,
+			content=json.dumps([{"type": "spacer", "data": {}}, {"type": "custom.example", "data": {}}]),
+		).insert(ignore_permissions=True)
+		with self.assertRaisesRegex(frappe.ValidationError, "custom.example"):
+			api.set_enabled(doc.name, 1)
+		self.assertIsNone(layouts.get_layout(doc.name, layouts.PUBLIC))
+
+	def test_catalog_discovers_unplaced_and_native_variants(self):
+		card = frappe.get_doc(
+			doctype="Number Card",
+			label=self.tag,
+			type="Document Type",
+			document_type="User",
+			function="Count",
+			is_public=0,
+			is_standard=0,
+		).insert(ignore_permissions=True)
+		doc = frappe.get_doc(
+			doctype="Workspace",
+			title=self.tag,
+			label=self.tag,
+			public=1,
+			content=json.dumps([{"type": "shortcut", "data": {"shortcut_name": self.tag}}]),
+			shortcuts=[{"label": self.tag, "type": "DocType", "link_to": "User", "doc_view": "List"}],
+		).insert(ignore_permissions=True)
+		rows = api.get_catalog("Dinext")
+		definitions = [item["definition"] for item in rows if item["kind"] == "number_card"]
+		definition = {"kind": "number_card", "target": card.name}
+		self.assertIn(definition, definitions)
+		self.assertEqual(definitions.count(definition), 1)
+		initial = api.get_dashboard("Dinext", include_records=1)
+		self.assertIn(definition, [item["definition"] for item in initial["records"]])
+		remaining = api.get_catalog("Dinext", include_records=0)
+		self.assertEqual(initial["records"] + remaining, rows)
+		self.assertTrue(any(item["definition"].get("source") == doc.name for item in rows))
+		self.assertEqual(api.preview_widget("Dinext", definition)["data"]["number_card_name"], card.name)
+		frappe.db.set_value("Number Card", card.name, "owner", "Guest")
+		self.assertNotIn(definition, [row["definition"] for row in api.get_catalog("Dinext")])
+		self.assertRaises(frappe.PermissionError, api.preview_widget, "Dinext", definition)
+
+	def test_all_native_types_survive_conversion_and_source_changes(self):
+		number = frappe.get_doc(
+			doctype="Number Card",
+			label=self.tag,
+			type="Document Type",
+			document_type="User",
+			function="Count",
+			is_public=1,
+			is_standard=0,
+		).insert(ignore_permissions=True)
+		chart = frappe.get_doc(
+			doctype="Dashboard Chart",
+			chart_name=self.tag,
+			chart_type="Count",
+			based_on="creation",
+			document_type="User",
+			filters_json="[]",
+			is_public=1,
+			is_standard=0,
+		).insert(ignore_permissions=True)
+		custom = frappe.get_doc(
+			doctype="Custom HTML Block",
+			name=self.tag,
+			html="<p>Test</p>",
+			private=0,
+		).insert(ignore_permissions=True)
+		step = frappe.get_doc(
+			doctype="Onboarding Step",
+			name=self.tag,
+			title="Example",
+			action="Go to Page",
+			path="app",
+		).insert(ignore_permissions=True)
+		# Avoid exporting a test Module Onboarding into a developer-mode app.
+		onboarding = frappe.get_doc(
+			doctype="Module Onboarding",
+			name=self.tag,
+			module="Desk",
+			title=self.tag,
+			subtitle="Test",
+			success_message="Done",
+			documentation_url="https://example.test",
+			steps=[{"step": step.name}],
+			allow_roles=[{"role": "System Manager"}],
+		)
+		onboarding.db_insert()
+		for child in onboarding.get_all_children():
+			child.db_insert()
+		types = [
+			"header",
+			"paragraph",
+			"shortcut",
+			"card",
+			"quick_list",
+			"spacer",
+			"number_card",
+			"chart",
+			"custom_block",
+			"onboarding",
+		]
+		blocks = [{"type": kind, "data": {kind + "_name": self.tag}} for kind in types]
+		blocks[0]["data"] = {"text": "<b>Title</b>", "col": 12}
+		blocks[1]["data"] = {"text": "Body"}
+		blocks[5]["data"] = {}
+		query = json.dumps([["User", "enabled", "=", 1]])
+		page = frappe.get_doc(
+			doctype="Workspace",
+			title=self.tag,
+			label=self.tag,
+			public=1,
+			content=json.dumps(blocks),
+			hide_custom=1,
+			number_cards=[{"label": self.tag, "number_card_name": number.name}],
+			charts=[{"label": self.tag, "chart_name": chart.name}],
+			custom_blocks=[{"label": self.tag, "custom_block_name": custom.name}],
+			links=[
+				{"label": self.tag, "type": "Card Break"},
+				{"label": "Users", "type": "Link", "link_type": "DocType", "link_to": "User"},
+			],
+			quick_lists=[{"label": self.tag, "document_type": "User", "quick_list_filter": query}],
+			shortcuts=[
+				{
+					"label": self.tag,
+					"type": "DocType",
+					"link_to": "User",
+					"color": "Blue",
+					"stats_filter": query,
+				}
+			],
+		).insert(ignore_permissions=True)
+		with patch.object(frappe.get_cached_doc("System Settings"), "enable_onboarding", 1):
+			api.set_enabled(page.name, 1)
+			shared = api.get_dashboard(page.name, shared=1)
+			api.save_layout(
+				page.name, shared["revision"], {shared["widgets"][0]["id"]: {"accent": "blue"}}, shared=1
+			)
+			page.content = "[]"
+			page.save()
+			frappe.db.set_value("Number Card", number.name, {"owner": "Guest", "is_public": 0})
+			restricted = api.get_dashboard(page.name)["widgets"]
+			self.assertNotIn("number_card", [item["kind"] for item in restricted])
+			frappe.db.set_value("Number Card", number.name, {"owner": "Administrator", "is_public": 1})
+			rows = api.get_dashboard(page.name)["widgets"]
+		self.assertEqual([w["kind"] for w in rows], types)
+		self.assertEqual(rows[0]["accent"], "blue")
+		self.assertEqual(rows[0]["data"]["text"], "<b>Title</b>")
+		self.assertEqual(rows[2]["data"]["stats_filter"], query)
+		self.assertEqual(rows[2]["data"]["color"], "Blue")
+		self.assertEqual(rows[3]["data"]["links"][0]["link_to"], "User")
+		self.assertEqual(rows[4]["data"]["quick_list_filter"], query)
+		self.assertEqual(rows[6]["data"]["number_card_name"], number.name)
+		self.assertEqual(rows[7]["data"]["chart_name"], chart.name)
+		self.assertEqual(rows[8]["data"]["custom_block_name"], custom.name)
+		self.assertEqual(rows[9]["data"]["items"][0]["name"], step.name)
+
+	def test_existing_opt_in_is_upgraded_once_with_both_layers(self):
+		doc = frappe.get_doc(
+			doctype="Workspace",
+			title=self.tag,
+			label=self.tag,
+			public=1,
+			content=json.dumps([{"type": "header", "id": "legacy", "data": {"text": "Before"}}]),
+		).insert(ignore_permissions=True)
+		layouts.write(doc.name, layouts.PUBLIC, {})
+		key = api.get_dashboard(doc.name)["widgets"][0]["id"]
+		layouts.write(doc.name, layouts.PUBLIC, {key: {"description": "Shared"}})
+		layouts.write(doc.name, frappe.session.user, {key: {"accent": "green"}})
+		migration.upgrade_layouts()
+		doc.content = "[]"
+		doc.save()
+		migration.upgrade_layouts()
+		row = widget(api.get_dashboard(doc.name), key)
+		self.assertEqual((row["title"], row["description"], row["accent"]), ("Before", "Shared", "green"))
+
+	def test_application_hook_adds_convertible_type_preset_page_and_patch(self):
+		get_hooks = frappe.get_hooks
+
+		def hooks(hook=None, *args, **kwargs):
+			result = get_hooks(hook, *args, **kwargs)
+			return [*result, __name__ + ".demo_provider"] if hook == "dinext_dashboard_providers" else result
+
+		page = frappe.get_doc(
+			doctype="Workspace",
+			title=self.tag,
+			label=self.tag,
+			public=1,
+			content=json.dumps([{"type": "example_block", "data": {"text": "Demo"}}]),
+		).insert(ignore_permissions=True)
+		with patch.object(frappe, "get_hooks", hooks), patch.dict(frappe.conf, {"developer_mode": 0}):
+			provision()
+			api.set_enabled(page.name, 1)
+			row = api.get_dashboard(page.name)["widgets"][0]
+			self.assertEqual((row["kind"], row["title"]), ("demo.widget", "Demo"))
+			self.assertEqual(widget(api.get_dashboard("Dashboard provider test"), "demo")["accent"], "blue")
+			self.assertTrue(any(item["title"] == "Demo choice" for item in api.get_catalog(page.name)))
+		self.assertEqual(api.get_dashboard(page.name)["widgets"], [])
+
+
+def demo_provider():
+	return {
+		"types": {
+			"demo.widget": {
+				"label": "Demo",
+				"workspace_block": "example_block",
+				"convert": __name__ + ".demo_convert",
+				"catalog": __name__ + ".demo_choices",
+			}
+		},
+		"presets": {"demo.preset": {"title": "Demo preset", "definition": {"kind": "demo.widget"}}},
+		"pages": {
+			"Dashboard provider test": {"workspace": {}, "widgets": [{"id": "demo", "preset": "demo.preset"}]}
+		},
+		"patches": [
+			{
+				"action": "update",
+				"page": "Dashboard provider test",
+				"id": "demo",
+				"values": {"accent": "blue"},
+			}
+		],
+	}
+
+
+def demo_convert(workspace, block):
+	return {"title": block["data"]["text"]}
+
+
+def demo_choices(workspace):
+	return [{"title": "Demo choice", "definition": {"title": "Demo"}}]

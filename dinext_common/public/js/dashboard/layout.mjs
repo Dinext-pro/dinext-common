@@ -20,6 +20,7 @@ const defaults = {
 
 export function pack(rows, columns = 12) {
 	const placed = [];
+	let cursor = { x: 0, y: 0 };
 	const rank = (row) => (row.positioned ? 0 : row.x != null && row.y != null ? 1 : 2);
 	for (const row of [...rows].sort((a, b) => rank(a) - rank(b))) {
 		const [width, height] = defaults[row.kind] || [4, 7];
@@ -27,6 +28,15 @@ export function pack(rows, columns = 12) {
 		const h = row.h || height;
 		let x = Math.min(columns - w, row.x || 0);
 		let y = row.y || 0;
+		const flow = row.x == null && row.y == null;
+		if (flow) {
+			x = cursor.x;
+			y = cursor.y;
+			if (x + w > columns) {
+				x = 0;
+				y++;
+			}
+		}
 		let hit;
 		const overlaps = (p) => x < p.x + p.w && p.x < x + w && y < p.y + p.h && p.y < y + h;
 		while ((hit = placed.find(overlaps))) {
@@ -36,6 +46,7 @@ export function pack(rows, columns = 12) {
 				y++;
 			}
 		}
+		if (flow) cursor = { x: x + w, y };
 		placed.push({ id: row.id, x, y, w, h });
 	}
 	return new Map(placed.map((item) => [item.id, item]));

@@ -5,6 +5,7 @@ import re
 
 import frappe
 from frappe import _
+from frappe.utils.response import json_handler
 
 from .permissions import require
 
@@ -96,10 +97,20 @@ def changes(doc):
 	return (json.loads(doc.definition).get("widgets") or {}) if doc else {}
 
 
-def write(workspace, scope, rows, *, enabled=True):
+def snapshot(doc):
+	return json.loads(doc.definition).get("snapshot") if doc and doc.definition else None
+
+
+def write(workspace, scope, rows, *, enabled=True, baseline=None):
 	doc = get_layout(workspace, scope) or frappe.new_doc(LAYOUT)
 	doc.workspace, doc.scope_user, doc.enabled = workspace, scope, int(enabled)
-	doc.definition = json.dumps({"version": 1, "widgets": rows}, ensure_ascii=False)
+	definition = {"version": 2, "widgets": rows}
+	if scope == PUBLIC:
+		if baseline is None:
+			baseline = snapshot(doc)
+		if baseline is not None:
+			definition["snapshot"] = baseline
+	doc.definition = json.dumps(definition, default=json_handler, ensure_ascii=False)
 	doc.save(ignore_permissions=True)
 
 

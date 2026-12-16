@@ -118,6 +118,8 @@
 "Save to Catalog","Сохранить в каталог",""
 "Unable to load the dashboard.","Не удалось загрузить дашборд.",""
 "Unable to load widget.","Не удалось загрузить виджет.",""
+"Invalid Workspace content","Некорректное содержимое рабочего места",""
+"Dashboard cannot import Workspace blocks {0}.","Не удалось перенести в дашборд блоки рабочего места {0}.",""
 "This dashboard changed. Reload it before saving.","Дашборд изменился. Обновите страницу перед сохранением.",""
 "Duplicate dashboard definition {0}","Повторное определение элемента дашборда {0}",""
 "Accent","Акцент",""

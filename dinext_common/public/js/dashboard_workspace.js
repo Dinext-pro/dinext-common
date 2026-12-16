@@ -18,7 +18,16 @@
 			const editor = this.body.find(".editor-js-container").show();
 			const page = this._page;
 			const enabled = page?.dinext_dashboard && this.is_read_only;
-			const add = (label, action) => this.page.add_inner_button(__(label), action, __("Dashboard"));
+			const add = (label, action) => {
+				const group = __("Dashboard");
+				this.page.add_inner_button(__(label), action, group);
+				const menu = this.page.get_inner_group_button(group);
+				menu.children(".dropdown-menu").addClass("dropdown-menu-right");
+				menu.children("button")
+					.addClass("icon-btn dx-dashboard-menu")
+					.attr({ title: group, "aria-label": group })
+					.html(frappe.utils.icon("es-line-dashboard", "sm"));
+			};
 			const current = (this.dashboard_token = Symbol());
 			if (this.is_read_only && this.has_create_access) {
 				add("New Dashboard", async () => {
@@ -55,16 +64,24 @@
 					editor.show();
 					prepare.call(this);
 				});
+			// Workspace removes its own skeleton as soon as prepare_editorjs returns.
+			// Keep that same Desk template visible until the layout is ready.
+			const host = $('<div class="desk-page page-main-content dinext-dashboard"></div>')
+				.attr("aria-busy", "true")
+				.insertAfter(editor);
+			this.dashboard = { destroy: () => host.remove() };
+			queueMicrotask(() => {
+				if (this.dashboard_token === current)
+					host.html(frappe.render_template("workspace_loading_skeleton"));
+			});
 			bundle()
 				.then(() => {
 					if (this.dashboard_token !== current) return;
-					const host = $(
-						'<div class="desk-page page-main-content dinext-dashboard"></div>'
-					).insertAfter(editor);
 					this.dashboard = new api.Dashboard(this, host[0], add);
 				})
 				.catch(() => {
 					if (this.dashboard_token === current) {
+						host.remove();
 						editor.show();
 						prepare.call(this);
 						frappe.msgprint(__("Unable to load the dashboard."));

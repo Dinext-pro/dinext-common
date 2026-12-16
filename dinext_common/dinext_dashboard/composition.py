@@ -1,6 +1,7 @@
 """Compose a Workspace in the current request. Never cache a viewer's resolved data."""
 
 import json
+from collections import defaultdict
 
 import frappe
 from frappe import _
@@ -11,6 +12,7 @@ from dinext_common.permission_checks import quiet_permission_checks
 from . import layouts
 from .permissions import allowed_page, can_manage, require, visible_pages, with_roles
 from .providers.access import HubAccess
+from .providers.records import RECORD_TYPES, Records
 from .providers.widgets import resolve_data
 from .providers.workspace import sources, stable
 from .registry import BUILTINS, NATIVE, registry
@@ -37,16 +39,28 @@ def overlay(base, updates):
 
 
 def preset_rows():
-	for name in frappe.get_all(
-		layouts.PRESET, filters={"scope_user": ["in", [layouts.PUBLIC, frappe.session.user]]}, pluck="name"
+	docs = frappe.get_all(
+		layouts.PRESET,
+		filters={"scope_user": ["in", [layouts.PUBLIC, frappe.session.user]]},
+		fields=["name", "scope_user", "title", "definition", "modified"],
+	)
+	if not docs:
+		return
+	by_preset = defaultdict(list)
+	for row in frappe.get_all(
+		"Has Role",
+		filters={"parenttype": layouts.PRESET, "parent": ["in", [doc.name for doc in docs]]},
+		fields=["parent", "role"],
+		order_by="idx",
 	):
-		doc = frappe.get_doc(layouts.PRESET, name)
-		roles = [r.role for r in doc.roles]
+		by_preset[row.parent].append(row.role)
+	for doc in docs:
+		roles = by_preset[doc.name]
 		if not with_roles(roles):
 			continue
 		public = doc.scope_user == layouts.PUBLIC
 		yield (
-			name,
+			doc.name,
 			{
 				"title": doc.title,
 				"definition": json.loads(doc.definition),
@@ -59,11 +73,12 @@ def preset_rows():
 
 
 class Dashboard:
-	def __init__(self, workspace, *, shared=False, recent=None, allow_native=False):
+	def __init__(self, workspace, *, shared=False, recent=None, allow_native=False, catalog_only=False):
 		self.pages = visible_pages()
 		self.page = allowed_page(workspace, self.pages)
 		self.registry = registry()
-		self.access = HubAccess()
+		self.access = HubAccess(self.pages)
+		self.records = Records()
 		self.recent = recent or []
 		self.manage = can_manage(self.page)
 		require(not shared or self.manage)
@@ -72,12 +87,15 @@ class Dashboard:
 		base = layouts.get_layout(workspace, layouts.PUBLIC)
 		require(allow_native or self.managed or (base and base.enabled))
 		self.cache = {}
+		self.baselines = {workspace: layouts.snapshot(base)}
 		self.presets = {
 			key: {"public": True, **p}
 			for key, p in self.registry.presets.items()
 			if with_roles(p.get("roles"))
 		}
 		self.presets.update(preset_rows())
+		if catalog_only:
+			return
 		self.defaults = {key: {"id": key, "source": workspace, "ref": key} for key in self.source(workspace)}
 		self.defaults.update({w["id"]: w for w in self.registry.pages.get(workspace, {}).get("widgets", [])})
 		self.defaults = self.registry.apply(workspace, self.defaults.values())
@@ -103,7 +121,9 @@ class Dashboard:
 				and frappe.db.exists("Dinext Workspace Settings", name)
 			):
 				catalog = name
-			self.cache[name] = sources(page, catalog, self.recent)
+			if name not in self.baselines:
+				self.baselines[name] = layouts.snapshot(layouts.get_layout(name, layouts.PUBLIC))
+			self.cache[name] = sources(page, catalog, self.recent, self.access, self.baselines[name])
 		return self.cache[name]
 
 	def resolve(self, row):
@@ -124,6 +144,10 @@ class Dashboard:
 		if not kind or not with_roles(row.get("roles")):
 			return
 		data = row.get("data")
+		if kind in RECORD_TYPES and data is not None:
+			target = data.get(kind + "_name")
+			if target and target not in self.records.get(kind):
+				return
 		if data is None or row.get("target") or row.get("links") or row.get("text"):
 			data = resolve_data(self, row)
 		elif kind in ("frequent", "recent") and row.get("limit") != 5:
@@ -146,8 +170,16 @@ class Dashboard:
 			**configuration(row),
 			"app": row.get("app"),
 			"data": data,
-			"title": row.get("title") or row.get("target") or _(BUILTINS.get(kind, kind)),
+			"title": row.get("title") or self.title(row),
 		}
+
+	def title(self, row):
+		kind, target = row["kind"], row.get("target")
+		if kind in RECORD_TYPES and target:
+			record = self.records.get(kind).get(target)
+			if record:
+				return _(record.label or record.title or target)
+		return target or _(BUILTINS.get(kind, kind))
 
 	def safe(self, row):
 		with quiet_permission_checks():
@@ -202,15 +234,22 @@ class Dashboard:
 			"revision": self.revision,
 			"manage": self.manage,
 			"managed": self.managed,
+			"landmarks": self.registry.pages.get(self.page.name, {}).get("landmarks", {}),
 			"changed": bool(layer),
 			"public": self.page.public,
 			"types": self.types(),
+			"appearance": layouts.CHOICES,
 			"publish": is_workspace_manager(),
 		}
 
 	def types(self):
 		types = {
-			kind: {"label": _(label), "category": "Workspace" if kind in NATIVE else "Dinext"}
+			kind: {
+				"label": _(label),
+				"category": "Workspace" if kind in NATIVE else "Dinext",
+				"native": kind in NATIVE,
+				"target_doctype": RECORD_TYPES.get(kind),
+			}
 			for kind, label in BUILTINS.items()
 		}
 		for kind, spec in self.registry.types.items():
@@ -220,35 +259,77 @@ class Dashboard:
 				}
 		return types
 
-	def catalog(self, source=None):
-		entries = []
+	def catalog(self, source=None, *, include_records=True):
 		if source:
 			allowed_page(source, self.pages)
 			names = [source]
+			entries = []
 		else:
-			names = [
-				name
-				for name, page in self.registry.pages.items()
-				if page.get("catalog") and name in self.pages
-			]
-			if self.page.name not in names:
-				names.append(self.page.name)
+			names = list(self.pages)
+			entries = list(self.records.entries()) if include_records else []
+			for kind, spec in self.registry.types.items():
+				if not spec.get("catalog") or not with_roles(spec.get("roles")):
+					continue
+				for item in frappe.get_attr(spec["catalog"])(workspace=self.page.name):
+					definition = {**item["definition"], "kind": kind}
+					layouts.validate(definition)
+					entries.append(
+						{
+							"kind": kind,
+							"title": item["title"],
+							"description": item.get("description"),
+							"category": spec.get("category"),
+							"app": spec.get("app"),
+							"module": item.get("module"),
+							"definition": definition,
+						}
+					)
+		snapshots = {
+			record.workspace: layouts.snapshot(record)
+			for record in frappe.get_all(
+				layouts.LAYOUT,
+				filters={"scope_user": layouts.PUBLIC, "workspace": ["in", names]},
+				fields=["workspace", "definition"],
+			)
+		}
+		catalogs = set(
+			frappe.get_all("Dinext Workspace Settings", filters={"name": ["in", names]}, pluck="name")
+		)
 		for name in names:
+			page = self.pages[name]
+			if self.scope == layouts.PUBLIC and self.page.public and not page.public:
+				continue
+			catalog = self.registry.pages.get(name, {}).get("catalog")
+			if not catalog and page.get("dinext_dashboard") and name in catalogs:
+				catalog = name
 			try:
 				with quiet_permission_checks():
-					items = self.source(name)
+					allowed_page(name, self.pages)
+					items = sources(page, catalog, [], self.access, snapshots.get(name), metadata=not source)
 			except frappe.PermissionError:
 				continue
 			for row in items.values():
-				if row["kind"] == "section":
+				kind = row["kind"]
+				if kind == "section" or (not source and kind in RECORD_TYPES):
 					continue
+				if kind in RECORD_TYPES:
+					target = row["data"].get(kind + "_name")
+					if target and target not in self.records.get(kind):
+						continue
+				if kind not in BUILTINS and not self.safe(row):
+					continue
+				module = page.get("module")
 				entries.append(
 					{
-						"title": row["title"],
+						"title": row.get("title") or self.title(row),
 						"description": row.get("description"),
-						"app": row.get("app") or ("frappe" if row["kind"] in NATIVE else "dinext_common"),
+						"app": row.get("app")
+						or frappe.local.module_app.get(frappe.scrub(module or ""))
+						or ("frappe" if kind in NATIVE else "dinext_common"),
+						"module": module,
+						"workspace": name,
 						"category": _(name),
-						"kind": row["kind"],
+						"kind": kind,
 						"definition": {"ref": row["id"], "source": name},
 					}
 				)

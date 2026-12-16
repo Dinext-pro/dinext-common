@@ -9,6 +9,7 @@ from frappe.utils import cint
 from . import layouts
 from .composition import Dashboard, configuration, overlay
 from .permissions import allowed_page, can_manage, require, visible_pages
+from .providers.snapshot import capture
 from .registry import registry
 
 
@@ -17,14 +18,18 @@ def _lock(workspace):
 
 
 @frappe.whitelist()
-def get_dashboard(workspace, shared=0, recent_routes=None, patch=None, reset=0):
+def get_dashboard(workspace, shared=0, recent_routes=None, patch=None, reset=0, include_records=0):
 	context = Dashboard(workspace, shared=cint(shared), recent=recent_routes)
-	return context.describe(frappe.parse_json(patch) if patch else {}, cint(reset))
+	result = context.describe(frappe.parse_json(patch) if patch else {}, cint(reset))
+	if cint(include_records):
+		result["records"] = list(context.records.entries())
+	return result
 
 
 @frappe.whitelist()
-def get_catalog(workspace, shared=0, source=None):
-	return Dashboard(workspace, shared=cint(shared)).catalog(source)
+def get_catalog(workspace, shared=0, source=None, include_records=1):
+	context = Dashboard(workspace, shared=cint(shared), catalog_only=True)
+	return context.catalog(source, include_records=cint(include_records))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -40,9 +45,14 @@ def save_layout(workspace, revision, patch, shared=0, reset=0):
 def set_enabled(workspace, enabled):
 	_lock(workspace)
 	page = allowed_page(workspace, visible_pages())
-	require(can_manage(page) and workspace not in registry().pages)
+	apps = registry()
+	require(can_manage(page) and workspace not in apps.pages)
 	base = layouts.get_layout(workspace, layouts.PUBLIC)
-	layouts.write(workspace, layouts.PUBLIC, layouts.changes(base), enabled=bool(cint(enabled)))
+	enabled = bool(cint(enabled))
+	baseline = layouts.snapshot(base)
+	if enabled and baseline is None:
+		baseline = capture(workspace, apps)
+	layouts.write(workspace, layouts.PUBLIC, layouts.changes(base), enabled=enabled, baseline=baseline)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -107,7 +117,7 @@ def create_dashboard(title, source=None, public=0, icon=None):
 			}
 		)
 	)
-	layouts.write(doc.name, layouts.PUBLIC, rows)
+	layouts.write(doc.name, layouts.PUBLIC, rows, baseline={"blocks": [], "tables": {}})
 	return {"title": doc.title, "public": doc.public}
 
 

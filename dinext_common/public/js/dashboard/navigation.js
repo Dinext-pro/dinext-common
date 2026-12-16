@@ -1,5 +1,4 @@
 const MAX_RECENT_ROUTES = 50;
-const DOCS_HELP_ROUTE = "https://docs.dinext.ru";
 const PAGE_SKIP = new Set(["setup-wizard", "social", "recorder"]);
 const resolve_sprite = (icon_name) => {
 	if (icon_name.startsWith("es-")) {
@@ -523,11 +522,6 @@ const clear_tour_anchors = (hub) => {
 	}
 };
 
-const is_help_section_label = (label) => {
-	const value = String(label || "").trim();
-	return value === "Help" || value === __("Help");
-};
-
 const tour_scrub = (value) => {
 	const scrubbed =
 		frappe.scrub && typeof frappe.scrub === "function"
@@ -573,13 +567,6 @@ const add_tour_id = (node, id) => {
 	}
 };
 
-const is_docs_help_route = (route) => {
-	const value = String(route || "")
-		.trim()
-		.replace(/\/$/, "");
-	return value === DOCS_HELP_ROUTE;
-};
-
 const sync_tour_anchors = (hub) => {
 	const kit = tour_kit();
 	if (!hub || !hub.isConnected) {
@@ -596,13 +583,13 @@ const sync_tour_anchors = (hub) => {
 
 export { collect_recent_routes, make_icon, clear_tour_anchors, sync_tour_anchors };
 
-export function navigation(row) {
+export function navigation(row, landmarks = {}) {
 	const { kind, title, data, icon, description } = row;
 	if (kind === "navigation") {
 		const card = make_card({ label: title, description, icon, route: data.route });
 		const id = card_tour_id(data.route);
 		if (id) add_tour_id(card, `card:${id}`);
-		if (is_docs_help_route(data.route)) add_tour_id(card, "help");
+		add_tour_id(card, landmarks[data.route.replace(/\/$/, "")]);
 		return card;
 	}
 	if (kind === "create") {
@@ -621,25 +608,28 @@ export function navigation(row) {
 }
 
 export function sectionAnchors(root) {
+	for (const node of root.querySelectorAll("[data-widget-id]")) {
+		add_tour_id(node, "widget:" + node.dataset.widgetId);
+	}
 	let directions = false;
 	let personal = false;
 	for (const group of root.querySelectorAll("[data-dinext-section]")) {
-		const key = group.dataset.dinextSection;
-		add_tour_id(group, `section:${tour_scrub(key)}`);
-		if (
-			!directions &&
-			!is_help_section_label(key) &&
-			group.querySelector(".dinext-workspace-hub__card")
-		) {
-			add_tour_id(group, "directions");
+		const key = tour_scrub(group.dataset.dinextSection);
+		add_tour_id(group, "section:" + key);
+		if (!directions && group.querySelector(".dinext-workspace-hub__card")) {
+			add_tour_id(group.querySelector("h3"), "directions");
 			directions = true;
 		}
-		const lists = group.querySelector(".dinext-workspace-hub__personal, [data-list]");
-		if (lists) {
-			add_tour_id(lists, `lists:${tour_scrub(key)}`);
-			if (!personal) add_tour_id(lists, "personal-lists");
-			personal = true;
+		const titles = [...group.querySelectorAll("[data-list] .dinext-workspace-hub__list-title")];
+		if (titles.length) {
+			const lists = group.querySelector(".dinext-workspace-hub__lists") || titles[0];
+			add_tour_id(lists, "lists:" + key);
+			if (!personal) {
+				add_tour_id(lists, "personal-lists");
+				personal = true;
+			}
 		}
 	}
 	sync_tour_anchors(root);
+	tour_kit()?.mark_ready(root);
 }

@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 import frappe
 from frappe import _
 
+from . import layouts
+
 NATIVE = {
 	"number_card": "Number Card",
 	"chart": "Dashboard Chart",
@@ -34,7 +36,12 @@ BUILTINS = {
 
 def standard_pages():
 	"""Only this provider knows the three bundled page/catalog bindings."""
-	return {"pages": {name: {"catalog": name} for name in ("Dinext", "Settings", "Information Security")}}
+	from dinext_common.infosec.workspace import WORKSPACE as SECURITY_WORKSPACE
+	from dinext_common.setup.workspace import DINEXT_DOCUMENTATION_CARD, DINEXT_WORKSPACE, SETTINGS_WORKSPACE
+
+	pages = {name: {"catalog": name} for name in (DINEXT_WORKSPACE, SETTINGS_WORKSPACE, SECURITY_WORKSPACE)}
+	pages[DINEXT_WORKSPACE]["landmarks"] = {DINEXT_DOCUMENTATION_CARD["target"]: "help"}
+	return {"pages": pages}
 
 
 @dataclass
@@ -43,6 +50,15 @@ class Registry:
 	presets: dict = field(default_factory=dict)
 	pages: dict = field(default_factory=dict)
 	patches: list = field(default_factory=list)
+
+	def adapters(self):
+		adapters = {}
+		for kind, spec in self.types.items():
+			if block := spec.get("workspace_block"):
+				if block in NATIVE or block in adapters:
+					frappe.throw(_("Duplicate dashboard definition {0}").format(block))
+				adapters[block] = (kind, spec["convert"])
+		return adapters
 
 	def apply(self, name, widgets):
 		by_id = {item["id"]: item for item in widgets}
@@ -94,10 +110,10 @@ def provision():
 
 def enabled_pages():
 	names = set(registry().pages)
-	if frappe.db.exists("DocType", "Dinext Dashboard Layout"):
+	if frappe.db.exists("DocType", layouts.LAYOUT):
 		names.update(
 			frappe.get_all(
-				"Dinext Dashboard Layout", filters={"scope_user": "*", "enabled": 1}, pluck="workspace"
+				layouts.LAYOUT, filters={"scope_user": layouts.PUBLIC, "enabled": 1}, pluck="workspace"
 			)
 		)
 	return names

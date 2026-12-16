@@ -41,7 +41,15 @@ test("sections support five columns without mutating desktop settings", () => {
 
 test("saving a template excludes position, derived values and records", () => {
 	assert.deepEqual(
-		template({ id: "r", kind: "liked", parent: "a", x: 2, w: 8, title: "Mine", data: { items: ["secret"] } }),
+		template({
+			id: "r",
+			kind: "liked",
+			parent: "a",
+			x: 2,
+			w: 8,
+			title: "Mine",
+			data: { items: ["secret"] },
+		}),
 		{ kind: "liked", title: "Mine" }
 	);
 });
@@ -51,4 +59,13 @@ test("keep only explicit changes, including deliberate clears", () => {
 		accent: "",
 		y: 0,
 	});
+});
+
+test("natural flow never moves later shortcuts above their heading", () => {
+	const result = pack([
+		{ id: "first", kind: "shortcut", w: 4 },
+		{ id: "heading", kind: "header" },
+		{ id: "second", kind: "shortcut", w: 4 },
+	]);
+	assert.ok(result.get("second").y >= result.get("heading").y + result.get("heading").h);
 });
