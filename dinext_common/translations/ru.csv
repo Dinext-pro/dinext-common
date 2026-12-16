@@ -1281,3 +1281,9 @@ This Workspace already exists. Choose another title.,Рабочее место �
 Confirm replacement of the current dashboard.,Подтвердите замену текущего дашборда.
 Widget Type,Тип виджета
 You do not have a role required by this dashboard.,"У вас нет ни одной из ролей, необходимых для этого дашборда."
+Dashboard Restrictions,Ограничения дашборда
+Prevent Layout Changes,Запретить изменение раскладки
+Prevent Adding Widgets,Запретить добавление виджетов
+Prevent Removing Widgets,Запретить удаление виджетов
+"Fix widget positions, sizes and sections. Users can still change content and appearance.","Положение, размеры и разделы фиксируются. Пользователи могут менять содержимое и оформление."
+Restrictions apply to personal views. Lifting a restriction restores the saved changes.,Ограничения действуют в личном виде страницы. После снятия запрета сохранённые изменения вернутся.

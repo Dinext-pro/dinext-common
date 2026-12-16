@@ -82,6 +82,143 @@ class TestDashboard(FrappeTestCase):
 		api.set_enabled(doc.name, 0)
 		self.assertFalse(hidden_fields(doc))
 
+	def test_personal_restrictions_preserve_inactive_changes(self):
+		fixture = seed()
+		name = fixture.catalog
+		shared = api.get_dashboard(name, shared=1)
+		api.save_layout(
+			name,
+			shared["revision"],
+			{
+				"user-shared": {"kind": "header", "title": "Shared", "x": 1, "w": 4},
+				"user-hidden": {"kind": "spacer"},
+			},
+			shared=1,
+		)
+
+		def restrict(**flags):
+			frappe.set_user("Administrator")
+			doc = frappe.get_doc("Workspace", name)
+			run_onload(doc)
+			settings = doc.get_onload()["dinext_dashboard_restrictions"]
+			values = {field: bool(flags.get(field)) for field in settings["values"]}
+			api.set_dashboard_restrictions(name, values, settings["revision"])
+			frappe.set_user(fixture.reader)
+			return api.get_dashboard(name)
+
+		frappe.set_user(fixture.reader)
+		page = api.get_dashboard(name)
+		api.save_layout(
+			name,
+			page["revision"],
+			{
+				"user-shared": {"x": 2, "w": 6, "title": "Personal"},
+				"user-hidden": {"removed": True},
+				"user-extra": {"kind": "paragraph", "text": "Extra"},
+			},
+		)
+		personal = api.get_dashboard(name)
+		for mask in range(8):
+			with self.subTest(mask=mask):
+				page = restrict(lock_layout=mask & 1, lock_add=mask & 2, lock_remove=mask & 4)
+				ids = {row["id"] for row in page["widgets"]}
+				self.assertEqual("user-extra" in ids, not (mask & 2))
+				self.assertEqual("user-hidden" in ids, bool(mask & 4))
+				self.assertEqual(widget(page, "user-shared")["w"], 4 if mask & 1 else 6)
+				self.assertEqual(widget(page, "user-shared")["title"], "Personal")
+
+		self.assertRaises(frappe.TimestampMismatchError, api.save_layout, name, personal["revision"], {})
+		self.assertRaises(frappe.PermissionError, api.set_dashboard_restrictions, name, {}, "")
+		section = next(row["id"] for row in page["widgets"] if row["kind"] == "section")
+		for change in (
+			{"user-extra": {"kind": "header"}},
+			{"user-new": {"kind": "spacer"}},
+			{"user-shared": {"removed": True}},
+			{"user-shared": {"x": 3}},
+			{"user-shared": {"w": 9}},
+			{"user-shared": {"parent": section}},
+			{section: {"columns": 2}},
+		):
+			self.assertRaises(frappe.PermissionError, api.get_dashboard, name, patch=change)
+			self.assertRaises(frappe.PermissionError, api.save_layout, name, page["revision"], change)
+		api.save_layout(name, page["revision"], {"user-shared": {"title": "Edited", "accent": "blue"}})
+		restored = restrict()
+		row = widget(restored, "user-shared")
+		self.assertEqual((row["title"], row["accent"], row["x"], row["w"]), ("Edited", "blue", 2, 6))
+		self.assertEqual(widget(restored, "user-extra")["text"], "Extra")
+		self.assertNotIn("user-hidden", {row["id"] for row in restored["widgets"]})
+
+		page = restrict(lock_remove=True)
+		self.assertFalse(page["can_reset"])
+		self.assertRaises(frappe.PermissionError, api.save_layout, name, page["revision"], {}, reset=1)
+		self.assertRaises(frappe.PermissionError, api.get_dashboard, name, patch={"user-extra": None})
+		api.save_layout(name, page["revision"], {"user-more": {"kind": "spacer", "w": 4}})
+		page = restrict(lock_add=True)
+		self.assertFalse(page["can_reset"])
+		self.assertRaises(frappe.PermissionError, api.get_dashboard, name, reset=1)
+		api.save_layout(name, page["revision"], {"user-shared": {"x": 3}})
+
+		page = restrict(lock_layout=True)
+		self.assertRaises(frappe.PermissionError, api.get_dashboard, name, patch={section: {"removed": True}})
+		self.assertRaises(
+			frappe.PermissionError, api.get_dashboard, name, patch={"user-section": {"kind": "section"}}
+		)
+		api.save_layout(
+			name, page["revision"], {"user-more": None, "user-label": {"kind": "header", "title": "Allowed"}}
+		)
+		restored = restrict()
+		self.assertEqual(widget(restored, "user-shared")["x"], 3)
+		self.assertEqual(widget(restored, "user-label")["title"], "Allowed")
+		self.assertNotIn("user-more", layouts.changes(layouts.get_layout(name, fixture.reader)))
+
+	def test_restrictions_require_a_system_manager_and_an_active_shared_page(self):
+		name = self.tag
+		workspace = frappe.get_doc(
+			doctype="Workspace", title=name, label=name, public=1, content="[]"
+		).insert(ignore_permissions=True)
+		locks = {"lock_layout": 1, "lock_add": 1, "lock_remove": 1}
+		self.assertRaises(frappe.PermissionError, api.set_dashboard_restrictions, name, locks, "0")
+		api.create_dashboard(name + " Private")
+		self.assertRaises(
+			frappe.PermissionError,
+			api.set_dashboard_restrictions,
+			name + " Private-Administrator",
+			locks,
+			"0",
+		)
+		api.set_enabled(name, 1)
+		run_onload(workspace)
+		settings = workspace.get_onload()["dinext_dashboard_restrictions"]
+		self.assertFalse(any(settings["values"].values()))
+		self.assertRaises(
+			frappe.PermissionError,
+			api.set_dashboard_restrictions,
+			name,
+			{**locks, "enabled": 0},
+			settings["revision"],
+		)
+		updated = api.set_dashboard_restrictions(name, locks, settings["revision"])
+		self.assertRaises(
+			frappe.TimestampMismatchError, api.set_dashboard_restrictions, name, locks, settings["revision"]
+		)
+		api.set_enabled(name, 0)
+		api.set_enabled(name, 1)
+		fixture = seed()
+		frappe.get_doc("User", fixture.reader).add_roles("Workspace Manager")
+		frappe.set_user(fixture.reader)
+		doc = frappe.get_doc("Workspace", name)
+		run_onload(doc)
+		self.assertNotIn("dinext_dashboard_restrictions", doc.get_onload())
+		self.assertRaises(
+			frappe.PermissionError, api.set_dashboard_restrictions, name, locks, updated["revision"]
+		)
+		shared = api.get_dashboard(name, shared=1)
+		self.assertFalse(any(shared["restrictions"].values()))
+		api.save_layout(name, shared["revision"], {"user-added": {"kind": "header", "w": 6}}, shared=1)
+		personal = api.get_dashboard(name)
+		self.assertEqual(personal["restrictions"], locks)
+		self.assertEqual(widget(personal, "user-added")["w"], 6)
+
 	def test_native_opt_in_copy_and_reset(self):
 		doc = frappe.get_doc(
 			doctype="Workspace",

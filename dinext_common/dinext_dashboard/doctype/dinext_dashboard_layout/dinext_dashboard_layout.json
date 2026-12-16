@@ -8,7 +8,10 @@
   "scope_user",
   "definition",
   "workspace",
-  "enabled"
+  "enabled",
+  "lock_layout",
+  "lock_add",
+  "lock_remove"
  ],
  "fields": [
   {
@@ -38,10 +41,28 @@
    "fieldname": "enabled",
    "fieldtype": "Check",
    "label": "Enabled"
+  },
+  {
+   "default": "0",
+   "fieldname": "lock_layout",
+   "fieldtype": "Check",
+   "label": "Prevent Layout Changes"
+  },
+  {
+   "default": "0",
+   "fieldname": "lock_add",
+   "fieldtype": "Check",
+   "label": "Prevent Adding Widgets"
+  },
+  {
+   "default": "0",
+   "fieldname": "lock_remove",
+   "fieldtype": "Check",
+   "label": "Prevent Removing Widgets"
   }
  ],
  "links": [],
- "modified": "2026-12-16 01:00:00.000000",
+ "modified": "2026-12-17 01:50:00.000000",
  "module": "Dinext Dashboard",
  "name": "Dinext Dashboard Layout",
  "naming_rule": "Random",

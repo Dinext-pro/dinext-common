@@ -80,6 +80,7 @@ function decorate(node, row) {
 export class View {
 	constructor(editor, host, result, editing) {
 		Object.assign(this, { editor, host, result, editing });
+		this.restrictions = result.restrictions;
 		this.disposers = [];
 		this.loading = [];
 		this.grids = new Map();
@@ -174,6 +175,7 @@ export class View {
 	}
 
 	grid(host, rows, section) {
+		const movable = this.editing && !this.restrictions.lock_layout;
 		const container = element("div", "grid-stack dx-grid");
 		host.append(container);
 		const columns = section?.columns || 12;
@@ -184,9 +186,9 @@ export class View {
 				margin: 6,
 				float: true,
 				animate: false,
-				staticGrid: !this.editing,
+				staticGrid: !movable,
 				handle: ".dx-move",
-				alwaysShowResizeHandle: this.editing,
+				alwaysShowResizeHandle: movable,
 				columnOpts: { columnMax: columns, layout: "list", breakpoints: [{ w: 600, c: 1 }] },
 			},
 			container
@@ -215,7 +217,7 @@ export class View {
 			this.draw(body, row);
 		}
 		grid.batchUpdate(false);
-		if (this.editing) {
+		if (movable) {
 			this.grids.set(grid, { columns, positions });
 			// GridStack dispatches nested drag and resize events on the root grid.
 			if (!grid.parentGridNode) {
@@ -239,8 +241,7 @@ export class View {
 		}
 	}
 
-	controls(row) {
-		const controls = element("div", "dx-controls");
+	moveButton(row) {
 		const move = button("Move", () => this.editor.edit(row), "es-line-drag");
 		move.classList.add("dx-move");
 		move.onkeydown = (event) => {
@@ -255,16 +256,25 @@ export class View {
 			grid.update(node.el, event.shiftKey ? { w: w + dx, h: h + dy } : { x: x + dx, y: y + dy });
 			this.record(grid);
 		};
+		return move;
+	}
+
+	controls(row) {
+		const controls = element("div", "dx-controls");
+		const { lock_layout, lock_add, lock_remove } = this.restrictions;
+		const fixedSection = lock_layout && row.kind === "section";
+		if (!lock_layout) controls.append(this.moveButton(row));
 		controls.append(
-			move,
 			element("span", "ellipsis mr-auto", row.title),
-			button("Edit", () => this.editor.edit(row), "es-line-edit"),
-			button("Duplicate", () => this.editor.duplicate(row), "es-line-duplicate"),
-			button("Save to Catalog", () => this.editor.savePreset(row), "es-line-star")
+			button("Edit", () => this.editor.edit(row), "es-line-edit")
 		);
+		if (!lock_add && !fixedSection)
+			controls.append(button("Duplicate", () => this.editor.duplicate(row), "es-line-duplicate"));
+		controls.append(button("Save to Catalog", () => this.editor.savePreset(row), "es-line-star"));
 		if (row.can_reset)
 			controls.append(button("Reset Widget", () => this.editor.resetWidget(row), "es-line-reload"));
-		controls.append(button("Remove", () => this.editor.remove(row), "es-line-delete"));
+		if (!lock_remove && !fixedSection)
+			controls.append(button("Remove", () => this.editor.remove(row), "es-line-delete"));
 		return controls;
 	}
 
@@ -305,7 +315,8 @@ export class View {
 				this.rows.filter((r) => r.parent === row.id),
 				row
 			);
-			if (this.editing) section.append(button("Add Widget", () => this.editor.catalog(row.id)));
+			if (this.editing && !this.restrictions.lock_add && !this.restrictions.lock_layout)
+				section.append(button("Add Widget", () => this.editor.catalog(row.id)));
 			return;
 		}
 		const body = decorate(element("div", "dx-content"), row);

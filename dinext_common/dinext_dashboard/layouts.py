@@ -101,17 +101,20 @@ def snapshot(doc):
 	return json.loads(doc.definition).get("snapshot") if doc and doc.definition else None
 
 
-def write(workspace, scope, rows, *, enabled=True, baseline=None):
+def write(workspace, scope, rows, *, enabled=True, baseline=None, restrictions=None):
 	doc = get_layout(workspace, scope) or frappe.new_doc(LAYOUT)
 	doc.workspace, doc.scope_user, doc.enabled = workspace, scope, int(enabled)
 	definition = {"version": 2, "widgets": rows}
 	if scope == PUBLIC:
+		if restrictions is not None:
+			doc.update(restrictions)
 		if baseline is None:
 			baseline = snapshot(doc)
 		if baseline is not None:
 			definition["snapshot"] = baseline
 	doc.definition = json.dumps(definition, default=json_handler, ensure_ascii=False)
 	doc.save(ignore_permissions=True)
+	return doc
 
 
 def check_revision(expected, actual):

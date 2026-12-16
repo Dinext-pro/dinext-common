@@ -6,7 +6,7 @@ import frappe
 from frappe.desk.doctype.workspace.workspace import is_workspace_manager, new_page
 from frappe.utils import cint
 
-from . import layouts, transfer
+from . import layouts, restrictions, transfer
 from .composition import Dashboard, configuration, overlay
 from .permissions import allowed_page, can_manage, require, visible_pages
 from .providers.snapshot import capture
@@ -39,7 +39,7 @@ def import_dashboard(workspace, package, revision, title=None, replace=0, confir
 def get_dashboard(workspace, shared=0, recent_routes=None, patch=None, reset=0, include_records=0):
 	context = Dashboard(workspace, shared=cint(shared), recent=recent_routes)
 	result = context.describe(frappe.parse_json(patch) if patch else {}, cint(reset))
-	if cint(include_records):
+	if cint(include_records) and not context.restrictions.lock_add:
 		result["records"] = list(context.records.entries())
 	return result
 
@@ -56,7 +56,23 @@ def save_layout(workspace, revision, patch, shared=0, reset=0):
 	context = Dashboard(workspace, shared=cint(shared))
 	layouts.check_revision(revision, context.revision)
 	layer, _ = context.apply(frappe.parse_json(patch), cint(reset))
-	layouts.write(workspace, context.scope, layer)
+	rows = restrictions.for_storage(context, layer)
+	require(len(rows) <= 1000)
+	layouts.write(workspace, context.scope, rows)
+
+
+@frappe.whitelist(methods=["POST"])
+def set_dashboard_restrictions(workspace, values, revision):
+	_lock(workspace)
+	page = allowed_page(workspace, visible_pages())
+	require(page.get("dinext_dashboard") and restrictions.can_configure(page))
+	values = frappe.parse_json(values)
+	require(isinstance(values, dict) and set(values) == set(restrictions.FIELDS))
+	require(all(type(value) in (bool, int) and value in (0, 1) for value in values.values()))
+	base = layouts.get_layout(workspace, layouts.PUBLIC)
+	layouts.check_revision(revision, restrictions.settings(base)["revision"])
+	doc = layouts.write(workspace, layouts.PUBLIC, layouts.changes(base), restrictions=values)
+	return restrictions.settings(doc)
 
 
 @frappe.whitelist(methods=["POST"])

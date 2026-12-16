@@ -95,8 +95,12 @@ class TestTransfer(FrappeTestCase):
 		api.set_enabled(doc.name, 1)
 		key = api.get_dashboard(doc.name)["widgets"][0]["id"]
 		self.save({key: {"border": "accent"}})
+		locks = {"lock_layout": 1, "lock_add": 0, "lock_remove": 1}
+		revision = str(layouts.get_layout(self.name, layouts.PUBLIC).modified)
+		api.set_dashboard_restrictions(self.name, locks, revision)
 		file = api.export_dashboard(self.name)
 		self.apply(file, self.preview(file))
+		self.assertFalse(layouts.get_layout(self.target, layouts.PUBLIC).lock_layout)
 		row = api.get_dashboard(self.target)["widgets"][0]
 		self.assertEqual((row["border"], row["data"]["link_to"], row["w"]), ("accent", "User", 6))
 		self.assertEqual(frappe.get_doc("Workspace", self.target).roles[0].role, "System Manager")
@@ -108,6 +112,7 @@ class TestTransfer(FrappeTestCase):
 		self.apply(file, self.preview(file, replace=1), replace=1, confirm=1)
 		row = api.get_dashboard(self.name)["widgets"][0]
 		self.assertEqual((row["title"], row["border"]), ("Personal", "accent"))
+		self.assertTrue(layouts.get_layout(self.name, layouts.PUBLIC).lock_layout)
 		self.assertEqual(frappe.get_doc("Workspace", doc.name).content, doc.content)
 
 	def test_native_dependencies_follow_blocks_and_link_groups(self):

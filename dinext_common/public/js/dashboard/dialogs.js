@@ -73,6 +73,7 @@ const field = (fieldname, label, fieldtype = "Data", props = {}) => ({
 export function configure(editor, row, callback, { preset = false, catalogDialog } = {}) {
 	const kind = row.kind;
 	const type = editor.result.types[kind];
+	const layoutLocked = editor.result.restrictions.lock_layout;
 	const appearance = editor.result.appearance;
 	const targetType =
 		type.target_doctype ||
@@ -172,7 +173,7 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 	if (["attention", "assigned", "liked", "recent", "frequent"].includes(kind)) {
 		fields.push(field("limit", "Limit", "Int"));
 	}
-	if (kind === "section") fields.push(field("columns", "Columns", "Int"));
+	if (kind === "section" && !layoutLocked) fields.push(field("columns", "Columns", "Int"));
 	if (custom.length) {
 		const options = JSON.parse(row.options || "{}");
 		for (const df of custom) {
@@ -180,7 +181,7 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 			initial["provider_" + df.fieldname] = options[df.fieldname] ?? df.default;
 		}
 	}
-	if (!preset) {
+	if (!preset && !layoutLocked) {
 		fields.push(field("layout", "Layout", "Section Break"));
 		if (kind !== "section") {
 			const sections = editor.result.widgets.filter((w) => w.kind === "section");
@@ -429,7 +430,9 @@ export function catalog(editor, parent) {
 	};
 	const populate = (items, preserve = false) => {
 		const top = preserve ? host.scrollTop : 0;
-		all = items;
+		all = editor.result.restrictions.lock_layout
+			? items.filter((item) => item.kind !== "section")
+			: items;
 		loading = true;
 		for (const key of keys) {
 			const previous = preserve && dialog.get_value(key);

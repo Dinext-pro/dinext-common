@@ -9,7 +9,7 @@ from frappe.desk.doctype.workspace.workspace import is_workspace_manager
 
 from dinext_common.permission_checks import quiet_permission_checks
 
-from . import layouts
+from . import layouts, restrictions
 from .permissions import allowed_page, can_manage, require, visible_pages, with_roles
 from .providers.access import HubAccess
 from .providers.records import RECORD_TYPES, Records
@@ -96,6 +96,8 @@ class Dashboard:
 		self.managed = workspace in self.registry.pages
 		base = layouts.get_layout(workspace, layouts.PUBLIC)
 		require(allow_native or self.managed or (base and base.enabled))
+		personal = self.scope != layouts.PUBLIC and "System Manager" not in frappe.get_roles()
+		self.restrictions = restrictions.values(base if personal else None)
 		self.cache = {}
 		self.baselines = {workspace: layouts.snapshot(base)}
 		self.presets = {
@@ -113,7 +115,8 @@ class Dashboard:
 		if self.scope != layouts.PUBLIC:
 			self.defaults = overlay(self.defaults, layouts.changes(base))
 			current = layouts.get_layout(workspace, self.scope)
-		self.layer = layouts.changes(current)
+		self.saved = layouts.changes(current)
+		self.layer, self.deferred = restrictions.split(self, self.saved)
 		self.revision = stable(
 			str(frappe.db.get_value("Workspace", workspace, "modified")),
 			str(base.modified) if base else "",
@@ -205,6 +208,18 @@ class Dashboard:
 		for key, config in overlay(self.defaults, layer).items():
 			row = self.safe(config)
 			if row:
+				if (
+					self.restrictions.lock_layout
+					and key in layer
+					and (key not in self.defaults or {"preset", "ref", "source"}.intersection(layer[key]))
+				):
+					# A linked preset or a replacement source can supply its own placement.
+					shared = self.safe(self.defaults.get(key, {})) or {}
+					for field in restrictions.PLACEMENT:
+						if field in shared:
+							row[field] = shared[field]
+						else:
+							row.pop(field, None)
 				if "links" in config:
 					config = {**config, "links": row["links"]}
 				rows[key] = {
@@ -224,11 +239,15 @@ class Dashboard:
 
 	def apply(self, patch, reset=False):
 		require(isinstance(patch, dict) and len(patch) <= 500)
+		require(not reset or restrictions.can_reset(self))
 		layer = layouts.merge({} if reset else self.layer, patch)
 		require(len(layer) <= 1000)
 		after = self.widgets(layer)
-		if patch:
+		restricted = any(self.restrictions.values())
+		if patch or (reset and restricted):
 			before = self.widgets(self.layer)
+			if restricted:
+				restrictions.validate(self, patch, before, after)
 			for key, values in patch.items():
 				if key in self.defaults or key in self.layer:
 					require(key in before or self.layer.get(key, {}).get("removed"))
@@ -244,7 +263,10 @@ class Dashboard:
 		return {
 			"widgets": list(widgets.values()),
 			"revision": self.revision,
+			"restrictions": self.restrictions,
+			"can_reset": restrictions.can_reset(self),
 			"manage": self.manage,
+			"can_restrict": restrictions.can_configure(self.page),
 			"managed": self.managed,
 			"landmarks": self.registry.pages.get(self.page.name, {}).get("landmarks", {}),
 			"changed": bool(layer),

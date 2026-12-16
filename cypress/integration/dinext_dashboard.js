@@ -135,6 +135,9 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 				}
 				expect(frm.get_active_tab().wrapper).to.be.visible;
 			});
+			cy.contains(".page-head:visible button", "Dashboard Restrictions").should(
+				native ? "not.exist" : "be.visible"
+			);
 		};
 		const switchEditor = (enabled) => {
 			cy.call(api + "set_enabled", { workspace: settingsTitle, enabled });

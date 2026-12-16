@@ -26,7 +26,8 @@ class Dashboard {
 		this.reset = false;
 		this.entries = null;
 		this.records = [];
-		if (editing) this.catalogEntries().catch(() => {});
+		if (editing && (shared || !this.result?.restrictions.lock_add))
+			this.catalogEntries().catch(() => {});
 		await this.refresh(true);
 	}
 
@@ -64,17 +65,15 @@ class Dashboard {
 	setupMenu() {
 		this.menu = true;
 		this.addMenu("Customize for Me", () => this.open(true));
-		if (this.result.manage) {
-			if (this.result.public) {
-				this.addMenu("Edit Shared Dashboard", () => this.open(true, true));
-				this.addMenu("Workspace Settings", () => frappe.set_route("Form", "Workspace", this.name));
-			}
-			if (!this.result.managed)
-				this.addMenu("Disable Dashboard", async () => {
-					await this.call("set_enabled", { enabled: 0 });
-					location.reload();
-				});
-		}
+		if (this.result.manage && this.result.public)
+			this.addMenu("Edit Shared Dashboard", () => this.open(true, true));
+		if ((this.result.manage && this.result.public) || this.result.can_restrict)
+			this.addMenu("Workspace Settings", () => frappe.set_route("Form", "Workspace", this.name));
+		if (this.result.manage && !this.result.managed)
+			this.addMenu("Disable Dashboard", async () => {
+				await this.call("set_enabled", { enabled: 0 });
+				location.reload();
+			});
 		if (frappe.user.has_role("System Manager")) {
 			if (this.result.manage) this.addMenu("Export Dashboard", () => exportDashboard(this));
 			this.addMenu("Import Dashboard", () => importDashboard(this));
@@ -100,19 +99,20 @@ class Dashboard {
 		});
 		save.className = "btn btn-primary btn-sm";
 		bar.append(
-			element(
-				"strong",
-				"mr-auto",
-				this.shared ? __("Edit Shared Dashboard") : __("Customize for Me")
-			),
-			button("Add Widget", () => this.catalog()),
-			button("Reset Dashboard", () =>
-				frappe.confirm(__("Reset this layout to its defaults?"), () => {
-					this.reset = true;
-					this.patch = {};
-					this.refresh();
-				})
-			),
+			element("strong", "mr-auto", this.shared ? __("Edit Shared Dashboard") : __("Customize for Me"))
+		);
+		if (!this.result.restrictions.lock_add) bar.append(button("Add Widget", () => this.catalog()));
+		if (this.result.can_reset)
+			bar.append(
+				button("Reset Dashboard", () =>
+					frappe.confirm(__("Reset this layout to its defaults?"), () => {
+						this.reset = true;
+						this.patch = {};
+						this.refresh();
+					})
+				)
+			);
+		bar.append(
 			button("Cancel", () => this.open()),
 			save
 		);
@@ -160,7 +160,10 @@ class Dashboard {
 	duplicate(row) {
 		const id = newId();
 		const copy = (item) =>
-			template({ ...item.settings, parent: item.parent, w: item.w, h: item.h }, true);
+			template(
+				{ ...item.settings, parent: item.parent, w: item.w, h: item.h },
+				!this.result.restrictions.lock_layout
+			);
 		const changes = { [id]: copy(row) };
 		for (const child of this.result.widgets.filter((item) => item.parent === row.id)) {
 			changes[newId()] = { ...copy(child), parent: id };
@@ -181,8 +184,9 @@ class Dashboard {
 	}
 
 	insert(entry, parent) {
+		const definition = { ...entry.definition, parent: entry.kind === "section" ? "" : parent };
 		return this.change({
-			[newId()]: { ...entry.definition, parent: entry.kind === "section" ? "" : parent },
+			[newId()]: this.result.restrictions.lock_layout ? template(definition) : definition,
 		});
 	}
 
@@ -217,13 +221,15 @@ class Dashboard {
 		configure(
 			this,
 			{ ...resolved, parent },
-			(values) => this.change({ [newId()]: { ...def, parent, ...values } }),
+			(values) =>
+				this.insert({ ...entry, definition: { ...def, ...values } }, values.parent ?? parent),
 			{ catalogDialog: dialog }
 		);
 	}
 
 	async savePreset(row, preset, dialog) {
 		const config = template(row.settings?.ref ? row.settings : row);
+		if (this.result.restrictions.lock_layout) delete config.columns;
 		delete config.preset;
 		presetDialog(
 			this,
