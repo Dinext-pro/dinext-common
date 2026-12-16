@@ -80,6 +80,28 @@ describe("Corporate News in Desk", () => {
 		}).then((win) => win.cur_frm.doc.name);
 	}
 
+	it("opens a new article form before a discussion exists", () => {
+		login("author");
+		openDesk("/app/corporate-news");
+		cy.intercept(
+			"POST",
+			"**/api/method/frappe_comment_xt.overrides.whitelist.comment.get_all_replies"
+		).as("newArticleReplies");
+		cy.get(".page-container:visible .page-head .primary-action:visible").click({
+			scrollBehavior: false,
+		});
+		cy.wait("@newArticleReplies").then(({ response }) => {
+			expect(response.statusCode).to.eq(200);
+			expect(response.body.message).to.deep.eq({});
+		});
+		cy.window().should((win) => {
+			expect(win.cur_frm.doctype).to.eq(ARTICLE);
+			expect(Boolean(win.cur_frm.is_new())).to.eq(true);
+		});
+		cy.get(".modal.show:visible").should("not.exist");
+		cy.get('.page-container:visible [data-fieldname="headline"] input:visible').should("be.enabled");
+	});
+
 	it("sends a draft to its category owner and publishes the approved article", () => {
 		login("author");
 		const article = openArticle("approval");

@@ -97,6 +97,16 @@ def get_all_replies(reference_doctype, reference_name):
 		from frappe_comment_xt.overrides.whitelist.comment import get_all_replies as core_replies
 
 		return core_replies(reference_doctype, reference_name)
+	# Comment Xt loads replies during the form render, before Desk saves a new article.
+	draft_prefix = f"new-{news.ARTICLE.lower().replace(' ', '-')}-"
+	if (
+		isinstance(reference_name, str)
+		and reference_name.startswith(draft_prefix)
+		and not frappe.db.exists(news.ARTICLE, reference_name)
+		and frappe.has_permission(news.ARTICLE, "create")
+	):
+		return {}
+
 	replies = {}
 	for row in _comments(reference_name, frappe.session.user):
 		if parent := row.get("custom_reply_to"):

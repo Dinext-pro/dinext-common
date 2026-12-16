@@ -51,12 +51,29 @@ def _is_category_owner(doc, user):
 	return CATEGORY_OWNER in frappe.get_roles(user) and category_owner(doc.topic) == user
 
 
-def _author(doc, user):
+def is_author(doc, user):
 	return doc.owner == user and AUTHOR in frappe.get_roles(user)
 
 
+def resolve_approvers(doc, _transition, provider, *, for_update=False):
+	if provider == AUTHOR and doc.owner and is_author(doc, doc.owner):
+		return (doc.owner,)
+	return ()
+
+
+def filter_native_transitions(doc, transitions):
+	if is_author(doc, frappe.session.user):
+		return transitions
+	return [
+		row
+		for row in transitions
+		if row.get("custom_approver_source") != "Registered Source"
+		or row.get("custom_approver_provider") != AUTHOR
+	]
+
+
 def manages_article(doc, user):
-	return user == "Administrator" or _author(doc, user) or _is_category_owner(doc, user)
+	return user == "Administrator" or is_author(doc, user) or _is_category_owner(doc, user)
 
 
 def article_permission(doc, ptype=None, user=None, **kwargs):
@@ -74,7 +91,7 @@ def article_permission(doc, ptype=None, user=None, **kwargs):
 	if ptype in {"write", "delete"}:
 		if doc.is_new():
 			return None
-		if doc.docstatus == 0 and _author(doc, user):
+		if doc.docstatus == 0 and is_author(doc, user):
 			return None
 		if ptype == "write" and _is_category_owner(doc, user):
 			return None

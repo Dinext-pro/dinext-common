@@ -8,6 +8,12 @@ from dinext_common.portal.news_setup import APPROVED, CANCELLED, DRAFT, PENDING,
 
 
 class CorporateNews(Document):
+	def insert(self, *args, **kwargs):
+		from dinext_common.workflow_approval.api import _round_error_response
+
+		with _round_error_response():
+			return super().insert(*args, **kwargs)
+
 	def onload(self):
 		self.set_onload(
 			"corporate_news_can_rate",

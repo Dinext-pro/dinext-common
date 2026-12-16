@@ -670,6 +670,14 @@ for _doctype in ("File", "Prepared Report"):
 	has_permission[_doctype] = [has_permission[_doctype], final_has_permission[_doctype]]
 
 # Optional Desk portal features.
+workflow_approval_candidate_sources = {"Corporate News": ["Corporate News Author"]}
+workflow_approval_domain_handlers = {
+	"Corporate News": {
+		"resolve_approvers": "dinext_common.portal.news.resolve_approvers",
+		"filter_native_transitions": "dinext_common.portal.news.filter_native_transitions",
+	},
+}
+
 for _doctype, _document_handler, _list_handler in (
 	("Corporate News", "news.article_permission", "news.article_query"),
 	("Publication Rating", "news.rating_permission", "news.rating_query"),

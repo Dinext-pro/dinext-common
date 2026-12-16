@@ -14,6 +14,7 @@ from frappe.utils import add_to_date, global_search, now_datetime
 
 from dinext_common.portal import announcements, delivery
 from dinext_common.portal.news import ARTICLE, AUTHOR, CATEGORY, CATEGORY_OWNER, RATING, READER
+from dinext_common.portal.news_setup import REQUEST
 from dinext_common.tests.ui_test_helpers import _delete_tasks_for
 from dinext_common.workflow_approval.api import apply_workflow
 
@@ -108,7 +109,7 @@ def _transitions():
 	workflow = frappe.get_cached_doc("Workflow", name)
 	status = {row.state: int(row.doc_status) for row in workflow.states}
 	draft = workflow.states[0].state
-	request = next(row for row in workflow.transitions if row.state == draft and row.allowed == AUTHOR)
+	request = next(row for row in workflow.transitions if row.state == draft and row.action == REQUEST)
 	approve = next(
 		row for row in workflow.transitions if row.state == request.next_state and status[row.next_state] == 1
 	)

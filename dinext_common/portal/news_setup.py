@@ -14,6 +14,11 @@ RETURN = "Return News for Revision"
 APPROVE = "Approve News"
 WORKFLOW = "Corporate News Approval"
 STATE_FIELD = "workflow_state"
+AUTHOR_CONDITION = "doc.owner == frappe.session.user"
+AUTHOR_SOURCE = {
+	"custom_approver_source": "Registered Source",
+	"custom_approver_provider": news.AUTHOR,
+}
 
 
 def _ensure_record(doctype, field, value, **extra):
@@ -38,6 +43,27 @@ def _transition(state, action, next_state, role, condition, **extra):
 	}
 
 
+def _request_transition(state):
+	return _transition(state, REQUEST, PENDING, "Desk User", AUTHOR_CONDITION, **AUTHOR_SOURCE)
+
+
+def _update_author_routing(workflow):
+	changed = False
+	for row in workflow.transitions:
+		if (
+			row.state in {DRAFT, REVISION}
+			and row.action == REQUEST
+			and row.next_state == PENDING
+			and row.allowed == news.AUTHOR
+			and row.condition == AUTHOR_CONDITION
+			and (row.custom_approver_source or "Role") == "Role"
+		):
+			row.update({"allowed": "Desk User", **AUTHOR_SOURCE})
+			changed = True
+	if changed:
+		workflow.save(ignore_permissions=True)
+
+
 def ensure_defaults():
 	meta = frappe.get_meta(news.ARTICLE)
 	if meta.custom or not meta.is_submittable:
@@ -49,13 +75,15 @@ def ensure_defaults():
 
 
 def ensure_workflow():
+	if frappe.db.exists("Workflow", {"name": WORKFLOW, "document_type": news.ARTICLE}):
+		_update_author_routing(frappe.get_doc("Workflow", WORKFLOW))
+		return
 	if frappe.db.exists("Workflow", {"document_type": news.ARTICLE}):
 		return
 	for state in (DRAFT, PENDING, REVISION, APPROVED, CANCELLED):
 		_ensure_record("Workflow State", "workflow_state_name", state)
 	for action in (REQUEST, RETURN, APPROVE):
 		_ensure_record("Workflow Action Master", "workflow_action_name", action)
-	editor = "doc.owner == frappe.session.user"
 	owner = "doc.category_owner == frappe.session.user"
 	candidate = {
 		"custom_approver_source": "User Field",
@@ -81,8 +109,8 @@ def ensure_workflow():
 				_state(CANCELLED, news.CATEGORY_OWNER, 2),
 			],
 			"transitions": [
-				_transition(DRAFT, REQUEST, PENDING, news.AUTHOR, editor),
-				_transition(REVISION, REQUEST, PENDING, news.AUTHOR, editor),
+				_request_transition(DRAFT),
+				_request_transition(REVISION),
 				_transition(PENDING, APPROVE, APPROVED, news.CATEGORY_OWNER, owner, **candidate),
 				_transition(
 					PENDING,

@@ -494,14 +494,15 @@ Frappe Comment Xt also show threaded replies, mentions and comment visibility.
    Manager, you can grant the article, category and rating permissions to roles
    already used on your site.
 2. Create **Corporate News Category** records and select an enabled Desk user
-   with the owner role for each. The default **Corporate News Approval**
-   Workflow sends the article to that category's owner. The owner can return it
-   with a reason or approve it. Approval submits the article. The owner can
-   cancel a submitted article to withdraw it.
+   with the owner role for each. In the default **Corporate News Approval**
+   Workflow, the author can save a draft and send it to that category's owner.
+   Administrator can send their own drafts through the same workflow. The owner
+   can return an article with a reason, approve and submit it, or cancel a
+   submitted article to withdraw it.
 3. Choose **Publish From**, an optional **Publish Until**, and **Rating
    Visibility** in the draft. A submitted article becomes available when its
    period starts. The end time is exclusive. Leave it empty for a permanent
-   article. Existing Workflow and search settings are kept on update.
+   article. Updates preserve custom workflows and search settings.
 4. For urgent news, select the Corporate News fields and an optional Custom
    System Notification in **Desk Announcement Settings**. Match priority
    against the stored value `Urgent`. If needed, map the urgent audience and

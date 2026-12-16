@@ -10,7 +10,7 @@ from frappe.tests.utils import FrappeTestCase
 from frappe.utils import cint, global_search, now_datetime
 
 from dinext_common.portal import announcements, delivery, desk_search, native_search, news, search_settings
-from dinext_common.workflow_approval import api
+from dinext_common.workflow_approval import api, engine
 from dinext_common.workflow_approval.permissions import workflow_source_user
 
 NEWS = "Corporate News"
@@ -109,7 +109,7 @@ class TestCorporateNews(FrappeTestCase):
 			.name
 		)
 
-	def _article(self, *, owner=None, topic=None, **values):
+	def _article(self, *, owner=None, topic=None, set_name=None, **values):
 		params = {
 			"doctype": NEWS,
 			"headline": "Изменения в правилах обслуживания",
@@ -121,7 +121,7 @@ class TestCorporateNews(FrappeTestCase):
 			"rating_visibility": "Private",
 		} | values
 		with workflow_source_user(owner or self.author):
-			return frappe.get_doc(params).insert().name
+			return frappe.get_doc(params).insert(set_name=set_name).name
 
 	def _act(self, article, user, action, **params):
 		with workflow_source_user(user):
@@ -142,6 +142,18 @@ class TestCorporateNews(FrappeTestCase):
 
 	def _status(self, article):
 		return frappe.db.get_value(NEWS, article, ["workflow_state", "docstatus"])
+
+	def _waiting_approvers(self, article):
+		return frappe.get_all(
+			"Workflow Task",
+			filters={
+				"reference_doctype": NEWS,
+				"reference_name": article,
+				"status": "Working",
+				"round_status": "Open",
+			},
+			pluck="approver",
+		)
 
 	def _assert_read(self, article, user, *, can_read):
 		with workflow_source_user(user):
@@ -182,6 +194,31 @@ class TestCorporateNews(FrappeTestCase):
 		for role in (AUTHOR, CATEGORY_OWNER, READER):
 			self.assertTrue(frappe.db.exists("Role", role))
 
+	def test_administrator_can_create_and_send_news_for_category_approval(self):
+		article = self._article(owner="Administrator")
+		self.assertEqual(self._status(article), ("Draft", 0))
+		self.assertEqual(self._waiting_approvers(article), ["Administrator"])
+		self._act(article, "Administrator", REQUEST)
+		self.assertEqual(self._status(article), (PENDING, 0))
+		self.assertEqual(self._waiting_approvers(article), [self.category_owner])
+		self._act(article, self.category_owner, APPROVE)
+		self.assertEqual(self._status(article), ("News Approved", 1))
+
+	def test_first_save_reports_a_workflow_that_cannot_assign_an_author(self):
+		author, topic, company = self.author, self._category(), self.company
+		messages = []
+		response = frappe._dict()
+		with (
+			patch.object(engine, "_eligible_approvers", return_value=[]),
+			patch.object(frappe.local, "message_log", messages),
+			patch.object(frappe.local, "response", response),
+			self.assertRaises(engine.NoEligibleApproversError) as rejected,
+		):
+			self._article(owner=author, topic=topic, company=company)
+		self.assertEqual(response.workflow_error, rejected.exception.details)
+		self.assertEqual(messages[-1].title, frappe._("Workflow action was not applied"))
+		self.assertEqual(messages[-1].message, frappe.utils.escape_html(str(rejected.exception)))
+
 	def test_owner_approves_their_category_and_retry_keeps_one_submission(self):
 		other_owner = self._user("other-owner", CATEGORY_OWNER)
 		article = self._article()
@@ -189,19 +226,7 @@ class TestCorporateNews(FrappeTestCase):
 		self._act(article, self.author, REQUEST)
 		self.assertEqual(self._status(article), (PENDING, 0))
 		self.assertEqual(frappe.db.get_value(NEWS, article, "category_owner"), self.category_owner)
-		self.assertEqual(
-			frappe.get_all(
-				"Workflow Task",
-				filters={
-					"reference_doctype": NEWS,
-					"reference_name": article,
-					"status": "Working",
-					"round_status": "Open",
-				},
-				pluck="approver",
-			),
-			[self.category_owner],
-		)
+		self.assertEqual(self._waiting_approvers(article), [self.category_owner])
 		with self.assertRaises((frappe.PermissionError, frappe.ValidationError)):
 			self._act(article, other_owner, APPROVE)
 		self._assert_read(article, self.reader, can_read=False)
@@ -429,6 +454,24 @@ class TestCorporateNews(FrappeTestCase):
 		):
 			method(NEWS, article)
 			return frappe.response.docinfo
+
+	def test_unsaved_discussion_is_empty_for_article_creators(self):
+		method = frappe.get_attr(
+			frappe.override_whitelisted_method(
+				"frappe_comment_xt.overrides.whitelist.comment.get_all_replies"
+			)
+		)
+		name = f"new-corporate-news-{self.token}"
+		for user in ("Administrator", self.author):
+			with self.subTest(user=user), workflow_source_user(user):
+				self.assertEqual(method(NEWS, name), {})
+		with workflow_source_user(self.reader), self.assertRaises(frappe.PermissionError):
+			method(NEWS, name)
+
+		other_author = self._user("other-author", AUTHOR)
+		self.assertEqual(self._article(owner=other_author, set_name=name), name)
+		with workflow_source_user(self.author), self.assertRaises(frappe.PermissionError):
+			method(NEWS, name)
 
 	def test_submitted_desk_actions_use_the_articles_category_permissions(self):
 		article = self._article()
