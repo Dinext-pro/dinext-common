@@ -4,7 +4,8 @@
 	function start() {
 		if (started || !frappe.boot?.dinext_live_announcements) return;
 		const navbar = document.querySelector(".sticky-top > header.navbar");
-		if (!navbar) return;
+		const desk = document.getElementById("body");
+		if (!navbar || !desk) return;
 		started = true;
 
 		const banner = document.createElement("div");
@@ -24,6 +25,16 @@
 		body.append(link, close);
 		banner.append(body);
 		navbar.after(banner);
+
+		// Desk sizes its workspace and sticky headings using this variable.
+		const header = navbar.parentElement;
+		new ResizeObserver(() => {
+			if (banner.offsetHeight) {
+				desk.style.setProperty("--navbar-height", `${header.getBoundingClientRect().height}px`);
+			} else {
+				desk.style.removeProperty("--navbar-height");
+			}
+		}).observe(header);
 
 		const dismissalKey = "dinext-desk-announcement:" + frappe.session.user;
 		let dismissed = localStorage.getItem(dismissalKey);
