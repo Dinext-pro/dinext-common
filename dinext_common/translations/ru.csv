@@ -1201,8 +1201,8 @@ Designation,Должность,Organization Chart
 Fit to Screen,Вписать целиком,Organization Chart
 Expand All,Развернуть все ветви,Organization Chart
 Collapse All,Свернуть все ветви,Organization Chart
-Zoom In,Увеличить масштаб
-Zoom Out,Уменьшить масштаб
+Zoom In,Увеличить масштаб,Organization Chart
+Zoom Out,Уменьшить масштаб,Organization Chart
 Dinext Organization Chart Settings,Настройки оргсхемы Dinext
 Organization Chart Settings,Настройки оргсхемы
 Directory Document Type,Тип документа справочника

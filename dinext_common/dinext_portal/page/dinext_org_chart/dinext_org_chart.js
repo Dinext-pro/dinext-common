@@ -723,8 +723,8 @@ class OrganizationChart {
 			iconStyle: { borderColor: colors.muted, borderWidth: 1.3 },
 			tooltip: { show: true, formatter: (param) => frappe.utils.escape_html(param.title || "") },
 			feature: {
-				myZoomIn: action(__("Zoom In"), "in", () => this.stepZoom(1.25)),
-				myZoomOut: action(__("Zoom Out"), "out", () => this.stepZoom(0.8)),
+				myZoomIn: action(__("Zoom In", null, "Organization Chart"), "in", () => this.stepZoom(1.25)),
+				myZoomOut: action(__("Zoom Out", null, "Organization Chart"), "out", () => this.stepZoom(0.8)),
 				myFit: action(__("Fit to Screen", null, "Organization Chart"), "fit", () => this.render("both")),
 				myFitWidth: action(__("Fit to Width"), "width", () => this.render("width")),
 				myFitHeight: action(__("Fit to Height"), "height", () => this.render("height")),
