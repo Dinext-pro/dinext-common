@@ -5,9 +5,11 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import frappe
+from frappe.desk.form.load import run_onload
 from frappe.tests.utils import FrappeTestCase
 
 from dinext_common.dinext_dashboard import api, layouts, migration
+from dinext_common.dinext_dashboard.providers.snapshot import TABLES
 from dinext_common.dinext_dashboard.providers.widgets import filters
 from dinext_common.dinext_dashboard.registry import BUILTINS, Registry, provision
 from dinext_common.tests.workspace_hub_access_ui import revoke, seed
@@ -63,6 +65,22 @@ class TestDashboard(FrappeTestCase):
 				self.assertFalse(page.custom_blocks)
 				self.assertEqual(json.loads(other.reload().content), [heading, old])
 				self.assertIn("dashboard.embed", block.reload().script)
+
+	def test_workspace_settings_follow_the_active_editor(self):
+		doc = frappe.get_doc(
+			doctype="Workspace", title=self.tag, label=self.tag, public=1, content="[]"
+		).insert(ignore_permissions=True)
+
+		def hidden_fields(page):
+			run_onload(page)
+			return set(page.get_onload().get("dinext_dashboard_widget_fields", ()))
+
+		self.assertFalse(hidden_fields(doc))
+		self.assertEqual(hidden_fields(frappe.get_doc("Workspace", "Dinext")), set(TABLES))
+		api.set_enabled(doc.name, 1)
+		self.assertEqual(hidden_fields(doc), set(TABLES))
+		api.set_enabled(doc.name, 0)
+		self.assertFalse(hidden_fields(doc))
 
 	def test_native_opt_in_copy_and_reset(self):
 		doc = frappe.get_doc(

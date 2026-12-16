@@ -2,6 +2,7 @@ const api = "dinext_common.dinext_dashboard.api.";
 const title = "Dashboard UI " + Date.now();
 const name = title + "-Administrator";
 const sharedTitle = title + " Shared";
+const settingsTitle = title + " Settings";
 const path = "/app/private/" + title.toLowerCase().replaceAll(" ", "-");
 const menu = (label) => {
 	cy.get("#page-Workspaces .dx-dashboard-menu:visible")
@@ -49,6 +50,9 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		});
 		cy.call("frappe.desk.doctype.workspace.workspace.delete_page", {
 			page: JSON.stringify({ name: sharedTitle, public: 1, title: sharedTitle }),
+		});
+		cy.call("frappe.desk.doctype.workspace.workspace.delete_page", {
+			page: JSON.stringify({ name: settingsTitle, public: 1, title: settingsTitle }),
 		});
 	});
 
@@ -98,6 +102,39 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		cy.call(api + "set_enabled", { workspace: name, enabled: 1 });
 		cy.reload();
 		cy.contains(".dinext-dashboard h4", "Personal heading").should("be.visible");
+	});
+
+	it("hides only widget tabs in dashboard settings and restores them for native Workspaces", () => {
+		const widgets = ["number_cards", "charts", "shortcuts", "links", "quick_lists", "custom_blocks"];
+		const checkTabs = (workspace, native) => {
+			cy.window().should(({ cur_frm: frm }) => {
+				expect(frm?.docname).to.eq(workspace);
+				const tab = (field) => frm.fields_dict[field].tab.tab_link;
+				expect(tab("title")).to.be.visible;
+				expect(tab("roles")).to.be.visible;
+				for (const field of widgets) {
+					expect(tab(field).is(":visible"), field).to.eq(native);
+				}
+				expect(frm.get_active_tab().wrapper).to.be.visible;
+			});
+		};
+		const switchEditor = (enabled) => {
+			cy.call(api + "set_enabled", { workspace: settingsTitle, enabled });
+			cy.window().then((win) => win.cur_frm.reload_doc());
+			checkTabs(settingsTitle, !enabled);
+		};
+
+		cy.call(api + "create_dashboard", { title: settingsTitle, public: 1 });
+		menu("Workspace Settings");
+		checkTabs("Dinext", false);
+		cy.window().then((win) => win.frappe.set_route("Form", "Workspace", settingsTitle));
+		checkTabs(settingsTitle, false);
+		switchEditor(0);
+		cy.window().then((win) => win.cur_frm.fields_dict.charts.tab.set_active());
+		switchEditor(1);
+		switchEditor(0);
+		cy.window().then((win) => win.frappe.set_route("Form", "Workspace", "Dinext"));
+		checkTabs("Dinext", false);
 	});
 
 	it("inherits shared edits, keeps personal fields and resets one widget", () => {

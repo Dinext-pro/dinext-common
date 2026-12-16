@@ -9,9 +9,15 @@ from frappe.desk.desktop import get_custom_reports_and_doctypes
 from frappe.utils import escape_html
 
 from .. import layouts
-from ..registry import NATIVE
+from ..registry import NATIVE, enabled_pages
 
 TABLES = ("charts", "shortcuts", "links", "quick_lists", "number_cards", "custom_blocks")
+
+
+def workspace_onload(doc, method=None):
+	"""Keep native settings editable while the dashboard owns the widget tables."""
+	if doc.name in enabled_pages():
+		doc.set_onload("dinext_dashboard_widget_fields", TABLES)
 
 
 def capture(name, registry):

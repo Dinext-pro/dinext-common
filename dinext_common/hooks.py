@@ -151,6 +151,7 @@ web_include_css = ["/assets/dinext_common/css/public_auth_header.css"]
 
 # include js in doctype views
 doctype_js = {
+	"Workspace": "public/js/dashboard_workspace_form.js",
 	"Workflow": ["public/js/workflow_scenario_settings.js", "public/js/workflow_fingerprint_settings.js", "public/js/workflow_email_settings.js", "public/js/workflow_deadlines.js", "public/js/workflow_candidate_settings.js"],
 	"Project": "public/js/sticky-datatable.js",
 	"Workflow Action": "public/js/workflow_action_desk.js",
@@ -364,6 +365,7 @@ doc_events = {
 		"on_change": "dinext_common.workflow_approval.projections.persist_delivery_snapshot",
 	},
 	"Workspace": {
+		"onload": "dinext_common.dinext_dashboard.providers.snapshot.workspace_onload",
 		"before_save": "dinext_common.setup.workspace.preserve_approval_control_blocks",
 		"on_trash": "dinext_common.dinext_dashboard.layouts.cleanup_workspace",
 		"after_rename": "dinext_common.dinext_dashboard.layouts.rename_workspace",
