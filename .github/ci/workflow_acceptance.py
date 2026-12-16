@@ -55,6 +55,7 @@ SPECS = {
         "workspace_sidebar_desk.js",
         "workspace_hub_access.js",
         "portal_desk.js",
+        "organization_chart.js",
     ),
     "dinext_timesheets": (
         "timesheet_team_lead.js", "worker_calendar_deadlines.js", "ut_form_workflow_position_failures.js",
@@ -82,6 +83,7 @@ SERVER_TESTS = {
         "test_infosec_workspace": (),
         "test_workspace_hub_access": (),
         "test_portal_language": (),
+        "test_organization_chart": (),
         "test_portal_global_search": (),
         "test_infosec_privacy_core": (),
         "test_infosec_privacy_consent": (),

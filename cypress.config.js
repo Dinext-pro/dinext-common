@@ -39,6 +39,8 @@ module.exports = {
 			const actionDeskFixture = (method) => runFixture(method, "ui_test_helpers", 300000);
 			on("task", {
 				portalDeskSeed: () => runFixture("seed", "portal_desk_ui"),
+				organizationChartSeed: () => runFixture("seed", "organization_chart_ui"),
+				organizationChartCleanup: (run) => runFixture("cleanup", "organization_chart_ui", 180000, [run]),
 				portalDeskCleanup: () => runFixture("cleanup", "portal_desk_ui"),
 				portalDeskOrdinaryNotes: () => runFixture("ordinary_notes", "portal_desk_ui"),
 				portalDeskSetPublic: (args) => run("dinext_common.tests.portal_desk_ui.set_public",

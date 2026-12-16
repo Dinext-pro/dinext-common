@@ -1194,3 +1194,41 @@ Publish Until Field,Поле окончания публикации
 Required Reader Role,Обязательная роль читателя
 Audience Role Field,Поле роли аудитории
 Company Field,Поле компании
+Organization Chart,Оргструктура
+Dinext Portal,Портал Dinext
+Department,Подразделение,Organization Chart
+Designation,Должность,Organization Chart
+Fit to Screen,Вписать целиком,Organization Chart
+Expand All,Развернуть все ветви,Organization Chart
+Collapse All,Свернуть все ветви,Organization Chart
+Zoom In,Увеличить масштаб,Organization Chart
+Zoom Out,Уменьшить масштаб,Organization Chart
+Dinext Organization Chart Settings,Настройки оргсхемы Dinext
+Organization Chart Settings,Настройки оргсхемы
+Directory Document Type,Тип документа справочника
+Leave empty to use the standard Employee access.,Оставьте поле пустым для использования штатных прав на карточки сотрудников.
+Employee Link Field,Поле связи с сотрудником
+Display Name Field,Поле имени сотрудника
+Designation Field,Поле должности
+Photo Field,Поле фотографии
+Chart Levels,Уровни оргсхемы
+Copy Chart Link,Копировать ссылку на оргсхему
+Select at least one chart level,Выберите хотя бы один уровень оргсхемы
+Unable to load the organization chart.,Не удалось загрузить оргсхему.
+Reporting Level: {0},Уровень подчинения {0}
+Level {0},Уровень {0}
+Open Employee Card,Открыть карточку сотрудника
+Management Chain,Цепочка руководителей
+Direct Reports,Прямые подчинённые
+The directory field must link to Employee.,Выберите поле со ссылкой на карточку сотрудника.
+Expected a list of values.,Ожидается список значений.
+Invalid organization chart filter.,Некорректный фильтр оргсхемы.
+Invalid organization chart level.,Некорректный уровень оргсхемы.
+No matching records,Нет совпадений
+Fit to Screen,Вписать в экран
+Fit to Width,Вписать по ширине
+Fit to Height,Вписать по высоте
+Top to Bottom,Сверху вниз
+Left to Right,Слева направо
+Save as Image,Сохранить как изображение
+Selection from Link,Значение из ссылки
