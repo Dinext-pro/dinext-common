@@ -51,6 +51,26 @@ describe("Dinext Portal cabinets", () => {
 		}
 	});
 
+	it("formats zero and fractional balances without HTML", () => {
+		as("employee", "/app/my-cabinet");
+		cy.get(widget("cabinet-balance")).should("be.visible");
+		cy.window().then((win) => {
+			const handler = win.dinext_common.dashboard.renderers.get("portal_balance");
+			const panel = win.document.createElement("section");
+			const view = handler.mount(panel, { id: "balance-fixture", title: "Остаток", options: "{}" });
+			win.document.body.append(panel);
+			const originalLanguage = win.frappe.boot.lang;
+			win.frappe.boot.lang = "ru";
+			return Promise.resolve(view.refresh({ year: 2027, balances: [
+				{ days: 2.5, label: "Оплачиваемый отпуск" }, { days: 0, label: "Учебный отпуск" },
+			] })).then(() => {
+				const metrics = Array.from(panel.querySelectorAll(".portal-cabinet-metric"));
+				expect(metrics.map(node => node.textContent.replace(/\s+/g, " "))).to.deep.equal(["2,5 дн.", "0 дн."]);
+				expect(panel.querySelectorAll("button[aria-label] svg")).to.have.length(2);
+			}).finally(() => { win.frappe.boot.lang = originalLanguage; view.destroy(); panel.remove(); });
+		});
+	});
+
 	it("loads only personal earnings and Helpdesk records", () => {
 		as("employee", "/app/my-cabinet");
 		dashboard("My Cabinet").then(({ widgets }) => {
@@ -82,6 +102,27 @@ describe("Dinext Portal cabinets", () => {
 		});
 		cy.get(widget("team-leave")).contains("button", "Четыре недели").click();
 		cy.get(widget("team-leave")).find('[data-portal-range="weeks"]').should("exist");
+	});
+
+	it("resizes the leave chart with its dashboard cell and labels the period arrows", () => {
+		as("lead", "/app/my-team");
+		cy.viewport(1440, 960);
+		const leave = widget("team-leave");
+		cy.get(leave).find("button[aria-label='Предыдущий период'] svg").should("be.visible");
+		cy.get(leave).find("button[aria-label='Следующий период'] svg").should("be.visible");
+		cy.get(leave).find('[data-portal-chart="leave"] canvas').should("exist");
+		cy.get(leave).then(($panel) => {
+			const panel = $panel[0];
+			const frame = panel.closest(".grid-stack-item");
+			const host = panel.querySelector('[data-portal-chart="leave"]');
+			const height = host.clientHeight;
+			frame.style.height = (frame.clientHeight + 96) + "px";
+			cy.wrap(host).should(($host) => {
+				expect($host[0].clientHeight).to.be.greaterThan(height + 50);
+				expect(host.ownerDocument.defaultView.echarts.getInstanceByDom(host).getHeight())
+					.to.be.closeTo($host[0].clientHeight, 2);
+			});
+		});
 	});
 
 	it("keeps localized widget settings across reloads", () => {
