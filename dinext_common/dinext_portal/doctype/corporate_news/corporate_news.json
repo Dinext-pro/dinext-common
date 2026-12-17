@@ -1,0 +1,182 @@
+{
+  "doctype": "DocType",
+  "name": "Corporate News",
+  "module": "Dinext Portal",
+  "engine": "InnoDB",
+  "custom": 0,
+  "creation": "2026-12-16 00:00:00.000000",
+  "modified": "2026-12-16 00:00:00.000000",
+  "modified_by": "Administrator",
+  "owner": "Administrator",
+  "field_order": [
+    "headline",
+    "company",
+    "topic",
+    "category_owner",
+    "priority",
+    "published_on",
+    "publish_until",
+    "urgent_until",
+    "urgent_audience",
+    "pinned",
+    "article",
+    "rating_visibility",
+    "search_terms",
+    "workflow_state",
+    "amended_from"
+  ],
+  "fields": [
+    {
+      "fieldname": "headline",
+      "label": "Headline",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "in_list_view": 1,
+      "in_global_search": 1,
+      "in_standard_filter": 0
+    },
+    {
+      "fieldname": "company",
+      "label": "Company",
+      "fieldtype": "Link",
+      "options": "Company",
+      "reqd": 1,
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "topic",
+      "label": "News Category",
+      "fieldtype": "Link",
+      "options": "Corporate News Category",
+      "reqd": 1,
+      "in_list_view": 1,
+      "in_standard_filter": 1,
+      "in_global_search": 1
+    },
+    {
+      "fieldname": "category_owner",
+      "label": "Category Owner",
+      "fieldtype": "Link",
+      "options": "User",
+      "read_only": 1,
+      "ignore_user_permissions": 1
+    },
+    {
+      "fieldname": "priority",
+      "label": "Priority",
+      "fieldtype": "Select",
+      "options": "Normal\nUrgent",
+      "default": "Normal",
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "published_on",
+      "label": "Publish From",
+      "fieldtype": "Datetime",
+      "reqd": 1,
+      "default": "Now",
+      "search_index": 1,
+      "in_list_view": 1,
+      "description": "A submitted article becomes visible at this time."
+    },
+    {
+      "fieldname": "publish_until",
+      "label": "Publish Until",
+      "fieldtype": "Datetime",
+      "search_index": 1,
+      "description": "Leave blank to keep the article available indefinitely."
+    },
+    {
+      "fieldname": "urgent_until",
+      "label": "Show Urgent Banner Until",
+      "fieldtype": "Datetime",
+      "depends_on": "eval:doc.priority == 'Urgent'"
+    },
+    {
+      "fieldname": "urgent_audience",
+      "label": "Urgent Announcement Audience",
+      "fieldtype": "Link",
+      "options": "Role",
+      "depends_on": "eval:doc.priority == 'Urgent'",
+      "description": "Optional role for the urgent banner and alert."
+    },
+    {
+      "fieldname": "pinned",
+      "label": "Pin in Section",
+      "fieldtype": "Check",
+      "default": 0,
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "article",
+      "label": "Article",
+      "fieldtype": "Text Editor",
+      "reqd": 1,
+      "in_global_search": 1
+    },
+    {
+      "fieldname": "rating_visibility",
+      "label": "Rating Visibility",
+      "fieldtype": "Select",
+      "options": "Private\nPublic",
+      "reqd": 1,
+      "default": "Private",
+      "description": "Choose who may read ratings and feedback for this article."
+    },
+    {
+      "fieldname": "search_terms",
+      "label": "Search Terms",
+      "fieldtype": "Small Text",
+      "in_global_search": 1
+    },
+    {
+      "fieldname": "workflow_state",
+      "label": "Workflow State",
+      "fieldtype": "Link",
+      "options": "Workflow State",
+      "read_only": 1,
+      "hidden": 1,
+      "no_copy": 1,
+      "allow_on_submit": 1
+    },
+    {
+      "fieldname": "amended_from",
+      "label": "Amended From",
+      "fieldtype": "Link",
+      "options": "Corporate News",
+      "read_only": 1,
+      "no_copy": 1,
+      "print_hide": 1,
+      "search_index": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "Corporate News Author",
+      "read": 1,
+      "create": 1,
+      "write": 1
+    },
+    {
+      "role": "Corporate News Category Owner",
+      "read": 1,
+      "write": 1,
+      "submit": 1,
+      "cancel": 1
+    },
+    {
+      "role": "Corporate News Reader",
+      "read": 1
+    }
+  ],
+  "sort_field": "published_on",
+  "sort_order": "DESC",
+  "autoname": "format:NEWS-{YYYY}-{#####}",
+  "naming_rule": "Expression",
+  "allow_rename": 0,
+  "is_submittable": 1,
+  "title_field": "headline",
+  "search_fields": "headline,topic",
+  "track_changes": 1,
+  "show_preview_popup": 0
+}

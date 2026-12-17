@@ -1,0 +1,384 @@
+"""Isolated Corporate News fixtures for the Desk acceptance scenarios."""
+
+import json
+import os
+from contextlib import contextmanager
+from pathlib import Path
+from secrets import token_urlsafe
+from tempfile import NamedTemporaryFile
+
+import frappe
+from frappe.contacts.doctype.contact.contact import get_contact_name
+from frappe.sessions import clear_sessions
+from frappe.utils import add_to_date, global_search, now_datetime
+
+from dinext_common.portal import announcements, delivery
+from dinext_common.portal.news import ARTICLE, AUTHOR, CATEGORY, CATEGORY_OWNER, RATING, READER
+from dinext_common.portal.news_setup import REQUEST
+from dinext_common.tests.ui_test_helpers import _delete_tasks_for
+from dinext_common.workflow_approval.api import apply_workflow
+
+FIXTURE_KEY = "dinext:corporate-news-ui"
+ARTICLE_CONTENT = (
+	"<p>После 15 числа переговорные доступны для бронирования через <a href='/app'>Desk</a>.</p>"
+)
+SETTING_FIELDS = (
+	"enabled",
+	"document_type",
+	"headline_field",
+	"urgency_field",
+	"urgency_value",
+	"state_field",
+	"state_value",
+	"starts_field",
+	"ends_field",
+	"required_role",
+	"audience_field",
+	"company_field",
+	"publication_end_field",
+	"notification",
+)
+
+
+def _guard():
+	if (
+		os.environ.get("DEV_SERVER") != "1"
+		or frappe.local.site not in {"localhost", "ci.test"}
+		or not (frappe.conf.developer_mode or frappe.conf.allow_tests)
+		or frappe.session.user != "Administrator"
+	):
+		raise frappe.PermissionError
+
+
+def _remember(fixture):
+	path = _fixture_path()
+	with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+		json.dump(fixture, stream, ensure_ascii=False)
+	os.replace(stream.name, path)
+
+
+def _fixture_path():
+	return Path(frappe.get_site_path("private", "dinext-corporate-news-cypress.json"))
+
+
+def _read_fixture():
+	path = _fixture_path()
+	if path.is_file():
+		return json.loads(path.read_text(encoding="utf-8"))
+	return frappe.cache.get_value(FIXTURE_KEY, expires=True)
+
+
+@contextmanager
+def _user_session(user):
+	previous = frappe.session.user
+	frappe.set_user(user)
+	try:
+		yield
+	finally:
+		frappe.set_user(previous)
+
+
+def _new(doctype, **fields):
+	return frappe.get_doc({"doctype": doctype, **fields}).insert()
+
+
+def _create_user(email, password, first_name, roles, company, language="en"):
+	previous = frappe.flags.in_test
+	try:
+		# Create the linked Contact synchronously so cleanup can remove it.
+		frappe.flags.in_test = True
+		_new(
+			"User",
+			email=email,
+			new_password=password,
+			first_name=first_name,
+			language=language,
+			user_type="System User",
+			send_welcome_email=0,
+			roles=[{"role": role} for role in roles],
+		)
+	finally:
+		frappe.flags.in_test = previous
+	_new("User Permission", user=email, allow="Company", for_value=company, apply_to_all_doctypes=1)
+	if frappe.db.exists("Notification Settings", email):
+		frappe.db.set_value("Notification Settings", email, "enable_email_notifications", 0)
+
+
+def _transitions():
+	name = frappe.db.get_value("Workflow", {"document_type": ARTICLE, "is_active": 1})
+	workflow = frappe.get_cached_doc("Workflow", name)
+	status = {row.state: int(row.doc_status) for row in workflow.states}
+	draft = workflow.states[0].state
+	request = next(row for row in workflow.transitions if row.state == draft and row.action == REQUEST)
+	approve = next(
+		row for row in workflow.transitions if row.state == request.next_state and status[row.next_state] == 1
+	)
+	correction = next(
+		row for row in workflow.transitions if row.state == request.next_state and status[row.next_state] == 0
+	)
+	return {
+		key: {"action": step.action, "state": step.next_state}
+		for key, step in (("request", request), ("approve", approve), ("return", correction))
+	}
+
+
+def _apply(user, name, action):
+	with _user_session(user):
+		apply_workflow(frappe.get_doc(ARTICLE, name).as_dict(), action)
+
+
+def _approve(fixture, name):
+	t = fixture["transitions"]
+	_apply(fixture["users"]["author"], name, t["request"]["action"])
+	_apply(fixture["users"]["owner"], name, t["approve"]["action"])
+	frappe.db.commit()
+	if frappe.db.get_value(ARTICLE, name, "docstatus") != 1:
+		raise AssertionError("The news approval fixture did not submit the article")
+
+
+def _withdraw(fixture, name):
+	with _user_session(fixture["users"]["owner"]):
+		frappe.get_doc(ARTICLE, name).cancel()
+	if frappe.db.get_value(ARTICLE, name, "docstatus") != 2:
+		raise AssertionError("The category owner did not cancel the article")
+
+
+def _select_for_search(fixture):
+	config = frappe.get_single("Global Search Settings")
+	if not any(row.document_type == ARTICLE for row in config.allowed_in_global_search):
+		row = config.append("allowed_in_global_search", {"document_type": ARTICLE})
+		config.save()
+		fixture["search_row"] = row.name
+		_remember(fixture)
+
+
+def _sync_search(name):
+	doc = frappe.get_doc(ARTICLE, name)
+	content = " ||| ".join(
+		global_search.get_formatted_value(doc.get(df.fieldname), df)
+		for df in doc.meta.get_global_search_fields()
+		if doc.get(df.fieldname)
+	)
+	global_search.sync_value(
+		{
+			"doctype": ARTICLE,
+			"name": name,
+			"content": content,
+			"title": doc.headline,
+			"published": 0,
+			"route": "",
+		}
+	)
+
+
+def _configure_alert(fixture):
+	title = fixture["articles"]["urgent"]["headline"]
+	notice = _new(
+		"Notification",
+		name=fixture["notification"],
+		subject=title,
+		enabled=1,
+		channel="System Notification",
+		event="Custom",
+		notification_type="Alert",
+		document_type=ARTICLE,
+		notification_title="{{ doc.headline }}",
+		message="Изменения в графике обслуживания описаны в корпоративных новостях.",
+		recipients=[{"receiver_by_role": fixture["audience_role"]}],
+	)
+	config = frappe.get_single(announcements.SETTINGS)
+	config.update(
+		{
+			"enabled": 1,
+			"document_type": ARTICLE,
+			"headline_field": "headline",
+			"urgency_field": "priority",
+			"urgency_value": "Urgent",
+			"state_field": "headline",
+			"state_value": title,
+			"starts_field": "published_on",
+			"ends_field": "urgent_until",
+			"company_field": "company",
+			"required_role": fixture["audience_role"],
+			"audience_field": "urgent_audience",
+			"publication_end_field": "publish_until",
+			"notification": notice.name,
+		}
+	)
+	config.save()
+
+
+def seed():
+	_guard()
+	cleanup()
+	tag = frappe.generate_hash(length=10)
+	password = "Aa8!" + token_urlsafe(24)
+	company = frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name")
+	if not company:
+		raise AssertionError("The acceptance bench requires an existing Company")
+	fixture = {
+		"tag": tag,
+		"users": {
+			role: f"news-{tag}-{role}@example.invalid"
+			for role in ("author", "owner", "reader", "other", "ru")
+		},
+		"audience_role": f"Закрытая рассылка {tag}",
+		"category": None,
+		"notification": f"Изменение графика обслуживания {tag}",
+		"articles": {},
+		"transitions": _transitions(),
+		"before_alert": {
+			key: frappe.db.get_single_value(announcements.SETTINGS, key) for key in SETTING_FIELDS
+		},
+	}
+	_remember(fixture)
+	try:
+		_seed(fixture, company, password)
+	except Exception:
+		frappe.db.rollback()
+		cleanup()
+		raise
+	return {
+		"users": fixture["users"],
+		"articles": fixture["articles"],
+		"transitions": fixture["transitions"],
+		"password": password,
+	}
+
+
+def _seed(fixture, company, password):
+	tag = fixture["tag"]
+	_new("Role", role_name=fixture["audience_role"], desk_access=1)
+	for key, label, roles in (
+		("author", "Ксения Воронцова", [AUTHOR, READER]),
+		("owner", "Мария Филатова", [CATEGORY_OWNER, READER]),
+		("reader", "Анна Савина", [READER, fixture["audience_role"]]),
+		("other", "Михаил Серов", [CATEGORY_OWNER, READER]),
+		("ru", "Павел Поляков", [READER]),
+	):
+		_create_user(fixture["users"][key], password, label, roles, company, "ru" if key == "ru" else "en")
+	fixture["category"] = _new(
+		CATEGORY,
+		category_title=f"Внутреннее обслуживание {tag}",
+		category_owner=fixture["users"]["owner"],
+	).name
+	_remember(fixture)
+	with _user_session(fixture["users"]["author"]):
+		for key, headline in (
+			("approval", "Новый порядок оформления пропусков"),
+			("revision", "Обновлены заявки на обслуживание оборудования"),
+			("public", "Бронирование переговорных комнат"),
+			("private", "Размещение заявок на ремонт переговорных"),
+			("urgent", "Изменение графика обслуживания"),
+		):
+			doc = _new(
+				ARTICLE,
+				company=company,
+				topic=fixture["category"],
+				headline=f"{headline} {tag}",
+				article=ARTICLE_CONTENT,
+				published_on=add_to_date(now_datetime(), minutes=-2),
+				priority="Urgent" if key == "urgent" else "Normal",
+				urgent_audience=fixture["audience_role"] if key == "urgent" else None,
+				rating_visibility="Private" if key == "private" else "Public",
+			)
+			fixture["articles"][key] = {"name": doc.name, "headline": doc.headline}
+			_remember(fixture)
+	_select_for_search(fixture)
+	_configure_alert(fixture)
+	frappe.db.commit()
+	for key in ("public", "private"):
+		name = fixture["articles"][key]["name"]
+		_approve(fixture, name)
+		_sync_search(name)
+	frappe.db.commit()
+
+
+def publish_urgent():
+	_guard()
+	fixture = _read_fixture()
+	if not fixture:
+		raise frappe.PermissionError
+	name = fixture["articles"]["urgent"]["name"]
+	_approve(fixture, name)
+	job = frappe.db.get_value(
+		delivery.QUEUE,
+		{
+			"document_type": ARTICLE,
+			"document_name": name,
+			"notification": fixture["notification"],
+			"recipient": ["is", "not set"],
+		},
+	)
+	if not job:
+		raise AssertionError("The urgent article was not scheduled")
+	delivery.deliver(job)
+	frappe.db.commit()
+	return True
+
+
+def withdraw_urgent():
+	_guard()
+	fixture = _read_fixture()
+	if not fixture:
+		raise frappe.PermissionError
+	_withdraw(fixture, fixture["articles"]["urgent"]["name"])
+	frappe.db.commit()
+	return True
+
+
+def cleanup():
+	_guard()
+	fixture = _read_fixture()
+	if not fixture:
+		return True
+
+	config = frappe.get_single(announcements.SETTINGS)
+	if config.notification == fixture["notification"]:
+		config.update(fixture["before_alert"])
+		config.save()
+	if fixture.get("search_row"):
+		search = frappe.get_single("Global Search Settings")
+		for row in search.allowed_in_global_search:
+			if row.name == fixture["search_row"]:
+				search.remove(row)
+				search.save()
+				break
+	for article in fixture["articles"].values():
+		name = article["name"]
+		if frappe.db.get_value(ARTICLE, name, "docstatus") == 1:
+			_withdraw(fixture, name)
+		scope = {"reference_doctype": ARTICLE, "reference_name": name}
+		previous = frappe.flags.in_workflow_task_retention
+		try:
+			_delete_tasks_for(ARTICLE, [name])
+		finally:
+			frappe.flags.in_workflow_task_retention = previous
+		for comment in frappe.get_all("Comment", filters=scope, pluck="name"):
+			frappe.delete_doc("Comment", comment, force=True, ignore_permissions=True)
+		for doctype, fields in (
+			(RATING, {"publication": name}),
+			("Workflow Process", scope),
+			("Workflow Document Context", scope),
+			("Notification Log", {"document_type": ARTICLE, "document_name": name}),
+			(delivery.QUEUE, {"document_type": ARTICLE, "document_name": name}),
+		):
+			frappe.db.delete(doctype, fields)
+		frappe.delete_doc_if_exists(ARTICLE, name, force=True)
+	frappe.db.delete("Workflow Request Receipt", {"initiator": ["in", list(fixture["users"].values())]})
+	for doctype, name in (("Notification", fixture["notification"]), (CATEGORY, fixture["category"])):
+		if name:
+			frappe.delete_doc_if_exists(doctype, name, force=True)
+	for email in fixture["users"].values():
+		if not frappe.db.exists("User", email):
+			continue
+		clear_sessions(email, force=True)
+		contact = get_contact_name(email)
+		if contact and frappe.db.get_value("Contact", contact, "user") == email:
+			frappe.delete_doc("Contact", contact, ignore_permissions=True)
+		frappe.delete_doc_if_exists("User", email, force=True)
+	frappe.delete_doc_if_exists("Role", fixture["audience_role"], force=True)
+	frappe.db.commit()
+	_fixture_path().unlink(missing_ok=True)
+	frappe.cache.delete_value(FIXTURE_KEY)
+	return True

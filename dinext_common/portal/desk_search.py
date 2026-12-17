@@ -6,7 +6,9 @@ import frappe
 from frappe.utils import global_search
 
 from dinext_common.portal import native_search, search, search_settings
-from dinext_common.portal.index import CANDIDATE_LIMIT
+from dinext_common.portal.language import MAX_QUERY_LENGTH, SearchQuery
+
+CANDIDATE_LIMIT = 500
 
 METHOD = "frappe.utils.global_search.search"
 MAX_PAGE_SIZE = 100
@@ -19,7 +21,9 @@ def add_to_boot(bootinfo):
 	# removing its definition. Leave history and any customer report intact.
 	links = bootinfo.get("frequently_visited_links") or []
 	obsolete = "query-report/Portal Search"
-	if any(link.get("route") == obsolete for link in links) and not frappe.db.exists("Report", "Portal Search"):
+	if any(link.get("route") == obsolete for link in links) and not frappe.db.exists(
+		"Report", "Portal Search"
+	):
 		bootinfo.frequently_visited_links = [link for link in links if link.get("route") != obsolete]
 
 
@@ -34,23 +38,6 @@ def _row(hit):
 		dinext_excerpt=hit["summary"],
 		dinext_path=hit["route"],
 	)
-
-
-def _merge(matches, native, sources, start, limit):
-	# A raw index row for a configured source can contain an unpublished
-	# headline or a field that the reader cannot see. Only use fresh projections.
-	seen = set()
-	page = []
-	for row in [*map(_row, matches), *(r for r in native if r["doctype"] not in sources)]:
-		key = (row["doctype"], row["name"])
-		if key in seen:
-			continue
-		seen.add(key)
-		if len(seen) > start:
-			page.append(row)
-		if len(page) == limit:
-			break
-	return page
 
 
 def suggestions(value):
@@ -81,15 +68,15 @@ def _window_end(count):
 	return ((count + size - 1) // size) * size
 
 
-def _russian_page(queries, doctype, sources, matches, start, limit):
-	# Custom sources and DMS have stricter display policies. Prefer their
+def _page(queries, doctype, matches, start, limit):
+	# DMS revisions have stricter display policies. Prefer their
 	# authorized projection when both indexes found the same record.
 	seen = {(hit["doctype"], hit["name"]) for hit in matches}
-	links = {key for key in seen if key[0] not in sources}
+	links = set(seen)
 	# Keep ranking windows stable across More requests. A higher-scoring
 	# item in a later batch must not move an already displayed row.
 	size = native_search.BATCH_SIZE
-	other = native_search.matches(queries, doctype, sources, seen, _window_end(start + limit))
+	other = native_search.matches(queries, doctype, seen, _window_end(start + limit))
 	ordered = []
 	for offset in range(0, max(len(matches), len(other)), size):
 		window = matches[offset : offset + size] + other[offset : offset + size]
@@ -105,26 +92,24 @@ def search_global(text: str, start: int = 0, limit: int = 20, doctype: str = "")
 	if suggestion_links is None and frappe.form_dict.get("cmd") != METHOD:
 		raise frappe.PermissionError
 	config = search_settings.settings()
-	if not search.can_search(config):
+	if not config:
 		return global_search.search(text, start=start, limit=limit, doctype=doctype)
-
+	enabled = search.can_search(config)
 	start = max(0, start)
 	limit = min(MAX_PAGE_SIZE, max(1, limit))
-	sources = {row.document_type: row for row in config.sources}
-	# Desk fetches a mixed first page, then asks for more of one DocType.
-	# Always page after authorization, never from unverified candidate counts.
-	queries = native_search.russian_queries(text, search_settings.language(config))
-	stop = min(_window_end(start + limit) if queries else start + limit, CANDIDATE_LIMIT)
-	matches = search.search(text, source=doctype or None, limit=stop)
-	if queries:
-		page, provider_keys = _russian_page(queries, doctype, sources, matches, start, limit)
-	else:
-		if doctype in sources:
-			return [_row(hit) for hit in matches[start : start + limit]]
-		native_start = max(0, start - len(matches))
-		native = global_search.search(text, start=native_start, limit=limit, doctype=doctype)
-		page = _merge(matches, native, sources, start - native_start, limit)
-		provider_keys = {(r["doctype"], r["name"]) for r in matches if r["doctype"] not in sources}
+	queries = []
+	for part in text[:MAX_QUERY_LENGTH].split("&"):
+		if part.strip():
+			queries.extend(search.queries(part, config) if enabled else [SearchQuery(part, ())])
+	if not queries:
+		return []
+	stop = min(_window_end(start + limit), CANDIDATE_LIMIT)
+	matches = search.search(text, source=doctype or None, limit=stop) if enabled else []
+	page, provider_keys = _page(queries, doctype, matches, start, limit)
+	if not enabled:
+		# Native clients expect indexed fields. Never return the cached index projection.
+		for row in page:
+			row.content = row.dinext_title + " ||| " + row.dinext_excerpt
 
 	# Only registered providers return revision links. Ordinary ERPNext hits
 	# stay in message and go through the site's outer permission filter.
@@ -135,3 +120,11 @@ def search_global(text: str, start: int = 0, limit: int = 20, doctype: str = "")
 		else:
 			frappe.response["dinext_search_links"] = links
 	return [row for row in page if (row["doctype"], row["name"]) not in provider_keys]
+
+
+@frappe.whitelist(methods=["POST"])
+def confirmed_results(text: str):
+	"""Only the explicit Desk submit action invokes confirmed providers."""
+	if frappe.conf.disable_global_search or len(text) > MAX_QUERY_LENGTH:
+		return []
+	return [_row(hit) for hit in search.search(text, confirmed=True, limit=20)]

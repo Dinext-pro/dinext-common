@@ -338,6 +338,43 @@ the audit journal export and archive.
 
 [Information Security setup and integration guide](docs/information-security.md)
 
+### Corporate News in Desk
+
+The **Dinext Portal** module includes Corporate News, categories, publication
+ratings, urgent announcement settings and the delayed delivery queue. To manage
+search languages and providers, open **Global Search Settings → Fuzzy Search
+Settings**.
+
+Open **Corporate News** in Desk. Submitted articles open in reading mode for every
+user who can access them. The title, formatted text and publication date appear
+above the comments and rating actions on the original Desk route. The native menu
+and workflow actions follow the user's permissions on the article. Sites with
+Frappe Comment Xt also show threaded replies, mentions and comment visibility.
+
+1. Assign **Corporate News Author**, **Corporate News Category Owner** and
+   **Corporate News Reader** to the people who need them. In Role Permission
+   Manager, you can grant the article, category and rating permissions to roles
+   already used on your site.
+2. Create **Corporate News Category** records and select an enabled Desk user
+   with the owner role for each. In the default **Corporate News Approval**
+   Workflow, the author can save a draft and send it to that category's owner.
+   Administrator can send their own drafts through the same workflow. The owner
+   can return an article with a reason, approve and submit it, or cancel a
+   submitted article to withdraw it.
+3. Choose **Publish From**, an optional **Publish Until**, and **Rating
+   Visibility** in the draft. A submitted article becomes available when its
+   period starts. The end time is exclusive. Leave it empty for a permanent
+   article. Updates preserve custom workflows and search settings.
+4. For urgent news, select the Corporate News fields and an optional Custom
+   System Notification in **Desk Announcement Settings**. Match priority
+   against the stored value `Urgent`. If needed, map the urgent audience and
+   end date separately from ordinary article access.
+
+Readers can update their own rating and optional feedback from **Rate publication**. A
+public rating is visible to readers of the article. A private rating is visible
+to the article author, current category owner and the employee who rated it.
+Comment visibility is configured per comment.
+
 ### Dinext News Feed / What's New
 
 This subsystem replaces Frappe's standard weekly changelog aggregation
@@ -586,6 +623,48 @@ frappe.require(["/assets/dinext_common/js/echarts.min.js"], function () {
 CoA selection substitute the **Dinext** template from
 `dinext_common/setup/data/coa_importer_template.xlsx` if the company is not
 copying the chart of accounts from an existing company.
+
+### Search in Desk
+
+Open **Global Search Settings → Fuzzy Search Settings** as a System Manager.
+Keep the searchable document types in Global Search Settings. Set **In Global
+Search** on the fields to include and use **Title Field** for the form title.
+Desk checks the current record, child rows and readable fields before displaying
+a hit. It uses Frappe's full-text index. There is no separate source list.
+
+1. Enable fuzzy search and select active languages from **Language**. Russian
+   uses the pymorphy3 dictionary. Other languages use available Whoosh stemmers
+   or standard search. For multiple languages Desk selects compatible profiles
+   locally by script and Lingua. Quoted phrases and identifiers stay literal.
+2. Use **Related Terms** for alternative text queries. Enable installed
+   **Search Providers** individually. New providers start disabled. Review
+   their descriptions before enabling an external model. Only a submitted
+   query goes to confirmed providers, once per search. Typing and paging stay
+   local. Results marked **By meaning** supplement the ordinary results.
+3. Save, then use **Refresh Status** to see the provider state. **Rebuild Index**
+   queues text indexing. Keep the long queue worker running.
+
+Apps register Python methods with `portal_search_providers`. Each entry in
+`portal_search_provider_info` identifies a method, label, application, mode,
+description, optional health method and optional `confirmed` flag. Providers
+enforce their own record and field permissions. Use `portal_search_rebuilders`
+for asynchronous index updates when the active language set changes.
+
+### Timed Desk announcements
+
+Set the publication window in the source DocType's permissions for both lists
+and individual records. Include the start and exclude the end. A blank end
+keeps an item published. Limit editorial exceptions to the intended owners.
+Check existing shares before enabling timed publications.
+
+In **Desk Announcement Settings**, map the source, headline, urgency, optional
+state, publication dates, urgency end, role and company. The banner disappears
+at the earlier end. Desk updates open tabs via Realtime and polls every 30 seconds.
+To deliver bell alerts, select an enabled **Notification** with event **Custom**,
+channel **System Notification** and type **Alert**. Configure its recipients.
+The short worker handles immediate delivery after commit. The scheduler checks
+**Desk Announcement Delivery** every minute for due and failed items. Delivery
+checks access again and stores a receipt per recipient to prevent duplicate alerts.
 
 ## 📦 Technologies
 

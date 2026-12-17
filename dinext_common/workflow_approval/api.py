@@ -337,19 +337,39 @@ def apply_workflow(
 	expected_transition_hash: str | None = None,
 ) -> engine.VoteResult:
 	"""Apply a personal vote or a producer-managed Workflow transition."""
+	from dinext_common.portal import news, news_setup
 	from dinext_common.workflow_approval.lifecycle import is_engine_enabled
 
+	try:
+		identity = frappe.parse_json(doc) if isinstance(doc, str) else doc
+	except ValueError:
+		raise frappe.ValidationError(_("A persisted source document is required")) from None
+	doctype, name = _source_identity(identity)
+	if doctype == news.ARTICLE and action == news_setup.REQUEST and name:
+		from dinext_common.dinext_portal.doctype.corporate_news.corporate_news import request_guard
+
+		source = frappe.get_doc(doctype, name)
+		source.check_permission("read")
+		if source.owner == frappe.session.user:
+			request_guard(source)
 	if not is_engine_enabled():
 		from frappe.model.workflow import apply_workflow as core_apply_workflow
 
+		if doctype == news.ARTICLE:
+			if action == news_setup.RETURN:
+				comment = engine.normalize_comment(comment, required=True)
+			previous = frappe.flags.get("dinext_news_native_approval")
+			frappe.flags.dinext_news_native_approval = name
+			try:
+				result = core_apply_workflow(doc, action)
+				if action == news_setup.RETURN and result and comment:
+					result.add_comment("Workflow", comment)
+				return result
+			finally:
+				frappe.flags.dinext_news_native_approval = previous
 		return core_apply_workflow(doc, action)
 	_require_post()
-	if isinstance(doc, str):
-		try:
-			doc = frappe.parse_json(doc)
-		except ValueError:
-			raise frappe.ValidationError(_("A persisted source document is required")) from None
-	doctype, name = _source_identity(doc)
+	doc = identity
 	if not doctype or not name:
 		raise frappe.ValidationError(_("A persisted source document is required"))
 	expected_modified = str(doc.get("modified") or "") if hasattr(doc, "get") else None
