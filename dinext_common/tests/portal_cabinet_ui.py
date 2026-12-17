@@ -8,7 +8,7 @@ from secrets import token_urlsafe
 import frappe
 from frappe.desk.doctype.notification_settings.notification_settings import create_notification_settings
 from frappe.utils import add_days, getdate
-from frappe.utils.password import update_password
+from frappe.utils.password import remove_encrypted_password, update_password
 
 from dinext_common.portal.cabinets.registry import CABINET, TEAM
 
@@ -208,9 +208,15 @@ def cleanup(key):
 	for suffix in ("lead", "employee", "peer"):
 		user = f"cabinet-{key}-{suffix}@example.invalid"
 		if frappe.db.exists("User", user):
-			frappe.db.delete("Dinext Dashboard Layout", {"scope_user": user})
 			clear_sessions(user, force=True)
-			frappe.delete_doc("User", user, ignore_permissions=True, force=True)
+			frappe.db.delete("Dinext Dashboard Layout", {"scope_user": user})
+			for doctype in ("Has Role", "Notification Type Preference", "Notification Subscribed Document"):
+				frappe.db.delete(doctype, {"parent": user})
+			frappe.db.delete("Notification Settings", {"name": user})
+			remove_encrypted_password("User", user)
+			frappe.db.delete("User", {"name": user})
+			frappe.clear_document_cache("Notification Settings", user)
+			frappe.clear_cache(user=user)
 	for table in ("DocPerm", "Custom DocPerm"):
 		frappe.db.delete(table, {"role": role})
 	if frappe.db.exists("Role", role):
