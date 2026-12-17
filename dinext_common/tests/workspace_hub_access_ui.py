@@ -10,7 +10,8 @@ from frappe.tests.ui_test_helpers import whitelist_for_tests
 from frappe.utils import get_url
 from frappe.utils.password import update_password
 
-from dinext_common.setup.hub_catalog import register_hub_items
+from dinext_common.dinext_dashboard import layouts
+from dinext_common.dinext_dashboard.providers.navigation import definitions
 
 
 def _names(tag):
@@ -96,11 +97,6 @@ def seed():
 	for role in page.roles:
 		role.db_insert()
 
-	frappe.get_doc(
-		doctype="Dinext Workspace Settings",
-		settings_name=fixture.catalog,
-		roles=[{"role": fixture.catalog_role}],
-	).insert(ignore_permissions=True)
 	cards = [
 		_card("Workspace", workspace.name, "Workspace card"),
 		_card("Page", fixture.page, "Page card"),
@@ -110,11 +106,12 @@ def seed():
 		_card("URL", "https://example.test/hub-restricted", "External role card", required_role=fixture.role),
 		_card("Page", "hub-missing-page", "Missing target", section="Hub empty section"),
 	]
-	register_hub_items(cards, source_app="dinext_common", settings_name=fixture.catalog)
 	from dinext_common.dinext_dashboard.api import set_enabled
 
 	hub = _create_workspace(fixture.catalog)
 	set_enabled(hub.name, 1)
+	widgets = definitions(hub.name, [("dinext_common", {"items": cards, "recent": True, "frequent": True})])
+	layouts.write(hub.name, layouts.PUBLIC, {}, migrated={"widgets": widgets, "roles": [fixture.catalog_role]})
 	fixture.catalog_path = "/app/" + slug(hub.title)
 	for user in (fixture.reader, fixture.other):
 		frappe.get_doc(doctype="Route History", user=user, route=f"Workspaces/{workspace.title}").db_insert()
@@ -150,7 +147,6 @@ def cleanup(tag: str):
 	for doctype, name in (
 		("Workspace", fixture.catalog),
 		("Workspace", fixture.workspace),
-		("Dinext Workspace Settings", fixture.catalog),
 		("Page", fixture.page),
 		("Project", fixture.project),
 		("User", fixture.reader),

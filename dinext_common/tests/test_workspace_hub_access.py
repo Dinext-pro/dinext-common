@@ -5,13 +5,17 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from dinext_common.dinext_dashboard.api import get_dashboard
+from dinext_common.dinext_dashboard.providers.access import HubAccess
 from dinext_common.tests.workspace_hub_access_ui import revoke, seed
-from dinext_common.workspace_hub import get_workspace_hub
-from dinext_common.workspace_hub_access import HubAccess
 
 
 def _card_labels(payload):
-	return {card["label"] for section in payload["sections"] for card in section["items"]}
+	return {row["title"] for row in payload["widgets"] if row["kind"] == "navigation"}
+
+
+def _history(payload):
+	return {row["kind"]: row["data"]["items"] for row in payload["widgets"] if row["kind"] in ("recent", "frequent")}
 
 
 class TestWorkspaceHubAccess(FrappeTestCase):
@@ -26,7 +30,7 @@ class TestWorkspaceHubAccess(FrappeTestCase):
 			["Form", "Project", "missing-synthetic-project"],
 		]
 		frappe.set_user(fixture.reader)
-		allowed = get_workspace_hub(fixture.catalog, recent)
+		allowed = get_dashboard(fixture.catalog, recent_routes=recent)
 		self.assertEqual(
 			_card_labels(allowed),
 			{
@@ -38,23 +42,23 @@ class TestWorkspaceHubAccess(FrappeTestCase):
 				"External role card",
 			},
 		)
-		self.assertEqual(len(allowed["page_routes"]["recent"]), 3)
+		self.assertEqual(len(_history(allowed)["recent"]), 3)
 		self.assertEqual(
-			[row["route"] for row in allowed["page_routes"]["frequent"]], [fixture.workspace_path]
+			[row["route"] for row in _history(allowed)["frequent"]], [fixture.workspace_path]
 		)
-		self.assertNotIn("page_routes", get_workspace_hub(fixture.catalog))
+		self.assertFalse(_history(get_dashboard(fixture.catalog))["recent"])
 
 		frappe.set_user(fixture.other)
-		denied = get_workspace_hub(fixture.catalog, recent)
+		denied = get_dashboard(fixture.catalog, recent_routes=recent)
 		self.assertEqual(_card_labels(denied), {"External help"})
-		self.assertEqual(denied["page_routes"], {"recent": [], "frequent": []})
-		self.assertEqual(len(denied["sections"]), 1)
+		self.assertEqual(_history(denied), {"recent": [], "frequent": []})
+		self.assertEqual(sum(row["kind"] == "section" for row in denied["widgets"]), 1)
 
 		frappe.set_user(fixture.reader)
 		revoke(fixture.tag)
-		revoked = get_workspace_hub(fixture.catalog, recent)
+		revoked = get_dashboard(fixture.catalog, recent_routes=recent)
 		self.assertEqual(_card_labels(revoked), {"External help"})
-		self.assertEqual(revoked["page_routes"], {"recent": [], "frequent": []})
+		self.assertEqual(_history(revoked), {"recent": [], "frequent": []})
 
 	def test_target_checks_preserve_request_messages(self):
 		access = HubAccess()

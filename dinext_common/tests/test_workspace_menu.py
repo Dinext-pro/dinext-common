@@ -10,19 +10,14 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import random_string
 
-from dinext_common.dinext_dashboard.registry import enabled_pages, registry
-from dinext_common.setup.hub_catalog import (
-	DEFAULT_SECTION_CARD_COLUMNS,
-	DINEXT_HUB_SETTINGS,
-	SETTINGS_HUB_SETTINGS,
-	SETTINGS_SECTION_CARD_COLUMNS,
-	SETTINGS_WORKSPACES_SECTION_CARD_COLUMNS,
-	SETTINGS_WORKSPACES_SECTION_LIST_LIMIT,
-	ensure_workspace_settings,
-	register_hub_doctype_items,
-	register_hub_items,
-	register_hub_sections,
+from dinext_common.dinext_dashboard.providers.access import HubAccess
+from dinext_common.dinext_dashboard.providers.lists import (
+	build_section_personal_lists,
+	parse_attention_filter,
+	parse_list_filter,
 )
+from dinext_common.dinext_dashboard.providers.navigation import SETTINGS_CONFIGURATION, settings_cards
+from dinext_common.dinext_dashboard.registry import enabled_pages, registry
 from dinext_common.setup.workspace import (
 	DINEXT_DOCUMENTATION_CARD,
 	DINEXT_WORKSPACE,
@@ -31,107 +26,11 @@ from dinext_common.setup.workspace import (
 	SETTINGS_ROLES,
 	SETTINGS_WORKSPACE,
 	configure_workspace_menu,
-	ensure_default_dinext_hub_settings,
 	get_settings_children,
 	get_workspace_sidebar_items,
 	omit_replaced_workspaces,
 	set_default_workspace_for_new_user,
 )
-from dinext_common.workspace_hub import (
-	SETTINGS_CHILDREN as HUB_SETTINGS_CHILDREN,
-	SETTINGS_CONFIGURATION,
-	default_settings_hub_items,
-	get_dinext_hub,
-	get_settings_hub,
-	get_workspace_hub,
-)
-from dinext_common.workspace_hub_access import HubAccess
-from dinext_common.workspace_hub_lists import parse_attention_filter, parse_list_filter
-
-SAMPLE_HUB_ITEM = {
-	"section": "My Work",
-	"element_type": "Workspace",
-	"target": "Мои задачи",
-	"label": "My Tasks",
-	"description": (
-		"Personal dashboard for your Issues and Tasks: assigned, overdue, and paused items, "
-		"milestone quick lists, and shortcuts to create new requests."
-	),
-	"icon": "assign",
-	"enabled": 1,
-}
-
-_HUB_SNAPSHOT_SKIP = {
-	"name",
-	"owner",
-	"creation",
-	"modified",
-	"modified_by",
-	"parent",
-	"parentfield",
-	"parenttype",
-	"docstatus",
-	"doctype",
-}
-
-
-def _snapshot_hub_settings(name=DINEXT_HUB_SETTINGS):
-	settings = frappe.get_doc("Dinext Workspace Settings", name)
-
-	def rows(fieldname):
-		if not settings.meta.has_field(fieldname):
-			return []
-		return [
-			{key: value for key, value in row.as_dict().items() if key not in _HUB_SNAPSHOT_SKIP}
-			for row in settings.get(fieldname) or []
-		]
-
-	return {
-		"items": rows("items"),
-		"sections": rows("sections"),
-		"doctype_items": rows("doctype_items"),
-	}
-
-
-def _restore_hub_settings(snapshot, name=DINEXT_HUB_SETTINGS):
-	settings = frappe.get_doc("Dinext Workspace Settings", name)
-	for fieldname in ("items", "sections", "doctype_items"):
-		if not settings.meta.has_field(fieldname):
-			continue
-		settings.set(fieldname, [])
-		for row in snapshot.get(fieldname) or []:
-			settings.append(fieldname, row)
-	settings.save(ignore_permissions=True)
-	frappe.clear_cache(doctype="Dinext Workspace Settings")
-
-
-def _clear_hub_settings(test_case=None, name=DINEXT_HUB_SETTINGS):
-	snapshot = _snapshot_hub_settings(name)
-	if test_case is not None:
-		test_case.addCleanup(_restore_hub_settings, snapshot, name)
-	settings = frappe.get_doc("Dinext Workspace Settings", name)
-	settings.items = []
-	if settings.meta.has_field("sections"):
-		settings.sections = []
-	if settings.meta.has_field("doctype_items"):
-		settings.doctype_items = []
-	settings.save(ignore_permissions=True)
-	settings.reload()
-	return settings
-
-
-def _delete_scratch_hub_settings(name):
-	if name in (DINEXT_HUB_SETTINGS, SETTINGS_HUB_SETTINGS):
-		return
-	if frappe.db.exists("Dinext Workspace Settings", name):
-		frappe.delete_doc("Dinext Workspace Settings", name, force=True, ignore_permissions=True)
-
-
-def _scratch_hub_settings(test_case):
-	name = f"Test Hub {random_string(8)}"
-	doc = ensure_workspace_settings(name)
-	test_case.addCleanup(_delete_scratch_hub_settings, name)
-	return doc
 
 
 class TestDinextWorkspaceMenu(FrappeTestCase):
@@ -426,83 +325,6 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		self.assertEqual(settings.label, "Settings")
 		self.assertEqual(settings.title, "Settings")
 
-	def test_dinext_hub_reflects_enabled_configuration(self):
-		configure_workspace_menu()
-		settings = frappe.get_doc("Dinext Workspace Settings", DINEXT_HUB_SETTINGS)
-		item = settings.append(
-			"items",
-			{
-				"section": "Test",
-				"element_type": "Workspace",
-				"target": DINEXT_WORKSPACE,
-				"label": "Portfolio for test",
-				"description": "Updated test description",
-				"icon": "organization",
-				"enabled": 1,
-			},
-		)
-		settings.save(ignore_permissions=True)
-		self.addCleanup(lambda: frappe.delete_doc("Dinext Workspace Settings Item", item.name, force=True))
-
-		cards = [card for section in get_dinext_hub()["sections"] for card in section["items"]]
-		card = next(card for card in cards if card["label"] == "Portfolio for test")
-		self.assertEqual(card["description"], "Updated test description")
-		self.assertEqual(card["route"], "/app/dinext")
-		self.assertEqual(card["icon"], "organization")
-
-	def test_dinext_hub_omits_unavailable_target(self):
-		configure_workspace_menu()
-		settings = frappe.get_doc("Dinext Workspace Settings", DINEXT_HUB_SETTINGS)
-		item = settings.append(
-			"items",
-			{
-				"section": "Test",
-				"element_type": "DocType",
-				"target": "Not Installed Dinext Target",
-				"label": "Unavailable target",
-				"enabled": 1,
-			},
-		)
-		settings.save(ignore_permissions=True)
-		self.addCleanup(lambda: frappe.delete_doc("Dinext Workspace Settings Item", item.name, force=True))
-
-		cards = [card for section in get_dinext_hub()["sections"] for card in section["items"]]
-		self.assertNotIn("Unavailable target", {card["label"] for card in cards})
-
-	def test_common_does_not_seed_domain_hub_cards(self):
-		configure_workspace_menu()
-		settings = _clear_hub_settings(self)
-		ensure_default_dinext_hub_settings()
-		settings.reload()
-		self.assertEqual(
-			{(row.element_type, row.target) for row in settings.items},
-			{("URL", DINEXT_DOCUMENTATION_CARD["target"]), ("Workspace", MY_APPROVALS_WORKSPACE)},
-		)
-		documentation = next(row for row in settings.items if row.element_type == "URL")
-		self.assertEqual(documentation.label, "Documentation")
-
-	def test_common_registers_documentation_card_without_overwriting_admin_edits(self):
-		configure_workspace_menu()
-		settings = _clear_hub_settings(self)
-		register_hub_items(
-			[
-				{
-					**DINEXT_DOCUMENTATION_CARD,
-					"label": "Administrator documentation",
-				}
-			],
-			source_app="dinext_common",
-			settings_name=DINEXT_HUB_SETTINGS,
-		)
-		ensure_default_dinext_hub_settings()
-		settings.reload()
-		documentation = next(
-			item
-			for item in settings.items
-			if item.element_type == "URL" and item.target == DINEXT_DOCUMENTATION_CARD["target"]
-		)
-		self.assertEqual(documentation.label, "Administrator documentation")
-
 	def test_workspace_orientation_tours_cover_chrome_and_content(self):
 		dinext = frappe.get_doc("Form Tour", "Dinext Workspace Orientation")
 		self.assertTrue(dinext.is_standard)
@@ -603,107 +425,6 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		frappe.clear_cache()
 		self.assertEqual(get_onboarding_ui_tours(), [])
 
-	def test_register_hub_items_appends_and_is_idempotent(self):
-		configure_workspace_menu()
-		_clear_hub_settings(self)
-
-		register_hub_items([SAMPLE_HUB_ITEM], source_app="dinext_projects")
-		settings = frappe.get_doc("Dinext Workspace Settings", DINEXT_HUB_SETTINGS)
-		self.assertEqual(len(settings.items), 1)
-		row = settings.items[0]
-		self.assertEqual(row.label, "My Tasks")
-		self.assertEqual(row.icon, "assign")
-		self.assertEqual(row.source_app, "dinext_projects")
-
-		row.label = "Admin override"
-		row.icon = ""
-		settings.save(ignore_permissions=True)
-
-		register_hub_items(
-			[{**SAMPLE_HUB_ITEM, "label": "Should not overwrite", "icon": "assign"}],
-			source_app="dinext_projects",
-		)
-		settings.reload()
-		self.assertEqual(len(settings.items), 1)
-		self.assertEqual(settings.items[0].label, "Admin override")
-		self.assertEqual(settings.items[0].icon, "assign")
-
-	def test_get_dinext_hub_localizes_english_and_russian(self):
-		from unittest.mock import patch
-
-		from frappe.translate import get_full_dict
-
-		configure_workspace_menu()
-		_clear_hub_settings(self)
-
-		ru_messages = get_full_dict("ru")
-		self.assertEqual(
-			ru_messages.get("Manage users, roles, and permissions."),
-			"Управление пользователями, ролями и правами доступа.",
-		)
-
-		settings = frappe.get_doc("Dinext Workspace Settings", DINEXT_HUB_SETTINGS)
-		item = settings.append(
-			"items",
-			{
-				"section": "My Work",
-				"element_type": "Workspace",
-				"target": DINEXT_WORKSPACE,
-				"label": "My Tasks",
-				"description": (
-					"Personal dashboard for your Issues and Tasks: assigned, overdue, and paused items, "
-					"milestone quick lists, and shortcuts to create new requests."
-				),
-				"icon": "assign",
-				"enabled": 1,
-			},
-		)
-		settings.save(ignore_permissions=True)
-		self.addCleanup(lambda: frappe.delete_doc("Dinext Workspace Settings Item", item.name, force=True))
-
-		previous_lang = frappe.local.lang
-		self.addCleanup(lambda: setattr(frappe.local, "lang", previous_lang))
-
-		frappe.local.lang = "en"
-		en_sections = get_dinext_hub()["sections"]
-		en_section_labels = {section["label"] for section in en_sections}
-		en_section_keys = {section["section_key"] for section in en_sections}
-		en_cards = {card["label"]: card for section in en_sections for card in section["items"]}
-		self.assertIn("My Work", en_section_labels)
-		self.assertIn("My Work", en_section_keys)
-		self.assertIn("My Tasks", en_cards)
-		self.assertTrue(
-			en_cards["My Tasks"]["description"].startswith("Personal dashboard for your Issues and Tasks")
-		)
-
-		translations = {
-			"My Work": "Моя работа",
-			"My Tasks": "Мои задачи",
-			(
-				"Personal dashboard for your Issues and Tasks: assigned, overdue, and paused items, "
-				"milestone quick lists, and shortcuts to create new requests."
-			): (
-				"Персональная панель запросов и задач: назначенные, просроченные и приостановленные, "
-				"быстрые списки по вехам и ярлыки создания новых запросов."
-			),
-		}
-
-		def fake_translate(msg, *args, **kwargs):
-			return translations.get(msg, msg)
-
-		frappe.local.lang = "ru"
-		with patch("dinext_common.dinext_dashboard.providers.navigation._", side_effect=fake_translate):
-			ru_sections = get_dinext_hub()["sections"]
-		ru_section_labels = {section["label"] for section in ru_sections}
-		ru_section_keys = {section["section_key"] for section in ru_sections}
-		ru_cards = {card["label"]: card for section in ru_sections for card in section["items"]}
-		self.assertIn("Моя работа", ru_section_labels)
-		self.assertIn("My Work", ru_section_keys)
-		self.assertIn("Мои задачи", ru_cards)
-		self.assertTrue(
-			ru_cards["Мои задачи"]["description"].startswith("Персональная панель запросов и задач")
-		)
-
 	def test_settings_configuration_catalog_omits_security_and_domain(self):
 		omitted = {"Security Settings", "Domain Settings"}
 		catalog_labels = {doctype for doctype, _description, _icon in SETTINGS_CONFIGURATION}
@@ -719,140 +440,10 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 			},
 		)
 		seeded_targets = {
-			(item["element_type"], item["target"]) for item in default_settings_hub_items()
+			(item["element_type"], item["target"]) for item in settings_cards()
 		}
 		self.assertNotIn(("DocType", "Security Settings"), seeded_targets)
 		self.assertNotIn(("DocType", "Domain Settings"), seeded_targets)
-
-	def test_settings_hub_returns_children_and_rejects_non_admin(self):
-		configure_workspace_menu()
-		payload = get_settings_hub()
-		sections = {section["label"]: section["items"] for section in payload["sections"]}
-		section_keys = {section["section_key"] for section in payload["sections"]}
-		self.assertTrue({"Workspaces", "Configuration"}.issubset(section_keys))
-
-		workspace_items = {item["label"]: item for item in sections["Workspaces"]}
-		for label, _description, icon in HUB_SETTINGS_CHILDREN:
-			self.assertIn(label, workspace_items)
-			self.assertEqual(workspace_items[label]["icon"], icon)
-			self.assertTrue(workspace_items[label]["description"])
-
-		configuration_items = sections["Configuration"]
-		expected_config = {doctype for doctype, _description, _icon in SETTINGS_CONFIGURATION}
-		actual_config = {item["label"] for item in configuration_items}
-		self.assertTrue(expected_config)
-		self.assertTrue(expected_config.issubset(actual_config))
-		for item in configuration_items:
-			if item["label"] not in expected_config:
-				continue
-			self.assertTrue(item["description"])
-			self.assertTrue(item["route"])
-
-		current_user = frappe.session.user
-		frappe.set_user("Guest")
-		self.addCleanup(lambda: frappe.set_user(current_user))
-		with self.assertRaises(frappe.PermissionError):
-			get_settings_hub()
-
-	def test_settings_hub_omits_missing_configuration_doctype(self):
-		from unittest.mock import patch
-
-		configure_workspace_menu()
-		original = HubAccess.card_route
-
-		def fake_route(access, element_type, target):
-			if element_type == "DocType" and target == "Log Settings":
-				return None
-			return original(access, element_type, target)
-
-		with patch.object(HubAccess, "card_route", fake_route):
-			payload = get_settings_hub()
-		labels = {
-			item["label"]
-			for section in payload["sections"]
-			if section["label"] == "Configuration"
-			for item in section["items"]
-		}
-		self.assertNotIn("Log Settings", labels)
-		self.assertIn("System Settings", labels)
-
-	def test_hub_attachment_preserves_existing_workspace_content(self):
-		configure_workspace_menu()
-		workspace = frappe.get_doc("Workspace", DINEXT_WORKSPACE)
-		existing = {
-			"id": "keep-me",
-			"type": "header",
-			"data": {"text": "Keep this widget", "col": 12},
-		}
-		workspace.content = json.dumps([existing], separators=(",", ":"))
-		workspace.custom_blocks = []
-		workspace.save(ignore_permissions=True)
-
-		configure_workspace_menu()
-		workspace.reload()
-		widgets = json.loads(workspace.content or "[]")
-		self.assertEqual(widgets[0]["id"], "keep-me")
-		self.assertEqual(widgets, [existing])
-
-		before = workspace.content
-		configure_workspace_menu()
-		workspace.reload()
-		self.assertEqual(workspace.content, before)
-
-	def test_dinext_hub_omits_disabled_and_role_restricted_items(self):
-		configure_workspace_menu()
-		settings = frappe.get_doc("Dinext Workspace Settings", DINEXT_HUB_SETTINGS)
-		disabled = settings.append(
-			"items",
-			{
-				"section": "Test",
-				"element_type": "Workspace",
-				"target": DINEXT_WORKSPACE,
-				"label": "Disabled hub card",
-				"enabled": 0,
-			},
-		)
-		restricted = settings.append(
-			"items",
-			{
-				"section": "Test",
-				"element_type": "Workspace",
-				"target": DINEXT_WORKSPACE,
-				"label": "Role restricted hub card",
-				"required_role": "System Manager",
-				"enabled": 1,
-			},
-		)
-		settings.save(ignore_permissions=True)
-		self.addCleanup(lambda: frappe.delete_doc("Dinext Workspace Settings Item", disabled.name, force=True))
-		self.addCleanup(lambda: frappe.delete_doc("Dinext Workspace Settings Item", restricted.name, force=True))
-
-		email = f"ws-hub-{random_string(8).lower()}@example.com"
-		user = frappe.get_doc(
-			{
-				"doctype": "User",
-				"email": email,
-				"first_name": "Hub",
-				"last_name": "Viewer",
-				"send_welcome_email": 0,
-				"user_type": "System User",
-				"roles": [{"role": "Desk User"}],
-			}
-		)
-		user.insert(ignore_permissions=True)
-		self.addCleanup(lambda: frappe.delete_doc("User", user.name, force=True, ignore_permissions=True))
-
-		current_user = frappe.session.user
-		frappe.set_user(user.name)
-		self.addCleanup(lambda: frappe.set_user(current_user))
-
-		labels = {card["label"] for section in get_dinext_hub()["sections"] for card in section["items"]}
-		self.assertNotIn("Disabled hub card", labels)
-		self.assertNotIn("Role restricted hub card", labels)
-
-		frappe.set_user("Administrator")
-		labels = {card["label"] for section in get_dinext_hub()["sections"] for card in section["items"]}
-		self.assertIn("Role restricted hub card", labels)
 
 	def test_hub_route_helpers(self):
 		configure_workspace_menu()
@@ -1064,398 +655,6 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 			style,
 		)
 
-	def test_named_settings_records_are_isolated(self):
-		configure_workspace_menu()
-		_clear_hub_settings(self)
-		register_hub_items(
-			[
-				{
-					"section": "Isolation",
-					"element_type": "Workspace",
-					"target": DINEXT_WORKSPACE,
-					"label": "Only on Dinext",
-					"enabled": 1,
-				}
-			],
-			source_app="dinext_common",
-			settings_name=DINEXT_HUB_SETTINGS,
-		)
-		dinext_labels = {
-			card["label"] for section in get_workspace_hub(DINEXT_HUB_SETTINGS)["sections"] for card in section["items"]
-		}
-		settings_labels = {
-			card["label"]
-			for section in get_workspace_hub(SETTINGS_HUB_SETTINGS)["sections"]
-			for card in section["items"]
-		}
-		self.assertIn("Only on Dinext", dinext_labels)
-		self.assertNotIn("Only on Dinext", settings_labels)
-
-	def test_register_hub_items_can_target_settings_record(self):
-		configure_workspace_menu()
-		_clear_hub_settings(self, name=SETTINGS_HUB_SETTINGS)
-		register_hub_items(
-			[
-				{
-					"section": "Workspaces",
-					"element_type": "Workspace",
-					"target": DINEXT_WORKSPACE,
-					"label": "Extra Settings Card",
-					"description": "Added by another app.",
-					"icon": "setting",
-					"enabled": 1,
-				}
-			],
-			source_app="dinext_common",
-			settings_name=SETTINGS_HUB_SETTINGS,
-		)
-		labels = {
-			card["label"] for section in get_settings_hub()["sections"] for card in section["items"]
-		}
-		self.assertIn("Extra Settings Card", labels)
-		dinext_labels = {
-			card["label"] for section in get_dinext_hub()["sections"] for card in section["items"]
-		}
-		self.assertNotIn("Extra Settings Card", dinext_labels)
-
-	def test_unknown_settings_name_returns_empty_hub(self):
-		configure_workspace_menu()
-		payload = get_workspace_hub("Does Not Exist")
-		self.assertEqual(
-			payload,
-			{
-				"show_frequent_pages": False,
-				"show_recent_pages": False,
-				"page_list_limit": 5,
-				"sections": [],
-			},
-		)
-
-	def test_standard_settings_records_exist_after_configure(self):
-		before = frappe.get_doc("Dinext Workspace Settings", SETTINGS_HUB_SETTINGS)
-		configure_workspace_menu()
-		self.assertTrue(frappe.db.exists("Dinext Workspace Settings", DINEXT_HUB_SETTINGS))
-		self.assertTrue(frappe.db.exists("Dinext Workspace Settings", SETTINGS_HUB_SETTINGS))
-		settings = frappe.get_doc("Dinext Workspace Settings", SETTINGS_HUB_SETTINGS)
-		self.assertEqual({row.role for row in settings.roles}, set(SETTINGS_ROLES))
-		self.assertEqual(settings.settings_name, SETTINGS_HUB_SETTINGS)
-		self.assertEqual(settings.show_frequent_pages, before.show_frequent_pages)
-		self.assertEqual(settings.show_recent_pages, before.show_recent_pages)
-		settings_payload = get_settings_hub()
-		self.assertEqual(settings_payload["show_frequent_pages"], bool(before.show_frequent_pages))
-		self.assertEqual(settings_payload["show_recent_pages"], bool(before.show_recent_pages))
-
-	def test_settings_hub_page_lists_preserve_site_settings_after_reconfigure(self):
-		configure_workspace_menu()
-		for name in (SETTINGS_HUB_SETTINGS, DINEXT_HUB_SETTINGS):
-			self.addCleanup(_restore_hub_settings, _snapshot_hub_settings(name), name)
-		settings = frappe.get_doc("Dinext Workspace Settings", SETTINGS_HUB_SETTINGS)
-		settings.show_frequent_pages = 1
-		settings.show_recent_pages = 1
-		settings.save(ignore_permissions=True)
-		dinext = frappe.get_doc("Dinext Workspace Settings", DINEXT_HUB_SETTINGS)
-		dinext.show_frequent_pages = 1
-		dinext.show_recent_pages = 1
-		dinext.save(ignore_permissions=True)
-		configure_workspace_menu()
-		settings.reload()
-		dinext.reload()
-		self.assertTrue(settings.show_frequent_pages)
-		self.assertTrue(settings.show_recent_pages)
-		self.assertTrue(dinext.show_frequent_pages)
-		self.assertTrue(dinext.show_recent_pages)
-
-	def test_settings_section_insert_uses_workspaces_three_and_configuration_five(self):
-		configure_workspace_menu()
-		snapshot = _snapshot_hub_settings(SETTINGS_HUB_SETTINGS)
-		self.addCleanup(_restore_hub_settings, snapshot, SETTINGS_HUB_SETTINGS)
-		settings = frappe.get_doc("Dinext Workspace Settings", SETTINGS_HUB_SETTINGS)
-		settings.sections = [
-			row for row in settings.sections if row.section not in {"Workspaces", "Configuration"}
-		]
-		settings.save(ignore_permissions=True)
-		ensure_default_dinext_hub_settings()
-		settings.reload()
-		by_section = {row.section: row for row in settings.sections}
-		workspaces = by_section["Workspaces"]
-		self.assertEqual(int(workspaces.list_limit), SETTINGS_WORKSPACES_SECTION_LIST_LIMIT)
-		self.assertEqual(int(workspaces.card_columns), SETTINGS_WORKSPACES_SECTION_CARD_COLUMNS)
-		self.assertEqual(int(by_section["Configuration"].card_columns), SETTINGS_SECTION_CARD_COLUMNS)
-		payload_by_label = {section["label"]: section for section in get_settings_hub()["sections"]}
-		self.assertEqual(
-			payload_by_label["Workspaces"]["list_limit"], SETTINGS_WORKSPACES_SECTION_LIST_LIMIT
-		)
-		self.assertEqual(
-			payload_by_label["Workspaces"]["card_columns"], SETTINGS_WORKSPACES_SECTION_CARD_COLUMNS
-		)
-		self.assertEqual(
-			payload_by_label["Configuration"]["card_columns"], SETTINGS_SECTION_CARD_COLUMNS
-		)
-
-	def test_hub_card_columns_default_without_section_row(self):
-		configure_workspace_menu()
-		_clear_hub_settings(self)
-		register_hub_items(
-			[
-				{
-					"section": "No Section Row",
-					"element_type": "Workspace",
-					"target": DINEXT_WORKSPACE,
-					"label": "Default columns card",
-					"enabled": 1,
-				}
-			],
-			source_app="dinext_common",
-		)
-		section = next(
-			row for row in get_dinext_hub()["sections"] if row["label"] == "No Section Row"
-		)
-		self.assertEqual(section["card_columns"], DEFAULT_SECTION_CARD_COLUMNS)
-
-	def test_register_hub_sections_preserves_card_columns(self):
-		configure_workspace_menu()
-		_clear_hub_settings(self)
-		register_hub_sections(
-			[{"section": "My Work", "list_limit": 5, "card_columns": 3}],
-			source_app="dinext_projects",
-		)
-		register_hub_sections(
-			[{"section": "My Work", "list_limit": 9, "card_columns": 6}],
-			source_app="dinext_kanban",
-		)
-		settings = frappe.get_doc("Dinext Workspace Settings", DINEXT_HUB_SETTINGS)
-		self.assertEqual(int(settings.sections[0].card_columns), 3)
-
-	def test_hub_payload_has_typed_section_keys(self):
-		configure_workspace_menu()
-		settings = _scratch_hub_settings(self)
-		register_hub_items(
-			[
-				{
-					"section": "Typed Contract",
-					"element_type": "Workspace",
-					"target": DINEXT_WORKSPACE,
-					"label": "Typed card",
-					"description": "Contract keys",
-					"icon": "organization",
-					"enabled": 1,
-				}
-			],
-			source_app="dinext_common",
-			settings_name=settings.name,
-		)
-		previous = dict(frappe.form_dict)
-
-		def restore_form_dict():
-			frappe.form_dict.clear()
-			frappe.form_dict.update(previous)
-
-		self.addCleanup(restore_form_dict)
-		frappe.form_dict.clear()
-		frappe.form_dict["settings_name"] = settings.name
-		payload = get_workspace_hub()
-		self.assertEqual(
-			set(payload.keys()),
-			{"sections", "show_frequent_pages", "show_recent_pages", "page_list_limit"},
-		)
-		self.assertTrue(payload["sections"])
-		self.assertTrue(
-			any(card["label"] == "Typed card" for section in payload["sections"] for card in section["items"])
-		)
-		for section in payload["sections"]:
-			self.assertEqual(
-				set(section.keys()),
-				{"label", "section_key", "items", "lists", "list_limit", "card_columns"},
-			)
-			self.assertEqual(section["section_key"], "Typed Contract")
-			self.assertEqual(section["label"], "Typed Contract")
-			for card in section["items"]:
-				self.assertEqual(set(card.keys()), {"label", "description", "icon", "route"})
-		ignored_form_input = get_workspace_hub("Does Not Exist")
-		self.assertEqual(ignored_form_input["sections"], [])
-
-	def test_ensure_workspace_settings_creates_named_record(self):
-		name = f"Test Hub {random_string(8)}"
-		self.addCleanup(
-			lambda: frappe.db.exists("Dinext Workspace Settings", name)
-			and frappe.delete_doc("Dinext Workspace Settings", name, force=True, ignore_permissions=True)
-		)
-		self.assertFalse(frappe.db.exists("Dinext Workspace Settings", name))
-		doc = ensure_workspace_settings(name)
-		self.assertIsNotNone(doc)
-		self.assertEqual(doc.name, name)
-		self.assertEqual(doc.settings_name, name)
-		self.assertTrue(frappe.db.exists("Dinext Workspace Settings", name))
-		self.assertNotEqual(name, DINEXT_HUB_SETTINGS)
-		self.assertNotEqual(name, SETTINGS_HUB_SETTINGS)
-
-	def test_settings_bootstrap_preserves_admin_edits(self):
-		configure_workspace_menu()
-		_clear_hub_settings(self, name=SETTINGS_HUB_SETTINGS)
-		ensure_default_dinext_hub_settings()
-		settings = frappe.get_doc("Dinext Workspace Settings", SETTINGS_HUB_SETTINGS)
-		users = next(row for row in settings.items if row.target == "Users")
-		users.label = "Admin Users Label"
-		users.description = "Admin description"
-		settings.save(ignore_permissions=True)
-
-		ensure_default_dinext_hub_settings()
-		settings.reload()
-		users = next(row for row in settings.items if row.target == "Users")
-		self.assertEqual(users.label, "Admin Users Label")
-		self.assertEqual(users.description, "Admin description")
-
-	def test_legacy_single_children_reparent_and_restore_from_dump(self):
-		from dinext_common.patches.v1_0.migrate_workspace_settings_single import (
-			_reparent_legacy_children,
-			_restore_dump_if_empty,
-		)
-		from dinext_common.patches.v1_0.workspace_settings_migrate import LEGACY_PARENT, dump_path
-
-		configure_workspace_menu()
-		_clear_hub_settings(self)
-		settings = frappe.get_doc("Dinext Workspace Settings", DINEXT_HUB_SETTINGS)
-		settings.append(
-			"items",
-			{
-				"section": "Legacy",
-				"element_type": "Workspace",
-				"target": DINEXT_WORKSPACE,
-				"label": "Migrated card",
-				"description": "Kept from Single",
-				"icon": "organization",
-				"enabled": 1,
-			},
-		)
-		settings.save(ignore_permissions=True)
-		row_name = settings.items[0].name
-		frappe.db.set_value("Dinext Workspace Settings Item", row_name, "parent", LEGACY_PARENT, update_modified=False)
-
-		dinext = frappe.get_doc("Dinext Workspace Settings", DINEXT_HUB_SETTINGS)
-		_reparent_legacy_children(dinext)
-		self.assertEqual(
-			frappe.db.get_value("Dinext Workspace Settings Item", row_name, "parent"),
-			DINEXT_HUB_SETTINGS,
-		)
-
-		_clear_hub_settings(self)
-		path = dump_path()
-		path.parent.mkdir(parents=True, exist_ok=True)
-		path.write_text(
-			json.dumps(
-				{
-					"items": [
-						{
-							"idx": 1,
-							"section": "Legacy",
-							"element_type": "Workspace",
-							"target": DINEXT_WORKSPACE,
-							"label": "Dump restored card",
-							"description": "From dump file",
-							"icon": "organization",
-							"enabled": 1,
-						}
-					],
-					"sections": [],
-					"doctype_items": [],
-				}
-			),
-			encoding="utf-8",
-		)
-		self.addCleanup(lambda: path.exists() and path.unlink())
-		dinext = frappe.get_doc("Dinext Workspace Settings", DINEXT_HUB_SETTINGS)
-		_restore_dump_if_empty(dinext)
-		dinext.reload()
-		self.assertEqual(dinext.items[0].label, "Dump restored card")
-		self.assertEqual(dinext.items[0].description, "From dump file")
-
-	def test_register_sections_and_doctype_items_merge(self):
-		configure_workspace_menu()
-		_clear_hub_settings(self)
-		settings = frappe.get_doc("Dinext Workspace Settings", DINEXT_HUB_SETTINGS)
-		settings.sections = []
-		settings.doctype_items = []
-		settings.save(ignore_permissions=True)
-
-		register_hub_sections([{"section": "My Work", "list_limit": 5}], source_app="dinext_projects")
-		register_hub_sections([{"section": "My Work", "list_limit": 9}], source_app="dinext_kanban")
-		register_hub_doctype_items(
-			[
-				{
-					"section": "My Work",
-					"document_type": "Task",
-					"show_assigned": 1,
-					"show_liked": 1,
-					"show_attention": 1,
-					"attention_filter": [["Task", "status", "=", "Overdue"]],
-				}
-			],
-			source_app="dinext_projects",
-		)
-		register_hub_doctype_items(
-			[
-				{
-					"section": "My Work",
-					"document_type": "Task",
-					"show_quick_create": 1,
-					"show_recently_opened": 1,
-					"show_assigned": 1,
-					"show_attention": 1,
-					"attention_filter": [["Task", "type", "!=", "Issue"]],
-				}
-			],
-			source_app="dinext_kanban",
-		)
-
-		issue_registered = False
-		if frappe.db.exists("DocType", "Issue"):
-			register_hub_doctype_items(
-				[
-					{
-						"section": "My Work",
-						"document_type": "Issue",
-						"show_quick_create": 1,
-						"show_assigned": 1,
-						"show_liked": 1,
-					}
-				],
-				source_app="dinext_projects",
-			)
-			issue_registered = True
-
-		settings.reload()
-		self.assertEqual(len(settings.sections), 1)
-		self.assertEqual(settings.sections[0].list_limit, 5)
-		self.assertEqual(len(settings.doctype_items), 3 if issue_registered else 2)
-
-		payload = get_dinext_hub()
-		section = next(s for s in payload["sections"] if s["label"] == "My Work")
-		self.assertNotIn("doctypes", section)
-		lists = section["lists"]
-		self.assertIsNotNone(lists)
-		self.assertNotIn("show_recently_opened", lists)
-		self.assertNotIn("recent_doctypes", lists)
-		self.assertNotIn("recent", lists)
-		self.assertTrue(lists["show_assigned"])
-		self.assertTrue(lists["show_liked"])
-		self.assertTrue(lists["show_attention"])
-		self.assertEqual(section["list_limit"], 5)
-		self.assertEqual(lists["list_limit"], 5)
-		self.assertIn("show_frequent_pages", payload)
-		self.assertIn("show_recent_pages", payload)
-		self.assertEqual(payload["page_list_limit"], 5)
-
-		create_doctypes = {row["doctype"] for row in lists["create_actions"]}
-		if frappe.has_permission("Task", "create"):
-			self.assertIn("Task", create_doctypes)
-		if issue_registered and frappe.has_permission("Issue", "create"):
-			self.assertIn("Issue", create_doctypes)
-		self.assertEqual(len(lists["create_actions"]), len(create_doctypes))
-
-		for row in lists["create_actions"]:
-			self.assertIn("label", row)
-			self.assertIn("icon", row)
-
 	def test_parse_attention_filter_and_invalid(self):
 		parsed = parse_attention_filter(
 			'[["Task","status","=","Overdue",false],["Task","type","!=","Issue",false]]',
@@ -1466,12 +665,6 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 
 	def test_assigned_list_includes_readable_todo(self):
 		configure_workspace_menu()
-		_clear_hub_settings(self)
-		settings = frappe.get_doc("Dinext Workspace Settings", DINEXT_HUB_SETTINGS)
-		settings.sections = []
-		settings.doctype_items = []
-		settings.save(ignore_permissions=True)
-
 		note = frappe.get_doc({"doctype": "Note", "title": f"hub-assign-{random_string(6)}", "public": 1})
 		note.insert(ignore_permissions=True)
 		self.addCleanup(lambda: frappe.delete_doc("Note", note.name, force=True, ignore_permissions=True))
@@ -1489,21 +682,9 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		todo.insert(ignore_permissions=True)
 		self.addCleanup(lambda: frappe.delete_doc("ToDo", todo.name, force=True, ignore_permissions=True))
 
-		register_hub_sections([{"section": "Test Lists", "list_limit": 5}], source_app="dinext_common")
-		register_hub_doctype_items(
-			[
-				{
-					"section": "Test Lists",
-					"document_type": "Note",
-					"show_assigned": 1,
-				}
-			],
-			source_app="dinext_common",
+		lists = build_section_personal_lists(
+			"Test Lists", [{"document_type": "Note", "show_assigned": True}], limit=5
 		)
-
-		payload = get_dinext_hub()
-		section = next(s for s in payload["sections"] if s["label"] == "Test Lists")
-		lists = section["lists"]
 		self.assertTrue(lists["show_assigned"])
 		assigned = lists["assigned"]
 		self.assertIn(note.name, {row["name"] for row in assigned})
@@ -1517,12 +698,6 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 
 	def test_section_assigned_merges_doctypes_and_applies_limit(self):
 		configure_workspace_menu()
-		_clear_hub_settings(self)
-		settings = frappe.get_doc("Dinext Workspace Settings", DINEXT_HUB_SETTINGS)
-		settings.sections = []
-		settings.doctype_items = []
-		settings.save(ignore_permissions=True)
-
 		notes = []
 		for idx in range(3):
 			note = frappe.get_doc(
@@ -1579,18 +754,10 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 				lambda name=link.name: frappe.delete_doc("ToDo", name, force=True, ignore_permissions=True)
 			)
 
-		register_hub_sections([{"section": "Merged Lists", "list_limit": 2}], source_app="dinext_common")
-		register_hub_doctype_items(
-			[
-				{"section": "Merged Lists", "document_type": "Note", "show_assigned": 1},
-				{"section": "Merged Lists", "document_type": "ToDo", "show_assigned": 1, "show_quick_create": 1},
-			],
-			source_app="dinext_common",
-		)
-
-		payload = get_dinext_hub()
-		section = next(s for s in payload["sections"] if s["label"] == "Merged Lists")
-		lists = section["lists"]
+		lists = build_section_personal_lists("Merged Lists", [
+			{"document_type": "Note", "show_assigned": True},
+			{"document_type": "ToDo", "show_assigned": True, "show_quick_create": True},
+		], limit=2)
 		self.assertEqual(lists["list_limit"], 2)
 		self.assertLessEqual(len(lists["assigned"]), 2)
 		doctypes = {row["doctype"] for row in lists["assigned"]}
@@ -1600,53 +767,6 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		if frappe.has_permission("ToDo", "create"):
 			self.assertIn("ToDo", create_doctypes)
 		self.assertNotIn("Note", create_doctypes)
-
-	def test_page_list_flags_ignore_doctype_recently_opened(self):
-		configure_workspace_menu()
-		settings = _scratch_hub_settings(self)
-		note = self._insert_public_note(f"hub-page-list-{random_string(6)}")
-		self.assertTrue(settings.meta.has_field("show_frequent_pages"))
-		self.assertTrue(settings.meta.has_field("show_recent_pages"))
-		self.assertFalse(
-			frappe.get_meta("Dinext Workspace Settings DocType").has_field("show_recently_opened")
-		)
-
-		register_hub_sections(
-			[{"section": "Page Lists", "list_limit": 2}],
-			source_app="dinext_common",
-			settings_name=settings.name,
-		)
-		register_hub_doctype_items(
-			[
-				{
-					"section": "Page Lists",
-					"document_type": "Note",
-					"show_recently_opened": 1,
-					"show_assigned": 1,
-					"list_filter": [["name", "=", note.name]],
-				}
-			],
-			source_app="dinext_common",
-			settings_name=settings.name,
-		)
-
-		settings.reload()
-		self.assertEqual(len(settings.doctype_items), 1)
-		payload = get_workspace_hub(settings.name)
-		self.assertTrue(payload["show_frequent_pages"])
-		self.assertTrue(payload["show_recent_pages"])
-		self.assertEqual(payload["page_list_limit"], 5)
-		self.assertNotIn("Page Lists", {section["label"] for section in payload["sections"]})
-
-		self._assign_note(note)
-		payload = get_workspace_hub(settings.name)
-		section = next(s for s in payload["sections"] if s["label"] == "Page Lists")
-		lists = section["lists"]
-		self.assertNotIn("show_recently_opened", lists)
-		self.assertNotIn("recent_doctypes", lists)
-		self.assertNotIn("recent", lists)
-		self.assertTrue(lists["show_assigned"])
-		self.assertEqual([row["name"] for row in lists["assigned"]], [note.name])
 
 	def _insert_public_note(self, title):
 		note = frappe.get_doc({"doctype": "Note", "title": title, "public": 1})
@@ -1680,7 +800,6 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 
 	def test_assigned_and_liked_apply_list_filter(self):
 		configure_workspace_menu()
-		settings = _scratch_hub_settings(self)
 		keep = self._insert_public_note(f"hub-keep-{random_string(6)}")
 		drop = self._insert_public_note(f"hub-drop-{random_string(6)}")
 		self._assign_note(keep)
@@ -1688,30 +807,11 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		for note in (keep, drop):
 			frappe.db.set_value("Note", note.name, "_liked_by", json.dumps([frappe.session.user]))
 
-		register_hub_sections(
-			[{"section": "Filter Lists", "list_limit": 5}],
-			source_app="dinext_common",
-			settings_name=settings.name,
-		)
-		register_hub_doctype_items(
-			[
-				{
-					"section": "Filter Lists",
-					"document_type": "Note",
-					"show_assigned": 1,
-					"show_liked": 1,
-					"show_attention": 1,
-					"attention_filter": [["Note", "public", "=", 1]],
-					"list_filter": [["Note", "title", "like", f"%{keep.title}%"]],
-				}
-			],
-			source_app="dinext_common",
-			settings_name=settings.name,
-		)
-
-		payload = get_workspace_hub(settings.name)
-		section = next(s for s in payload["sections"] if s["label"] == "Filter Lists")
-		lists = section["lists"]
+		match = [[["title", "like", f"%{keep.title}%"]]]
+		lists = build_section_personal_lists("Filter Lists", [{
+			"document_type": "Note", "show_assigned": True, "show_liked": True, "show_attention": True,
+			"attention_filters": [[["public", "=", 1]]], "assigned_filters": match, "liked_filters": match,
+		}], limit=5)
 		assigned_names = {row["name"] for row in lists["assigned"]}
 		liked_names = {row["name"] for row in lists["liked"]}
 		attention_names = {row["name"] for row in lists["attention"]}
@@ -1724,153 +824,9 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 
 	def test_empty_list_filter_does_not_narrow_assigned(self):
 		configure_workspace_menu()
-		settings = _scratch_hub_settings(self)
 		note = self._insert_public_note(f"hub-empty-filter-{random_string(6)}")
 		self._assign_note(note)
-		register_hub_sections(
-			[{"section": "Empty Filter", "list_limit": 5}],
-			source_app="dinext_common",
-			settings_name=settings.name,
-		)
-		register_hub_doctype_items(
-			[
-				{
-					"section": "Empty Filter",
-					"document_type": "Note",
-					"show_assigned": 1,
-					"list_filter": "",
-				}
-			],
-			source_app="dinext_common",
-			settings_name=settings.name,
-		)
-		payload = get_workspace_hub(settings.name)
-		section = next(s for s in payload["sections"] if s["label"] == "Empty Filter")
-		self.assertIn(note.name, {row["name"] for row in section["lists"]["assigned"]})
-
-	def test_invalid_list_filter_does_not_break_hub(self):
-		configure_workspace_menu()
-		settings = _scratch_hub_settings(self)
-		note = self._insert_public_note(f"hub-bad-filter-{random_string(6)}")
-		self._assign_note(note)
-		register_hub_sections(
-			[{"section": "Bad Filter", "list_limit": 5}],
-			source_app="dinext_common",
-			settings_name=settings.name,
-		)
-		register_hub_doctype_items(
-			[
-				{
-					"section": "Bad Filter",
-					"document_type": "Note",
-					"show_assigned": 1,
-					"list_filter": "{not-json",
-				}
-			],
-			source_app="dinext_common",
-			settings_name=settings.name,
-		)
-		payload = get_workspace_hub(settings.name)
-		section = next(s for s in payload["sections"] if s["label"] == "Bad Filter")
-		self.assertTrue(section["lists"]["show_assigned"])
-		self.assertIn(note.name, {row["name"] for row in section["lists"]["assigned"]})
-
-	def test_register_doctype_items_preserves_admin_list_filter(self):
-		configure_workspace_menu()
-		settings = _scratch_hub_settings(self)
-		register_hub_doctype_items(
-			[
-				{
-					"section": "Preserve Filter",
-					"document_type": "Note",
-					"show_assigned": 1,
-					"list_filter": [["public", "=", 1]],
-				}
-			],
-			source_app="dinext_common",
-			settings_name=settings.name,
-		)
-		settings.reload()
-		settings.doctype_items[0].list_filter = '[["public","=",0]]'
-		settings.save(ignore_permissions=True)
-		register_hub_doctype_items(
-			[
-				{
-					"section": "Preserve Filter",
-					"document_type": "Note",
-					"show_assigned": 1,
-					"list_filter": [["public", "=", 1]],
-				}
-			],
-			source_app="dinext_common",
-			settings_name=settings.name,
-		)
-		settings.reload()
-		self.assertEqual(len(settings.doctype_items), 1)
-		self.assertEqual(settings.doctype_items[0].list_filter, '[["public","=",0]]')
-
-	def test_register_doctype_items_backfills_empty_list_filter_and_enables_flags(self):
-		configure_workspace_menu()
-		settings = _scratch_hub_settings(self)
-		register_hub_doctype_items(
-			[
-				{
-					"section": "Backfill Filter",
-					"document_type": "Note",
-					"show_assigned": 0,
-					"show_quick_create": 0,
-				}
-			],
-			source_app="dinext_common",
-			settings_name=settings.name,
-		)
-		register_hub_doctype_items(
-			[
-				{
-					"section": "Backfill Filter",
-					"document_type": "Note",
-					"show_assigned": 1,
-					"show_quick_create": 1,
-					"list_filter": [["public", "=", 1]],
-				}
-			],
-			source_app="dinext_common",
-			settings_name=settings.name,
-		)
-		settings.reload()
-		self.assertEqual(len(settings.doctype_items), 1)
-		self.assertTrue(settings.doctype_items[0].show_assigned)
-		self.assertTrue(settings.doctype_items[0].show_quick_create)
-		self.assertIn("public", settings.doctype_items[0].list_filter)
-
-	def test_register_doctype_items_does_not_disable_flags_from_payload(self):
-		configure_workspace_menu()
-		settings = _scratch_hub_settings(self)
-		register_hub_doctype_items(
-			[
-				{
-					"section": "Keep Flags",
-					"document_type": "Note",
-					"show_assigned": 1,
-					"show_quick_create": 1,
-				}
-			],
-			source_app="dinext_common",
-			settings_name=settings.name,
-		)
-		register_hub_doctype_items(
-			[
-				{
-					"section": "Keep Flags",
-					"document_type": "Note",
-					"show_assigned": 0,
-					"show_quick_create": 0,
-				}
-			],
-			source_app="dinext_common",
-			settings_name=settings.name,
-		)
-		settings.reload()
-		self.assertTrue(settings.doctype_items[0].show_assigned)
-		self.assertTrue(settings.doctype_items[0].show_quick_create)
-
+		lists = build_section_personal_lists("Empty Filter", [{
+			"document_type": "Note", "show_assigned": True, "assigned_filters": [[]],
+		}], limit=5)
+		self.assertIn(note.name, {row["name"] for row in lists["assigned"]})

@@ -46,7 +46,7 @@ def _object(pairs):
 def parse(raw):
 	check(isinstance(raw, str) and len(raw.encode()) <= MAX_BYTES)
 	data = json.loads(raw, object_pairs_hook=_object, parse_constant=lambda _: check(False))
-	check(isinstance(data, dict) and set(data) == KEYS)
+	check(isinstance(data, dict) and set(data) - {"navigation"} == KEYS)
 	check(data["format"] == FORMAT and type(data["version"]) is int and data["version"] == VERSION)
 	page = data["workspace"]
 	check(isinstance(page, dict) and type(page["public"]) is bool)
@@ -69,6 +69,61 @@ def parse(raw):
 			check(layouts.KEY.fullmatch(name) and name not in layouts.RESERVED)
 			layouts.validate(values)
 	return data
+
+
+def navigation(data, deps):
+	"""Only site-specific source settings travel with a file. Never accept routes to editors or code."""
+	settings = data.get("navigation", {})
+	check(isinstance(settings, dict) and settings.keys() <= {"order", "roles", "widgets"})
+	deps.role_list(settings.get("roles", []))
+	order = settings.get("order", [])
+	check(isinstance(order, list) and len(order) <= 1000)
+	# Old exports may still name a card by its site-specific ID. Unknown IDs in
+	# the ordering hint are ignored when the provider's rows are assembled.
+	check(
+		all(
+			isinstance(key, str) and layouts.KEY.fullmatch(key) and key not in layouts.RESERVED
+			for key in order
+		)
+	)
+	changes = settings.get("widgets", {})
+	check(isinstance(changes, dict) and changes.keys() <= data["defaults"].keys())
+	for key, row in changes.items():
+		check(
+			isinstance(row, dict)
+			and row.keys()
+			<= {
+				"kind",
+				"title",
+				"description",
+				"icon",
+				"target_type",
+				"target",
+				"roles",
+				"disabled",
+				"parent",
+				"columns",
+				"w",
+				"limit",
+				"list_sources",
+			}
+		)
+		check(all(value is not None for value in row.values()))
+		if "parent" in row:
+			check(isinstance(row["parent"], str) and row["parent"] in data["defaults"])
+		if "kind" in row:
+			kind = row["kind"]
+			check(kind in ("navigation", "section", "create", "recent", "frequent", *LISTS))
+			if kind in ("navigation", "create"):
+				check(text(row.get("target")) and row.get("parent"))
+			if kind == "navigation":
+				check(text(row.get("target_type")))
+			if kind == "section":
+				check(text(row.get("title")))
+			if kind in LISTS:
+				check(row.get("list_sources"))
+		deps.widget(row)
+	return settings
 
 
 def export(workspace):
@@ -101,6 +156,18 @@ def export(workspace):
 		"references": {},
 		"dependencies": [],
 	}
+	migrated = layouts.navigation(context.shared_layouts[workspace])
+	if migrated:
+		data["navigation"] = {
+			"order": [key for key in migrated.get("order", []) if key in defaults],
+			"roles": migrated.get("roles", []),
+			"widgets": {
+				key: {**configuration(row), **{k: row[k] for k in layouts.SOURCE_FIELDS if k in row}}
+				for key, row in migrated.get("widgets", {}).items()
+				if key in defaults
+			},
+		}
+		navigation(data, deps)
 	resolve(data, deps, native, workspace)
 	data["dependencies"] = list(deps.files.values())
 	# Informational only. The destination derives the complete graph again from the file.
@@ -128,7 +195,7 @@ def resolve(data, deps, native, destination):
 		kind = native.get(key)
 		if not kind and not row.get("ref") and not row.get("preset"):
 			if row.get("kind") in (*RECORD_TYPES, "shortcut", "quick_list", "navigation", "create", *LISTS):
-				check(row.get("target"))
+				check(row.get("target") or (row.get("kind") in LISTS and row.get("list_sources")))
 			if row.get("kind") == "card":
 				check(row.get("links"))
 		if row.get("parent"):
@@ -177,6 +244,11 @@ def resolve(data, deps, native, destination):
 		if ref not in options or (row.get("kind") and options[ref]["kind"] != row["kind"]):
 			deps.status("Workspace", source + " / " + ref, "missing")
 		else:
+			item = options[ref]
+			if item.get("_inputs"):
+				deps.widget({"list_sources": item["_inputs"]})
+			if item.get("roles"):
+				deps.role_list(item["roles"])
 			deps.status("Workspace", source, "reuse")
 	if deps.exporting:
 		return
@@ -231,6 +303,15 @@ class ImportPlan:
 			deps.workspace(page)
 			if page["roles"] and not with_roles(page["roles"]):
 				self.issues.append(_("You do not have a role required by this dashboard."))
+		settings = navigation(data, deps)
+		origin = page["name"]
+		# Managed restores must resolve disabled and site-specific cards against the file's
+		# definitions. A copy still follows the original Workspace's access checks.
+		self.migrated = settings if self.replace and self.target == origin and "navigation" in data else None
+		if origin == workspace and context.manage:
+			context.shared = bool(context.page.public)
+			if self.migrated is not None:
+				context.shared_layouts[origin] = frappe._dict(definition=json.dumps({"navigation": settings}))
 		self.snapshot = native_snapshot(data["snapshot"], deps)
 		native = native_ids(self.snapshot)
 		self.rows = resolve(data, deps, native, self.target)
@@ -287,7 +368,9 @@ class ImportPlan:
 			if not self.replace:
 				self.create_workspace()
 			self.deps.insert()
-			layouts.write(self.target, layouts.PUBLIC, self.rows, baseline=self.snapshot)
+			layouts.write(
+				self.target, layouts.PUBLIC, self.rows, baseline=self.snapshot, migrated=self.migrated
+			)
 		except Exception:
 			frappe.db.rollback(save_point="dashboard_import")
 			raise

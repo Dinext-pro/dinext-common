@@ -41,7 +41,7 @@
       "dinext_common",
       "dinext_projects"
     ],
-    "ci_sha": "d539fefcfe792e97747c34c16dc3b94fa1ebe6cf"
+    "ci_sha": "aeb0b64f9b112ad4fab4c0f230744325092568d3"
   },
   "dinext_project_scope": {
     "repository": "https://github.com/Dinext-pro/dinext-project-scope.git",
@@ -59,7 +59,7 @@
       "dinext_common",
       "dinext_projects"
     ],
-    "ci_sha": "3d7a964b1c749b312a594d649b7898b63b0a70b9"
+    "ci_sha": "85eab6259c9a1e6a0689a6d23a51c9a183223cd9"
   },
   "dinext_project_tasks_gantt": {
     "repository": "https://github.com/Dinext-pro/dinext-project-tasks-gantt.git",
@@ -70,7 +70,7 @@
       "dinext_projects",
       "project_workload_assignment"
     ],
-    "ci_sha": "0f71cfe6d5a71b18f435d260e8772d9c60f1c0b3"
+    "ci_sha": "43e3c59fd3f3baeb0251ec58b0cd2be57f9b34e3"
   },
   "dinext_msproject": {
     "repository": "https://github.com/Dinext-pro/dinext-ms-project.git",
@@ -87,7 +87,7 @@
       "doctype_permission",
       "erpnext"
     ],
-    "ci_sha": "3e484586d000b968f2ce9efe2c004e5a4808936c"
+    "ci_sha": "401ef162e0d7552f82735fd626b3ae3d9e7bc712"
   },
   "dinext_projects_pl": {
     "repository": "https://github.com/Dinext-pro/dinext-projects-pl.git",
@@ -154,7 +154,7 @@
       "dinext_projects_pl",
       "doctype_permission"
     ],
-    "ci_sha": "b8872a4eecf5aeee7358976723994363c348a3a4"
+    "ci_sha": "6bef2c5437eb519b5a1ab7bd948d8e8e1365e525"
   },
   "erpnext": {
     "repository": "https://github.com/Dinext-pro/dinext_erp.git",
@@ -279,6 +279,6 @@
       "dinext_projects_pl",
       "dinext_timesheets"
     ],
-    "ci_sha": "2f1fc548950d4d7ba2d5cd0631b305a9726d43f3"
+    "ci_sha": "05cc1881d308cddc42f0491c29d4ca55d5592d74"
   }
 }

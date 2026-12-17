@@ -425,6 +425,28 @@ class TestDashboard(FrappeTestCase):
 			api.set_enabled(doc.name, 1)
 		self.assertIsNone(layouts.get_layout(doc.name, layouts.PUBLIC))
 
+	def test_workspace_manager_without_reports_can_use_the_number_card_catalog(self):
+		from frappe.desk.doctype.number_card import number_card
+
+		from dinext_common.dinext_dashboard.providers.records import Records
+
+		fixture = seed()
+		frappe.get_doc("User", fixture.reader).add_roles("Desk User", "Workspace Manager")
+		card = frappe.get_doc(
+			doctype="Number Card",
+			label=self.tag,
+			type="Document Type",
+			document_type="Workspace",
+			function="Count",
+			is_public=1,
+			is_standard=0,
+		).insert(ignore_permissions=True)
+		frappe.set_user(fixture.reader)
+		with patch.object(number_card, "get_allowed_report_names", return_value=set()):
+			names = Records().get("number_card")
+			self.assertIn(card.name, names)
+			self.assertFalse(frappe.db.exists("Number Card", {"name": ["in", list(names)], "type": "Report"}))
+
 	def test_catalog_discovers_unplaced_and_native_variants(self):
 		card = frappe.get_doc(
 			doctype="Number Card",

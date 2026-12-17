@@ -13,7 +13,7 @@ from frappe.utils.data import get_absolute_url, get_url_to_report, quoted
 
 from dinext_common.permission_checks import quiet_permission_checks
 
-HUB_TARGET_ACCESS_HOOK = "dinext_hub_target_access"
+TARGET_ACCESS_HOOK = "dinext_dashboard_target_access"
 MAX_RECENT_ROUTES = 50
 DESK_SIDEBAR = "frappe.desk.desktop.get_workspace_sidebar_items"
 
@@ -38,7 +38,7 @@ class HubAccess:
 
 	@cached_property
 	def _checks(self):
-		return [frappe.get_attr(path) for path in frappe.get_hooks(HUB_TARGET_ACCESS_HOOK)]
+		return [frappe.get_attr(path) for path in frappe.get_hooks(TARGET_ACCESS_HOOK)]
 
 	@cached_property
 	def _workspaces(self):

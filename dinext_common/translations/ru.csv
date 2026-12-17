@@ -1325,6 +1325,15 @@ Prevent Adding Widgets,Запретить добавление виджетов
 Prevent Removing Widgets,Запретить удаление виджетов
 "Fix widget positions, sizes and sections. Users can still change content and appearance.","Положение, размеры и разделы фиксируются. Пользователи могут менять содержимое и оформление."
 Restrictions apply to personal views. Lifting a restriction restores the saved changes.,Ограничения действуют в личном виде страницы. После снятия запрета сохранённые изменения вернутся.
+Add DocType,Добавить тип документа
+Select a DocType for each source.,Выберите тип документа для каждого источника.
+Leave empty to use the Workspace permissions.,Оставьте поле пустым для использования прав рабочего места.
+Update these Workspace integrations before migration,Обновите эти интеграции с рабочими местами перед миграцией
+Missing Workspace for dashboard {0},Отсутствует рабочее место для дашборда {0}
+Unmatched dashboard source {0},Не найден дашборд для источника {0}
+Dashboard migration incomplete for {0},Перенос дашборда {0} не завершён
+"Workspace or provider catalog name, for example Dinext.","Имя рабочего места или каталога приложения, например Dinext.",""
+"Limit the catalog to these roles, for example Workspace Manager.","Доступ к каталогу только для выбранных ролей, например Workspace Manager.",""
 My Cabinet,Мой кабинет
 My Team,Моя команда
 Employee Profile,Профиль сотрудника

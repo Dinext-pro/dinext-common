@@ -23,7 +23,7 @@ def configuration(row):
 	return {
 		key: value
 		for key, value in row.items()
-		if key in layouts.TEXT | layouts.NUMBERS.keys() | layouts.CHOICES.keys()
+		if key in layouts.TEXT | layouts.NUMBERS.keys() | layouts.CHOICES.keys() | {"list_sources"}
 	}
 
 
@@ -33,7 +33,7 @@ def overlay(base, updates):
 		original = base.get(key, {})
 		if value.get("preset") and original.get("preset") != value["preset"]:
 			# Linking an existing instance preserves its position, not its old defaults.
-			original = {k: v for k, v in original.items() if k in layouts.PLACING or k == "roles"}
+			original = {k: v for k, v in original.items() if k in layouts.PLACING | layouts.SHARED_FIELDS}
 		result[key] = {**original, **value}
 	return result
 
@@ -92,6 +92,7 @@ class Dashboard:
 		self.metadata_only = metadata_only
 		self.manage = can_manage(self.page)
 		require(not shared or self.manage)
+		self.shared = bool(shared and self.page.public)
 		self.scope = layouts.PUBLIC if shared or not self.page.public else frappe.session.user
 		self.managed = workspace in self.registry.pages
 		base = layouts.get_layout(workspace, layouts.PUBLIC)
@@ -99,6 +100,7 @@ class Dashboard:
 		personal = self.scope != layouts.PUBLIC and "System Manager" not in frappe.get_roles()
 		self.restrictions = restrictions.values(base if personal else None)
 		self.cache = {}
+		self.shared_layouts = {workspace: base}
 		self.baselines = {workspace: layouts.snapshot(base)}
 		self.presets = {
 			key: {"public": True, **p}
@@ -127,21 +129,21 @@ class Dashboard:
 	def source(self, name):
 		if name not in self.cache:
 			page = allowed_page(name, self.pages)
-			catalog = self.registry.pages.get(name, {}).get("catalog")
-			if (
-				not catalog
-				and page.get("dinext_dashboard")
-				and frappe.db.exists("Dinext Workspace Settings", name)
-			):
-				catalog = name
-			if name not in self.baselines:
-				self.baselines[name] = layouts.snapshot(layouts.get_layout(name, layouts.PUBLIC))
+			if name not in self.shared_layouts:
+				self.shared_layouts[name] = layouts.get_layout(name, layouts.PUBLIC)
+				self.baselines[name] = layouts.snapshot(self.shared_layouts[name])
 			self.cache[name] = sources(
-				page, catalog, self.recent, self.access, self.baselines[name], metadata=self.metadata_only
+				page,
+				self.registry,
+				self.access,
+				self.baselines[name],
+				metadata=self.metadata_only,
+				layout=self.shared_layouts[name],
+				edit=self.shared and name == self.page.name,
 			)
 		return self.cache[name]
 
-	def resolve(self, row):
+	def resolve(self, row, *, editing=False):
 		"""Expand references first, applying the sparse local settings last."""
 		if row.get("removed"):
 			return
@@ -156,8 +158,15 @@ class Dashboard:
 				return
 			row = {**ref, **row}
 		kind = row.get("kind")
-		if not kind or not with_roles(row.get("roles")):
+		if not kind or (not editing and (row.get("disabled") or not with_roles(row.get("roles")))):
 			return
+		if "list_sources" in row:
+			if kind not in ("assigned", "liked", "attention"):
+				return
+			inputs = [v for v in row["list_sources"] if self.access.card_route("DocType", v["doctype"])]
+			if not inputs:
+				return
+			row = {**row, "list_sources": inputs}
 		data = row.get("data")
 		if kind in RECORD_TYPES and data is not None:
 			target = data.get(kind + "_name")
@@ -167,10 +176,6 @@ class Dashboard:
 			data = resolve_data(self, row)
 		elif kind in ("frequent", "recent") and row.get("limit") != 5:
 			data = resolve_data(self, row)
-		elif row.get("_section") and row["limit"] > row["_limit"]:
-			from .providers.workspace import expanded_list
-
-			data = expanded_list(row)
 		if data is None:
 			return
 		if kind == "card" and row.get("links"):
@@ -196,17 +201,17 @@ class Dashboard:
 				return _(record.label or record.title or target)
 		return target or _(BUILTINS.get(kind, kind))
 
-	def safe(self, row):
+	def safe(self, row, *, editing=False):
 		with quiet_permission_checks():
 			try:
-				return self.resolve(row)
+				return self.resolve(row, editing=editing)
 			except (frappe.PermissionError, frappe.DoesNotExistError, frappe.ValidationError, ValueError):
 				return None
 
 	def widgets(self, layer):
 		rows = {}
 		for key, config in overlay(self.defaults, layer).items():
-			row = self.safe(config)
+			row = self.safe(config, editing=self.shared)
 			if row:
 				if (
 					self.restrictions.lock_layout
@@ -220,19 +225,35 @@ class Dashboard:
 							row[field] = shared[field]
 						else:
 							row.pop(field, None)
+				if self.shared:
+					source = self.cache.get(config.get("source"), {}).get(config.get("ref"), {})
+					row["roles"] = config.get("roles", source.get("roles", []))
+					row["disabled"] = config.get("disabled", source.get("disabled", False))
+					if source.get("_inputs") and not config.get("target"):
+						row["list_sources"] = config.get("list_sources", source["_inputs"])
+				if "list_sources" in config:
+					config = {**config, "list_sources": row["list_sources"]}
+				if not self.shared:
+					config = {k: v for k, v in config.items() if k not in layouts.SHARED_FIELDS}
 				if "links" in config:
 					config = {**config, "links": row["links"]}
 				rows[key] = {
 					**row,
 					"id": key,
 					"changed": key in layer,
-					"settings": configuration(config),
+					"settings": {
+						**configuration(config),
+						**{k: config[k] for k in layouts.SHARED_FIELDS if k in config},
+					},
 					"can_reset": key in self.defaults and key in layer,
 					"positioned": bool({"x", "y"} & layer.get(key, {}).keys()),
 				}
+		parents = {row.get("parent") for row in rows.values()}
 		return {
 			key: row
 			for key, row in rows.items()
+			if self.shared
+			or not (key.startswith("section-") and row["kind"] == "section" and key not in parents)
 			if not row.get("parent")
 			or (row["kind"] != "section" and rows.get(row["parent"], {}).get("kind") == "section")
 		}
@@ -240,6 +261,20 @@ class Dashboard:
 	def apply(self, patch, reset=False):
 		require(isinstance(patch, dict) and len(patch) <= 500)
 		require(not reset or restrictions.can_reset(self))
+		for change in patch.values():
+			if not isinstance(change, dict):
+				continue
+			require(self.shared or not layouts.SHARED_FIELDS.intersection(change))
+			if change.get("roles"):
+				layouts.validate({"roles": change["roles"]})
+				require(all(frappe.db.exists("Role", r) for r in change["roles"]))
+			if change.get("list_sources"):
+				from .providers.widgets import filters
+
+				layouts.validate_sources(change["list_sources"])
+				for entry in change["list_sources"]:
+					require(self.access.card_route("DocType", entry["doctype"]))
+					filters(json.dumps(entry.get("filters", [])), entry["doctype"])
 		layer = layouts.merge({} if reset else self.layer, patch)
 		require(len(layer) <= 1000)
 		after = self.widgets(layer)
@@ -255,6 +290,10 @@ class Dashboard:
 					require(key.startswith("user-"))
 				if values is not None and not values.get("removed"):
 					require(key in after)
+					require(
+						not values.get("list_sources")
+						or after[key]["kind"] in ("assigned", "liked", "attention")
+					)
 					require(not values.get("kind") or after[key]["kind"] == values["kind"])
 		return layer, after
 
@@ -319,27 +358,29 @@ class Dashboard:
 						}
 					)
 		snapshots = {
-			record.workspace: layouts.snapshot(record)
+			record.workspace: record
 			for record in frappe.get_all(
 				layouts.LAYOUT,
 				filters={"scope_user": layouts.PUBLIC, "workspace": ["in", names]},
 				fields=["workspace", "definition"],
 			)
 		}
-		catalogs = set(
-			frappe.get_all("Dinext Workspace Settings", filters={"name": ["in", names]}, pluck="name")
-		)
 		for name in names:
 			page = self.pages[name]
 			if self.scope == layouts.PUBLIC and self.page.public and not page.public:
 				continue
-			catalog = self.registry.pages.get(name, {}).get("catalog")
-			if not catalog and page.get("dinext_dashboard") and name in catalogs:
-				catalog = name
 			try:
 				with quiet_permission_checks():
 					allowed_page(name, self.pages)
-					items = sources(page, catalog, [], self.access, snapshots.get(name), metadata=not source)
+					doc = snapshots.get(name)
+					items = sources(
+						page,
+						self.registry,
+						self.access,
+						layouts.snapshot(doc),
+						layout=doc,
+						metadata=not source,
+					)
 			except frappe.PermissionError:
 				continue
 			for row in items.values():

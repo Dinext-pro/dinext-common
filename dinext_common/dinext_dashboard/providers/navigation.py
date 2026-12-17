@@ -1,37 +1,15 @@
-"""Resolve navigation once per dashboard source and request."""
+"""Assemble installed application contributions independently of any viewer or database row."""
 
-from __future__ import annotations
+import hashlib
+import json
 
 import frappe
 from frappe import _
-from frappe.desk.doctype.route_history.route_history import frequently_visited_links
 
-from dinext_common.setup.hub_catalog import (
-	DEFAULT_SECTION_CARD_COLUMNS,
-	DEFAULT_SECTION_LIST_LIMIT,
-	DINEXT_HUB_SETTINGS,
-	SETTINGS_HUB_SETTINGS,
-)
-from dinext_common.workspace_hub_access import MAX_RECENT_ROUTES, HubAccess
-from dinext_common.workspace_hub_lists import (
-	build_section_personal_lists,
-	get_section_card_columns,
-	get_section_limits,
-	merge_doctype_contributions,
-)
-from dinext_common.workspace_hub_models import WorkspaceHubResponse
-
-DEFAULT_PAGE_LIST_LIMIT = 5
-
-
-def _empty_hub_payload() -> WorkspaceHubResponse:
-	return {
-		"show_frequent_pages": False,
-		"show_recent_pages": False,
-		"page_list_limit": DEFAULT_PAGE_LIST_LIMIT,
-		"sections": [],
-	}
-
+from .. import layouts
+from ..permissions import can_manage, with_roles
+from ..registry import BUILTINS
+from .access import MAX_RECENT_ROUTES
 
 SETTINGS_CHILDREN = (
 	("Users", "Manage users, roles, and permissions.", "users"),
@@ -69,8 +47,8 @@ SETTINGS_CONFIGURATION = (
 )
 
 
-def default_settings_hub_items() -> list[dict]:
-	"""Default catalog rows for the Settings hub record."""
+def settings_cards() -> list[dict]:
+	"""Default cards on the Settings dashboard."""
 	items = []
 	for label, description, icon in SETTINGS_CHILDREN:
 		items.append(
@@ -99,109 +77,6 @@ def default_settings_hub_items() -> list[dict]:
 	return items
 
 
-def read(
-	settings_name=None, recent_routes=None, *, identify=False, access=None, metadata=False
-) -> WorkspaceHubResponse:
-	"""Return hub cards and lists for one named Dinext Workspace Settings record."""
-	from dinext_common.infosec.workspace import WORKSPACE, can_open_workspace
-
-	form = getattr(frappe.local, "form_dict", None) or {}
-	settings_name = (settings_name or form.get("settings_name") or "").strip() or DINEXT_HUB_SETTINGS
-
-	if not frappe.db.exists("DocType", "Dinext Workspace Settings"):
-		return _empty_hub_payload()
-	catalog = frappe.db.exists("Dinext Workspace Settings", settings_name)
-	security_hub = (catalog or settings_name) == WORKSPACE
-	if security_hub and not can_open_workspace():
-		frappe.throw(_("Not permitted"), frappe.PermissionError)
-	if not catalog:
-		return _empty_hub_payload()
-
-	if not identify and frappe.db.exists("Workspace", catalog):
-		# Legacy callers do not pass through Dashboard.source's page check.
-		from ..permissions import allowed_page, visible_pages
-
-		allowed_page(catalog, visible_pages())
-	settings = frappe.get_doc("Dinext Workspace Settings", catalog)
-	_assert_record_access(settings)
-
-	access = access or HubAccess()
-	section_cards: dict[str, list] = {}
-	for item in settings.items:
-		if not item.enabled or not _has_required_role(item.required_role):
-			continue
-
-		route = access.card_route(item.element_type, item.target)
-		if not route:
-			continue
-
-		section_cards.setdefault(item.section, []).append(
-			{
-				**({"key": item.name, "app": item.source_app} if identify else {}),
-				"label": _(item.label),
-				"description": _(item.description or ""),
-				"icon": getattr(item, "icon", None) or "",
-				"route": route,
-			}
-		)
-
-	section_limits = get_section_limits(settings)
-	section_columns = get_section_card_columns(settings)
-	configs_by_section: dict[str, list] = {}
-	for (_section, _doctype), config in merge_doctype_contributions(settings).items():
-		configs_by_section.setdefault(config["section"], []).append(config)
-
-	section_lists: dict[str, dict] = {}
-	for section_name, configs in configs_by_section.items():
-		limit = section_limits.get(section_name, DEFAULT_SECTION_LIST_LIMIT)
-		lists = build_section_personal_lists(section_name, configs, limit=limit, metadata=metadata)
-		if lists and (
-			metadata or any(lists[key] for key in ("create_actions", "assigned", "liked", "attention"))
-		):
-			section_lists[section_name] = lists
-
-	section_names = list(dict.fromkeys([*section_cards.keys(), *section_lists.keys()]))
-	sections = []
-	for section in section_names:
-		cards = section_cards.get(section) or []
-		lists = section_lists.get(section)
-		if not cards and not lists:
-			continue
-		sections.append(
-			{
-				"label": _(section),
-				"section_key": section,
-				"items": cards,
-				"lists": lists,
-				"list_limit": section_limits.get(section, DEFAULT_SECTION_LIST_LIMIT),
-				"card_columns": section_columns.get(section, DEFAULT_SECTION_CARD_COLUMNS),
-			}
-		)
-
-	payload: WorkspaceHubResponse = {
-		"show_frequent_pages": bool(
-			settings.get("show_frequent_pages") if settings.meta.has_field("show_frequent_pages") else 1
-		),
-		"show_recent_pages": bool(
-			settings.get("show_recent_pages") if settings.meta.has_field("show_recent_pages") else 1
-		),
-		"page_list_limit": DEFAULT_PAGE_LIST_LIMIT,
-		"sections": sections,
-	}
-	# Installed RPC adapters may forward only the original argument.
-	if recent_routes is None:
-		recent_routes = form.get("recent_routes")
-	if recent_routes is not None and not metadata:
-		recent = _recent_candidates(recent_routes) if payload["show_recent_pages"] else []
-		frequent = [row.route for row in frequently_visited_links()] if payload["show_frequent_pages"] else []
-		limit = payload["page_list_limit"]
-		payload["page_routes"] = {
-			"recent": access.history_routes(recent, limit=limit),
-			"frequent": access.history_routes(frequent, limit=limit),
-		}
-	return payload
-
-
 def _recent_candidates(routes) -> list:
 	try:
 		routes = frappe.parse_json(routes)
@@ -210,11 +85,156 @@ def _recent_candidates(routes) -> list:
 	return routes[:MAX_RECENT_ROUTES] if isinstance(routes, list) else []
 
 
-def _assert_record_access(settings) -> None:
-	roles = {row.role for row in (settings.get("roles") or []) if getattr(row, "role", None)}
-	if roles and not roles.intersection(frappe.get_roles()):
-		frappe.throw(_("Not permitted"), frappe.PermissionError)
+def stable(*parts):
+	return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:20]
 
 
-def _has_required_role(required_role: str | None) -> bool:
-	return not required_role or required_role in frappe.get_roles()
+def card_id(page, card):
+	return "card-" + stable(page, card.get("id") or [card["element_type"], card["target"]])
+
+
+def definitions(page, contributions):
+	"""Convert declarative cards and lists into the same widget IDs on every site."""
+	sections, cards, lists, history = {}, {}, {}, {}
+	for app, source in sorted(contributions, key=lambda pair: bool(pair[1].get("fallback"))):
+		for kind in ("recent", "frequent"):
+			if source.get(kind):
+				history[kind] = {"kind": kind, "title": BUILTINS[kind], "w": 12, "limit": 5}
+		for item in source.get("sections", ()):
+			sections.setdefault(item["section"], item)
+		for card in source.get("items", ()):
+			key = card_id(page, card)
+			if key in cards:
+				frappe.throw(_("Duplicate dashboard definition {0}").format(key))
+			cards[key] = (card.get("source_app") or app, card)
+		for item in source.get("lists", ()):
+			key = item["section"], item["document_type"]
+			if source.get("fallback") and key in lists:
+				continue
+			lists.setdefault(key, []).append(item)
+
+	result = dict(history)
+	names = dict.fromkeys([c["section"] for _, c in cards.values()] + [k[0] for k in lists] + list(sections))
+	for name in names:
+		config = sections.get(name, {})
+		parent = "section-" + stable(page, name)
+		result[parent] = {
+			"kind": "section",
+			"title": name,
+			"columns": config.get("card_columns") or 4,
+			"w": 12,
+		}
+		for key, (app, card) in cards.items():
+			if card["section"] != name:
+				continue
+			result[key] = {
+				"kind": "navigation",
+				"parent": parent,
+				"app": app,
+				"target_type": card["element_type"],
+				"target": card["target"],
+				"title": card.get("label") or card["target"],
+				"description": card.get("description") or "",
+				"icon": card.get("icon") or "",
+				"roles": [card["required_role"]] if card.get("required_role") else [],
+				"disabled": not card.get("enabled", 1),
+				"edit_layout": bool(card.get("edit_layout")),
+			}
+		groups = {}
+		for (section, dt), rows in lists.items():
+			if section != name:
+				continue
+			for item in rows:
+				enabled = bool(item.get("enabled", 1))
+				if item.get("show_quick_create"):
+					key = "create-" + stable(parent, dt)
+					result[key] = {
+						"kind": "create",
+						"parent": parent,
+						"target": dt,
+						"disabled": not enabled and result.get(key, {}).get("disabled", True),
+					}
+				for kind in ("attention", "assigned", "liked"):
+					if not item.get("show_" + kind):
+						continue
+					raw = item.get("attention_filter" if kind == "attention" else "list_filter")
+					filters = json.loads(raw) if isinstance(raw, str) and raw.strip() else raw or []
+					if not isinstance(filters, list):
+						frappe.throw(_("Invalid filters for {0}").format(dt))
+					groups.setdefault(kind, []).append(
+						{"doctype": dt, "filters": filters, "enabled": enabled}
+					)
+		for kind in ("attention", "assigned", "liked"):
+			if kind in groups:
+				result[kind + "-" + parent] = {
+					"kind": kind,
+					"parent": parent,
+					"title": BUILTINS[kind],
+					"limit": config.get("list_limit") or 5,
+					"list_sources": groups[kind],
+				}
+	return result
+
+
+def configured(page, registry, layout):
+	"""Apply only differences captured from the site before upgrading."""
+	rows = definitions(page, registry.sources.get(page, ()))
+	migrated = layouts.navigation(layout)
+	for key, values in migrated.get("widgets", {}).items():
+		if key in rows or "kind" in values:
+			rows[key] = {**rows.get(key, {}), **values}
+	order = migrated.get("order", [])
+	return {key: rows[key] for key in dict.fromkeys([*order, *rows]) if key in rows}
+
+
+def navigation_widgets(page, registry, access, layout, *, edit=False):
+	"""Check the source before exposing it anywhere, including linked copies and previews."""
+	if not edit and not with_roles(layouts.navigation(layout).get("roles")):
+		return
+	changes = layouts.changes(layout)
+	configured_rows = configured(page.name, registry, layout)
+	for key, row in configured_rows.items():
+		options = changes.get(key, {})
+		roles = options.get("roles", row.get("roles"))
+		disabled = options.get("disabled", row.get("disabled", False))
+		if not edit and (disabled or not with_roles(roles)):
+			continue
+		item = {
+			"id": key,
+			"kind": row["kind"],
+			"title": _(row.get("title") or ""),
+			**{k: row[k] for k in ("parent", "columns", "w", "limit", "app") if k in row},
+		}
+		kind = row["kind"]
+		if edit:
+			item.update(roles=row.get("roles", []), disabled=bool(row.get("disabled")))
+		if kind == "section":
+			item["data"] = {"section": row["title"]}
+		elif kind == "navigation":
+			if row.get("edit_layout") and not can_manage(page):
+				continue
+			route = access.card_route(row["target_type"], row["target"])
+			if not route:
+				continue
+			item.update(
+				description=_(row.get("description") or ""),
+				icon=row.get("icon"),
+				data={"route": route, "edit_layout": row.get("edit_layout") and page.name},
+				_identity=stable(configured_rows.get(row["parent"], {}).get("title", row["parent"]), route),
+			)
+		elif kind == "create":
+			dt = row["target"]
+			if not access.card_route("DocType", dt) or not frappe.has_permission(dt, "create"):
+				continue
+			item.update(
+				title=_(dt), data={"doctype": dt, "label": _(dt), "icon": frappe.get_meta(dt).get("icon")}
+			)
+		elif "list_sources" in row:
+			# A shared editor can replace all the original DocTypes. Check every linked
+			# instance against those current inputs, even if the old ones are unreadable.
+			sources = row["list_sources"] if edit else options.get("list_sources", row["list_sources"])
+			inputs = [v for v in sources if access.card_route("DocType", v["doctype"])]
+			if not inputs or (not edit and not any(v.get("enabled", True) for v in inputs)):
+				continue
+			item["_inputs"] = inputs
+		yield item

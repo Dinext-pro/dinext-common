@@ -1,5 +1,5 @@
 const fixtures = "dinext_common.tests.workspace_hub_access_ui";
-const hubApi = "dinext_common.workspace_hub.get_workspace_hub";
+const hubApi = "dinext_common.dinext_dashboard.api.get_dashboard";
 const card = ".dinext-workspace-hub__card";
 const history = ".dinext-workspace-hub__page-chip";
 
@@ -53,8 +53,8 @@ context("Dinext Hub destination access", () => {
 		cy.contains(card, "Project record card").should("not.exist");
 		cy.contains(card, "External role card").should("not.exist");
 		cy.contains("h3", "Hub empty section").should("not.exist");
-		cy.call(hubApi, { settings_name: fixture.catalog }).then(({ body }) => {
-			const labels = body.message.sections.flatMap((section) => section.items.map((item) => item.label));
+		cy.call(hubApi, { workspace: fixture.catalog }).then(({ body }) => {
+			const labels = body.message.widgets.filter((row) => row.kind === "navigation").map((row) => row.title);
 			expect(labels).to.deep.equal(["External help"]);
 		});
 	});
@@ -62,12 +62,12 @@ context("Dinext Hub destination access", () => {
 	it("applies an administrator's catalog and role edits", () => {
 		cy.login();
 		cy.openDesk("/app/dinext");
-		cy.call("frappe.client.get", { doctype: "Dinext Workspace Settings", name: fixture.catalog }).then(({ body }) => {
-			const doc = body.message;
-			const row = doc.items.find((item) => item.label === "External role card");
-			row.label = "Client-configured help";
-			row.required_role = "";
-			cy.call("frappe.client.save", { doc });
+		cy.call(hubApi, { workspace: fixture.catalog, shared: 1 }).then(({ body }) => {
+			const row = body.message.widgets.find((item) => item.title === "External role card");
+			cy.call("dinext_common.dinext_dashboard.api.save_layout", {
+				workspace: fixture.catalog, shared: 1, revision: body.message.revision,
+				patch: { [row.id]: { title: "Client-configured help", roles: [] } },
+			});
 		});
 		openCatalog(fixture, fixture.other);
 		cy.contains(card, "Client-configured help").should("be.visible");

@@ -11,10 +11,9 @@ from uuid import uuid4
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from dinext_common import workspace_hub
+from dinext_common.dinext_dashboard.providers.access import HubTarget
 from dinext_common.infosec import report_access, workspace
 from dinext_common.setup.workspace import filter_workspace_navigation
-from dinext_common.workspace_hub_access import HubTarget
 
 
 class LocalContextTestCase(TestCase):
@@ -81,7 +80,7 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 			with self.assertRaises(frappe.PermissionError):
 				workspace.get_desktop_page(json.dumps(pages[1]))
 			with self.assertRaises(frappe.PermissionError):
-				workspace_hub.get_workspace_hub(workspace.WORKSPACE)
+				workspace.check_desktop_page_access({"name": workspace.WORKSPACE})
 
 	def test_form_metadata_ignores_only_optional_kanban_messages(self):
 		from frappe.desk.form import load
@@ -91,12 +90,26 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 		self.patch_local("session", SimpleNamespace(user="reader@example.invalid"))
 
 		def original(*args):
-			log.extend([{"message": "No permission to read Kanban Board"}, {"message": "Other warning"}])
+			denied = "User {0} does not have doctype access via role permission for document {1}".format(
+				frappe.bold(frappe.session.user), frappe.bold("Kanban Board"),
+			)
+			log.extend([
+				{"message": "No permission to read Kanban Board"}, {"message": denied}, {"message": "Other warning"},
+			])
 			return "use_cache"
 
-		with patch.object(workspace, "_", str), patch.object(load, "getdoctype", side_effect=original):
-			self.assertEqual(workspace.get_doctype_meta("Dinext Workspace Settings"), "use_cache")
-		self.assertEqual(log, [{"message": "Prior message"}, {"message": "Other warning"}])
+		with (
+			patch.object(workspace, "_", str),
+			patch.object(frappe, "get_hooks", return_value={}),
+			patch.object(load, "getdoctype", side_effect=original),
+		):
+			for doctype in (workspace.SETTINGS, "Workspace"):
+				with self.subTest(doctype=doctype):
+					log[:] = [{"message": "Prior message"}]
+					self.assertEqual(workspace.get_doctype_meta(doctype), "use_cache")
+					self.assertEqual(log, [{"message": "Prior message"}, {"message": "Other warning"}])
+			workspace.get_doctype_meta("Note")
+			self.assertIn({"message": "No permission to read Kanban Board"}, log)
 
 	def test_other_form_metadata_reaches_the_installed_override(self):
 		from frappe.desk.form import load
@@ -118,7 +131,7 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 			patch.object(workspace, "can", side_effect=lambda action: action == "application"),
 			patch.object(report_access, "hub_report_access", return_value=True) as check_report,
 		):
-			self.assertTrue(workspace.hub_target_access(HubTarget("Report", "Application Audit Journal"), "open"))
+			self.assertTrue(workspace.dashboard_target_access(HubTarget("Report", "Application Audit Journal"), "open"))
 			for element_type, target in (
 				("Report", "Administrative Audit Journal"),
 				("Page", "audit-export"),
@@ -127,7 +140,7 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 				("DocType", "Information Security Settings"),
 			):
 				with self.subTest(target=target):
-					self.assertFalse(workspace.hub_target_access(HubTarget(element_type, target), "open"))
+					self.assertFalse(workspace.dashboard_target_access(HubTarget(element_type, target), "open"))
 			check_report.assert_called_once_with("Application Audit Journal")
 
 	def test_operation_pages_require_current_grant(self):
@@ -143,7 +156,9 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 			can.assert_called_once_with("rotation")
 
 	def test_report_requeries_the_current_scope_and_passes_the_cursor(self):
-		from dinext_common.dinext_common.report.application_audit_journal.application_audit_journal import execute
+		from dinext_common.dinext_common.report.application_audit_journal.application_audit_journal import (
+			execute,
+		)
 
 		row = {"event_id": "audit-test", "generation": "closed-generation", "details": {"action": "view"}}
 		filters = {"generation": "closed-generation", "cursor": "current"}
@@ -186,8 +201,7 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 
 
 	def test_standard_provisioning_registers_current_card_roles_descriptions_and_icons(self):
-		from dinext_common.infosec import integration, settings
-		from dinext_common.infosec import deletion, journal
+		from dinext_common.infosec import deletion, integration, journal, settings
 
 		with (
 			patch.object(deletion, "ensure_session_index"),
@@ -195,13 +209,11 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 			patch.object(settings, "ensure_roles") as roles,
 			patch.object(workspace, "ensure_roles"),
 			patch.object(workspace, "_ensure_workspace_document"),
-			patch.object(workspace, "register_hub_sections"),
-			patch.object(workspace, "register_hub_items") as register,
 			patch.object(frappe, "db", SimpleNamespace(exists=lambda *args: True)),
 		):
 			integration.provision()
 		roles.assert_called_once_with()
-		registered = {(row["element_type"], row["target"]): row for row in register.call_args.args[0]}
+		registered = {(row["element_type"], row["target"]): row for row in workspace.dashboard_sources()["items"]}
 		for _, element, target, _, description, icon, action in workspace.CARDS:
 			with self.subTest(target=target):
 				row = registered[element, target]
@@ -223,7 +235,7 @@ class TestInformationSecurityCatalogProvision(FrappeTestCase):
 		self.assertFalse(cached.has_permission("read", user="Guest"))
 
 	def test_default_catalog_registration_preserves_site_customizations(self):
-		from dinext_common.infosec import integration, settings
+		from dinext_common.infosec import integration
 
 		name = f"Security Provisioning {uuid4().hex[:8]}"
 		with patch.object(workspace, "WORKSPACE", name):
@@ -234,42 +246,15 @@ class TestInformationSecurityCatalogProvision(FrappeTestCase):
 			self.assertEqual(page.custom_blocks, [])
 			self.assertEqual(page.icon, "es-line-lock")
 
-			catalog = frappe.get_doc("Dinext Workspace Settings", name)
-			self.assertEqual({row.role for row in catalog.roles}, set(workspace.WORKSPACE_ROLES))
-			cards = {(row.element_type, row.target): row for row in catalog.items}
-			self.assertEqual(len(catalog.items), len(workspace.CARDS))
-			for _, element, target, _, description, icon, action in workspace.CARDS:
-				with self.subTest(target=target):
-					row = cards[element, target]
-					self.assertEqual(row.required_role or None, settings.ACTION_ROLES.get(action))
-					self.assertEqual((row.description, row.icon), (description, icon))
-
-			card = cards["Report", "Application Audit Journal"]
-			card.enabled = 0
-			card.label = "Site audit report"
-			card.description = "Site description"
-			card.icon = ""
-			card.section = "Site records"
-			card.required_role = "Workspace Manager"
-			catalog.set("roles", [{"role": "Workspace Manager"}])
-			catalog.save(ignore_permissions=True)
-
-			frappe.db.set_value("Workspace", name, {"content": "[]", "icon": "share"})
-			for _ in range(2):
-				integration.provision()
-
-			page.reload()
-			self.assertEqual((page.content, page.icon), ("[]", "share"))
-			catalog.reload()
-			self.assertEqual([row.role for row in catalog.roles], ["Workspace Manager"])
-			self.assertEqual(len(catalog.items), len(workspace.CARDS))
-			registered = [row for row in catalog.items if row.target == card.target]
-			self.assertEqual([row.name for row in registered], [card.name])
-			self.assertEqual(
-				(registered[0].enabled, registered[0].label, registered[0].section,
-				registered[0].required_role, registered[0].description, registered[0].icon or ""),
-				(0, "Site audit report", "Site records", "Workspace Manager", "Site description", ""),
-			)
+			from dinext_common.dinext_dashboard import layouts
+			from dinext_common.dinext_dashboard.providers.navigation import card_id
+			cards = workspace.dashboard_sources()["items"]
+			self.assertEqual(len(cards), len(workspace.CARDS))
+			key = card_id(name, cards[0])
+			overrides = {key: {"disabled": True, "title": "Site title"}}
+			layouts.write(name, layouts.PUBLIC, overrides)
+			integration.provision()
+			self.assertEqual(layouts.changes(layouts.get_layout(name, layouts.PUBLIC)), overrides)
 
 
 class TestAuditReportDelivery(LocalContextTestCase):
@@ -286,7 +271,7 @@ class TestAuditReportDelivery(LocalContextTestCase):
 	@staticmethod
 	def _report_value(doctype, filters, fields, as_dict=False):
 		if filters["name"] == "Application Audit Journal":
-			return SimpleNamespace(name=filters["name"], ref_doctype="Dinext Workspace Settings", reference_report=None)
+			return SimpleNamespace(name=filters["name"], ref_doctype="Workspace", reference_report=None)
 		if filters["name"] == "Audit Report Alias":
 			return SimpleNamespace(name=filters["name"], ref_doctype="Note", reference_report="Application Audit Journal")
 
@@ -362,7 +347,7 @@ class TestAuditReportDelivery(LocalContextTestCase):
 	def test_report_form_metadata_has_its_own_gate_and_projection(self):
 		from dinext_common.infosec import report_access
 
-		metadata = {"doctype": "Report", "name": "Application Audit Journal", "ref_doctype": "Dinext Workspace Settings"}
+		metadata = {"doctype": "Report", "name": "Application Audit Journal", "ref_doctype": "Workspace"}
 		record = {**metadata, "query": "internal report details", "owner": "Administrator"}
 		response = frappe._dict(docs=[])
 		self.patch_local("response", response)
@@ -375,7 +360,7 @@ class TestAuditReportDelivery(LocalContextTestCase):
 			report_access.get_report_document("Report", "Application Audit Journal")
 		authorize.assert_called_once_with("application", target_type="Report", target_name="Application Audit Journal")
 		original.assert_called_once_with("Application Audit Journal")
-		self.assertEqual(response.docs[0]["ref_doctype"], "Dinext Workspace Settings")
+		self.assertEqual(response.docs[0]["ref_doctype"], "Workspace")
 		self.assertNotIn("query", response.docs[0])
 		self.assertNotIn("owner", response.docs[0])
 

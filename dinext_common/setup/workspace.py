@@ -5,17 +5,6 @@ import json
 
 import frappe
 
-from dinext_common.setup.hub_catalog import (
-	DINEXT_HUB_SETTINGS,
-	SETTINGS_HUB_SETTINGS,
-	SETTINGS_SECTION_CARD_COLUMNS,
-	SETTINGS_WORKSPACES_SECTION_CARD_COLUMNS,
-	SETTINGS_WORKSPACES_SECTION_LIST_LIMIT,
-	ensure_workspace_settings,
-	register_hub_items,
-	register_hub_sections,
-)
-
 DINEXT_WORKSPACE = "Dinext"
 SETTINGS_WORKSPACE = "Settings"
 LEGACY_SETTINGS_WORKSPACE = "Настройки"
@@ -178,7 +167,6 @@ def configure_workspace_menu() -> None:
 	ensure_dinext_roots()
 	hide_non_dinext_workspaces()
 	nest_settings_children()
-	ensure_default_dinext_hub_settings()
 	frappe.clear_cache()
 
 
@@ -200,79 +188,6 @@ def migrate_legacy_settings_workspace() -> None:
 		return
 
 	frappe.rename_doc("Workspace", LEGACY_SETTINGS_WORKSPACE, SETTINGS_WORKSPACE, force=True)
-
-
-def ensure_default_dinext_hub_settings() -> None:
-	"""Ensure standard named records exist; domain cards are registered by owning apps."""
-	if not frappe.db.exists("DocType", "Dinext Workspace Settings"):
-		return
-
-	new_settings = not frappe.db.exists("Dinext Workspace Settings", SETTINGS_HUB_SETTINGS)
-	settings = ensure_workspace_settings(DINEXT_HUB_SETTINGS)
-	ensure_workspace_settings(SETTINGS_HUB_SETTINGS, roles=SETTINGS_ROLES if new_settings else None)
-	_update_my_approvals_icon(settings)
-	register_hub_items(
-		[DINEXT_DOCUMENTATION_CARD, MY_APPROVALS_CARD],
-		source_app="dinext_common",
-		settings_name=DINEXT_HUB_SETTINGS,
-	)
-
-	from dinext_common.workspace_hub import default_settings_hub_items
-
-	register_hub_items(
-		default_settings_hub_items(),
-		source_app="dinext_common",
-		settings_name=SETTINGS_HUB_SETTINGS,
-	)
-	register_hub_sections(
-		[
-			{
-				"section": "Workspaces",
-				"list_limit": SETTINGS_WORKSPACES_SECTION_LIST_LIMIT,
-				"card_columns": SETTINGS_WORKSPACES_SECTION_CARD_COLUMNS,
-			},
-			{"section": "Configuration", "card_columns": SETTINGS_SECTION_CARD_COLUMNS},
-		],
-		source_app="dinext_common",
-		settings_name=SETTINGS_HUB_SETTINGS,
-	)
-	if new_settings:
-		_disable_settings_hub_page_lists()
-
-
-def _update_my_approvals_icon(settings) -> None:
-	"""Replace the unsupported previous defaults without resetting custom icons."""
-	if frappe.db.get_value("Workspace", MY_APPROVALS_WORKSPACE, "icon") == "task-checked":
-		frappe.db.set_value("Workspace", MY_APPROVALS_WORKSPACE, "icon", MY_APPROVALS_ICON)
-
-	for row in settings.items:
-		if (
-			row.element_type == "Workspace"
-			and row.target == MY_APPROVALS_WORKSPACE
-			and row.icon == "task-checked"
-			and (not row.source_app or row.source_app == "dinext_common")
-		):
-			row.db_set("icon", MY_APPROVALS_ICON)
-			frappe.clear_document_cache(settings.doctype, settings.name)
-
-
-def _disable_settings_hub_page_lists() -> None:
-	"""Keep Frequent/Recent Pages off on the product-owned Settings record."""
-	if not frappe.db.exists("Dinext Workspace Settings", SETTINGS_HUB_SETTINGS):
-		return
-
-	settings = frappe.get_doc("Dinext Workspace Settings", SETTINGS_HUB_SETTINGS)
-	if not settings.meta.has_field("show_frequent_pages") or not settings.meta.has_field(
-		"show_recent_pages"
-	):
-		return
-	if not settings.show_frequent_pages and not settings.show_recent_pages:
-		return
-
-	settings.show_frequent_pages = 0
-	settings.show_recent_pages = 0
-	settings.save(ignore_permissions=True)
-	frappe.clear_cache(doctype="Dinext Workspace Settings")
 
 
 def hide_non_dinext_workspaces() -> None:

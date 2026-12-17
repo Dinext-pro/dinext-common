@@ -8,7 +8,7 @@
  "module": "Dinext Common",
  "name": "Information Security Metrics",
  "prepared_report": 0,
- "ref_doctype": "Dinext Workspace Settings",
+ "ref_doctype": "Workspace",
  "report_name": "Information Security Metrics",
  "report_type": "Script Report",
  "roles": [{"role": "Information Security Auditor"}]

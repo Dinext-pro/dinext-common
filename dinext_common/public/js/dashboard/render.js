@@ -115,7 +115,9 @@ export class View {
 		if (
 			!this.editing &&
 			!section &&
-			rows.every((r) => this.result.types[r.kind]?.native && r.x == null && r.y == null && !r.h)
+			rows.every(
+				(r) => this.result.types[r.kind]?.native && r.x == null && r.y == null && !r.h
+			)
 		) {
 			const group = element("div", "row mx-n2");
 			host.append(group);
@@ -144,7 +146,10 @@ export class View {
 			return;
 		}
 		if (!section) {
-			const pages = element("div", "dinext-workspace-hub__personal dinext-workspace-hub__pages");
+			const pages = element(
+				"div",
+				"dinext-workspace-hub__personal dinext-workspace-hub__pages"
+			);
 			const group = element("div", "dinext-workspace-hub__page-rows");
 			pages.append(group);
 			for (const row of rows) {
@@ -159,7 +164,8 @@ export class View {
 		const actions = element("div", "dinext-workspace-hub__create-buttons");
 		const groups = element("div", "dinext-workspace-hub__lists");
 		for (const row of rows) {
-			const target = row.kind === "navigation" ? cards : row.kind === "create" ? actions : groups;
+			const target =
+				row.kind === "navigation" ? cards : row.kind === "create" ? actions : groups;
 			this.draw(target, row);
 		}
 		if (cards.childElementCount) {
@@ -189,7 +195,11 @@ export class View {
 				staticGrid: !movable,
 				handle: ".dx-move",
 				alwaysShowResizeHandle: movable,
-				columnOpts: { columnMax: columns, layout: "list", breakpoints: [{ w: 600, c: 1 }] },
+				columnOpts: {
+					columnMax: columns,
+					layout: "list",
+					breakpoints: [{ w: 600, c: 1 }],
+				},
 			},
 			container
 		);
@@ -253,7 +263,10 @@ export class View {
 			const dx = Number(event.key === "ArrowRight") - Number(event.key === "ArrowLeft");
 			const dy = Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
 			const { x, y, w, h } = node;
-			grid.update(node.el, event.shiftKey ? { w: w + dx, h: h + dy } : { x: x + dx, y: y + dy });
+			grid.update(
+				node.el,
+				event.shiftKey ? { w: w + dx, h: h + dy } : { x: x + dx, y: y + dy }
+			);
 			this.record(grid);
 		};
 		return move;
@@ -265,14 +278,24 @@ export class View {
 		const fixedSection = lock_layout && row.kind === "section";
 		if (!lock_layout) controls.append(this.moveButton(row));
 		controls.append(
-			element("span", "ellipsis mr-auto", row.title),
+			element(
+				"span",
+				"ellipsis mr-auto",
+				row.disabled ? __("Disabled") + " · " + row.title : row.title
+			),
 			button("Edit", () => this.editor.edit(row), "es-line-edit")
 		);
 		if (!lock_add && !fixedSection)
-			controls.append(button("Duplicate", () => this.editor.duplicate(row), "es-line-duplicate"));
-		controls.append(button("Save to Catalog", () => this.editor.savePreset(row), "es-line-star"));
+			controls.append(
+				button("Duplicate", () => this.editor.duplicate(row), "es-line-duplicate")
+			);
+		controls.append(
+			button("Save to Catalog", () => this.editor.savePreset(row), "es-line-star")
+		);
 		if (row.can_reset)
-			controls.append(button("Reset Widget", () => this.editor.resetWidget(row), "es-line-reload"));
+			controls.append(
+				button("Reset Widget", () => this.editor.resetWidget(row), "es-line-reload")
+			);
 		if (!lock_remove && !fixedSection)
 			controls.append(button("Remove", () => this.editor.remove(row), "es-line-delete"));
 		return controls;
@@ -283,6 +306,15 @@ export class View {
 		if (nav.includes(kind)) {
 			const node = navigation(row, this.result.landmarks);
 			if (node) {
+				if (data.edit_layout) {
+					node.addEventListener("click", (event) => {
+						event.stopPropagation();
+						if (event.ctrlKey || event.metaKey || event.shiftKey || event.button === 1) return;
+						if (data.edit_layout !== this.editor.name || !this.editor.open) return;
+						event.preventDefault();
+						if (!this.editing) this.editor.open(true, true);
+					});
+				}
 				if (lists.includes(kind) || kind === "create") node.dataset.list = "";
 				if (kind !== "navigation") {
 					const label = node.querySelector(".dinext-workspace-hub__list-title") || node;
@@ -367,7 +399,9 @@ export class View {
 			if (!body.isConnected) return instance?.destroy?.();
 			await instance?.refresh?.(data);
 			if (!body.isConnected) return instance?.destroy?.();
-			const observer = new ResizeObserver(() => instance?.resize?.(body.getBoundingClientRect()));
+			const observer = new ResizeObserver(() =>
+				instance?.resize?.(body.getBoundingClientRect())
+			);
 			observer.observe(body);
 			disposers.push(() => {
 				observer.disconnect();
@@ -386,7 +420,8 @@ export class View {
 				this.settings ||= frappe.dashboard_utils.get_dashboard_settings();
 				const settings = await this.settings;
 				if (!body.isConnected) return;
-				options.chart_settings = JSON.parse(settings?.chart_config || "{}")[data.chart_name] || {};
+				options.chart_settings =
+					JSON.parse(settings?.chart_config || "{}")[data.chart_name] || {};
 			}
 			if (kind === "onboarding") options.steps = data.items;
 			if (kind === "card")

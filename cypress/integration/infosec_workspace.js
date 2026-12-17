@@ -307,7 +307,7 @@ describe("Information Security workspace", () => {
 		denied(query, search);
 		denied(query, adminSearch);
 		denied(`${management}.read_snapshot`, snapshot);
-		denied("dinext_common.workspace_hub.get_workspace_hub", { settings_name: "Information Security" });
+		denied("dinext_common.dinext_dashboard.api.get_dashboard", { workspace: "Information Security" });
 
 		login("policy");
 		openWorkspace();
@@ -330,7 +330,7 @@ describe("Information Security workspace", () => {
 		login("layout");
 		openWorkspace();
 		cy.contains(card, "Workspace Layout").click();
-		cy.window().should((win) => expect(win.cur_frm?.doc.name).to.equal("Information Security"));
+		cy.contains(".dx-toolbar", "Edit Shared Dashboard").should("be.visible");
 		cy.contains("button", "Save").should("not.be.disabled");
 		denied(query, search);
 		denied(`${management}.read_snapshot`, snapshot);

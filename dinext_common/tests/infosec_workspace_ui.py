@@ -7,6 +7,8 @@ import frappe
 from frappe import defaults, sessions, share
 from frappe.desk.doctype.form_tour.form_tour import get_onboarding_ui_tours
 
+from dinext_common.dinext_dashboard import layouts
+from dinext_common.dinext_dashboard.providers.navigation import card_id
 from dinext_common.infosec import journal, settings, workspace
 from dinext_common.infosec import privacy_consent as consent
 from dinext_common.infosec.deletion import SNAPSHOT
@@ -79,17 +81,16 @@ def _cleanup_customization():
 			row for row in policy.scope if row.target_type != CUSTOM_DOCTYPE
 		]))
 
-	catalog = frappe.get_doc("Dinext Workspace Settings", workspace.WORKSPACE)
 	previous = json.loads(defaults.get_global_default(CATALOG_CHANGE) or "{}")
-	if previous or any(row.target == CLIENT_REPORT for row in catalog.items):
-		catalog.items = [row for row in catalog.items if row.target != CLIENT_REPORT]
-		for target, changes in previous.items():
-			row = next((row for row in catalog.items if row.target == target), None)
-			if row:
-				for key, (old, fixture) in changes.items():
-					if row.get(key) == fixture:
-						row.set(key, old)
-		catalog.save(ignore_permissions=True)
+	if previous:
+		rows = layouts.changes(layouts.get_layout(workspace.WORKSPACE, layouts.PUBLIC))
+		for key, (old, fixture) in previous.items():
+			if rows.get(key) == fixture:
+				if old is None:
+					rows.pop(key, None)
+				else:
+					rows[key] = old
+		layouts.write(workspace.WORKSPACE, layouts.PUBLIC, rows)
 	defaults.clear_default(key=CATALOG_CHANGE, parent="__default")
 
 
@@ -286,34 +287,44 @@ def customize():
 		"target_kind": "DocType", "target_type": CUSTOM_DOCTYPE, "operation": "read",
 	}))
 
-	catalog = frappe.get_doc("Dinext Workspace Settings", workspace.WORKSPACE)
-	changes = {
-		workspace.REPORTS["administrative"]: {"enabled": 0},
-		workspace.REPORTS["application"]: {"section": PREFIX},
-	}
+	rows = layouts.changes(layouts.get_layout(workspace.WORKSPACE, layouts.PUBLIC))
+	changes = _dashboard_changes()
 	previous = {}
-	for target, fields in changes.items():
-		row = next(row for row in catalog.items if row.target == target)
-		previous[target] = {key: (row.get(key), fixture) for key, fixture in fields.items()}
-		row.update(fields)
-	catalog.append("items", {
-		"section": PREFIX, "target": CLIENT_REPORT, "element_type": "Report", "label": CLIENT_REPORT,
-		"required_role": settings.AUDITOR_ROLE, "enabled": 1,
-	})
-	catalog.save(ignore_permissions=True)
+	for key, values in changes.items():
+		updated = {**rows.get(key, {}), **values}
+		previous[key] = [rows.get(key), updated]
+		rows[key] = updated
+	layouts.write(workspace.WORKSPACE, layouts.PUBLIC, rows)
 	defaults.set_global_default(CATALOG_CHANGE, json.dumps(previous))
 	frappe.db.commit()
 	return _customization_state()
 
 
-def _customization_state():
-	catalog = frappe.get_doc("Dinext Workspace Settings", workspace.WORKSPACE)
+def _dashboard_changes():
+	def report_key(stream):
+		return card_id(workspace.WORKSPACE, {"element_type": "Report", "target": workspace.REPORTS[stream]})
+
 	return {
-		"disabled_standard": len([row for row in catalog.items if row.target == workspace.REPORTS["administrative"] and not row.enabled]),
-		"custom_section": len([row for row in catalog.items if row.target == workspace.REPORTS["application"] and row.section == PREFIX]),
-		"client_report": len([
-			row for row in catalog.items if row.target == CLIENT_REPORT and row.required_role == settings.AUDITOR_ROLE
-		]),
+		report_key("administrative"): {"disabled": True},
+		report_key("application"): {"parent": "user-test-audit-section"},
+		"user-test-audit-section": {"kind": "section", "title": PREFIX},
+		"user-test-audit-report": {
+			"kind": "navigation", "title": CLIENT_REPORT, "target": CLIENT_REPORT, "target_type": "Report",
+			"roles": [settings.AUDITOR_ROLE], "parent": "user-test-audit-section",
+		},
+	}
+
+
+def _customization_state():
+	rows = layouts.changes(layouts.get_layout(workspace.WORKSPACE, layouts.PUBLIC))
+	disabled, moved, section, report = [
+		int(changes.items() <= rows.get(key, {}).items()) if "roles" not in changes else int(rows.get(key) == changes)
+		for key, changes in _dashboard_changes().items()
+	]
+	return {
+		"disabled_standard": disabled,
+		"custom_section": moved * section,
+		"client_report": report,
 		"custom_doctype": len([row for row in settings.get_settings().scope if row.target_type == CUSTOM_DOCTYPE]),
 		"role_profile": frappe.db.get_value("User", USERS["client"], "role_profile_name") == ROLE_PROFILE
 		and settings.can("application", USERS["client"]),

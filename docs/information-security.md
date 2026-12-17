@@ -32,7 +32,7 @@ An audited CSV, XLSX or JSON export can record `context.export`, which identifie
 1. Open **Information Security Settings**. Add coverage for supported Frappe DocTypes, Pages or Reports. To audit reads of a Page or Report, choose its name in **Target Type** and set the operation to `read`. Use **Target Name** to restrict a DocType rule to one document. Scope can also be restricted by app or role. Choose the document types whose deletion history the site preserves in the separate archive settings.
 2. Set the event limit for a generation and retention in days. To rotate generations, configure a verified archive adapter. Set the desired collector and integrity checker, then enable security audit. Verify that the scheduled `maintain_audit` job is running.
 3. Set document types and routes that apply to the site. Sign-in, administrative and output events are included by the matching adapters while auditing is enabled. For protected forms, the Desk boot payload selects cached forms that must reload from the server when opened again. Reopen existing Desk tabs after a scope change to load the new coverage.
-4. To customize navigation, open the named **Information Security** record in **Dinext Workspace Settings**. Reorder cards, hide a default by disabling it and add the site's own reports or forms. Associated roles control access. The catalog preserves these choices when standard site setup runs again.
+4. Open **Workspace Layout** on the Information Security dashboard to edit its shared widgets. Change their order, disable a card or select the roles allowed to see it. A role on a widget only controls visibility. Report permissions, audit checks and export restrictions still apply.
 
 ### Consent and personal data
 

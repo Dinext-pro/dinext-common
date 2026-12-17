@@ -100,6 +100,18 @@ def resolve_data(context, row):
 				return None
 			item["stats_filter"] = json.dumps([[target, *f] for f in filters(row.get("filters"), target)])
 		return {**item, "type": item["link_type"], "doc_view": view}
+	if kind in LISTS and (row.get("list_sources") or (row.get("_inputs") and not target)):
+		configs = []
+		for source in row.get("list_sources") or row["_inputs"]:
+			dt = source["doctype"]
+			if not source.get("enabled", True) or not access.card_route("DocType", dt):
+				continue
+			clauses = filters(json.dumps(source.get("filters", [])), dt)
+			configs.append({"document_type": dt, "show_" + kind: True, kind + "_filters": [clauses]})
+		group = build_section_personal_lists("", configs, limit=limit, metadata=context.metadata_only)
+		if group:
+			return {"items": group[kind]}
+		return {"items": []} if context.shared else None
 	if kind in (*LISTS, "create", "quick_list"):
 		if not access.card_route("DocType", target):
 			return None
@@ -108,7 +120,7 @@ def resolve_data(context, row):
 			return {"document_type": target, "quick_list_filter": json.dumps([[target, *f] for f in clauses])}
 		if kind == "create":
 			return {"doctype": target} if frappe.has_permission(target, "create") else None
-		config = {"document_type": target, "show_" + kind: True, kind + "_filters": clauses}
+		config = {"document_type": target, "show_" + kind: True, kind + "_filters": [clauses]}
 		group = build_section_personal_lists("", [config], limit=limit)
 		return {"items": group[kind]} if group else None
 	if kind in RECORD_TYPES:
