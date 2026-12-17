@@ -7,6 +7,16 @@
 	width: 100%;
 }
 
+/* The native Number Card actions are bound to the links inside the menu rows. */
+.widget.number-widget-box .card-actions > .dropdown-menu > li.dropdown-item {
+	padding: 0 !important;
+}
+
+.widget.number-widget-box .card-actions > .dropdown-menu > li.dropdown-item > a[data-action] {
+	display: block;
+	padding: var(--dropdown-padding, var(--padding-sm));
+}
+
 /* Keep notification dropdown tabs (Уведомления / События / Новости) on one row */
 .notifications-list .notification-item-tabs .notifications-category {
 	white-space: nowrap;

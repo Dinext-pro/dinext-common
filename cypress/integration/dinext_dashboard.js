@@ -10,6 +10,8 @@ const layoutTypesTitle = title + " Layout Types";
 const sourceTitle = title + " Sources";
 const recordsTitle = title + " Records";
 const recordName = recordsTitle + " & Counts";
+const widgetMenuTitle = title + " Widget Menu";
+const widgetMenuRecord = widgetMenuTitle + " Record";
 const path = "/app/private/" + title.toLowerCase().replaceAll(" ", "-");
 const menu = (label) => {
 	cy.get("#page-Workspaces .dx-dashboard-menu:visible")
@@ -65,6 +67,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			layoutTypesTitle,
 			sourceTitle,
 			recordsTitle,
+			widgetMenuTitle,
 		]) {
 			cy.call(
 				"frappe.desk.doctype.workspace.workspace.delete_page",
@@ -80,11 +83,9 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			{ failOnStatusCode: false }
 		);
 		for (const doctype of ["Number Card", "Dashboard Chart"]) {
-			cy.call(
-				"frappe.client.delete",
-				{ doctype, name: recordName },
-				{ failOnStatusCode: false }
-			);
+			for (const name of [recordName, widgetMenuRecord]) {
+				cy.call("frappe.client.delete", { doctype, name }, { failOnStatusCode: false });
+			}
 		}
 		cy.call("frappe.desk.doctype.workspace.workspace.delete_page", {
 			page: JSON.stringify({ name, public: 0, title }),
@@ -401,6 +402,90 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			cy.get(`${dialog} .btn-modal-close`).click();
 		}
 		cy.contains(".dx-toolbar button", "Cancel").click();
+	});
+
+	it("runs native widget actions from the full menu row in both Workspace engines", () => {
+		const route = "/app/" + widgetMenuTitle.toLowerCase().replaceAll(" ", "-");
+		const record = widgetMenuRecord;
+		for (const doc of [
+			{ doctype: "Number Card", label: record, type: "Document Type", function: "Count" },
+			{
+				doctype: "Dashboard Chart",
+				chart_name: record,
+				chart_type: "Count",
+				based_on: "creation",
+				filters_json: "[]",
+			},
+		]) {
+			cy.call("frappe.client.insert", {
+				doc: { ...doc, document_type: "ToDo", is_public: 1, is_standard: 0 },
+			});
+		}
+		cy.call("frappe.client.insert", {
+			doc: {
+				doctype: "Workspace",
+				title: widgetMenuTitle,
+				label: widgetMenuTitle,
+				public: 1,
+				content: JSON.stringify([
+					{ id: "count", type: "number_card", data: { number_card_name: record, col: 4 } },
+					{ id: "chart", type: "chart", data: { chart_name: record, col: 8 } },
+				]),
+				number_cards: [{ label: record, number_card_name: record }],
+				charts: [{ label: record, chart_name: record }],
+			},
+		});
+		cy.openDesk(route);
+		const action = (menu, id) => {
+			cy.get(`${menu} > [data-toggle="dropdown"]`).click({ scrollBehavior: false });
+			return cy.get(`${menu} .dropdown-menu.show a[data-action="${id}"]`);
+		};
+		const checkForm = (doctype, slug) => {
+			cy.location("pathname", { timeout: 12000 }).should(
+				"eq",
+				`/app/${slug}/${encodeURIComponent(record)}`
+			);
+			cy.window().its("cur_frm.doc").should("include", { doctype, name: record });
+			cy.go("back");
+			cy.location("pathname").should("eq", route);
+		};
+		for (const [enabled, root] of [
+			[false, ".editor-js-container"],
+			[true, ".dinext-dashboard"],
+		]) {
+			if (enabled) {
+				cy.call(api + "set_enabled", { workspace: widgetMenuTitle, enabled: 1 });
+				cy.reload();
+			}
+			const card = `${root} .number-widget-box`;
+			const cardMenu = `${card} .card-actions`;
+			cy.get(`${card} .number`).should("be.visible");
+			action(cardMenu, "action-edit").parent().click("right", { scrollBehavior: false });
+			checkForm("Number Card", "number-card");
+			action(cardMenu, "action-edit").then(($link) => {
+				const link = $link[0];
+				const range = link.ownerDocument.createRange();
+				range.selectNodeContents(link);
+				const text = range.getBoundingClientRect();
+				const bounds = link.getBoundingClientRect();
+				cy.wrap(link).click(
+					text.left - bounds.left + text.width / 2,
+					text.top - bounds.top + text.height / 2,
+					{ scrollBehavior: false }
+				);
+			});
+			checkForm("Number Card", "number-card");
+			cy.get(`${card} .number`).should("be.visible");
+			const refresh = enabled ? "dinextCardRefresh" : "nativeCardRefresh";
+			cy.intercept("POST", "**/api/method/frappe.desk.doctype.number_card.number_card.get_result").as(refresh);
+			action(cardMenu, "action-refresh").parent().click("right", { scrollBehavior: false });
+			cy.wait(`@${refresh}`).its("response.statusCode").should("eq", 200);
+			cy.location("pathname").should("eq", route);
+			action(`${root} .dashboard-widget-box .chart-actions`, "action-edit").click("right", {
+				scrollBehavior: false,
+			});
+			checkForm("Dashboard Chart", "dashboard-chart");
+		}
 	});
 
 	it("keeps native pages opt-in and saves personal widgets without changing Workspace content", () => {
