@@ -229,9 +229,13 @@ async function timeline(parent, data, change) {
 
 const handlers = {
 	portal_profile(parent, data) {
-		element(parent, "strong", data.name);
+		const name = element(parent, "strong", data.employee ? "" : data.name);
+		if (data.employee) {
+			const anchor = element(name, "a", data.name);
+			anchor.href = "/app/employee/" + encodeURIComponent(data.employee);
+		}
 		const details = data.details.filter(Boolean);
-		if (details.length) element(parent, "span", details.join(" · "), "text-muted");
+		if (details.length) element(parent, "span", " · " + details.join(" · "), "text-muted");
 	},
 	portal_action(parent, data) {
 		if (data.link) link(parent, data.link, "btn btn-default btn-sm");

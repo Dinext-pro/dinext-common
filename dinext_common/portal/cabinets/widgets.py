@@ -36,6 +36,7 @@ def personal_profile(workspace, options):
 	return (
 		{
 			"name": employee.employee_name,
+			"employee": employee.name if frappe.has_permission("Employee", "read", doc=employee.name) else None,
 			"details": [employee.designation, employee.department, employee.company],
 		}
 		if employee

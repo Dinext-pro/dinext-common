@@ -20,6 +20,20 @@ class TestPortalCabinets(FrappeTestCase):
 			self.assertEqual(len(keys), len(set(keys)))
 			self.assertTrue(page["workspace"]["roles"])
 
+	def test_profile_exposes_only_the_current_readable_employee(self):
+		employee = frappe._dict(
+			name="EMP-OWN", employee_name="Елена Морозова", designation="Специалист", department=None, company=None
+		)
+		for allowed in (True, False):
+			with (
+				patch.object(widgets, "actor", return_value=employee),
+				patch.object(frappe, "has_permission", return_value=allowed) as permission,
+			):
+				profile = widgets.personal_profile(CABINET, {"employee": "EMP-OTHER"})
+			permission.assert_called_once_with("Employee", "read", doc="EMP-OWN")
+			self.assertEqual(profile["employee"], "EMP-OWN" if allowed else None)
+			self.assertEqual(profile["name"], employee.employee_name)
+
 	def test_earnings_are_bound_to_the_employee_year_and_currency(self):
 		employee = frappe._dict(name="E-Own")
 		rows = [
