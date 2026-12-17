@@ -225,6 +225,12 @@ The widget catalog combines standard Workspace blocks with app-provided widgets.
 
 Apps register reusable widget types, presets and page defaults through `dinext_dashboard_providers`. A widget type can declare configuration fields, an installed data loader and a Desk asset that registers its renderer. Use a stable ID for a default widget so local changes continue to apply after upgrades.
 
+### Employee and manager cabinets
+
+Open **My Cabinet** or **My Team** from the Desk sidebar. The Dinext Portal Workspaces provide separate widgets for personal payroll, leave, training and Helpdesk requests, and for team leave, approvals, goals and feedback.
+
+Workspace roles control who can open each cabinet. Team charts and goals follow the active employees reporting to the viewer and their Frappe permissions. To configure a period, leave type, calendar or service catalog, edit the widget in the dashboard editor. The team chart uses the Common ECharts bundle. The requests widget uses the installed Helpdesk app.
+
 ### Workspace sidebar hover-expand
 
 The feature is **enabled** by default. Disable it through the site's `site_config.json`:

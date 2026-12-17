@@ -1325,3 +1325,56 @@ Prevent Adding Widgets,Запретить добавление виджетов
 Prevent Removing Widgets,Запретить удаление виджетов
 "Fix widget positions, sizes and sections. Users can still change content and appearance.","Положение, размеры и разделы фиксируются. Пользователи могут менять содержимое и оформление."
 Restrictions apply to personal views. Lifting a restriction restores the saved changes.,Ограничения действуют в личном виде страницы. После снятия запрета сохранённые изменения вернутся.
+My Cabinet,Мой кабинет
+My Team,Моя команда
+Employee Profile,Профиль сотрудника
+Cabinet Shortcut,Действие в кабинете
+Quarterly Earnings,Доход по кварталам
+Upcoming Training,Ближайшее обучение
+My Requests,Мои обращения
+Team Leave,Отпуска команды
+Awaiting Decision,Ожидают решения
+Team Goals,Цели команды
+360° Feedback,Обратная связь 360°
+Salary Slips,Расчётные листки
+Service Catalog,Каталог услуг
+Service Catalog Workspace,Рабочее пространство каталога услуг
+Saved Calendar,Сохранённый календарь
+Team Calendar,Календарь команды
+Request Leave,Взять отпуск
+Add Leave Plan,Добавить план
+Leave History,История отпусков
+Leave Calendar,График отпусков
+Training Schedule,Расписание обучения
+Completed Training,Пройденное обучение
+Training Certificates,Сертификаты
+All Requests,Все обращения
+Service Queue,Очередь службы
+Leave Plan DocType,Тип документа плана отпусков
+Planned Leave Calendar,Календарь планов
+Annual Leave Schedule,Годовой график отпусков
+All Goals,Все цели
+Open Feedback Queue,Открыть очередь отзывов
+Four Weeks,Четыре недели
+Previous Year,Предыдущий год
+Next Year,Следующий год
+Previous Period,Предыдущий период
+Next Period,Следующий период
+No submitted salary slips,Нет проведённых расчётных листков
+No team leave in this period,В этот период отпусков команды нет
+No leave allocation in this year,На этот год отпуск не начислен
+No upcoming sessions,Нет предстоящих занятий
+No requests yet,Обращений пока нет
+No leave requests await a decision,Все заявки на отпуск рассмотрены
+No team goals,Нет назначенных целей
+{0} reviews to complete,Отзывов к заполнению — {0}
+No active employee dossier is linked to this account,К аккаунту не привязана карточка активного сотрудника
+This data source is unavailable,Источник данных недоступен
+Helpdesk is unavailable on this site,Helpdesk недоступен на этом сайте
+This action is unavailable,Действие недоступно
+Q1,I квартал
+Q2,II квартал
+Q3,III квартал
+Q4,IV квартал
+Planned,План
+Remaining Leave,Остаток отпуска
