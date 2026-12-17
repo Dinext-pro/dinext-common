@@ -113,7 +113,7 @@
 			if (!canReadRatings && !canRate) return;
 			const actions = $('<div class="dinext-news-feedback">').prependTo(frm.footer.wrapper);
 			if (canRate) {
-				makeButton(actions, "rate_article", __("Rate"), () => rate(frm, publication));
+				makeButton(actions, "rate_article", __("Rate publication"), () => rate(frm, publication));
 			}
 			if (canReadRatings) {
 				makeButton(actions, "view_article_ratings", __("View Ratings"), () => viewRatings(publication));

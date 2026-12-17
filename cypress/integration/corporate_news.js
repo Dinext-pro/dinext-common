@@ -68,7 +68,7 @@ describe("Corporate News in Desk", () => {
 
 	function selectRating(text, stars) {
 		cy.intercept("POST", "**/api/method/frappe.desk.form.save.savedocs").as("saveRating");
-		cy.contains(`${readerMode} .dinext-news-feedback button`, "Rate").click();
+		cy.contains(`${readerMode} .dinext-news-feedback button`, "Rate publication").click();
 		cy.window().its("cur_frm.doc.doctype").should("eq", RATING);
 		cy.get(`.page-container:visible [data-fieldname="score"] svg[data-rating="${stars}"]:visible`).click("right");
 		cy.get('.page-container:visible [data-fieldname="feedback"] textarea:visible').clear().type(text);
@@ -214,7 +214,7 @@ describe("Corporate News in Desk", () => {
 		cy.get(`${readerMode} [data-fieldname="company"]`).should("not.be.visible");
 		cy.get(`${readerMode} .form-sidebar:visible`).should("not.exist");
 		cy.get(`${readerMode} .dinext-news-date`).should("contain.text", "Published");
-		cy.contains(`${readerMode} button`, "Rate").should("be.visible");
+		cy.contains(`${readerMode} button`, "Rate publication").should("be.visible");
 
 		for (const theme of ["dark", "light"]) {
 			cy.window().then((win) => win.frappe.ui.set_theme(theme));

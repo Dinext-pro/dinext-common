@@ -538,7 +538,7 @@ Frappe Comment Xt also show threaded replies, mentions and comment visibility.
    against the stored value `Urgent`. If needed, map the urgent audience and
    end date separately from ordinary article access.
 
-Readers can update their own rating and optional feedback from **Rate**. A
+Readers can update their own rating and optional feedback from **Rate publication**. A
 public rating is visible to readers of the article. A private rating is visible
 to the article author, current category owner and the employee who rated it.
 Comment visibility is configured per comment.
