@@ -63,7 +63,8 @@ def record_visit(workspace: str, visit_id: str):
 
 
 def require_manager():
-	frappe.only_for("System Manager")
+	if "System Manager" not in frappe.get_roles():
+		raise frappe.PermissionError(_("Not permitted"))
 
 
 def counts(start, end, *, group=None):
