@@ -494,6 +494,11 @@ the audit journal export and archive.
 
 ### Corporate News in Desk
 
+The **Dinext Portal** module includes Corporate News, categories, publication
+ratings, urgent announcement settings and the delayed delivery queue. To manage
+search languages and providers, open **Global Search Settings → Fuzzy Search
+Settings**.
+
 Open **Corporate News** in Desk. Submitted articles open in reading mode for every
 user who can access them. The title, formatted text and publication date appear
 above the comments and rating actions on the original Desk route. The native menu

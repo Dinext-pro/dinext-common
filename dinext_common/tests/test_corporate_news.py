@@ -186,7 +186,9 @@ class TestCorporateNews(FrappeTestCase):
 	def test_standard_doctypes_and_default_roles_are_installed(self):
 		for doctype in (NEWS, CATEGORY, RATING, announcements.SETTINGS, delivery.QUEUE):
 			with self.subTest(doctype=doctype):
-				self.assertEqual(cint(frappe.get_meta(doctype).custom), 0)
+				meta = frappe.get_meta(doctype)
+				self.assertEqual(cint(meta.custom), 0)
+				self.assertEqual(meta.module, "Dinext Portal")
 		self.assertTrue(frappe.get_meta(NEWS).is_submittable)
 		self.assertEqual(frappe.get_meta(NEWS).get_field("topic").options, CATEGORY)
 		self.assertEqual(frappe.get_meta(CATEGORY).get_field("category_owner").options, "User")

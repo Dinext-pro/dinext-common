@@ -346,7 +346,7 @@ def apply_workflow(
 		raise frappe.ValidationError(_("A persisted source document is required")) from None
 	doctype, name = _source_identity(identity)
 	if doctype == news.ARTICLE and action == news_setup.REQUEST and name:
-		from dinext_common.dinext_common.doctype.corporate_news.corporate_news import request_guard
+		from dinext_common.dinext_portal.doctype.corporate_news.corporate_news import request_guard
 
 		source = frappe.get_doc(doctype, name)
 		source.check_permission("read")

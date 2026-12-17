@@ -1,7 +1,7 @@
 {
 	"doctype": "DocType",
 	"name": "Desk Announcement Settings",
-	"module": "Dinext Common",
+	"module": "Dinext Portal",
 	"engine": "InnoDB",
 	"fields": [
 		{
