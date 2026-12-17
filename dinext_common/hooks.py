@@ -80,15 +80,6 @@ fixtures = [
             ]]
         ]
     },
-    {
-        "doctype": "Custom HTML Block",
-        "filters": [
-            ["name", "in", [
-                "Dinext Hub",
-                "Dinext Settings Hub",
-            ]]
-        ]
-    }
 ]
 ''' '''
 # Apps
@@ -124,6 +115,7 @@ app_include_js = [
     "/assets/dinext_common/js/dinext-desk.js",
     "/assets/dinext_common/js/dashboard_filters_fix.js?v=20261212-2",
     "/assets/dinext_common/js/workspace_sidebar_hover.js",
+    "/assets/dinext_common/js/dashboard_workspace.js",
     "/assets/dinext_common/js/workflow_scenarios.js?v=20261210-1",
     "/assets/dinext_common/js/workflow_approval.js?v=20261212-4",
     "/assets/dinext_common/js/infosec-form-audit.js",
@@ -160,6 +152,7 @@ web_include_css = ["/assets/dinext_common/css/public_auth_header.css"]
 # include js in doctype views
 doctype_js = {
 	"Global Search Settings": "public/js/global_search_settings.js",
+	"Workspace": "public/js/dashboard_workspace_form.js",
 	"Workflow": ["public/js/workflow_scenario_settings.js", "public/js/workflow_fingerprint_settings.js", "public/js/workflow_email_settings.js", "public/js/workflow_deadlines.js", "public/js/workflow_candidate_settings.js"],
 	"Project": "public/js/sticky-datatable.js",
 	"Workflow Action": "public/js/workflow_action_desk.js",
@@ -210,6 +203,7 @@ after_sync = [
 	"dinext_common.infosec.privacy_export.install_request_fields",
 	"dinext_common.infosec.privacy_access.install_file_field",
 	"dinext_common.infosec.integration.provision",
+	"dinext_common.dinext_dashboard.migration.install",
 	"dinext_common.workflow_approval.metadata.ensure_workflow_candidate_fields",
 	"dinext_common.workflow_approval.migration.retire_legacy_script_apis",
 	"dinext_common.workflow_approval.email_preferences.migrate_preferences",
@@ -218,6 +212,7 @@ after_sync = [
 	"dinext_common.portal.news_setup.ensure_defaults",
 ]
 before_migrate = [
+	"dinext_common.dinext_dashboard.migration.detach",
 	"dinext_common.workflow_approval.scenarios.compat.initialize",
 	"dinext_common.workflow_approval.scenarios.metadata.ensure_fields",
 	"dinext_common.workflow_approval.metadata.ensure_workflow_candidate_fields",
@@ -245,6 +240,7 @@ after_migrate = [
 	"dinext_common.infosec.privacy_access.install_file_field",
 	"dinext_common.infosec.integration.provision",
 	"dinext_common.portal.news_setup.ensure_defaults",
+	"dinext_common.dinext_dashboard.migration.install",
 ]
 
 # Uninstallation
@@ -371,9 +367,18 @@ doc_events = {
 	"Workflow Action": {
 		"on_change": "dinext_common.workflow_approval.projections.persist_delivery_snapshot",
 	},
-	"Workspace": {"before_save": "dinext_common.setup.workspace.preserve_approval_control_blocks"},
+	"Workspace": {
+		"onload": "dinext_common.dinext_dashboard.providers.snapshot.workspace_onload",
+		"before_save": "dinext_common.setup.workspace.preserve_approval_control_blocks",
+		"on_trash": "dinext_common.dinext_dashboard.layouts.cleanup_workspace",
+		"after_rename": "dinext_common.dinext_dashboard.layouts.rename_workspace",
+	},
 	"User": {
-		"after_rename": "dinext_common.infosec.admin_events.document_renamed",
+		"after_rename": [
+			"dinext_common.infosec.admin_events.document_renamed",
+			"dinext_common.dinext_dashboard.layouts.rename_user",
+		],
+		"after_delete": "dinext_common.dinext_dashboard.layouts.cleanup_user",
 		"after_insert": [
 			"dinext_common.setup.workspace.set_default_workspace_for_new_user",
 			"dinext_common.apps.set_default_app_for_new_user",
@@ -462,6 +467,7 @@ get_changelog_feed = "dinext_common.changelog_feed.get_feed"
 # Overriding Methods
 # ------------------------------
 #
+dinext_dashboard_providers = ["dinext_common.dinext_dashboard.registry.standard_pages"]
 dinext_hub_target_access = ["dinext_common.infosec.workspace.hub_target_access"]
 
 override_whitelisted_methods = {

@@ -111,26 +111,10 @@ def seed():
 		_card("Page", "hub-missing-page", "Missing target", section="Hub empty section"),
 	]
 	register_hub_items(cards, source_app="dinext_common", settings_name=fixture.catalog)
-	template = frappe.get_doc("Custom HTML Block", "Dinext Hub")
-	frappe.get_doc(
-		doctype="Custom HTML Block",
-		name=fixture.catalog,
-		html=template.html.replace('data-settings-name="Dinext"', f'data-settings-name="{fixture.catalog}"'),
-		script=template.script,
-	).insert(ignore_permissions=True)
-	content = frappe.as_json(
-		[
-			{
-				"id": "test-hub",
-				"type": "custom_block",
-				"data": {"custom_block_name": fixture.catalog, "col": 12},
-			}
-		]
-	)
-	hub = _create_workspace(
-		fixture.catalog, custom_blocks=[{"custom_block_name": fixture.catalog, "label": fixture.catalog}]
-	)
-	hub.db_set("content", content)
+	from dinext_common.dinext_dashboard.api import set_enabled
+
+	hub = _create_workspace(fixture.catalog)
+	set_enabled(hub.name, 1)
 	fixture.catalog_path = "/app/" + slug(hub.title)
 	for user in (fixture.reader, fixture.other):
 		frappe.get_doc(doctype="Route History", user=user, route=f"Workspaces/{workspace.title}").db_insert()
@@ -152,6 +136,7 @@ def revoke(tag: str):
 	user.flags.ignore_permissions = True
 	user.remove_roles(fixture.role)
 	frappe.clear_cache(user=fixture.reader)
+	return {"ok": True}
 
 
 @whitelist_for_tests(methods=["POST"])
@@ -165,7 +150,6 @@ def cleanup(tag: str):
 	for doctype, name in (
 		("Workspace", fixture.catalog),
 		("Workspace", fixture.workspace),
-		("Custom HTML Block", fixture.catalog),
 		("Dinext Workspace Settings", fixture.catalog),
 		("Page", fixture.page),
 		("Project", fixture.project),
@@ -176,3 +160,4 @@ def cleanup(tag: str):
 	):
 		if frappe.db.exists(doctype, name):
 			frappe.delete_doc(doctype, name, ignore_permissions=True, force=True)
+	return {"ok": True}

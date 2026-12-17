@@ -1,13 +1,8 @@
 {
  "charts": [],
- "content": "[{\"id\":\"dinext-hub\",\"type\":\"custom_block\",\"data\":{\"custom_block_name\":\"Dinext Hub\",\"col\":12}}]",
+ "content": "[]",
  "creation": "2026-08-10 03:17:12.655443",
- "custom_blocks": [
-  {
-   "custom_block_name": "Dinext Hub",
-   "label": "Dinext Hub"
-  }
- ],
+ "custom_blocks": [],
  "docstatus": 0,
  "doctype": "Workspace",
  "for_user": "",
