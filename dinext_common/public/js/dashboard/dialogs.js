@@ -1,4 +1,4 @@
-import { delta } from "./layout.mjs";
+import { catalogExcludedKinds, delta } from "./layout.mjs";
 import { button, element, skeleton } from "./render";
 
 // Bootstrap stores just one scrollbar compensation per element. A second modal
@@ -146,7 +146,12 @@ function listSources(host, initial) {
 	};
 }
 
-export function configure(editor, row, callback, { preset = false, catalogDialog } = {}) {
+export function configure(
+	editor,
+	row,
+	callback,
+	{ preset = false, catalogDialog, primaryActionLabel } = {}
+) {
 	const kind = row.kind;
 	const type = editor.result.types[kind];
 	const layoutLocked = editor.result.restrictions.lock_layout;
@@ -339,7 +344,7 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 		title: __(type.label),
 		fields,
 		size: "large",
-		primary_action_label: catalogDialog ? __("Add Widget") : __("Apply"),
+		primary_action_label: primaryActionLabel || (catalogDialog ? __("Add Widget") : __("Apply")),
 		on_page_show() {
 			// Frappe focuses the title when the opening animation ends.
 			if (multiple) {
@@ -545,7 +550,7 @@ export function catalog(editor, parent) {
 		card.append(actions);
 		return card;
 	});
-	let all = types;
+	let all = [];
 	let loading = false;
 	let sequence = 0;
 	const keys = ["kind", "category", "app", "module"];
@@ -581,9 +586,7 @@ export function catalog(editor, parent) {
 	};
 	const populate = (items, preserve = false) => {
 		const top = preserve ? host.scrollTop : 0;
-		all = editor.result.restrictions.lock_layout
-			? items.filter((item) => item.kind !== "section")
-			: items;
+		all = items.filter((item) => !catalogExcludedKinds.has(item.kind));
 		loading = true;
 		for (const key of keys) {
 			const previous = preserve && dialog.get_value(key);

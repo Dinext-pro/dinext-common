@@ -1,3 +1,5 @@
+export const catalogExcludedKinds = new Set(["section", "spacer"]);
+
 // GridStack is the interactive editor. Pack the desktop layout before mounting so
 // newly introduced widgets can never displace an explicitly placed personal widget.
 const defaults = {

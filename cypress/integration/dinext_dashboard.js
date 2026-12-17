@@ -5,6 +5,8 @@ const sharedTitle = title + " Shared";
 const settingsTitle = title + " Settings";
 const transferTitle = title + " Transfer";
 const importedTitle = transferTitle + " Copy";
+const sectionTitle = title + " Sections";
+const layoutTypesTitle = title + " Layout Types";
 const path = "/app/private/" + title.toLowerCase().replaceAll(" ", "-");
 const menu = (label) => {
 	cy.get("#page-Workspaces .dx-dashboard-menu:visible")
@@ -51,7 +53,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		if (orientationTask) {
 			cy.call("frappe.client.delete", { doctype: "Task", name: orientationTask });
 		}
-		for (const page of [importedTitle, transferTitle]) {
+		for (const page of [importedTitle, transferTitle, sectionTitle, layoutTypesTitle]) {
 			cy.call(
 				"frappe.desk.doctype.workspace.workspace.delete_page",
 				{
@@ -74,6 +76,75 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		cy.call("frappe.desk.doctype.workspace.workspace.delete_page", {
 			page: JSON.stringify({ name: settingsTitle, public: 1, title: settingsTitle }),
 		});
+	});
+
+	it("creates and saves sections directly in the shared and personal editors", () => {
+		cy.call(api + "create_dashboard", { title: sectionTitle, public: 1 });
+		cy.openDesk("/app/" + sectionTitle.toLowerCase().replaceAll(" ", "-"));
+		for (const [mode, label, theme] of [
+			["Edit Shared Dashboard", "Shared section", "light"],
+			["Customize for Me", "Personal section", "dark"],
+		]) {
+			menu(mode);
+			cy.window().then((win) => win.frappe.ui.set_theme(theme));
+			cy.get("html").should("have.attr", "data-theme", theme);
+			const addSection = '.dx-toolbar button[aria-label="Add Section"]';
+			cy.get(addSection).prev().should("have.attr", "aria-label", "Add Widget");
+			cy.get(addSection).click();
+			cy.window().its("frappe.ui.open_dialogs").should("have.length", 1);
+			cy.get(".dx-catalog").should("not.exist");
+			cy.get(".modal.show").within(() => {
+				cy.get("[data-fieldname=title] input").type(label);
+				cy.get("[data-fieldname=columns] input").clear().type("3");
+				cy.contains("button.btn-primary", "Add Section").click();
+			});
+			cy.get(".modal.show").should("not.exist");
+			cy.contains(".dinext-dashboard section", label)
+				.find('button[aria-label="Add Widget"]')
+				.should("be.visible");
+			cy.contains(".dx-toolbar button", "Save").click();
+			cy.get(".dx-toolbar").should("not.exist");
+			cy.reload();
+			cy.contains(".dinext-dashboard h3", label).should("be.visible");
+		}
+	});
+
+	it("omits layout types from the catalog and keeps an existing native spacer", () => {
+		cy.call("frappe.desk.doctype.workspace.workspace.new_page", {
+			new_page: JSON.stringify({
+				title: layoutTypesTitle,
+				label: layoutTypesTitle,
+				public: 1,
+				content: JSON.stringify([
+					{ id: "heading", type: "header", data: { text: "Existing heading", col: 12 } },
+					{ id: "space", type: "spacer", data: { col: 12 } },
+				]),
+			}),
+		});
+		cy.call(api + "set_enabled", { workspace: layoutTypesTitle, enabled: 1 });
+		cy.openDesk("/app/" + layoutTypesTitle.toLowerCase().replaceAll(" ", "-"));
+		cy.get('.dx-widget[data-kind="spacer"]').should("exist");
+		menu("Customize for Me");
+		cy.get(".dx-toolbar").should("be.visible");
+		cy.get('.dx-widget[data-kind="spacer"]')
+			.closest(".dx-body")
+			.find('[aria-label="Save to Catalog"]')
+			.should("not.exist");
+		cy.contains(".dx-toolbar button", "Add Widget").click();
+		const checkCatalog = () => {
+			cy.get(".dx-catalog").should("not.have.attr", "aria-busy");
+			cy.get(".modal.show [data-fieldname=kind] select").should(($select) => {
+				const options = Array.from($select[0].options, (option) => option.value);
+				expect(options).to.include("header");
+				expect(options).not.to.include("section");
+				expect(options).not.to.include("spacer");
+			});
+			cy.get('.dx-card[data-kind="section"], .dx-card[data-kind="spacer"]').should("not.exist");
+		};
+		checkCatalog();
+		cy.get(".modal.show [data-fieldname=workspace] select").select(layoutTypesTitle);
+		cy.contains('.dx-card[data-kind="header"]', "Existing heading").should("be.visible");
+		checkCatalog();
 	});
 
 	it("edits visibility and independent DocType filters on the shared page", () => {

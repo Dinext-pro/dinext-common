@@ -117,8 +117,11 @@ class Dashboard {
 				this.shared ? __("Edit Shared Dashboard") : __("Customize for Me")
 			)
 		);
-		if (!this.result.restrictions.lock_add)
+		const { lock_add, lock_layout } = this.result.restrictions;
+		if (!lock_add) {
 			bar.append(button("Add Widget", () => this.catalog()));
+			if (!lock_layout) bar.append(button("Add Section", () => this.addSection()));
+		}
 		if (this.result.can_reset)
 			bar.append(
 				button("Reset Dashboard", () =>
@@ -209,6 +212,16 @@ class Dashboard {
 
 	catalog(parent = "") {
 		return catalog(this, parent);
+	}
+
+	addSection() {
+		const kind = "section";
+		configure(
+			this,
+			{ kind },
+			(values) => this.insert({ kind, definition: { kind, ...values } }, ""),
+			{ primaryActionLabel: __("Add Section") }
+		);
 	}
 
 	async resolve(definition) {
