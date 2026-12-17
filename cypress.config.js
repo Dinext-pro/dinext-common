@@ -39,6 +39,8 @@ module.exports = {
 			const actionDeskFixture = (method) => runFixture(method, "ui_test_helpers", 300000);
 			on("task", {
 				portalDeskSeed: () => runFixture("seed", "portal_desk_ui"),
+				organizationChartSeed: () => runFixture("seed", "organization_chart_ui"),
+				organizationChartCleanup: (run) => runFixture("cleanup", "organization_chart_ui", 180000, [run]),
 				portalDeskCleanup: () => runFixture("cleanup", "portal_desk_ui"),
 				portalDeskOrdinaryNotes: () => runFixture("ordinary_notes", "portal_desk_ui"),
 				portalDeskSetPublic: (args) => run("dinext_common.tests.portal_desk_ui.set_public",
@@ -56,9 +58,6 @@ module.exports = {
 				infosecPrivacyRace: () => runFixture("role_assignment_race", "infosec_privacy_ui"),
 				infosecPrivacyGenerate: (request) => run("dinext_common.tests.infosec_privacy_ui.generate_request",
 					["--args", JSON.stringify([request])]),
-				dashboardAccessSeed: () => runFixture("seed", "workspace_hub_access_ui"),
-				dashboardAccessRevoke: (tag) => runFixture("revoke", "workspace_hub_access_ui", 180000, [tag]),
-				dashboardAccessCleanup: (tag) => runFixture("cleanup", "workspace_hub_access_ui", 180000, [tag]),
 				infosecWorkspaceSeed: () => runFixture("seed", "infosec_workspace_ui"),
 				infosecWorkspaceCleanup: () => runFixture("cleanup", "infosec_workspace_ui"),
 				infosecWorkspaceRevoke: () => runFixture("revoke", "infosec_workspace_ui"),

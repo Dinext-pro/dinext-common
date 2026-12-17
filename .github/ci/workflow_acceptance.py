@@ -56,6 +56,7 @@ SPECS = {
         "workspace_hub_access.js",
         "dinext_dashboard.js",
         "portal_desk.js",
+        "organization_chart.js",
     ),
     "dinext_timesheets": (
         "timesheet_team_lead.js", "worker_calendar_deadlines.js", "ut_form_workflow_position_failures.js",
@@ -84,7 +85,9 @@ SERVER_TESTS = {
         "test_workspace_hub_access": (),
         "dinext_common.dinext_dashboard.tests.test_dashboard": (),
         "dinext_common.dinext_dashboard.tests.test_transfer": (),
+        "dinext_common.dinext_dashboard.tests.test_sources": (),
         "test_portal_language": (),
+        "test_organization_chart": (),
         "test_portal_global_search": (),
         "test_infosec_privacy_core": (),
         "test_infosec_privacy_consent": (),

@@ -38,6 +38,7 @@ function drag(handle, dx, dy) {
 }
 
 describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
+	let orientationTask;
 	beforeEach(() => {
 		cy.login();
 		cy.openDesk("/app/dinext");
@@ -47,6 +48,9 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 	after(() => {
 		cy.login();
 		cy.openDesk("/app/dinext");
+		if (orientationTask) {
+			cy.call("frappe.client.delete", { doctype: "Task", name: orientationTask });
+		}
 		for (const page of [importedTitle, transferTitle]) {
 			cy.call(
 				"frappe.desk.doctype.workspace.workspace.delete_page",
@@ -397,7 +401,20 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		["Settings", 4],
 	]) {
 		it("runs the standard " + workspace + " Workspace Orientation tour", () => {
-			if (workspace !== "Dinext") cy.openDesk("/app/" + workspace.toLowerCase());
+			if (workspace === "Dinext") {
+				cy.call("frappe.client.insert", {
+					doc: { doctype: "Task", subject: title + " Workspace Orientation", status: "Open" },
+				}).its("body.message.name").then((name) => {
+					orientationTask = name;
+					cy.call("frappe.desk.form.assign_to.add", {
+						doctype: "Task", name, assign_to: JSON.stringify(["Administrator"]),
+					});
+				});
+				cy.reload();
+				cy.get('.dinext-dashboard [data-dinext-tour~="personal-lists"]').should("exist");
+			} else {
+				cy.openDesk("/app/" + workspace.toLowerCase());
+			}
 			cy.intercept("**/*update_user_status*", { body: { message: true } });
 			cy.get(".dinext-dashboard [data-dinext-tour]").should("exist");
 			cy.window().then(async (win) => {

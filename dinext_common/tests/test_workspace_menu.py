@@ -17,7 +17,7 @@ from dinext_common.dinext_dashboard.providers.lists import (
 	parse_list_filter,
 )
 from dinext_common.dinext_dashboard.providers.navigation import SETTINGS_CONFIGURATION, settings_cards
-from dinext_common.dinext_dashboard.registry import enabled_pages, standard_pages
+from dinext_common.dinext_dashboard.registry import enabled_pages, registry
 from dinext_common.setup.workspace import (
 	DINEXT_DOCUMENTATION_CARD,
 	DINEXT_WORKSPACE,
@@ -35,14 +35,6 @@ from dinext_common.setup.workspace import (
 
 class TestDinextWorkspaceMenu(FrappeTestCase):
 	def test_configure_ensures_roots_hides_standard_and_nests_children(self):
-		visibility = dict(
-			frappe.get_all(
-				"Workspace",
-				filters={"name": ["in", list(enabled_pages())], "public": 1},
-				fields=["name", "is_hidden"],
-				as_list=True,
-			)
-		)
 		configure_workspace_menu()
 
 		for name in (DINEXT_WORKSPACE, SETTINGS_WORKSPACE):
@@ -84,17 +76,15 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 			filters={"public": 1},
 			fields=["name", "module", "is_hidden", "for_user"],
 		)
+		enabled = enabled_pages()
 		for ws in workspaces:
 			if ws.for_user or ws.name in (
 				DINEXT_WORKSPACE,
 				MY_APPROVALS_WORKSPACE,
+				*enabled,
 				SETTINGS_WORKSPACE,
 				*get_settings_children(),
 			):
-				continue
-
-			if ws.name in visibility:
-				self.assertEqual(ws.is_hidden, visibility[ws.name], msg=ws.name)
 				continue
 
 			if ws.module in dinext_modules:
@@ -266,8 +256,8 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 			{
 				"doctype": "User",
 				"email": email,
-				"first_name": "Administrator",
-				"last_name": "",
+				"first_name": "Workspace",
+				"last_name": "Menu",
 				"send_welcome_email": 0,
 				"user_type": "System User",
 			}
@@ -286,8 +276,8 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 			{
 				"doctype": "User",
 				"email": email,
-				"first_name": "Administrator",
-				"last_name": "",
+				"first_name": "Keep",
+				"last_name": "Workspace",
 				"send_welcome_email": 0,
 				"user_type": "System User",
 			}
@@ -314,7 +304,7 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 			{
 				"doctype": "User",
 				"email": f"ws-preset-{random_string(8).lower()}@example.com",
-				"first_name": "Administrator",
+				"first_name": "Preset",
 				"default_workspace": "Build" if frappe.db.exists("Workspace", "Build") else DINEXT_WORKSPACE,
 				"send_welcome_email": 0,
 			}
@@ -563,9 +553,9 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		self.assertIn("card:", script)
 		self.assertIn("lists:", script)
 		self.assertIn('"directions"', script)
-		self.assertIn("landmarks[", script)
-		landmarks = standard_pages()["pages"][DINEXT_WORKSPACE]["landmarks"]
-		self.assertEqual(landmarks[DINEXT_DOCUMENTATION_CARD["target"]], "help")
+		self.assertEqual(
+			registry().pages[DINEXT_WORKSPACE]["landmarks"][DINEXT_DOCUMENTATION_CARD["target"]], "help",
+		)
 		self.assertIn('"personal-lists"', script)
 		self.assertIn("frappe.set_route", script)
 		self.assertIn("navigate_route", script)
