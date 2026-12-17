@@ -3,6 +3,7 @@
 import frappe
 from frappe import _
 
+from dinext_common.dinext_dashboard.providers.navigation import stable
 from dinext_common.portal.cabinets.registry import CABINET, TEAM
 
 PORTAL = "Corporate Portal"
@@ -69,13 +70,24 @@ def controls():
 				for name in (CABINET, TEAM)
 				if frappe.has_permission("Workspace", "write", doc=name)
 			),
-			"w": 4,
+			"w": 6, "h": 4,
 		})
 	return widgets
 
 
 def provider():
+	items = sections()
+	# Dashboard's default height fits navigation cards with descriptions. These
+	# sections contain only short links, normally one row with up to two cards.
+	patches = [
+		{
+			"page": PORTAL, "action": "update", "id": "section-" + stable(PORTAL, section),
+			"values": {"w": 6, "h": 6 if section in ("Cabinets", "Employees", "Search", "Reports") else 4},
+		}
+		for section in dict.fromkeys(row["section"] for row in items)
+	]
 	return {
+		"patches": patches,
 		"pages": {
 			PORTAL: {
 				"workspace": {
@@ -89,6 +101,6 @@ def provider():
 		},
 		"sources": {
 			PARENT: {"items": [card("Workspaces", "Workspace", PORTAL, "organization")]},
-			PORTAL: {"items": sections()},
+			PORTAL: {"items": items},
 		},
 	}
