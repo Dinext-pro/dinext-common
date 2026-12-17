@@ -16,6 +16,15 @@ function button(parent, label, onClick, classes = "btn btn-default btn-xs") {
 	return node;
 }
 
+function periodArrow(parent, direction, label, onClick) {
+	const arrow = button(parent, "", onClick, "btn btn-default btn-xs portal-period-arrow");
+	arrow.title = label;
+	arrow.setAttribute("aria-label", label);
+	arrow.innerHTML = frappe.utils.icon(direction < 0 ? "es-line-arrow-left" : "es-line-arrow-right", "sm");
+	arrow.querySelector("svg")?.setAttribute("aria-hidden", "true");
+	return arrow;
+}
+
 function link(parent, item, classes = "btn btn-link btn-xs") {
 	if (item?.parts) {
 		return button(parent, item.label, () => {
@@ -58,9 +67,9 @@ function list(parent, items, message, render) {
 
 function periodControls(parent, year, change) {
 	const bar = element(parent, "div", "", "portal-cabinet-period");
-	button(bar, __("Previous Year"), () => change({ year: year - 1 }));
+	periodArrow(bar, -1, __("Previous Year"), () => change({ year: year - 1 }));
 	element(bar, "strong", String(year), "mx-2");
-	button(bar, __("Next Year"), () => change({ year: year + 1 }));
+	periodArrow(bar, 1, __("Next Year"), () => change({ year: year + 1 }));
 }
 
 function dateShift(value, offset) {
@@ -134,17 +143,18 @@ async function timeline(parent, data, change) {
 	const go = (direction) => data.mode === "year"
 		? change({ year: +data.first.slice(0, 4) + direction })
 		: change({ start: dateShift(data.first, direction * 28) });
-	button(bar, __("Previous Period"), () => go(-1));
-	button(bar, __("Next Period"), () => go(1));
+	const arrows = element(bar, "div", "", "portal-leave-arrows");
+	periodArrow(arrows, -1, __("Previous Period"), () => go(-1));
+	periodArrow(arrows, 1, __("Next Period"), () => go(1));
 	element(parent, "div", [formatDate(data.first), formatDate(data.last)].join(" – "), "portal-cabinet-period-label");
 	if (!data.rows.length) {
 		empty(parent, __("No team leave in this period"));
 		links(parent, data.links);
 		return;
 	}
-	const host = element(parent, "div", "", "w-100");
+	const region = element(parent, "div", "", "portal-leave-region");
+	const host = element(region, "div", "", "portal-leave-canvas");
 	host.dataset.portalChart = "leave";
-	host.style.height = Math.min(340, Math.max(160, 90 + 29 * data.rows.length)) + "px";
 	links(parent, data.links);
 
 	await frappe.require("/assets/dinext_common/js/charts/dinext-charts-core.js");
@@ -204,9 +214,13 @@ async function timeline(parent, data, change) {
 		});
 	});
 	theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+	const size = new ResizeObserver(() => {
+		if (host.clientWidth && host.clientHeight) chart.resize();
+	});
+	size.observe(host);
 	return {
-		resize: () => chart.resize(),
 		destroy() {
+			size.disconnect();
 			theme.disconnect();
 			DinextCharts.dispose(host);
 		},
@@ -225,9 +239,13 @@ const handlers = {
 	},
 	portal_earnings: payroll,
 	portal_balance(parent, data, change) {
+		// Float formatters in Desk may return HTML. The metric uses plain text.
+		const days = new Intl.NumberFormat((frappe.boot.lang || "en").replaceAll("_", "-"), {
+			style: "unit", unit: "day", unitDisplay: "short", maximumFractionDigits: 2,
+		});
 		periodControls(parent, data.year, change);
 		list(parent, data.balances, __("No leave allocation in this year"), (row, item) => {
-			element(row, "strong", __("{0} days", [frappe.format(item.days, { fieldtype: "Float" })]), "portal-cabinet-metric");
+			element(row, "strong", days.format(item.days), "portal-cabinet-metric");
 			element(row, "span", item.label, "text-muted ml-2");
 		});
 		links(parent, data.links);

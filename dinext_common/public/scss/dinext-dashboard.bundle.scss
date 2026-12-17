@@ -366,3 +366,50 @@
 		accent-color: #7864da;
 	}
 }
+
+// The leave canvas takes the space left by the widget header, controls and footer.
+.dx-grid .grid-stack-item-content > .dx-body:has(> [data-kind="portal_team_leave"]):not(:has(> .dx-controls)) {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+
+	> .dx-content {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-height: 0;
+	}
+	.widget.portal-cabinet-panel {
+		flex: 1;
+		min-height: 0;
+	}
+}
+
+.portal-cabinet-panel:has(.portal-leave-region) .widget-body > :not(.portal-leave-region) {
+	flex: 0 0 auto;
+}
+
+.portal-leave-region {
+	position: relative;
+	flex: 1 1 8rem;
+	width: 100%;
+	min-height: 8rem;
+}
+
+.portal-leave-canvas {
+	position: absolute;
+	inset: 0;
+}
+
+.portal-leave-arrows {
+	display: inline-flex;
+	gap: 4px;
+}
+
+.portal-cabinet-period .portal-period-arrow {
+	display: inline-grid;
+	place-items: center;
+	min-width: 32px;
+	min-height: 30px;
+	padding: 4px;
+}
