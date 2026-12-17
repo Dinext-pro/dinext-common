@@ -206,7 +206,8 @@ describe("Corporate News in Desk", () => {
 		cy.viewport(1440, 960);
 		login("reader");
 		const { name, headline } = fixture.articles.public;
-		openDesk(`/app/corporate-news?name=${encodeURIComponent(name)}`);
+		const newsList = `/app/corporate-news?name=${encodeURIComponent(name)}`;
+		openDesk(newsList);
 		cy.contains(".list-row-container a:visible", headline).click();
 		cy.location("pathname").should("eq", articleRoute(name));
 		cy.get(`${readerMode} .title-text`).should("have.text", headline);
@@ -222,14 +223,16 @@ describe("Corporate News in Desk", () => {
 			cy.get(articleBody).should("be.visible");
 			cy.get(deskNavigation).should("be.visible");
 		}
+		openDesk(newsList);
 		const query = headline.split(" ").at(-1);
 		cy.intercept("POST", "**/api/method/frappe.utils.global_search.search").as("articleSearch");
 		cy.get("#navbar-search").clear().type(query);
 		cy.contains(".awesomplete li:visible", `Search for ${query}`).click({ scrollBehavior: false });
 		cy.wait("@articleSearch").its("response.statusCode").should("eq", 200);
-		cy.contains(".search-dialog:visible .result-section-link", headline)
-			.should("have.attr", "href", articleRoute(name)).click();
+		// Standard Global Search labels the link with the document ID when Fuzzy Search is disabled.
+		cy.get(`.search-dialog:visible .result-section-link[href="${articleRoute(name)}"]`).click();
 		cy.location("pathname").should("eq", articleRoute(name));
+		cy.get(`${readerMode} .title-text`).should("have.text", headline);
 
 		cy.get(workspaceRail).trigger("mouseover", { eventConstructor: "MouseEvent" });
 		cy.get("body").should("have.class", "dinext-ws-sidebar-hover-open");
