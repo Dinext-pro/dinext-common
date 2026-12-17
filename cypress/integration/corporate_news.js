@@ -236,6 +236,13 @@ describe("Corporate News in Desk", () => {
 		cy.location("pathname").should("eq", articleRoute(name));
 		cy.get(`${readerMode} .title-text`).should("have.text", headline);
 
+		// The standard search dialog can stay open after the route changes.
+		cy.get("body").then(($body) => {
+			const close = $body.find(".search-dialog.show .btn-modal-close:visible");
+			if (close.length) cy.wrap(close).click({ scrollBehavior: false });
+		});
+		cy.get(".search-dialog:visible").should("not.exist");
+
 		cy.get(workspaceRail).trigger("mouseover", { eventConstructor: "MouseEvent" });
 		cy.get("body").should("have.class", "dinext-ws-sidebar-hover-open");
 		cy.get(`${deskNavigation} .item-anchor[href="/app/dinext"]:visible`).click({ scrollBehavior: false });
