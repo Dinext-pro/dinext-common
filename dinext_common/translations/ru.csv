@@ -1445,6 +1445,23 @@ Dashboard migration incomplete for {0},Перенос дашборда {0} не 
 "Limit the catalog to these roles, for example Workspace Manager.","Доступ к каталогу только для выбранных ролей, например Workspace Manager.",""
 My Cabinet,Мой кабинет
 My Team,Моя команда
+Portal Employee Event Settings,Настройки событий сотрудников
+Birthdays,Дни рождения
+Work Anniversaries,Годовщины работы
+Show Birthdays,Показывать дни рождения
+Show Work Anniversaries,Показывать годовщины работы
+Audience Roles,Роли зрителей
+Days to Show,Дней для показа
+Birthday Consent Policy,Политика согласия на публикацию дня рождения
+Only active employees in the permitted directory are considered.,Отображаются только действующие сотрудники из доступного справочника.
+Select the roles allowed to see these events. An empty audience hides the widget.,Выберите роли для просмотра событий. Без выбранных ролей виджет скрыт.
+Include today. Choose between 1 and 366 days.,Выберите от 1 до 366 дней с учётом сегодняшнего дня.
+Use a separate published policy for sharing birthdays. Employees can revoke consent in My Personal Data.,Укажите отдельную опубликованную политику. Сотрудники могут отозвать согласие на странице «Мои персональные данные».
+Choose a period from 1 to 366 days.,Выберите период от 1 до 366 дней.
+Select at least one audience role for each enabled event.,Для каждого включённого события выберите хотя бы одну роль зрителя.
+Enable privacy controls before publishing birthdays.,Перед публикацией дней рождения включите управление согласиями.
+Select a published birthday consent policy.,Выберите опубликованную политику согласия на публикацию дня рождения.
+No employee events in this period,В этом периоде нет событий сотрудников
 Employee Profile,Профиль сотрудника
 Cabinet Shortcut,Действие в кабинете
 Quarterly Earnings,Доход по кварталам
