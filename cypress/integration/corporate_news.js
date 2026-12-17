@@ -462,13 +462,14 @@ describe("Corporate News in Desk", () => {
 		});
 
 		login("other");
+		// Open on a phone before Comment Xt focuses and scrolls its rich text editor.
+		cy.viewport(390, 844);
 		openArticle("public");
 		cy.contains(timeline, privateNote).should("not.exist");
 		cy.contains(timeline, mentionText).should("be.visible");
 		cy.contains(`${timeline} .timeline-item[data-doctype="Comment"]`, visible)
 			.find(".reply-btn").click();
-		cy.viewport(390, 844);
-		cy.get(`${timeline} .reply-container [contenteditable="true"]:visible`).click().type(reply);
+		cy.get(`${timeline} .reply-container [contenteditable="true"]:visible`).should("be.visible").type(reply);
 		cy.get(`${timeline} .reply-container .submit-reply:visible`).click();
 		cy.contains(`${timeline} .threaded-reply-container`, reply).should("be.visible");
 		for (const width of [390, 600, 601, 1280]) {
