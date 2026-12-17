@@ -2,7 +2,7 @@
 
 import frappe
 from frappe import _
-from frappe.utils import cint
+from frappe.utils import cint, cstr
 
 from dinext_common.portal.language import mode, profiles
 
@@ -24,7 +24,13 @@ def registry():
 def language(config):
 	if not config or not config.enabled:
 		return ()
-	return profiles(tuple(row.language for row in config.get("language_profiles") or [] if row.enabled))
+	configured = profiles(tuple(row.language for row in config.get("language_profiles") or [] if row.enabled))
+	# Older text providers recognize the single-language Russian profile by its code.
+	return "ru" if configured == ("ru",) else configured
+
+
+def lines(value):
+	return list(dict.fromkeys(line.strip() for line in cstr(value).splitlines() if line.strip()))
 
 
 def active(config, *, confirmed=False):

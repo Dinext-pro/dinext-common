@@ -4,6 +4,7 @@ from unittest.mock import Mock, patch
 
 import frappe
 
+from dinext_common.dinext_common.doctype.fuzzy_search_settings.fuzzy_search_settings import FuzzySearchSettings
 from dinext_common.portal import announcements, delivery, search, search_settings
 from dinext_common.portal.language import SearchQuery, mode
 
@@ -17,6 +18,27 @@ class TestFuzzySearch(TestCase):
 		self.assertFalse(SearchQuery("договорами contracts", ("ru",)).score("договор contract"))
 		self.assertTrue(SearchQuery("payments", ("de", "en")).score("payment"))
 		self.assertFalse(SearchQuery('"contracts"', ("en",)).score("contract"))
+
+	def test_legacy_text_provider_uses_the_russian_profile_and_site_switch(self):
+		config = frappe._dict(
+			enabled=1,
+			language_profiles=[frappe._dict(language="ru", enabled=1)],
+			providers=[
+				frappe._dict(provider_id="files.text_search", enabled=1),
+				frappe._dict(provider_id="files.semantic_search", enabled=1),
+			],
+		)
+		with patch.object(search_settings, "registry", return_value={
+			"files.text_search": {},
+			"files.semantic_search": {"confirmed": True},
+		}):
+			self.assertEqual(search_settings.language(config), "ru")
+			self.assertEqual(
+				search_settings.lines(FuzzySearchSettings.enabled_providers.fget(config)),
+				["files.text_search"],
+			)
+		config.language_profiles.append(frappe._dict(language="en", enabled=1))
+		self.assertEqual(search_settings.language(config), ("en", "ru"))
 
 	def test_only_registered_and_enabled_providers_run_once_for_submit(self):
 		config = frappe._dict(

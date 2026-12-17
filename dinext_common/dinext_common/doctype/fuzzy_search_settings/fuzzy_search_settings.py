@@ -5,6 +5,11 @@ from dinext_common.portal import search_settings
 
 
 class FuzzySearchSettings(Document):
+	@property
+	def enabled_providers(self):
+		"""Expose the text provider choices to providers using the previous API."""
+		return "\n".join(search_settings.active(self))
+
 	def onload(self):
 		search_settings.populate(self)
 
