@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Dinext and contributors
 # For license information, please see license.txt
 
-"""Permission-aware personal list builders for Dinext Hub section lists."""
+"""Permission-aware personal list builders for dashboard lists."""
 
 from __future__ import annotations
 
@@ -12,97 +12,15 @@ import frappe
 from frappe import _
 from frappe.utils import cstr
 
-from dinext_common.setup.hub_catalog import DEFAULT_SECTION_CARD_COLUMNS, DEFAULT_SECTION_LIST_LIMIT
-
-FLAG_FIELDS = (
-	"show_quick_create",
-	"show_assigned",
-	"show_liked",
-	"show_attention",
-)
-
-
-def get_section_limits(settings) -> dict[str, int]:
-	limits: dict[str, int] = {}
-	for row in settings.get("sections") or []:
-		section = (row.section or "").strip()
-		if not section:
-			continue
-		try:
-			limit = int(row.list_limit or DEFAULT_SECTION_LIST_LIMIT)
-		except (TypeError, ValueError):
-			limit = DEFAULT_SECTION_LIST_LIMIT
-		limits[section] = max(limit, 1)
-	return limits
-
-
-def get_section_card_columns(settings) -> dict[str, int]:
-	columns: dict[str, int] = {}
-	for row in settings.get("sections") or []:
-		section = (row.section or "").strip()
-		if not section:
-			continue
-		try:
-			value = int(getattr(row, "card_columns", None) or DEFAULT_SECTION_CARD_COLUMNS)
-		except (TypeError, ValueError):
-			value = DEFAULT_SECTION_CARD_COLUMNS
-		columns[section] = value if value >= 1 else DEFAULT_SECTION_CARD_COLUMNS
-	return columns
-
-
-def merge_doctype_contributions(settings) -> dict[tuple[str, str], dict[str, Any]]:
-	"""Merge enabled contributions keyed by (section, document_type)."""
-	merged: dict[tuple[str, str], dict[str, Any]] = {}
-
-	for row in settings.get("doctype_items") or []:
-		if not row.enabled:
-			continue
-		section = (row.section or "").strip()
-		document_type = row.document_type
-		if not section or not document_type:
-			continue
-		if not frappe.db.exists("DocType", document_type):
-			continue
-
-		key = (section, document_type)
-		bucket = merged.setdefault(
-			key,
-			{
-				"section": section,
-				"document_type": document_type,
-				"show_quick_create": 0,
-				"show_assigned": 0,
-				"show_liked": 0,
-				"show_attention": 0,
-				"attention_filters": [],
-				"assigned_filters": [],
-				"liked_filters": [],
-			},
-		)
-		for flag in FLAG_FIELDS:
-			if row.get(flag):
-				bucket[flag] = 1
-		if row.get("show_attention"):
-			parsed = parse_attention_filter(row.get("attention_filter"), document_type)
-			if parsed is not None:
-				bucket["attention_filters"].append(parsed)
-		list_filter = parse_list_filter(row.get("list_filter"), document_type)
-		if row.get("show_assigned") and list_filter is not None:
-			bucket["assigned_filters"].append(list_filter)
-		if row.get("show_liked") and list_filter is not None:
-			bucket["liked_filters"].append(list_filter)
-
-	return merged
-
 
 def parse_attention_filter(raw: Any, document_type: str) -> list | None:
 	"""Parse Attention filter JSON. Returns None when invalid."""
-	return parse_filter_json(raw, document_type, title="Dinext Hub invalid attention filter")
+	return parse_filter_json(raw, document_type, title="Dashboard invalid attention filter")
 
 
 def parse_list_filter(raw: Any, document_type: str) -> list | None:
 	"""Parse Assigned/Liked list filter JSON. Returns None when invalid."""
-	return parse_filter_json(raw, document_type, title="Dinext Hub invalid list filter")
+	return parse_filter_json(raw, document_type, title="Dashboard invalid list filter")
 
 
 def parse_filter_json(raw: Any, document_type: str, *, title: str) -> list | None:
@@ -153,7 +71,7 @@ def build_section_personal_lists(
 	limit: int,
 	metadata=False,
 ) -> dict[str, Any] | None:
-	"""Aggregate personal lists and create actions for one Hub section."""
+	"""Aggregate personal lists and create actions for one dashboard section."""
 	show_assigned = False
 	show_liked = False
 	show_attention = False

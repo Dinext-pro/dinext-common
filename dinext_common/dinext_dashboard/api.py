@@ -7,7 +7,7 @@ from frappe.desk.doctype.workspace.workspace import is_workspace_manager, new_pa
 from frappe.utils import cint
 
 from . import layouts, restrictions, transfer
-from .composition import Dashboard, configuration, overlay
+from .composition import Dashboard
 from .permissions import allowed_page, can_manage, require, visible_pages
 from .providers.snapshot import capture
 from .registry import registry
@@ -96,6 +96,7 @@ def save_preset(workspace, title, definition, public=0, roles=None, preset=None,
 	scope = layouts.PUBLIC if public else frappe.session.user
 	definition = frappe.parse_json(definition)
 	layouts.validate(definition)
+	require(not layouts.SHARED_FIELDS.intersection(definition))
 	layouts.validate({"title": title})
 	require(title.strip() and not (set(definition) & (layouts.PLACING | {"preset"})))
 	context = Dashboard(workspace)
@@ -131,9 +132,8 @@ def create_dashboard(title, source=None, public=0, icon=None):
 		context = Dashboard(source, allow_native=True)
 		require(not public or context.page.public)
 		# Copy visible configurations, keeping links to the authorised sources and variants.
-		active = overlay(context.defaults, context.layer)
-		for key in context.widgets(context.layer):
-			settings = configuration(active[key])
+		for key, item in context.widgets(context.layer).items():
+			settings = item["settings"]
 			if public and settings.get("preset"):
 				require(context.presets[settings["preset"]].get("public"))
 			rows[key] = settings

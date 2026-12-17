@@ -35,13 +35,39 @@ BUILTINS = {
 
 
 def standard_pages():
-	"""Only this provider knows the three bundled page/catalog bindings."""
-	from dinext_common.infosec.workspace import WORKSPACE as SECURITY_WORKSPACE
-	from dinext_common.setup.workspace import DINEXT_DOCUMENTATION_CARD, DINEXT_WORKSPACE, SETTINGS_WORKSPACE
+	from dinext_common.infosec import workspace as security
+	from dinext_common.setup.workspace import (
+		DINEXT_DOCUMENTATION_CARD,
+		DINEXT_WORKSPACE,
+		MY_APPROVALS_CARD,
+		SETTINGS_WORKSPACE,
+	)
 
-	pages = {name: {"catalog": name} for name in (DINEXT_WORKSPACE, SETTINGS_WORKSPACE, SECURITY_WORKSPACE)}
-	pages[DINEXT_WORKSPACE]["landmarks"] = {DINEXT_DOCUMENTATION_CARD["target"]: "help"}
-	return {"pages": pages}
+	from .providers.navigation import settings_cards
+
+	return {
+		"priority": 70,
+		"pages": {
+			DINEXT_WORKSPACE: {"landmarks": {DINEXT_DOCUMENTATION_CARD["target"]: "help"}},
+			SETTINGS_WORKSPACE: {},
+			security.WORKSPACE: {},
+		},
+		"sources": {
+			DINEXT_WORKSPACE: {
+				"recent": True,
+				"frequent": True,
+				"items": [DINEXT_DOCUMENTATION_CARD, MY_APPROVALS_CARD],
+			},
+			SETTINGS_WORKSPACE: {
+				"items": settings_cards(),
+				"sections": [
+					{"section": "Workspaces", "list_limit": 3, "card_columns": 3},
+					{"section": "Configuration", "card_columns": 5},
+				],
+			},
+			security.WORKSPACE: security.dashboard_sources(),
+		},
+	}
 
 
 @dataclass
@@ -50,6 +76,7 @@ class Registry:
 	presets: dict = field(default_factory=dict)
 	pages: dict = field(default_factory=dict)
 	patches: list = field(default_factory=list)
+	sources: dict = field(default_factory=dict)
 
 	def adapters(self):
 		adapters = {}
@@ -86,6 +113,8 @@ def registry():
 				if key in target or (attr == "types" and key in BUILTINS):
 					frappe.throw(_("Duplicate dashboard definition {0}").format(key))
 				target[key] = value
+		for page, spec in provider.get("sources", {}).items():
+			result.sources.setdefault(page, []).append((_path.split(".")[0], spec))
 		result.patches.extend(provider.get("patches", []))
 	return result
 

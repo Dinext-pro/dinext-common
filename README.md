@@ -25,7 +25,7 @@
 `dinext_common` is the shared Frappe application of the Dinext platform. It installs in an existing [Bench](https://github.com/frappe/bench) with Frappe and ERPNext and centralizes branding, site settings, reusable Desk behavior, configurable workspace hubs, the What's New feed, on-demand frontend libraries, data cleanup and the shared parallel Workflow approval engine.
 
 The application is installed on multiple sites together with other Dinext applications.
-Domain applications (`dinext_*`) consume its API and assets and register their own hub cards.
+Domain applications (`dinext_*`) consume its API and assets and provide their own dashboard widgets.
 
 ## Contents
 
@@ -50,7 +50,7 @@ In practice, the application does the following:
 - applies shared site configuration through fixtures: `Website Settings`,
   `Navbar Settings`, `Web Page`, `Data Cleanup Rules`, `Server Script`.
 - includes shared Desk assets from `hooks.py`;
-- curates the workspace menu: `Dinext` and `Settings` roots, hubs with cards,
+- curates the workspace menu: `Dinext` and `Settings` roots, dashboards with cards,
   page lists and personal DocType lists;
 - publishes and synchronizes the `Dinext News Feed` for Desk What's New;
 - provides the standard site theme and Dinext branding assets;
@@ -65,8 +65,8 @@ Functionality is divided among applications in the Dinext ecosystem:
 
 | Application | Responsibility |
 | --- | --- |
-| `dinext_common` | Branding, Desk UX, workspace menus and hubs, News Feed, Fixture Analysis, data cleanup, shared JS/CSS, Dinext chart of accounts template.  Shared parallel Workflow approval and My Approvals. |
-| Domain applications (`dinext_projects`, etc.) | Their own DocTypes, workspaces and hub cards. Register contributions through `dinext_common.setup.hub_catalog`. |
+| `dinext_common` | Branding, Desk UX, workspace menus and dashboards, News Feed, Fixture Analysis, data cleanup, shared JS/CSS, Dinext chart of accounts template.  Shared parallel Workflow approval and My Approvals. |
+| Domain applications (`dinext_projects`, etc.) | Their own DocTypes, workspaces and dashboard widgets. Register contributions through `dinext_dashboard_providers`. |
 | ERPNext | Required dependency (`required_apps`). Chart of Accounts and Company are overridden only for the `Dinext` template. |
 
 This README is the entry point for installation and maintenance. Common Dinext agent rules
@@ -91,7 +91,7 @@ are not copied here: see [AGENTS.md](AGENTS.md).
 - [**Information Security**](#information-security) workspace for audit journals,
   deletion snapshots, account and permission administration, and audit policy.
 - Registration of cards, section limits and DocType contributions from domain applications
-  through `dinext_common.setup.hub_catalog`.
+  through `dinext_dashboard_providers`.
 - **Dinext News Feed**: publisher DocType, guest API and daily synchronization
   of the local `Changelog Feed`; the standard weekly Frappe changelog fetch
   is disabled.
@@ -140,9 +140,7 @@ After installation (`after_install`) and every migration (`after_migrate`), the 
 also:
 
 - calls `configure_workspace_menu()` — creates/updates the `Dinext` and
-  `Settings` roots, nests child Settings workspaces, attaches the hubs' Custom HTML
-  Blocks, creates standard `Dinext Workspace Settings` records
-  (`Dinext`, `Settings`), migrates legacy `Настройки` → `Settings`;
+  `Settings` roots, nests Settings workspaces and migrates `Настройки` to `Settings`.
 - runs `setup_dinext_news_feed()` — disables the built-in Frappe changelog
   fetch and synchronizes What's New.
 
@@ -242,163 +240,14 @@ and selected dependencies in JSON. Preview checks access and lists missing or di
 Existing records retain their local settings. Workspace management permissions still apply.
 [See the provider example and user guide](docs/dashboard.md).
 
-**Dinext Workspace Settings** provides the navigation catalog and additional card restrictions.
+Workspace controls page access. In **Edit Shared Dashboard**, open a widget to limit
+its visibility by role or disable it. Disabled widgets remain available in the shared
+editor. For a combined list, select one or more DocTypes and use the Frappe filter
+controls for each source.
 
-| Field / table | Purpose |
-| --- | --- |
-| `settings_name` | Unique record key (`Dinext`, `Settings`, or another application's key). The document name matches the key. |
-| `show_frequent_pages` / `show_recent_pages` | **Page Lists** section checkboxes (enabled by default). On the **`Settings`** record, both flags are off by default. |
-| `roles` | When specified, the hub API returns the catalog only to users holding one of these roles. For `Settings`, defaults are `System Manager`, `Workspace Manager`. |
-| `items` (`Dinext Workspace Settings Item`) | Navigation cards: section, type (`Workspace` / `DocType` / `Report` / `Page` / `URL`), target, label, description, icon, enabled, optional `required_role`. |
-| `sections` (`Dinext Workspace Settings Section`) | Personal list limit (`list_limit`, default **5**) and maximum card columns (`card_columns`, default **4**; the seeded `Settings` record has **3** / **3** for Workspaces and `card_columns` **5** for Configuration). When there are fewer cards than the limit, the row fills the width. Registration does not overwrite previously saved rows. |
-| `doctype_items` (`Dinext Workspace Settings DocType`) | DocType contributions to a section: quick create, assigned, liked, attention, JSON `attention_filter` and shared JSON `list_filter` for assigned/liked. |
-
-Standard records created by `dinext_common`:
-
-- **`Dinext`** — the main navigation catalog. Domain applications register
-  cards here through `register_hub_*` (the default name).
-- **`Settings`** — the administration catalog with the Workspaces (`Users`, `Tools`,
-  `Integrations`, `Build`, `Website`) and Configuration sections (five Frappe core
-  Singles: System Settings, Session Default Settings, Document Naming
-  Settings, Log Settings, Global Search Settings). Frequent Pages and Recent
-  Pages are disabled by default.
-- **`Information Security`** — the navigation catalog for security administrators.
-  Its widgets also check the permissions required for each action.
-
-Applications can contribute to these records or specify their own catalog in `pages` via
-`dinext_dashboard_providers`.
-
-**Shared API** (`dinext_common.workspace_hub.get_workspace_hub(settings_name)`):
-
-- returns only enabled cards for the selected record that are accessible to the current
-  user under record roles, `required_role` and target permissions;
-- root fields: `show_frequent_pages`, `show_recent_pages`, `page_list_limit`
-  (currently **5**);
-- each section can show compact personal lists:
-  - **Quick Create** — if the user has `create` permission (buttons, not list rows);
-  - **Assigned** — open `ToDo` records assigned to the user, followed by an optional
-    `list_filter`;
-  - **Liked** — documents with `_liked_by` and the same optional `list_filter`;
-  - **Attention** — `frappe.get_list` using the JSON `attention_filter` (an empty filter means all
-    accessible documents within the limit). `list_filter` does not apply to Attention.
-
-Page lists are **rendered by the client**, not the API:
-
-| List | Source | Behavior |
-| --- | --- | --- |
-| Frequent Pages | `frequently_visited_links()` | Up to `page_list_limit` useful routes. |
-| Recent Pages | Session `frappe.route_history` | Newest first, no duplicates, excluding the current workspace page. |
-
-The client renders Frequent Pages and Recent Pages as **two rows of pills**
-(icon + text; hover outlines use Desk CSS variables). **Recent Pages** is
-at the top, **Frequent Pages** below. The Workspace icon comes from
-`frappe.boot.allowed_workspaces` (not `frappe.workspaces`, where the
-`icon` field disappears after opening a Workspace). A Workspace pill shows only the workspace
-name, without the word Workspace. A Form pill shows the document's `title_field`
-or `name` according to its Naming Rule, without a DocType prefix; full context remains in the
-tooltip. Lists include `Form` / `List` / `Tree` / `Workspaces` /
-`query-report` routes. `setup-wizard`, `social`, `recorder` and
-`new-*` forms are skipped. Empty groups are hidden. Returning to Workspaces without a full
-reload refreshes the dashboard from the current session. Lists do not
-persist across a full Desk reload beyond the data available in boot and the session.
-
-A **Report** card opens as
-`/app/query-report/{urlencoded report name}` (not a slug); otherwise Desk looks up
-the Report document by slug and cannot find `Task Epic Burndown`.
-
-`get_dinext_hub` and `get_settings_hub` are backward-compatible wrappers for the
-`Dinext` and `Settings` records.
-
-Whitelisted hub methods:
-
-- `dinext_common.workspace_hub.get_workspace_hub`
-- `dinext_common.workspace_hub.get_dinext_hub`
-- `dinext_common.workspace_hub.get_settings_hub`
-
-There is no Recently Opened column by DocType: Frappe does not store Form routes in the
-`Route History` DocType. The `show_recently_opened` field and child DocType were removed.
-
-### Registering Hub cards from domain applications
-
-Domain applications (`dinext_*`) register their cards and lists from
-`after_install` / `after_migrate`.
-
-```python
-from dinext_common.setup.hub_catalog import (
-	register_hub_doctype_items,
-	register_hub_items,
-	register_hub_sections,
-	relocate_hub_item_section,
-)
-
-register_hub_items(
-	[
-		{
-			"section": "My Work",
-			"element_type": "Workspace",
-			"target": "Мои задачи",
-			"label": "My Tasks",
-			"description": "Personal dashboard for assigned work.",
-			"icon": "assign",
-			"enabled": 1,
-		}
-	],
-	source_app="dinext_projects",
-)
-
-register_hub_sections(
-	[{"section": "My Work", "list_limit": 5}],
-	source_app="dinext_projects",
-)
-
-register_hub_doctype_items(
-	[
-		{
-			"section": "My Work",
-			"document_type": "Task",
-			"show_quick_create": 1,
-			"show_assigned": 1,
-			"show_liked": 1,
-			"show_attention": 1,
-			"attention_filter": '[["status","=","Open"]]',
-			"list_filter": '[["type","!=","Issue"]]',
-		}
-	],
-	source_app="dinext_projects",
-)
-```
-
-Idempotency contract:
-
-- cards: the `(element_type, target)` key — existing rows retain
-  administrator edits (label, description, icon, section, enabled, role);
-  an empty icon may be backfilled;
-- sections: the `section` key — administrator `list_limit` and `card_columns` values
-  are not overwritten;
-- DocType contributions: the `(section, document_type, source_app)` key — a nonempty
-  `list_filter` and other administrator flags are not overwritten; an empty
-  `list_filter` is populated from registration; `show_assigned` and
-  `show_quick_create` are enabled in one direction (`0` → `1`), never disabled;
-- unknown keys, such as legacy `show_recently_opened` / `recent`,
-  are ignored;
-- `relocate_hub_item_section(...)` changes only the `section` of an existing
-  card;
-- all `register_hub_*` methods accept `settings_name` (default `"Dinext"`);
-  deduplication keys apply within the selected record.
-
-Dinext Hub catalog rules:
-
-- **Project Management** — DocType lists contain only `Project` and
-  `Project Portfolio` (Task and Issue remain in My Work). Both contributions
-  enable Assigned and Quick Create. Gantt registers the
-  Task Epic Burndown report card and does not register Task in this section.
-- Standard `list_filter` (open work, not Attention): Task —
-  `type != Issue` and `status not in Completed/Cancelled`; Issue —
-  `status in Open/Replied/On Hold`; Project — `status not in
-  Completed/Cancelled`; Project Portfolio — `status = Активный` (Active).
-- **Scope & Governance** is not populated: `dinext_project_scope`,
-  `dinext_risk_management` and `dinext_project_stage_gate` no longer
-  register cards. Registration does not delete rows already stored.
+Applications can supply cards and lists through `sources` in `dinext_dashboard_providers`.
+This leaves each application's own Workspace opt-in. Update all providers and back up the
+site before migrating. See the [dashboard guide](docs/dashboard.md) for upgrade details.
 
 ### Information Security
 
@@ -604,7 +453,7 @@ When the flag is enabled:
 - Votes, bulk actions and finalization use overrides for `frappe.model.workflow.apply_workflow`, `bulk_workflow_approval`, `get_transitions` and `get_common_transition_actions`.
 - Signed-link confirmation uses `dinext_common.workflow_approval.signed_links`.
 
-The **My Approvals** workspace (`/app/my-approvals`) contains `My open approvals`, `Новые сегодня` (New today), `My completed approvals` and `Автоматически выполнено за 30 дней` (Automatically completed in 30 days), the `Pending approvals by document type` chart based on `My Approvals`, and links to `My Approvals`, `My Approval History` and `Approval Monitoring`. Its monitoring section includes open rounds, errors, longest waits and manual decisions in the last 30 days; charts include `Open tasks by approver`, `Open task age by approver`, `Open rounds by document type` and `Approval duration by document type`, with links to `Approval Load` and `Approval Duration`. Monitoring figures include only observable Workflows and readable source documents. `ensure_workflow_approval_desk_records` creates cards, charts, the workspace and Email Templates on migration; `configure_workspace_menu` registers the hub card.
+The **My Approvals** workspace (`/app/my-approvals`) contains `My open approvals`, `Новые сегодня` (New today), `My completed approvals` and `Автоматически выполнено за 30 дней` (Automatically completed in 30 days), the `Pending approvals by document type` chart based on `My Approvals`, and links to `My Approvals`, `My Approval History` and `Approval Monitoring`. Its monitoring section includes open rounds, errors, longest waits and manual decisions in the last 30 days; charts include `Open tasks by approver`, `Open task age by approver`, `Open rounds by document type` and `Approval duration by document type`, with links to `Approval Load` and `Approval Duration`. Monitoring figures include only observable Workflows and readable source documents. `ensure_workflow_approval_desk_records` creates cards, charts, the workspace and Email Templates on migration. The `dinext_dashboard.registry.standard_pages` provider contributes the card.
 
 Reports in the Dinext Common module:
 
@@ -751,7 +600,7 @@ Key hooks and settings:
 - The `* * * * *` cron dispatches ordinary and deadline notifications and repairs pending finalizations.
 - `get_changelog_feed = "dinext_common.changelog_feed.get_feed"`
 - `doctype_js` scopes Project, Workflow, Workflow Action and Notification Settings scripts to their forms.
-- `has_permission` / `permission_query_conditions` protect `Dinext Workspace Settings`, `Workflow Task` and `Workflow Action`.
+- `has_permission` / `permission_query_conditions` protect `Workflow Task` and `Workflow Action`.
 - Workflow validation invokes `workflow_approval.metadata.validate_workflow_doc`; source document lifecycle hooks reconcile approval rounds.
 - Overrides cover the Dinext chart of accounts, the workspace sidebar and Workflow RPCs, including signed `apply_action` / `confirm_action`.
 - Migration patches are registered in `dinext_common/patches.txt`, including initial approval setup, assignee migration and guarded cutover.
@@ -884,13 +733,8 @@ Python tests for workspaces, the news feed, boot, chart of accounts, Fixture Ana
 - Installation and post-install: `dinext_common/install.py`
 - Bootinfo Desk: `dinext_common/boot.py`
 - Workspace curation: `dinext_common/setup/workspace.py`
-- Hub registration from domain apps: `dinext_common/setup/hub_catalog.py`
-- Hub APIs: `dinext_common/workspace_hub.py`,
-  `dinext_common/workspace_hub_lists.py`,
-  `dinext_common/workspace_hub_models.py`
+- `dinext_common/dinext_dashboard/registry.py` — `dinext_dashboard_providers`
 - News Feed publisher/consumer: `dinext_common/changelog_feed.py`
-- Hub settings DocType:
-  `dinext_common/dinext_common/doctype/dinext_workspace_settings/`
 - News DocType: `dinext_common/dinext_common/doctype/dinext_news_feed/`
 - [Dinext Dashboard](docs/dashboard.md)
 - Fixture Analysis Desk page:
@@ -982,9 +826,6 @@ dinext_common/
     ├── changelog_feed.py             # News Feed publisher/consumer
     ├── workflow_approval/            # Engine, API, notifications, retention
     ├── dinext_dashboard/             # Layouts, catalog, providers and migrations
-    ├── workspace_hub.py              # Compatibility API for existing consumers
-    ├── workspace_hub_lists.py        # Compatibility imports for personal lists
-    ├── workspace_hub_models.py       # TypedDict hub payload
     ├── fixture_analysis_api.py       # Whitelisted API Fixture Analysis
     ├── modules.txt                   # Desk module names
     ├── patches.txt                   # Migration patch list
@@ -995,7 +836,7 @@ dinext_common/
     ├── public/js/                    # Desk JS, dashboards, tables, FCM and charts
     ├── public/scss/                  # Dashboard styles
     ├── public/images/                # Dinext branding
-    ├── setup/                        # Workspace menu, hub catalog, CoA
+    ├── setup/                        # Workspace menu, CoA
     ├── tests/                        # Python tests
     └── dinext_common/
         ├── doctype/                  # Settings, News Feed, cleanup, Workflow Task
@@ -1013,7 +854,6 @@ Main components:
 - `dinext_common/install.py` — post-install: news feed + configure workspace
   menu.
 - `dinext_common/setup/workspace.py` — Workspace menu, dashboard flags and navigation defaults.
-- `dinext_common/setup/hub_catalog.py` — registration of cards/sections/DocType contributions.
 - `dinext_common/setup/company.py` and `chart_of_accounts.py` — Dinext CoA template.
 - `dinext_common/dinext_dashboard/` — API, Workspace, catalog.
 - `dinext_common/public/js/dashboard/` — GridStack, Desk.
@@ -1058,19 +898,13 @@ flowchart LR
 ```mermaid
 flowchart LR
   install["after_install / after_migrate"] --> configure["configure_workspace_menu"]
-  configure --> settings["Dinext Workspace Settings"]
-  domainApps["domain apps hub_catalog"] --> settings
-  settings --> hubApi["dinext_dashboard.api.get_dashboard"]
-  workspace["Workspace"] --> hubApi
-  presets["Layouts and presets"] --> hubApi
-  hubApi --> cards["permission-filtered cards"]
-  hubApi --> lists["personal DocType lists"]
-  hubApi --> flags["page-list flags"]
-  cards --> deskHub["Dinext Dashboard"]
-  lists --> deskHub
-  flags --> deskHub
-  boot["frequently_visited_links"] --> deskHub
-  history["route_history"] --> deskHub
+  configure --> workspace["Workspace"]
+  domainApps["dinext_dashboard_providers"] --> api["dinext_dashboard.api.get_dashboard"]
+  workspace --> api
+  presets["Layouts and presets"] --> api
+  api --> cards["Permission-filtered cards and lists"]
+  cards --> desk["Dinext Dashboard"]
+  history["Desk history"] --> api
 ```
 
 ### Dinext News Feed

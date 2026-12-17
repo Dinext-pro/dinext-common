@@ -70,26 +70,123 @@ const field = (fieldname, label, fieldtype = "Data", props = {}) => ({
 	...props,
 });
 
+// Each source owns its FilterGroup so changing one DocType never reuses another's filters.
+function listSources(host, initial) {
+	const rows = new Set();
+	const add = (source = {}) => {
+		const panel = $("<div class='border rounded p-3 mb-2'>").appendTo(host);
+		const inputs = $("<div class='d-flex align-items-center'>").appendTo(panel);
+		const area = $("<div>").appendTo(panel);
+		const state = { doctype: source.doctype };
+		rows.add(state);
+		const refresh = () => {
+			const dt = state.control.get_value();
+			if (dt === state.doctype && state.group) return;
+			state.doctype = dt;
+			state.group = null;
+			area.empty();
+			if (!dt) return;
+			frappe.model.with_doctype(dt, () => {
+				if (!rows.has(state) || state.doctype !== dt || state.group) return;
+				state.group = new frappe.ui.FilterGroup({
+					parent: area,
+					doctype: dt,
+					on_change: () => {},
+				});
+				if (dt === source.doctype && source.filters?.length)
+					state.group.add_filters_to_filter_group(
+						source.filters.map((filter) =>
+							filter.length === 3 ? [dt, ...filter] : filter
+						)
+					);
+			});
+		};
+		state.control = frappe.ui.form.make_control({
+			parent: $("<div class='flex-grow-1 mr-3'>").appendTo(inputs),
+			df: {
+				fieldname: "document_type",
+				fieldtype: "Link",
+				options: "DocType",
+				label: __("DocType"),
+				get_query: () => ({ filters: { istable: 0, issingle: 0 } }),
+				onchange: refresh,
+			},
+			render_input: true,
+		});
+		state.enabled = frappe.ui.form.make_control({
+			parent: $("<div class='mr-3'>").appendTo(inputs),
+			df: { fieldname: "enabled", fieldtype: "Check", label: __("Enabled") },
+			render_input: true,
+		});
+		state.enabled.set_value(Number(source.enabled !== false));
+		inputs.append(
+			button(
+				"Remove",
+				() => {
+					rows.delete(state);
+					panel.remove();
+				},
+				"es-line-delete"
+			)
+		);
+		if (source.doctype) state.control.set_value(source.doctype).then(refresh);
+	};
+	const container = host;
+	host = $("<div>").appendTo(container);
+	initial.forEach(add);
+	container.append(button("Add DocType", () => add(), "es-line-add"));
+	return () => {
+		if (!rows.size || Array.from(rows).some((r) => !r.group))
+			frappe.throw(__("Select a DocType for each source."));
+		return Array.from(rows, (r) => ({
+			doctype: r.doctype,
+			filters: r.group.get_filters(),
+			enabled: Boolean(Number(r.enabled.get_value())),
+		}));
+	};
+}
+
 export function configure(editor, row, callback, { preset = false, catalogDialog } = {}) {
 	const kind = row.kind;
 	const type = editor.result.types[kind];
 	const layoutLocked = editor.result.restrictions.lock_layout;
 	const appearance = editor.result.appearance;
-	const targetType =
-		type.target_doctype ||
-		(["quick_list", "assigned", "liked", "create", "attention"].includes(kind) ? "DocType" : null);
+	const shared = editor.shared && !preset;
+	const multiple =
+		["assigned", "attention", "liked"].includes(kind) &&
+		(row.list_sources || (shared && !row.ref));
+	const targetType = multiple
+		? null
+		: type.target_doctype ||
+		  (["quick_list", "assigned", "liked", "create", "attention"].includes(kind)
+				? "DocType"
+				: null);
 	const fields = [field("title", "Title"), field("description", "Description", "Small Text")];
 	const initial = { ...row };
+	if (shared && kind !== "section") {
+		initial.disabled = Boolean(row.disabled);
+		initial.roles = row.roles || [];
+		fields.push(
+			field("disabled", "Disabled", "Check"),
+			field("roles", "Roles", "MultiSelectList", {
+				get_data: (txt) => frappe.db.get_link_options("Role", txt),
+				description: __("Leave empty to use the Workspace permissions."),
+			})
+		);
+	}
+	let readSources;
 	const custom = type.fields || [];
 	let dialog;
 	let group;
-	const filterable = ["assigned", "attention", "liked", "quick_list", "shortcut"].includes(kind);
+	const filterable =
+		!multiple && ["assigned", "attention", "liked", "quick_list", "shortcut"].includes(kind);
 	const filters = () => {
 		if (!dialog || !filterable) return;
 		const doctype = dialog.get_value("target");
 		const container = dialog.get_field("filter_area").$wrapper.empty();
 		group = null;
-		if (!doctype || (kind === "shortcut" && dialog.get_value("target_type") !== "DocType")) return;
+		if (!doctype || (kind === "shortcut" && dialog.get_value("target_type") !== "DocType"))
+			return;
 		frappe.model.with_doctype(doctype, () => {
 			if (dialog.get_value("target") !== doctype) return;
 			group = new frappe.ui.FilterGroup({ parent: container, doctype, on_change: () => {} });
@@ -117,7 +214,13 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 		if (["navigation", "shortcut"].includes(kind)) {
 			initial.target_type ||= "DocType";
 			fields.push({
-				...select("target_type", "Type", ["DocType", "Workspace", "Report", "Page", "URL"]),
+				...select("target_type", "Type", [
+					"DocType",
+					"Workspace",
+					"Report",
+					"Page",
+					"URL",
+				]),
 				onchange: () => dialog?.set_value("target", ""),
 			});
 			fields.push(
@@ -148,17 +251,24 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 		}
 		if (targetType)
 			fields.push(
-				field("target", "Target", "Link", { options: targetType, reqd: 1, onchange: filters })
+				field("target", "Target", "Link", {
+					options: targetType,
+					reqd: 1,
+					onchange: filters,
+				})
 			);
 		if (filterable) fields.push(field("filter_area", "Filters", "HTML"));
 		if (kind === "card")
 			fields.push(
 				field("links", "Links", "Small Text", {
 					reqd: 1,
-					description: __("One link per line. Use DocType|Task|Tasks, Report|Name or Page|Name."),
+					description: __(
+						"One link per line. Use DocType|Task|Tasks, Report|Name or Page|Name."
+					),
 				})
 			);
-		if (["header", "paragraph"].includes(kind)) fields.push(field("text", "Text", "Small Text"));
+		if (["header", "paragraph"].includes(kind))
+			fields.push(field("text", "Text", "Small Text"));
 	}
 	if (fields.some((df) => df.fieldname === "change_source")) {
 		for (const df of fields.slice(sourceStart)) {
@@ -172,6 +282,16 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 	}
 	if (["attention", "assigned", "liked", "recent", "frequent"].includes(kind)) {
 		fields.push(field("limit", "Limit", "Int"));
+	}
+	if (multiple) {
+		fields.push(field("sources_area", "Document Types", "HTML"));
+		initial.list_sources = row.list_sources || [
+			{
+				doctype: row.target,
+				filters: JSON.parse(row.filters || "[]"),
+				enabled: true,
+			},
+		];
 	}
 	if (kind === "section" && !layoutLocked) fields.push(field("columns", "Columns", "Int"));
 	if (custom.length) {
@@ -222,7 +342,14 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 		primary_action_label: catalogDialog ? __("Add Widget") : __("Apply"),
 		primary_action: async (values) => {
 			if (row.ref && !row.target && !values.change_source) {
-				for (const key of ["target", "target_type", "destination", "links", "text", "view"])
+				for (const key of [
+					"target",
+					"target_type",
+					"destination",
+					"links",
+					"text",
+					"view",
+				])
 					delete values[key];
 			}
 			if (values.target_type === "URL") values.target = values.destination;
@@ -248,6 +375,19 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 				)
 					delete values[key];
 			}
+			if (shared && kind !== "section") {
+				values.disabled = Boolean(Number(values.disabled));
+				values.roles = values.roles || [];
+				if (JSON.stringify(values.roles) === JSON.stringify(initial.roles))
+					delete values.roles;
+			}
+			if (readSources) {
+				const sources = readSources();
+				if (JSON.stringify(row.list_sources) !== JSON.stringify(sources)) {
+					values.list_sources = sources;
+					if (row.target) Object.assign(values, { target: null, filters: null });
+				}
+			}
 			const diff = delta({ ...initial, target: row.target }, values);
 			if (values.target && values.target_type && !row.target_type)
 				diff.target_type = values.target_type;
@@ -258,6 +398,8 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 		},
 	});
 	dialog.show();
+	if (multiple)
+		readSources = listSources(dialog.get_field("sources_area").$wrapper, initial.list_sources);
 	filters();
 }
 
@@ -276,7 +418,8 @@ function windowedCatalog(host, card) {
 				parseFloat(getComputedStyle(document.documentElement).fontSize)
 		);
 		const first = Math.max(0, Math.floor(host.scrollTop / nextHeight) - 2);
-		if (!force && first === start && columns === nextColumns && rowHeight === nextHeight) return;
+		if (!force && first === start && columns === nextColumns && rowHeight === nextHeight)
+			return;
 		start = first;
 		columns = nextColumns;
 		rowHeight = nextHeight;
@@ -304,7 +447,9 @@ function windowedCatalog(host, card) {
 		show(items) {
 			entries = items;
 			list.replaceChildren();
-			host.replaceChildren(items.length ? list : element("p", "text-muted", __("No results found")));
+			host.replaceChildren(
+				items.length ? list : element("p", "text-muted", __("No results found"))
+			);
 			host.scrollTop = 0;
 			draw(true);
 		},
@@ -403,7 +548,9 @@ export function catalog(editor, parent) {
 	const refresh = () => {
 		if (loading) return;
 		const search = (dialog.get_value("search") || "").trim().toLowerCase();
-		const filters = keys.map((key) => [key, dialog.get_value(key)]).filter(([, value]) => value);
+		const filters = keys
+			.map((key) => [key, dialog.get_value(key)])
+			.filter(([, value]) => value);
 		const filtered = all.filter(
 			(entry) =>
 				filters.every(([key, value]) => entry[key] === value) &&
@@ -486,7 +633,9 @@ export function catalog(editor, parent) {
 }
 
 export function presetDialog(editor, row, callback, preset, catalogDialog) {
-	const fields = [field("title", "Title", "Data", { reqd: 1, default: preset?.title || row.title })];
+	const fields = [
+		field("title", "Title", "Data", { reqd: 1, default: preset?.title || row.title }),
+	];
 	if (editor.result.publish) {
 		fields.push(
 			field("public", "Public", "Check", {

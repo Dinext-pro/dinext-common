@@ -55,6 +55,16 @@ class Dashboard {
 		if (initial) this.revision = result.revision;
 		if (result.records) this.records = result.records;
 		this.result = result;
+		if (
+			!this.editing &&
+			result.manage &&
+			new URLSearchParams(location.search).get("edit_dashboard") === "1"
+		) {
+			const url = new URL(location.href);
+			url.searchParams.delete("edit_dashboard");
+			window.history.replaceState(history.state, "", url);
+			return this.open(true, true);
+		}
 		this.view?.destroy();
 		this.host.replaceChildren();
 		if (this.editing) this.toolbar();
@@ -68,7 +78,9 @@ class Dashboard {
 		if (this.result.manage && this.result.public)
 			this.addMenu("Edit Shared Dashboard", () => this.open(true, true));
 		if ((this.result.manage && this.result.public) || this.result.can_restrict)
-			this.addMenu("Workspace Settings", () => frappe.set_route("Form", "Workspace", this.name));
+			this.addMenu("Workspace Settings", () =>
+				frappe.set_route("Form", "Workspace", this.name)
+			);
 		if (this.result.manage && !this.result.managed)
 			this.addMenu("Disable Dashboard", async () => {
 				await this.call("set_enabled", { enabled: 0 });
@@ -99,9 +111,14 @@ class Dashboard {
 		});
 		save.className = "btn btn-primary btn-sm";
 		bar.append(
-			element("strong", "mr-auto", this.shared ? __("Edit Shared Dashboard") : __("Customize for Me"))
+			element(
+				"strong",
+				"mr-auto",
+				this.shared ? __("Edit Shared Dashboard") : __("Customize for Me")
+			)
 		);
-		if (!this.result.restrictions.lock_add) bar.append(button("Add Widget", () => this.catalog()));
+		if (!this.result.restrictions.lock_add)
+			bar.append(button("Add Widget", () => this.catalog()));
 		if (this.result.can_reset)
 			bar.append(
 				button("Reset Dashboard", () =>
@@ -222,7 +239,10 @@ class Dashboard {
 			this,
 			{ ...resolved, parent },
 			(values) =>
-				this.insert({ ...entry, definition: { ...def, ...values } }, values.parent ?? parent),
+				this.insert(
+					{ ...entry, definition: { ...def, ...values } },
+					values.parent ?? parent
+				),
 			{ catalogDialog: dialog }
 		);
 	}
@@ -231,6 +251,8 @@ class Dashboard {
 		const config = template(row.settings?.ref ? row.settings : row);
 		if (this.result.restrictions.lock_layout) delete config.columns;
 		delete config.preset;
+		delete config.roles;
+		delete config.disabled;
 		presetDialog(
 			this,
 			row,
@@ -282,7 +304,10 @@ async function embed(root, workspace) {
 	style.rel = "stylesheet";
 	style.href = frappe.assets.bundled_asset("dinext-dashboard.bundle.css");
 	root.append(style);
-	const result = await api.call("get_dashboard", { workspace, recent_routes: collect_recent_routes() });
+	const result = await api.call("get_dashboard", {
+		workspace,
+		recent_routes: collect_recent_routes(),
+	});
 	if (!root.host.isConnected) return;
 	result.widgets = result.widgets.filter(
 		(row) => row.source === workspace && row.ref && !row.ref.startsWith("native-")

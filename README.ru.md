@@ -25,13 +25,13 @@
 `dinext_common` — общее Frappe-приложение платформы Dinext. Оно устанавливается
 в существующий [Bench](https://github.com/frappe/bench) с Frappe и ERPNext и
 централизует сквозной брендинг, настройки сайта, переиспользуемое поведение
-Desk, настраиваемые workspace-хабы, ленту What's New, подключаемые
+Desk, настраиваемые дашборды, ленту What's New, подключаемые
 frontend-библиотеки, подсистему очистки данных и общий engine параллельного
 согласования Workflow.
 
 Приложение ставится на несколько сайтов вместе с другими приложениями Dinext.
 Доменные приложения (`dinext_*`) используют его API и ресурсы и регистрируют
-свои карточки хаба.
+свои виджеты.
 
 ## Содержание
 
@@ -56,7 +56,7 @@ frontend-библиотеки, подсистему очистки данных 
 - применяет общую конфигурацию сайта через fixtures: `Website Settings`,
   `Navbar Settings`, `Web Page`, `Data Cleanup Rules`, `Server Script`.
 - подключает общие Desk-ресурсы из `hooks.py`;
-- курирует меню workspace: корневые `Dinext` и `Settings`, хабы с карточками,
+- курирует меню workspace: корневые `Dinext` и `Settings`, дашборды с карточками,
   списками страниц и персональными списками DocType;
 - публикует и синхронизирует ленту `Dinext News Feed` для Desk What's New;
 - предоставляет стандартную тему сайта и брендинговые ресурсы Dinext;
@@ -72,8 +72,8 @@ frontend-библиотеки, подсистему очистки данных 
 
 | Приложение | Ответственность |
 | --- | --- |
-| `dinext_common` | Брендинг, Desk UX, workspace-меню и хабы, News Feed, Fixture Analysis, очистка данных, общие JS/CSS, шаблон плана счетов Dinext, параллельное согласование Workflow и workspace «Мои согласования». |
-| Domain-приложения (`dinext_projects` и др.) | Свои DocType, workspace и карточки хаба. Регистрируют вклады через `dinext_common.setup.hub_catalog`. |
+| `dinext_common` | Брендинг, Desk UX, workspace-меню и дашборды, News Feed, Fixture Analysis, очистка данных, общие JS/CSS, шаблон плана счетов Dinext, параллельное согласование Workflow и workspace «Мои согласования». |
+| Domain-приложения (`dinext_projects` и др.) | Свои DocType, workspace и виджеты. Подключаются через `dinext_dashboard_providers`. |
 | ERPNext | Обязательная зависимость (`required_apps`). План счетов и Company переопределяются только для шаблона `Dinext`. |
 
 Этот README — точка входа для установки и сопровождения. Общие agent-правила
@@ -99,7 +99,7 @@ Dinext не копируются сюда: см. [AGENTS.md](AGENTS.md).
   для работы с журналами аудита, снимками удалённых документов, учётными
   записями, правами доступа и политикой аудита.
 - Регистрация карточек, лимитов секций и DocType-вкладов из domain-приложений
-  через `dinext_common.setup.hub_catalog`.
+  через `dinext_dashboard_providers`.
 - **Dinext News Feed**: DocType-публикатор, guest API и ежедневная синхронизация
   local `Changelog Feed`; стандартная еженедельная загрузка changelog Frappe
   отключается.
@@ -151,9 +151,7 @@ bench --site your-site.local clear-cache
 дополнительно:
 
 - вызывает `configure_workspace_menu()` — создаёт/обновляет корни `Dinext` и
-  `Settings`, вкладывает дочерние Settings-workspace, подключает Custom HTML
-  Blocks хабов, создаёт стандартные записи `Dinext Workspace Settings`
-  (`Dinext`, `Settings`), мигрирует legacy `Настройки` → `Settings`;
+  `Settings`, размещает дочерние Workspace и переносит настройки страницы «Настройки» в `Settings`.
 - запускает `setup_dinext_news_feed()` — отключает встроенный Frappe changelog
   fetch и синхронизирует What's New.
 
@@ -254,164 +252,15 @@ icon-rail; кнопка toggle страницы управляет ими, не 
 [Инструкция и пример поставщика](docs/dashboard.md) описывают создание страницы, каталог
 и наследование изменений.
 
-Права страницы задаются в Workspace. Записи **Dinext Workspace Settings** определяют
-состав навигации и дополнительные ограничения доступа к карточкам.
+Права страницы задаются в Workspace. В редакторе общей страницы откройте настройки
+виджета, чтобы ограничить его видимость по ролям или временно отключить. Отключённый
+виджет остаётся в общем редакторе. Для сводного списка выберите один или несколько
+DocType и настройте условия для каждого через стандартные фильтры Frappe.
 
-| Поле / таблица | Назначение |
-| --- | --- |
-| `settings_name` | Уникальный ключ записи (`Dinext`, `Settings` или ключ другого приложения). Имя документа совпадает с ключом. |
-| `show_frequent_pages` / `show_recent_pages` | Чекбоксы секции **Page Lists** (по умолчанию включены). На записи **`Settings`** оба флага по умолчанию выключены. |
-| `roles` | Если заданы, API хаба отдаёт каталог только пользователям с одной из этих ролей. Для `Settings` по умолчанию: `System Manager`, `Workspace Manager`. |
-| `items` (`Dinext Workspace Settings Item`) | Навигационные карточки: секция, тип (`Workspace` / `DocType` / `Report` / `Page` / `URL`), target, label, description, icon, enabled, optional `required_role`. |
-| `sections` (`Dinext Workspace Settings Section`) | Лимит персональных списков (`list_limit`, по умолчанию **5**) и максимум колонок карточек (`card_columns`, по умолчанию **4**; seed записи `Settings`: секция Workspaces — **3** / **3**, Configuration — `card_columns` **5**). Если карточек меньше лимита, ряд занимает всю ширину. Уже сохранённые строки registration не перезаписывает. |
-| `doctype_items` (`Dinext Workspace Settings DocType`) | Вклады DocType в секцию: quick create, assigned, liked, attention, JSON `attention_filter` и общий JSON `list_filter` для assigned/liked. |
-
-Стандартные записи, создаваемые `dinext_common`:
-
-- **`Dinext`** — основной каталог навигации. Приложения регистрируют здесь
-  карточки через `register_hub_*` (имя по умолчанию).
-- **`Settings`** — каталог администрирования с разделами Workspaces (`Users`, `Tools`,
-  `Integrations`, `Build`, `Website`) и Configuration (пять Frappe core
-  Singles: System Settings, Session Default Settings, Document Naming
-  Settings, Log Settings, Global Search Settings). Frequent Pages и Recent
-  Pages по умолчанию выключены.
-- **`Information Security`** — каталог для администраторов информационной безопасности.
-  Виджеты дополнительно проверяют доступ к каждому действию.
-
-Приложения могут добавлять элементы к этим записям или указать имя своего каталога
-в `pages` через `dinext_dashboard_providers`.
-
-**Общий API** (`dinext_common.workspace_hub.get_workspace_hub(settings_name)`):
-
-- возвращает только включённые карточки выбранной записи, доступные текущему
-  пользователю по роли записи, `required_role` и правам на target;
-- корневые поля `show_frequent_pages`, `show_recent_pages`, `page_list_limit`
-  (сейчас **5**);
-- под каждой секцией может показывать компактные персональные списки:
-  - **Quick Create** — если есть право `create` (кнопки, не строки списка);
-  - **Assigned** — открытые `ToDo`, назначенные пользователю, затем опциональный
-    `list_filter`;
-  - **Liked** — документы с `_liked_by` и тем же опциональным `list_filter`;
-  - **Attention** — `frappe.get_list` по JSON `attention_filter` (пустой фильтр = все
-    доступные документы в лимите). `list_filter` на Attention не действует.
-
-Списки страниц **рисует клиент**, а не API:
-
-| Список | Источник | Поведение |
-| --- | --- | --- |
-| Frequent Pages | `frequently_visited_links()` | До `page_list_limit` полезных маршрутов. |
-| Recent Pages | сессионный `frappe.route_history` | Новые сверху, без дублей, без текущей workspace-страницы. |
-
-Клиент рисует Frequent Pages и Recent Pages **двумя рядами pill-плашек**
-(иконка + текст; hover — обводка через CSS-переменные Desk). **Recent Pages**
-сверху, **Frequent Pages** ниже. Иконка Workspace берётся из
-`frappe.boot.allowed_workspaces` (не из `frappe.workspaces`, где после открытия
-Workspace поле `icon` пропадает). Подпись Workspace-плашки — только название
-рабочего пространства, без слова «Workspace». Подпись Form-плашки — `title_field` документа
-или `name` по Naming Rule, без префикса DocType; полный контекст остаётся в
-tooltip. В списки попадают маршруты `Form` / `List` / `Tree` / `Workspaces` /
-`query-report`. Пропускаются `setup-wizard`, `social`, `recorder` и формы
-`new-*`. Пустые группы не показываются. При возврате на Workspaces без полной
-перезагрузки хаб обновляется при открытии страницы. Списки не
-переживают полный reload Desk дальше того, что есть в boot и сессии.
-
-Карточка типа **Report** открывается как
-`/app/query-report/{urlencoded имя отчёта}` (не slug): иначе Desk ищет
-документ Report по slug и не находит `Task Epic Burndown`.
-
-`get_dinext_hub` и `get_settings_hub` — совместимые обёртки для записей
-`Dinext` и `Settings`.
-
-Whitelisted методы хаба:
-
-- `dinext_common.workspace_hub.get_workspace_hub`
-- `dinext_common.workspace_hub.get_dinext_hub`
-- `dinext_common.workspace_hub.get_settings_hub`
-
-Колонки «Recently Opened» по DocType нет: Frappe не хранит Form-маршруты в
-DocType `Route History`. Поле `show_recently_opened` с child DocType удалено.
-
-### Регистрация Hub-карт из domain-приложений
-
-Domain-приложения (`dinext_*`) регистрируют свои карточки и списки из
-`after_install` / `after_migrate`.
-
-```python
-from dinext_common.setup.hub_catalog import (
-	register_hub_doctype_items,
-	register_hub_items,
-	register_hub_sections,
-	relocate_hub_item_section,
-)
-
-register_hub_items(
-	[
-		{
-			"section": "My Work",
-			"element_type": "Workspace",
-			"target": "Мои задачи",
-			"label": "My Tasks",
-			"description": "Personal dashboard for assigned work.",
-			"icon": "assign",
-			"enabled": 1,
-		}
-	],
-	source_app="dinext_projects",
-)
-
-register_hub_sections(
-	[{"section": "My Work", "list_limit": 5}],
-	source_app="dinext_projects",
-)
-
-register_hub_doctype_items(
-	[
-		{
-			"section": "My Work",
-			"document_type": "Task",
-			"show_quick_create": 1,
-			"show_assigned": 1,
-			"show_liked": 1,
-			"show_attention": 1,
-			"attention_filter": '[["status","=","Open"]]',
-			"list_filter": '[["type","!=","Issue"]]',
-		}
-	],
-	source_app="dinext_projects",
-)
-```
-
-Контракт идемпотентности:
-
-- карточки: ключ `(element_type, target)` — существующие строки сохраняют
-  правки администратора (label, description, icon, section, enabled, role);
-  пустой icon может быть backfill'нут;
-- секции: ключ `section` — `list_limit` и `card_columns` администратора не
-  перезаписываются;
-- DocType-вклады: ключ `(section, document_type, source_app)` — непустой
-  `list_filter` и прочие флаги администратора не перезаписываются; пустой
-  `list_filter` дозаполняется из регистрации; `show_assigned` и
-  `show_quick_create` включаются односторонне (`0` → `1`), но не выключаются;
-- неизвестные ключи вроде legacy `show_recently_opened` / `recent`
-  игнорируются;
-- `relocate_hub_item_section(...)` меняет только `section` у существующей
-  карточки;
-- все `register_hub_*` принимают `settings_name` (по умолчанию `"Dinext"`);
-  ключи дедупликации действуют внутри выбранной записи.
-
-Правила каталога Dinext Hub:
-
-- **Project Management** — списки DocType только `Project` и
-  `Project Portfolio` (Task и Issue остаются в My Work). У обоих вкладов
-  включены Assigned и Quick Create. Gantt регистрирует карточку отчёта
-  Task Epic Burndown и не регистрирует Task в этой секции.
-- Стандартный `list_filter` (открытая работа, не Attention): Task —
-  `type != Issue` и `status not in Completed/Cancelled`; Issue —
-  `status in Open/Replied/On Hold`; Project — `status not in
-  Completed/Cancelled`; Project Portfolio — `status = Активный`.
-- **Scope & Governance** не наполняется: `dinext_project_scope`,
-  `dinext_risk_management` и `dinext_project_stage_gate` больше не
-  регистрируют карточки. Уже записанные ряды регистрация не удаляет.
+Приложение может добавить карточки и списки в существующую страницу через
+`sources` в `dinext_dashboard_providers`. Это сохраняет настройки Workspace приложения
+и выбор движка его владельцем. Перед миграцией обновите все приложения, поставляющие
+такие карточки, и сделайте резервную копию. Подробности есть в [руководстве](docs/dashboard.md).
 
 ### Информационная безопасность
 
@@ -633,7 +482,7 @@ Workspace **My Approvals** (`/app/my-approvals`) показывает карто
 по Workflow, которые пользователь наблюдает, и по документам, которые он
 может читать. Desk-записи (карточки, график, workspace, Email Template)
 создаёт `ensure_workflow_approval_desk_records` на migrate, а не `after_install`.
-Карточку хаба «Мои согласования» регистрирует `configure_workspace_menu`.
+Карточку «Мои согласования» поставляет `dinext_dashboard.registry.standard_pages`.
 
 Отчёты модуля Dinext Common:
 
@@ -783,7 +632,7 @@ frappe.require(["/assets/dinext_common/js/echarts.min.js"], function () {
 - Cron `* * * * *` отправляет обычные уведомления и уведомления о сроках, восстанавливает незавершённые финализации.
 - `get_changelog_feed = "dinext_common.changelog_feed.get_feed"`
 - `doctype_js` подключает скрипты Project, Workflow, Workflow Action и Notification Settings только к соответствующим формам.
-- `has_permission` / `permission_query_conditions` защищают `Dinext Workspace Settings`, `Workflow Task` и `Workflow Action`.
+- `has_permission` / `permission_query_conditions` защищают `Workflow Task` и `Workflow Action`.
 - Валидация Workflow вызывает `workflow_approval.metadata.validate_workflow_doc`; lifecycle-хуки исходных документов пересобирают раунды согласования.
 - Переопределения охватывают план счетов Dinext, sidebar workspace и Workflow RPC, включая подписанные `apply_action` / `confirm_action`.
 - Миграции перечислены в `dinext_common/patches.txt`, включая начальную настройку согласований, миграцию исполнителей и контролируемое переключение.
@@ -929,13 +778,8 @@ Python-тесты workspace, news feed, boot, CoA, Fixture Analysis и
 - Отчёты согласования: `dinext_common/dinext_common/report/my_approvals/`,
   `my_approval_history/`, `approval_monitoring/`
 - Курирование workspace: `dinext_common/setup/workspace.py`
-- Регистрация Hub из domain apps: `dinext_common/setup/hub_catalog.py`
-- API хабов: `dinext_common/workspace_hub.py`,
-  `dinext_common/workspace_hub_lists.py`,
-  `dinext_common/workspace_hub_models.py`
+- `dinext_common/dinext_dashboard/registry.py` — `dinext_dashboard_providers`
 - News Feed publisher/consumer: `dinext_common/changelog_feed.py`
-- DocType настроек хаба:
-  `dinext_common/dinext_common/doctype/dinext_workspace_settings/`
 - DocType новостей: `dinext_common/dinext_common/doctype/dinext_news_feed/`
 - [Dinext Dashboard](docs/dashboard.md)
 - Страница Desk Fixture Analysis:
@@ -1031,9 +875,6 @@ dinext_common/
     ├── changelog_feed.py             # Публикация и получение ленты новостей
     ├── workflow_approval/            # Движок, API, уведомления, хранение истории
     ├── dinext_dashboard/             # Раскладки, каталог, поставщики и миграции
-    ├── workspace_hub.py              # Совместимость с прежними вызовами API
-    ├── workspace_hub_lists.py        # Импорты для совместимости
-    ├── workspace_hub_models.py       # TypedDict payload хаба
     ├── fixture_analysis_api.py       # API анализа fixtures
     ├── modules.txt                   # Названия модулей Desk
     ├── patches.txt                   # Список миграционных патчей
@@ -1044,7 +885,7 @@ dinext_common/
     ├── public/js/                    # Desk JS, дашборды, table, FCM, charts
     ├── public/scss/                  # Стили дашбордов
     ├── public/images/                # Брендинг Dinext
-    ├── setup/                        # Меню workspace, каталог хаба, план счетов
+    ├── setup/                        # Меню workspace, план счетов
     ├── tests/                        # Python-тесты
     └── dinext_common/
         ├── doctype/                  # Настройки, лента новостей, очистка, Workflow Task
@@ -1062,7 +903,6 @@ dinext_common/
 - `dinext_common/install.py` — post-install: news feed + configure workspace
   menu.
 - `dinext_common/setup/workspace.py` — меню Workspace, подключение дашбордов и настройки навигации.
-- `dinext_common/setup/hub_catalog.py` — регистрация карточек/секций/DocType-вкладов.
 - `dinext_common/setup/company.py` и `chart_of_accounts.py` — шаблон CoA Dinext.
 - `dinext_common/workflow_approval/` — engine, API, permissions, notifications,
   signed links, retention, migration.
@@ -1079,7 +919,7 @@ dinext_common/
 
 Bench загружает `hooks.py`. Fixtures формируют metadata сайта, `after_install`
 и `after_migrate` настраивают workspace-меню и News Feed. Domain-приложения
-регистрируют карточки хаба в именованных записях настроек. Renderer хаба
+поставляют виджеты через `dinext_dashboard_providers`. Дашборд
 добавляет списки страниц из boot и сессионной истории маршрутов. При
 включённом флаге `enable_parallel_workflow_approval` Desk и Workflow RPC
 идут через `dinext_common.workflow_approval`.
@@ -1112,19 +952,13 @@ flowchart LR
 ```mermaid
 flowchart LR
   install["after_install / after_migrate"] --> configure["configure_workspace_menu"]
-  configure --> settings["Dinext Workspace Settings"]
-  domainApps["domain apps hub_catalog"] --> settings
-  settings --> hubApi["dinext_dashboard.api.get_dashboard"]
-  workspace["Workspace"] --> hubApi
-  presets["Layouts and presets"] --> hubApi
-  hubApi --> cards["permission-filtered cards"]
-  hubApi --> lists["personal DocType lists"]
-  hubApi --> flags["page-list flags"]
-  cards --> deskHub["Dinext Dashboard"]
-  lists --> deskHub
-  flags --> deskHub
-  boot["frequently_visited_links"] --> deskHub
-  history["route_history"] --> deskHub
+  configure --> workspace["Workspace"]
+  domainApps["dinext_dashboard_providers"] --> api["dinext_dashboard.api.get_dashboard"]
+  workspace --> api
+  presets["Layouts and presets"] --> api
+  api --> cards["Permission-filtered cards and lists"]
+  cards --> desk["Dinext Dashboard"]
+  history["Desk history"] --> api
 ```
 
 ### Dinext News Feed

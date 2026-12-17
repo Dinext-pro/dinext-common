@@ -34,20 +34,6 @@ def localize_workspace(
 	for child in frappe.get_all("Workspace", filters={"parent_page": legacy_name}, pluck="name"):
 		frappe.db.set_value("Workspace", child, "parent_page", name)
 
-	if not frappe.db.table_exists("Dinext Workspace Settings Item"):
-		return
-	for item in frappe.get_all(
-		"Dinext Workspace Settings Item",
-		filters={"element_type": "Workspace", "target": legacy_name},
-		fields=["name", "label", "description"],
-	):
-		values = {"target": name}
-		if item.label == legacy_name:
-			values["label"] = name
-		if hub_description and item.description == hub_description[0]:
-			values["description"] = hub_description[1]
-		frappe.db.set_value("Dinext Workspace Settings Item", item.name, values)
-
 
 def update_workspace_captions(workspace, headings, widgets):
 	blocks = json.loads(workspace.content or "[]")

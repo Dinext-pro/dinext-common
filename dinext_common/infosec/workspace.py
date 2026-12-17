@@ -19,12 +19,6 @@ from dinext_common.infosec.settings import (
 	current_roles,
 	ensure_roles,
 )
-from dinext_common.setup.hub_catalog import (
-	ensure_workspace_settings,
-	register_hub_items,
-	register_hub_sections,
-)
-
 WORKSPACE = "Information Security"
 WORKSPACE_ICON = "es-line-lock"
 LAYOUT_ROLES = ("System Manager", "Workspace Manager")
@@ -43,7 +37,7 @@ OPERATION_PAGES = {
 	"audit-rotation": "rotation",
 	"audit-snapshots": "snapshot",
 }
-LAYOUT_URL = "/app/dinext-workspace-settings/Information%20Security"
+LAYOUT_URL = "/app/information-security?edit_dashboard=1"
 
 SECTIONS = ("Audit Journals", "Accounts and Permissions", "Security Policies", "Storage and Delivery")
 CARDS = (
@@ -125,36 +119,21 @@ def ensure_workspace():
 	"""Install defaults once while preserving the site's layout and local cards."""
 	ensure_roles()
 	_ensure_workspace_document()
-	if not frappe.db.exists("Dinext Workspace Settings", WORKSPACE):
-		catalog = ensure_workspace_settings(WORKSPACE, roles=WORKSPACE_ROLES)
-		if not catalog or catalog.meta.issingle:
-			return
-		catalog.show_frequent_pages = 0
-		catalog.show_recent_pages = 0
-		catalog.save(ignore_permissions=True)
 
-	register_hub_sections(
-		[{"section": section, "card_columns": 3} for section in SECTIONS],
-		source_app="dinext_common",
-		settings_name=WORKSPACE,
-	)
-	register_hub_items(
-		[
+
+def dashboard_sources():
+	return {
+		"sections": [{"section": name, "card_columns": 3} for name in SECTIONS],
+		"items": [
 			{
-				"section": section,
-				"element_type": element,
-				"target": target,
-				"label": label,
-				"description": description,
-				"icon": icon,
+				"section": section, "element_type": element, "target": target,
+				"label": label, "description": description, "icon": icon,
 				"required_role": ACTION_ROLES.get(action),
+				"edit_layout": target == LAYOUT_URL,
 			}
 			for section, element, target, label, description, icon, action in CARDS
 		],
-		source_app="dinext_common",
-		settings_name=WORKSPACE,
-		backfill_icons=False,
-	)
+	}
 
 
 def _ensure_workspace_document():
@@ -196,7 +175,7 @@ def _can_open_operation(action):
 	return can(action) and (action != "export" or bool(_allowed_export_streams()))
 
 
-def hub_target_access(target, check):
+def dashboard_target_access(target, check):
 	"""Apply Information Security and report metadata grants to canonical Hub targets."""
 	from dinext_common.infosec.report_access import hub_report_access
 	from dinext_common.workflow_approval.monitoring import permits_report_only_metadata
@@ -215,8 +194,6 @@ def hub_target_access(target, check):
 		return hub_report_access(target.name)
 	if target.kind == "Workspace" and target.name == WORKSPACE:
 		return can_open_workspace()
-	if target.kind == "DocType" and target.name == "Dinext Workspace Settings" and target.record_name == WORKSPACE:
-		return can_edit_layout() and frappe.has_permission("Dinext Workspace Settings", "write", WORKSPACE)
 	return None
 
 
@@ -250,7 +227,7 @@ def get_operations_page(name: str):
 def get_doctype_meta(doctype: str, with_parent: int | bool = False, cached_timestamp: str | None = None):
 	from frappe.desk.form.load import getdoctype as original
 
-	if doctype not in {"Dinext Workspace Settings", SETTINGS}:
+	if doctype != SETTINGS:
 		overrides = frappe.get_hooks("override_whitelisted_methods", {}).get("frappe.desk.form.load.getdoctype", [])
 		own = f"{__name__}.get_doctype_meta"
 		if len(overrides) > 1 and overrides[-1] == own and not frappe.flags.get("audit_form_metadata_delegating"):

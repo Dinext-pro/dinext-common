@@ -72,6 +72,37 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		});
 	});
 
+	it("edits visibility and independent DocType filters on the shared page", () => {
+		menu("Edit Shared Dashboard");
+		const edit = (title) =>
+			cy.contains(".dx-controls", title).find('button[title="Edit"]').click();
+		edit("Documentation");
+		cy.get(".modal.show [data-fieldname=roles]").should("be.visible");
+		cy.get(".modal.show [data-fieldname=disabled] input:enabled:visible").check();
+		cy.contains(".modal.show button", "Apply").click();
+		cy.contains(".dx-controls", "Disabled · Documentation").should("exist");
+		edit("Disabled · Documentation");
+		cy.get(".modal.show [data-fieldname=disabled] input:enabled:visible").should("be.checked").uncheck();
+		cy.contains(".modal.show button", "Apply").click();
+		cy.contains(".dx-controls", "Disabled · Documentation").should("not.exist");
+		cy.contains(".dx-toolbar button", "Add Widget").click();
+		cy.get(".modal.show [data-fieldname=kind] select").select("assigned");
+		cy.contains(".dx-card[data-kind=assigned]", "Create New").contains("Configure").click();
+		const area = ".modal.show [data-fieldname=sources_area]";
+		cy.get(area).should("be.visible");
+		cy.get(area + ' button[aria-label="Add DocType"]').click();
+		cy.get(area + " input[data-fieldname=document_type]:enabled:visible").should("have.length", 2)
+			.each((input, idx) => cy.wrap(input).type(idx ? "ToDo" : "Note").blur());
+		cy.get(area + " .filter-area").should("have.length", 2);
+		cy.get(area + " .add-filter").first().click();
+		cy.get(area + " .filter-area").last().find(".empty-filters").should("be.visible");
+		cy.get(area + ' button[title="Remove"]').last().click();
+		cy.get(area + " .filter-area").should("have.length", 1);
+		cy.get(".modal.show .btn-modal-close").last().click();
+		cy.get(".modal.show .btn-modal-close").last().click();
+		cy.contains(".dx-toolbar button", "Cancel").click();
+	});
+
 	it("keeps native pages opt-in and saves personal widgets without changing Workspace content", () => {
 		cy.call("frappe.desk.doctype.workspace.workspace.new_page", {
 			new_page: JSON.stringify({

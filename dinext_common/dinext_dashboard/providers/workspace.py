@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 from html import unescape
 
@@ -10,21 +9,14 @@ import frappe
 from frappe import _
 from frappe.utils import strip_html
 
-from dinext_common.permission_checks import quiet_permission_checks
-
 from ..permissions import desk_method
-from ..registry import BUILTINS, NATIVE
-from .lists import build_section_personal_lists, merge_doctype_contributions
-from .navigation import read
+from ..registry import NATIVE
+from .navigation import navigation_widgets, stable
 from .snapshot import workspace_content
 
 # Defaults from the Desk Workspace block constructors for blocks without a col.
 WIDTH = {"number_card": 4, "shortcut": 3, "quick_list": 4, "card": 4}
 CUSTOM_CARDS = ("Custom Documents", "Custom Reports")
-
-
-def stable(*parts):
-	return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:20]
 
 
 def identified_blocks(blocks):
@@ -100,84 +92,7 @@ def _permitted_link(access, item, *, metadata=False):
 	return check(kind, item.get("url") or item.get("link_to"))
 
 
-def catalog_widgets(name, recent_routes, access, metadata):
-	payload = read(name, recent_routes or [], identify=True, access=access, metadata=metadata)
-	for kind in ("recent", "frequent"):
-		if payload.get(f"show_{kind}_pages"):
-			yield {
-				"id": kind,
-				"kind": kind,
-				"title": _(BUILTINS[kind]),
-				"w": 12,
-				"limit": payload["page_list_limit"],
-				"data": {"items": payload.get("page_routes", {}).get(kind, [])},
-			}
-	for section in payload["sections"]:
-		label = section["section_key"]
-		group = "section-" + stable(name, label)
-		yield {
-			"id": group,
-			"kind": "section",
-			"title": section["label"],
-			"columns": section["card_columns"],
-			"w": 12,
-			"data": {"section": label},
-		}
-		for card in section["items"]:
-			yield {
-				"id": "card-" + card["key"],
-				"_identity": stable(label, card["route"]),
-				"kind": "navigation",
-				"parent": group,
-				"title": card["label"],
-				"description": card["description"],
-				"icon": card["icon"],
-				"app": card.get("app"),
-				"data": {"route": card["route"]},
-			}
-		lists = section.get("lists") or {}
-		for action in lists.get("create_actions", []):
-			yield {
-				"id": "create-" + stable(group, action["doctype"]),
-				"kind": "create",
-				"parent": group,
-				"title": action["label"],
-				"data": action,
-			}
-		for kind in ("attention", "assigned", "liked"):
-			if lists.get("show_" + kind):
-				yield {
-					"id": kind + "-" + group,
-					"kind": kind,
-					"parent": group,
-					"title": _(BUILTINS[kind]),
-					"limit": section["list_limit"],
-					"data": {"items": lists[kind]},
-					"_section": label,
-					"_catalog": name,
-					"_limit": section["list_limit"],
-				}
-
-
-def expanded_list(row):
-	"""The source already passed page and catalog checks. Re-query only for a larger limit."""
-	settings = frappe.get_doc("Dinext Workspace Settings", row["_catalog"])
-	configs = [
-		item
-		for (section, _doctype), item in merge_doctype_contributions(settings).items()
-		if section == row["_section"]
-	]
-	lists = build_section_personal_lists(row["_section"], configs, limit=row["limit"])
-	return {"items": lists[row["kind"]]} if lists else None
-
-
-def sources(page, catalog, recent, access, snapshot=None, *, metadata=False):
+def sources(page, registry, access, snapshot=None, *, layout=None, edit=False, metadata=False):
 	widgets = list(native_widgets(page, access, snapshot, metadata=metadata))
-	if catalog:
-		# The catalog may have stricter roles than its containing Workspace.
-		try:
-			with quiet_permission_checks():
-				widgets.extend(catalog_widgets(catalog, recent, access, metadata))
-		except frappe.PermissionError:
-			pass
+	widgets.extend(navigation_widgets(page, registry, access, layout, edit=edit))
 	return {w["id"]: {**w, "source": page.name, "ref": w["id"]} for w in widgets}

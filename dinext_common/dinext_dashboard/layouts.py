@@ -43,13 +43,30 @@ KEY = re.compile(r"[A-Za-z0-9_.:-]{1,140}")
 RESERVED = {"__proto__", "constructor", "prototype"}
 
 
+SHARED_FIELDS = {"roles", "disabled"}
+SOURCE_FIELDS = SHARED_FIELDS | {"list_sources"}
+
+
+def validate_sources(rows):
+	require(isinstance(rows, list) and 0 < len(rows) <= 40)
+	for row in rows:
+		require(isinstance(row, dict) and row.keys() <= {"doctype", "filters", "enabled"})
+		require(isinstance(row.get("doctype"), str) and 0 < len(row["doctype"]) <= 140)
+		require(isinstance(row.get("filters", []), list) and type(row.get("enabled", True)) is bool)
+
+
 def validate(values):
 	require(isinstance(values, dict) and len(json.dumps(values)) <= 32000)
 	for key, value in values.items():
-		require(key in TEXT or key in NUMBERS or key in CHOICES or key == "removed")
+		require(key in TEXT or key in NUMBERS or key in CHOICES or key in SOURCE_FIELDS or key == "removed")
 		if value is None:
 			continue
-		if key in TEXT:
+		if key == "roles":
+			require(isinstance(value, list) and len(value) <= 200)
+			require(all(isinstance(role, str) and 0 < len(role) <= 140 for role in value))
+		elif key == "list_sources":
+			validate_sources(value)
+		elif key in TEXT:
 			require(
 				isinstance(value, str)
 				and len(value) <= (8000 if key in ("filters", "links", "text", "options") else 1024)
@@ -101,11 +118,19 @@ def snapshot(doc):
 	return json.loads(doc.definition).get("snapshot") if doc and doc.definition else None
 
 
-def write(workspace, scope, rows, *, enabled=True, baseline=None, restrictions=None):
+def navigation(doc):
+	return json.loads(doc.definition).get("navigation", {}) if doc and doc.definition else {}
+
+
+def write(workspace, scope, rows, *, enabled=True, baseline=None, restrictions=None, migrated=None):
 	doc = get_layout(workspace, scope) or frappe.new_doc(LAYOUT)
 	doc.workspace, doc.scope_user, doc.enabled = workspace, scope, int(enabled)
 	definition = {"version": 2, "widgets": rows}
 	if scope == PUBLIC:
+		if migrated is None:
+			migrated = navigation(doc)
+		if migrated:
+			definition["navigation"] = migrated
 		if restrictions is not None:
 			doc.update(restrictions)
 		if baseline is None:
@@ -141,7 +166,12 @@ def rename_workspace(doc, method, old, new, merge=False):
 			for_update=True,
 		):
 			definition = json.loads(record.definition)
-			rows = definition["widgets"].values() if doctype == LAYOUT else [definition]
+			rows = [definition]
+			if doctype == LAYOUT:
+				rows = [
+					*definition["widgets"].values(),
+					*definition.get("navigation", {}).get("widgets", {}).values(),
+				]
 			changed = False
 			for row in rows:
 				if row.get("source") == old:

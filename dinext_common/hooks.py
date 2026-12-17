@@ -210,6 +210,7 @@ after_sync = [
 	"dinext_common.dinext_common.doctype.workflow_deadline_delivery.workflow_deadline_delivery.register_log_settings",
 ]
 before_migrate = [
+	"dinext_common.dinext_dashboard.upgrade.preflight",
 	"dinext_common.dinext_dashboard.migration.detach",
 	"dinext_common.workflow_approval.scenarios.compat.initialize",
 	"dinext_common.workflow_approval.scenarios.metadata.ensure_fields",
@@ -291,10 +292,6 @@ has_permission = {
 	"Workflow Process": "dinext_common.workflow_approval.scenarios.records.has_record_permission",
 	"Workflow Document Context": "dinext_common.workflow_approval.scenarios.records.has_record_permission",
 	"Workflow Task": "dinext_common.workflow_approval.permissions.has_workflow_task_permission",
-	"Dinext Workspace Settings": (
-		"dinext_common.dinext_common.doctype.dinext_workspace_settings"
-		".dinext_workspace_settings.has_permission"
-	),
 	"Number Card": "dinext_common.workflow_approval.permissions.has_public_number_card_permission",
 	"Dashboard Chart": "dinext_common.workflow_approval.dashboard.has_approval_chart_permission",
 }
@@ -464,7 +461,7 @@ get_changelog_feed = "dinext_common.changelog_feed.get_feed"
 # ------------------------------
 #
 dinext_dashboard_providers = ["dinext_common.dinext_dashboard.registry.standard_pages"]
-dinext_hub_target_access = ["dinext_common.infosec.workspace.hub_target_access"]
+dinext_dashboard_target_access = ["dinext_common.infosec.workspace.dashboard_target_access"]
 
 override_whitelisted_methods = {
 	"frappe.utils.print_format.report_to_pdf": "dinext_common.infosec.output_events.report_to_pdf",

@@ -1,4 +1,4 @@
-"""Retire only stock navigation blocks. Keep the registration tables used by other apps."""
+"""Retire only stock navigation blocks. Preserve other customer blocks."""
 
 import json
 

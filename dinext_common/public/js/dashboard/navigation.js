@@ -78,7 +78,9 @@ const make_card = (item) => {
 	const link = document.createElement("a");
 	link.className = "dinext-workspace-hub__card";
 	link.href = item.route;
-	link.addEventListener("click", (event) => navigate_route(item.route, event));
+	// The editor action uses a query string. Passing it to set_route as part of the slug
+	// would make Desk look for a different Workspace.
+	if (!item.edit_layout) link.addEventListener("click", (event) => navigate_route(item.route, event));
 
 	const icon = make_icon(item.icon, "md");
 	if (icon) {
@@ -586,7 +588,7 @@ export { collect_recent_routes, make_icon, clear_tour_anchors, sync_tour_anchors
 export function navigation(row, landmarks = {}) {
 	const { kind, title, data, icon, description } = row;
 	if (kind === "navigation") {
-		const card = make_card({ label: title, description, icon, route: data.route });
+		const card = make_card({ label: title, description, icon, route: data.route, edit_layout: data.edit_layout });
 		const id = card_tour_id(data.route);
 		if (id) add_tour_id(card, `card:${id}`);
 		add_tour_id(card, landmarks[data.route.replace(/\/$/, "")]);

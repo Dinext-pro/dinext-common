@@ -175,6 +175,12 @@ class Dependencies:
 
 	def widget(self, row):
 		layouts.validate(row)
+		self.role_list(row.get("roles", []))
+		for source in row.get("list_sources", []):
+			dt = source["doctype"]
+			self.link("DocType", dt)
+			if self.rows["DocType", dt]["state"] == "reuse":
+				filters(json.dumps(source.get("filters", [])), dt)
 		kind = row.get("kind")
 		if kind and kind not in BUILTINS:
 			found = kind in self.context.types()
@@ -207,7 +213,7 @@ class Dependencies:
 		require((value["public"] or not self.public) and with_roles(value["roles"]))
 		config = value["definition"]
 		layouts.validate(config)
-		check(not (set(config) & (layouts.PLACING | {"preset"})))
+		check(not (set(config) & (layouts.PLACING | layouts.SHARED_FIELDS | {"preset"})))
 		check(config.get("kind") or (config.get("source") and config.get("ref")))
 		# A public variant can also be used on a private dashboard. In that case
 		# the page-level source check alone would permit publishing a private link.
