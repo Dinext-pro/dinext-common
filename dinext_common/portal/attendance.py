@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
+from frappe.desk.query_report import get_report_doc
 from frappe.query_builder.functions import Count
 from frappe.utils import get_system_timezone, getdate
 
@@ -15,6 +16,40 @@ from dinext_common.infosec.identity import document_reference
 
 SETTINGS = "Desk Attendance Settings"
 VISIT = "Desk Workspace Visit"
+REPORTS = ("Desk Attendance", "Workspace Popularity")
+
+
+def is_standard_report(report):
+	return (
+		report.name in REPORTS
+		and report.module == "Dinext Portal"
+		and report.ref_doctype == VISIT
+		and report.is_standard == "Yes"
+		and report.report_type == "Script Report"
+	)
+
+
+def report_access(target, check):
+	if target.kind == "Report" and target.name in REPORTS:
+		if "System Manager" not in frappe.get_roles():
+			return False
+		if check == "report_metadata":
+			return is_standard_report(frappe.get_cached_doc("Report", target.name))
+
+
+def report_metadata(name):
+	# A site may permit running this report without allowing access to Report documents.
+	require_manager()
+	report = get_report_doc(name)
+	if not is_standard_report(report):
+		raise frappe.PermissionError
+	if frappe.response.docs is None:
+		frappe.response.docs = []
+	frappe.response.docs.append({
+		key: report.get(key) for key in (
+			"doctype", "name", "is_standard", "ref_doctype", "report_name", "report_type", "filters",
+		)
+	})
 
 
 def settings():
@@ -28,7 +63,10 @@ def selected(config):
 def add_to_boot(bootinfo):
 	if not frappe.db.exists("DocType", SETTINGS):
 		return
-	names = selected(settings())
+	config = settings()
+	if "System Manager" in frappe.get_roles():
+		bootinfo.dinext_attendance_zone = config.time_zone or get_system_timezone()
+	names = selected(config)
 	if names and frappe.session.user != "Guest":
 		bootinfo.dinext_attendance = sorted(names.intersection(visible_pages()))
 

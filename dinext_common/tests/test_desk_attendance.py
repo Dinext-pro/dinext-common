@@ -23,6 +23,31 @@ class TestDeskAttendance(FrappeTestCase):
 				stats.record_visit("Dinext", str(uuid4()))
 			identity.assert_not_called()
 
+	def test_report_only_access_requires_concrete_standard_report(self):
+		report = frappe._dict(
+			doctype="Report", name=stats.REPORTS[0], module="Dinext Portal",
+			ref_doctype=stats.VISIT, is_standard="Yes", report_type="Script Report",
+			report_name=stats.REPORTS[0], filters=[], query="must not be returned",
+		)
+		target = frappe._dict(kind="Report", name=report.name)
+		with (
+			patch.object(frappe, "get_roles", return_value=["System Manager"]) as roles,
+			patch.object(stats, "get_report_doc", return_value=report),
+			patch.object(frappe, "get_cached_doc", return_value=report),
+			patch.object(frappe, "response", frappe._dict(docs=[])),
+		):
+			self.assertTrue(stats.report_access(target, "report_metadata"))
+			stats.report_metadata(report.name)
+			self.assertNotIn("query", frappe.response.docs[0])
+			report.ref_doctype = "User"
+			self.assertFalse(stats.report_access(target, "report_metadata"))
+			with self.assertRaises(frappe.PermissionError):
+				stats.report_metadata(report.name)
+			roles.return_value = ["Workspace Manager"]
+			self.assertFalse(stats.report_access(target, "report_metadata"))
+			with self.assertRaises(frappe.PermissionError):
+				stats.report_metadata(report.name)
+
 	def test_administrative_data_is_private(self):
 		original = frappe.session.user
 		try:
