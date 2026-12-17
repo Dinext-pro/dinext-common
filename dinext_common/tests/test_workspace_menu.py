@@ -10,6 +10,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import random_string
 
+from dinext_common.dinext_dashboard.registry import enabled_pages, registry
 from dinext_common.setup.hub_catalog import (
 	DEFAULT_SECTION_CARD_COLUMNS,
 	DINEXT_HUB_SETTINGS,
@@ -24,7 +25,6 @@ from dinext_common.setup.hub_catalog import (
 )
 from dinext_common.setup.workspace import (
 	DINEXT_DOCUMENTATION_CARD,
-	DINEXT_HUB_BLOCK,
 	DINEXT_WORKSPACE,
 	MY_APPROVALS_WORKSPACE,
 	SETTINGS_CHILDREN,
@@ -39,8 +39,6 @@ from dinext_common.setup.workspace import (
 )
 from dinext_common.workspace_hub import (
 	SETTINGS_CHILDREN as HUB_SETTINGS_CHILDREN,
-)
-from dinext_common.workspace_hub import (
 	SETTINGS_CONFIGURATION,
 	default_settings_hub_items,
 	get_dinext_hub,
@@ -179,10 +177,12 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 			filters={"public": 1},
 			fields=["name", "module", "is_hidden", "for_user"],
 		)
+		enabled = enabled_pages()
 		for ws in workspaces:
 			if ws.for_user or ws.name in (
 				DINEXT_WORKSPACE,
 				MY_APPROVALS_WORKSPACE,
+				*enabled,
 				SETTINGS_WORKSPACE,
 				*get_settings_children(),
 			):
@@ -357,8 +357,8 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 			{
 				"doctype": "User",
 				"email": email,
-				"first_name": "Administrator",
-				"last_name": "",
+				"first_name": "Workspace",
+				"last_name": "Menu",
 				"send_welcome_email": 0,
 				"user_type": "System User",
 			}
@@ -377,8 +377,8 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 			{
 				"doctype": "User",
 				"email": email,
-				"first_name": "Administrator",
-				"last_name": "",
+				"first_name": "Keep",
+				"last_name": "Workspace",
 				"send_welcome_email": 0,
 				"user_type": "System User",
 			}
@@ -405,7 +405,7 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 			{
 				"doctype": "User",
 				"email": f"ws-preset-{random_string(8).lower()}@example.com",
-				"first_name": "Administrator",
+				"first_name": "Preset",
 				"default_workspace": "Build" if frappe.db.exists("Workspace", "Build") else DINEXT_WORKSPACE,
 				"send_welcome_email": 0,
 			}
@@ -420,8 +420,8 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 
 		dinext = frappe.get_doc("Workspace", DINEXT_WORKSPACE)
 		settings = frappe.get_doc("Workspace", SETTINGS_WORKSPACE)
-		self.assertEqual(dinext.custom_blocks[0].custom_block_name, "Dinext Hub")
-		self.assertEqual(settings.custom_blocks[0].custom_block_name, "Dinext Settings Hub")
+		self.assertNotIn("Dinext Hub", [row.custom_block_name for row in dinext.custom_blocks])
+		self.assertNotIn("Dinext Settings Hub", [row.custom_block_name for row in settings.custom_blocks])
 		self.assertEqual({row.role for row in settings.roles}, set(SETTINGS_ROLES))
 		self.assertEqual(settings.label, "Settings")
 		self.assertEqual(settings.title, "Settings")
@@ -692,7 +692,7 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 			return translations.get(msg, msg)
 
 		frappe.local.lang = "ru"
-		with patch("dinext_common.workspace_hub._", side_effect=fake_translate):
+		with patch("dinext_common.dinext_dashboard.providers.navigation._", side_effect=fake_translate):
 			ru_sections = get_dinext_hub()["sections"]
 		ru_section_labels = {section["label"] for section in ru_sections}
 		ru_section_keys = {section["section_key"] for section in ru_sections}
@@ -792,16 +792,7 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		workspace.reload()
 		widgets = json.loads(workspace.content or "[]")
 		self.assertEqual(widgets[0]["id"], "keep-me")
-		self.assertEqual(
-			sum(
-				1
-				for widget in widgets
-				if isinstance(widget, dict)
-				and widget.get("type") == "custom_block"
-				and (widget.get("data") or {}).get("custom_block_name") == DINEXT_HUB_BLOCK
-			),
-			1,
-		)
+		self.assertEqual(widgets, [existing])
 
 		before = workspace.content
 		configure_workspace_menu()
@@ -841,8 +832,8 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 			{
 				"doctype": "User",
 				"email": email,
-				"first_name": "Administrator",
-				"last_name": "",
+				"first_name": "Hub",
+				"last_name": "Viewer",
 				"send_welcome_email": 0,
 				"user_type": "System User",
 				"roles": [{"role": "Desk User"}],
@@ -880,31 +871,15 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		self.assertIsNone(access.card_route("URL", "javascript:alert(1)"))
 		self.assertIsNone(access.card_route("DocType", "Not Installed Dinext Target"))
 
-	def test_hub_fixture_scripts_use_set_route_and_sprite_urls(self):
-		path = Path(frappe.get_app_path("dinext_common")) / "fixtures" / "custom_html_block.json"
-		blocks = {row["name"]: row for row in json.loads(path.read_text())}
-		self.assertEqual(
-			blocks["Dinext Hub"]["html"],
-			'<div class="dinext-workspace-hub" data-settings-name="Dinext"></div>',
-		)
-		self.assertEqual(
-			blocks["Dinext Settings Hub"]["html"],
-			'<div class="dinext-workspace-hub" data-settings-name="Settings"></div>',
-		)
-		for name in ("Dinext Hub", "Dinext Settings Hub"):
-			script = blocks[name]["script"]
-			self.assertIn("frappe.require", script)
-			self.assertIn("/assets/dinext_common/js/workspace_hub.js", script)
-			self.assertIn("dinext_common.workspace_hub.mount(root_element)", script)
-			self.assertNotIn("svg.style.width", script)
-
+	def test_dashboard_navigation_and_tour_hooks(self):
 		app_path = Path(frappe.get_app_path("dinext_common"))
-		js_path = app_path / "public" / "js" / "workspace_hub.js"
-		css_path = app_path / "public" / "css" / "workspace_hub.css"
+		self.assertFalse((app_path / "fixtures" / "custom_html_block.json").exists())
+		js_path = app_path / "public" / "js" / "dashboard" / "navigation.js"
+		css_path = app_path / "public" / "scss" / "_dashboard_navigation.scss"
 		tour_js = (app_path / "public" / "js" / "dinext-tour.js").read_text()
 		desk_js = (app_path / "public" / "js" / "dinext-desk.js").read_text()
 		hooks_py = (app_path / "hooks.py").read_text()
-		script = js_path.read_text()
+		script = js_path.read_text() + (js_path.parent / "render.js").read_text()
 		style = css_path.read_text()
 		self.assertIn("/assets/dinext_common/css/dinext-tour.css", hooks_py)
 		self.assertIn("/assets/dinext_common/js/dinext-tour.js", hooks_py)
@@ -987,20 +962,17 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		self.assertIn("card:", script)
 		self.assertIn("lists:", script)
 		self.assertIn('"directions"', script)
-		self.assertIn('"help"', script)
+		self.assertEqual(
+			registry().pages[DINEXT_WORKSPACE]["landmarks"][DINEXT_DOCUMENTATION_CARD["target"]], "help",
+		)
 		self.assertIn('"personal-lists"', script)
 		self.assertIn("frappe.set_route", script)
 		self.assertIn("navigate_route", script)
 		self.assertIn("/assets/frappe/icons/timeless/icons.svg", script)
-		self.assertIn("get_workspace_hub", script)
 		self.assertIn("frappe.new_doc", script)
-		self.assertIn("make_section_lists", script)
 		self.assertIn("make_create_bar", script)
 		self.assertIn("make_column_heading", script)
 		self.assertIn("make_type_badge", script)
-		self.assertIn("section.lists", script)
-		self.assertIn("lists.attention", script)
-		self.assertIn("make_page_lists", script)
 		self.assertIn("make_page_row", script)
 		self.assertIn("make_page_chip", script)
 		self.assertIn("dinext-workspace-hub__page-chip", script)
@@ -1021,18 +993,11 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		self.assertNotIn("action.icon", script)
 		self.assertNotIn("make_doctype_block", script)
 		self.assertIn("frappe.route_history", script)
-		self.assertIn("page_routes", script)
 		self.assertIn("recent_routes", script)
-		self.assertIn("Frequent Pages", script)
-		self.assertIn("Recent Pages", script)
-		self.assertLess(script.index("Recent Pages"), script.index("Frequent Pages"))
 		self.assertIn("allowed_workspaces", script)
 		self.assertIn("title_field", script)
 		self.assertIn("get_value", script)
 		self.assertIn('classList.add("dinext-workspace-hub__page-chip-icon")', script)
-		self.assertIn("frappe.router.on", script)
-		self.assertIn("refresh_connected_hubs", script)
-		self.assertIn("generic-kit-1", script)
 		self.assertNotIn('__("{0} Workspace"', script)
 		self.assertNotIn("Recently Opened", script)
 		self.assertNotIn("recent_doctypes", script)
@@ -1045,9 +1010,6 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		self.assertNotIn("dinext-workspace-hub__chip", script)
 		self.assertNotIn("dinext-workspace-hub__chip-label", script)
 		self.assertIn("--dinext-hub-card-columns", script)
-		self.assertIn("Math.min(columns, Math.max(1, items.length))", script)
-		self.assertIn("card_columns", script)
-		self.assertIn("?v=", script)
 		self.assertIn(".dinext-workspace-hub__card-icon .icon", style)
 		self.assertIn(
 			".dinext-workspace-hub__card {\n\tdisplay: flex;\n\tgap: 0.75rem;\n\talign-items: flex-start;\n\tpadding: 1rem;\n\tborder: 1px solid var(--dark-border-color, var(--border-color));",
@@ -1170,20 +1132,23 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		)
 
 	def test_standard_settings_records_exist_after_configure(self):
+		before = frappe.get_doc("Dinext Workspace Settings", SETTINGS_HUB_SETTINGS)
 		configure_workspace_menu()
 		self.assertTrue(frappe.db.exists("Dinext Workspace Settings", DINEXT_HUB_SETTINGS))
 		self.assertTrue(frappe.db.exists("Dinext Workspace Settings", SETTINGS_HUB_SETTINGS))
 		settings = frappe.get_doc("Dinext Workspace Settings", SETTINGS_HUB_SETTINGS)
 		self.assertEqual({row.role for row in settings.roles}, set(SETTINGS_ROLES))
 		self.assertEqual(settings.settings_name, SETTINGS_HUB_SETTINGS)
-		self.assertFalse(settings.show_frequent_pages)
-		self.assertFalse(settings.show_recent_pages)
+		self.assertEqual(settings.show_frequent_pages, before.show_frequent_pages)
+		self.assertEqual(settings.show_recent_pages, before.show_recent_pages)
 		settings_payload = get_settings_hub()
-		self.assertFalse(settings_payload["show_frequent_pages"])
-		self.assertFalse(settings_payload["show_recent_pages"])
+		self.assertEqual(settings_payload["show_frequent_pages"], bool(before.show_frequent_pages))
+		self.assertEqual(settings_payload["show_recent_pages"], bool(before.show_recent_pages))
 
-	def test_settings_hub_page_lists_stay_disabled_after_reconfigure(self):
+	def test_settings_hub_page_lists_preserve_site_settings_after_reconfigure(self):
 		configure_workspace_menu()
+		for name in (SETTINGS_HUB_SETTINGS, DINEXT_HUB_SETTINGS):
+			self.addCleanup(_restore_hub_settings, _snapshot_hub_settings(name), name)
 		settings = frappe.get_doc("Dinext Workspace Settings", SETTINGS_HUB_SETTINGS)
 		settings.show_frequent_pages = 1
 		settings.show_recent_pages = 1
@@ -1195,8 +1160,8 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		configure_workspace_menu()
 		settings.reload()
 		dinext.reload()
-		self.assertFalse(settings.show_frequent_pages)
-		self.assertFalse(settings.show_recent_pages)
+		self.assertTrue(settings.show_frequent_pages)
+		self.assertTrue(settings.show_recent_pages)
 		self.assertTrue(dinext.show_frequent_pages)
 		self.assertTrue(dinext.show_recent_pages)
 

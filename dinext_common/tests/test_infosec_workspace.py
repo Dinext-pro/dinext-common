@@ -74,7 +74,7 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 			patch.object(frappe, "db", database),
 			patch.object(frappe, "throw", side_effect=frappe.PermissionError),
 			patch.object(workspace, "_", str),
-			patch.object(workspace_hub, "_", str),
+			patch("dinext_common.dinext_dashboard.providers.navigation._", str),
 			patch.object(workspace, "can_open_workspace", return_value=False),
 		):
 			self.assertEqual(filter_workspace_navigation(pages), pages[:1])
@@ -194,7 +194,6 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 			patch.object(journal, "ensure_storage"),
 			patch.object(settings, "ensure_roles") as roles,
 			patch.object(workspace, "ensure_roles"),
-			patch.object(workspace, "_ensure_hub_block"),
 			patch.object(workspace, "_ensure_workspace_document"),
 			patch.object(workspace, "register_hub_sections"),
 			patch.object(workspace, "register_hub_items") as register,
@@ -232,7 +231,7 @@ class TestInformationSecurityCatalogProvision(FrappeTestCase):
 			integration.provision()
 			page = frappe.get_doc("Workspace", name)
 			self.assertEqual({row.role for row in page.roles}, set(workspace.WORKSPACE_ROLES))
-			self.assertEqual(page.custom_blocks[0].custom_block_name, workspace.HUB_BLOCK)
+			self.assertEqual(page.custom_blocks, [])
 			self.assertEqual(page.icon, "es-line-lock")
 
 			catalog = frappe.get_doc("Dinext Workspace Settings", name)

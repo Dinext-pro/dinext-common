@@ -34,6 +34,13 @@ context("Dinext Hub destination access", () => {
 
 	it("shows the configured links only to users who can open them", () => {
 		openCatalog(fixture, fixture.reader);
+		cy.get("#page-Workspaces .dx-dashboard-menu:visible").siblings(".dropdown-menu")
+			.should("not.contain", "Export Dashboard").and("not.contain", "Import Dashboard");
+		for (const method of ["export_dashboard", "preview_dashboard_import", "import_dashboard"]) {
+			cy.call("dinext_common.dinext_dashboard.api." + method, {
+				workspace: fixture.catalog, package: "{}", revision: "test",
+			}, {failOnStatusCode: false}).its("status").should("eq", 403);
+		}
 		cy.contains(card, "Page card").should("be.visible");
 		cy.contains(card, "Page URL card").should("be.visible");
 		cy.contains(card, "Project record card").should("be.visible").click();
@@ -86,5 +93,49 @@ context("Dinext Hub destination access", () => {
 		cy.contains(card, "External help").should("be.visible");
 		cy.contains(card, "Workspace card").should("not.exist");
 		cy.contains(history, value.workspace).should("not.exist");
+	});
+
+	it("lets only System Managers restrict personal changes and keeps content editable", () => {
+		const api = "dinext_common.dinext_dashboard.api.set_dashboard_restrictions";
+		const fields = ["lock_layout", "lock_add", "lock_remove"];
+		cy.login();
+		cy.openDesk("/app/dinext");
+		cy.window().then((win) => win.frappe.set_route("Form", "Workspace", fixture.catalog));
+		cy.contains(".page-head:visible button", "Dashboard Restrictions").click();
+		cy.intercept("POST", "**/" + api).as("restrictions");
+		for (const field of fields) {
+			cy.get(`.modal.show input[data-fieldname="${field}"]`).should("not.be.checked").check();
+		}
+		cy.contains(".modal.show .btn-primary", "Save").click();
+		cy.wait("@restrictions").its("response.statusCode").should("eq", 200);
+		cy.reload();
+		cy.contains(".page-head:visible button", "Dashboard Restrictions").click();
+		for (const field of fields) {
+			cy.get(`.modal.show input[data-fieldname="${field}"]`).should("be.checked");
+		}
+
+		openCatalog(fixture, fixture.reader);
+		cy.call(api, { workspace: fixture.catalog, values: {}, revision: "0" }, { failOnStatusCode: false })
+			.its("status")
+			.should("eq", 403);
+		cy.get(".dx-dashboard-menu:visible").click({ scrollBehavior: false });
+		cy.contains(".dropdown-item:visible", "Customize for Me").click({ scrollBehavior: false });
+		cy.get(".dx-controls").should("exist");
+		cy.get(".dinext-dashboard .dx-move, .dinext-dashboard .ui-resizable-handle").should("not.exist");
+		cy.get('.dx-controls [aria-label="Duplicate"], .dx-controls [aria-label="Remove"]').should("not.exist");
+		cy.contains(".dinext-dashboard button", "Add Widget").should("not.exist");
+		cy.contains(".dx-controls", "External help")
+			.find('[aria-label="Edit"]')
+			.click({ scrollBehavior: "center" });
+		cy.get(".modal.show [data-fieldname=title] input").clear().type("My help");
+		for (const field of ["parent", "x", "y", "w", "h"]) {
+			cy.get(`.modal.show [data-fieldname="${field}"]`).should("not.exist");
+		}
+		cy.contains(".modal.show .btn-primary", "Apply").click();
+		cy.contains(".dx-controls", "My help").should("exist");
+		cy.contains(".dx-toolbar button", "Save").click();
+		cy.get(".dx-toolbar").should("not.exist");
+		cy.reload();
+		cy.contains(card, "My help").should("be.visible");
 	});
 });

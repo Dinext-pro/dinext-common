@@ -27,8 +27,6 @@ from dinext_common.setup.hub_catalog import (
 
 WORKSPACE = "Information Security"
 WORKSPACE_ICON = "es-line-lock"
-HUB_BLOCK = "Information Security Hub"
-HUB_WIDGET = "information-security-hub"
 LAYOUT_ROLES = ("System Manager", "Workspace Manager")
 WORKSPACE_ROLES = (*ROLES, *LAYOUT_ROLES)
 REPORTS = {
@@ -126,7 +124,6 @@ JOURNAL_COLUMNS = (
 def ensure_workspace():
 	"""Install defaults once while preserving the site's layout and local cards."""
 	ensure_roles()
-	_ensure_hub_block()
 	_ensure_workspace_document()
 	if not frappe.db.exists("Dinext Workspace Settings", WORKSPACE):
 		catalog = ensure_workspace_settings(WORKSPACE, roles=WORKSPACE_ROLES)
@@ -160,37 +157,15 @@ def ensure_workspace():
 	)
 
 
-def _ensure_hub_block():
-	values = {
-		"html": '<div class="dinext-workspace-hub" data-settings-name="Information Security"></div>',
-		"script": (
-			'frappe.require("/assets/dinext_common/js/workspace_hub.js", () => '
-			'dinext_common.workspace_hub.mount(root_element, "Information Security"));'
-		),
-	}
-	if not frappe.db.exists("Custom HTML Block", HUB_BLOCK):
-		frappe.get_doc({"doctype": "Custom HTML Block", "name": HUB_BLOCK, **values}).insert(
-			ignore_permissions=True,
-		)
-		return
-
-	block = frappe.get_doc("Custom HTML Block", HUB_BLOCK)
-	if any(block.get(field) != value for field, value in values.items()):
-		block.update(values)
-		block.save(ignore_permissions=True)
-
-
 def _ensure_workspace_document():
 	if frappe.db.exists("Workspace", WORKSPACE):
 		return
 
 	roles = [{"role": role} for role in WORKSPACE_ROLES]
-	widget = {"id": HUB_WIDGET, "type": "custom_block", "data": {"custom_block_name": HUB_BLOCK, "col": 12}}
 	workspace = frappe.get_doc({
 		"doctype": "Workspace", "label": WORKSPACE, "title": WORKSPACE, "module": "Dinext Common",
-		"content": json.dumps([widget]), "icon": WORKSPACE_ICON, "indicator_color": "blue", "sequence_id": 5,
+		"content": "[]", "icon": WORKSPACE_ICON, "indicator_color": "blue", "sequence_id": 5,
 		"public": 1, "is_hidden": 0, "roles": roles,
-		"custom_blocks": [{"custom_block_name": HUB_BLOCK, "label": HUB_BLOCK}],
 	})
 	workspace.insert(ignore_permissions=True)
 
