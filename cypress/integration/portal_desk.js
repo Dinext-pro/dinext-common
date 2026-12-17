@@ -193,3 +193,16 @@ describe("Portal search and live Desk announcements", () => {
 			.then(({ body }) => expect(body.message).not.to.exist);
 	});
 });
+
+describe("Corporate Portal settings", () => {
+	it("opens the child settings dashboard and resolves installed configuration forms", () => {
+		cy.login();
+		cy.openDesk("/app/corporate-portal");
+		const root = "#page-Workspaces .dinext-dashboard";
+		cy.get(root).find('a[href*="dinext-organization-chart-settings"]').should("be.visible");
+		cy.get(root).find('a[href*="global-search-settings"]').should("exist");
+		cy.get(root).find('a[href*="fuzzy-search-settings"]').should("exist");
+		cy.viewport(390, 844);
+		cy.get(root).should("be.visible");
+	});
+});
