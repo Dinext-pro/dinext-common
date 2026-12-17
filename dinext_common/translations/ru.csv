@@ -1460,6 +1460,12 @@ Service Catalog Workspace,Рабочее пространство каталог
 Saved Calendar,Сохранённый календарь
 Team Calendar,Календарь команды
 Request Leave,Взять отпуск
+New Leave Application,Новая заявка на отпуск
+Employee Appraisals,Оценки сотрудников
+Open,Открыто,Portal support ticket
+Replied,Получен ответ,Portal support ticket
+Resolved,Решено,Portal support ticket
+Closed,Закрыто,Portal support ticket
 Add Leave Plan,Добавить план
 Leave History,История отпусков
 Leave Calendar,График отпусков

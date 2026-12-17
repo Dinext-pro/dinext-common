@@ -120,7 +120,7 @@ def leave_balance(workspace, options):
 		"year": year,
 		"workspace": workspace,
 		"balances": [
-			{"label": _(name), "days": row["remaining_leaves"]}
+			{"label": _(name), "days": row.get("remaining_leaves")}
 			for name, row in sorted(allocations.items())
 			if not selected or name == selected
 		],
@@ -196,7 +196,7 @@ def helpdesk_tickets(workspace, options):
 		links.append(url_link("Service Queue", "/helpdesk/tickets"))
 	return {
 		"items": [
-			{"label": row.subject, "status": _(row.status), "creation": row.creation, "name": row.name}
+			{"label": row.subject, "status": _(row.status, context="Portal support ticket"), "creation": row.creation, "name": row.name}
 			for row in rows
 		],
 		"links": links,
@@ -268,7 +268,7 @@ def team_goals(workspace, options):
 		"items": items,
 		"links": [
 			list_link("All Goals", "Goal", filters) if filters else None,
-			list_link("Appraisals", "Appraisal", {"employee": ["in", list(members)]}) if members else None,
+			list_link("Employee Appraisals", "Appraisal", {"employee": ["in", list(members)]}) if members else None,
 		],
 	}
 

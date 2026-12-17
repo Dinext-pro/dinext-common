@@ -27,6 +27,10 @@ describe("Dinext Portal cabinets", () => {
 		as("employee", "/app/мой-кабинет");
 		cy.get(widget("cabinet-profile")).should("contain.text", "Елена Морозова");
 		cy.get(widget("cabinet-earnings")).should("be.visible");
+		cy.get(widget("cabinet-profile")).find("strong a").should("have.attr", "href").and("include", "/app/employee/");
+		cy.get(widget("cabinet-profile")).should(($row) => {
+			expect(parseFloat(getComputedStyle($row[0]).columnGap)).to.be.greaterThan(0);
+		});
 		as("lead", "/app/моя-команда");
 		cy.get(widget("team-profile")).should("contain.text", "Антон Волков");
 		cy.get(widget("team-feedback")).should("be.visible");
@@ -63,9 +67,11 @@ describe("Dinext Portal cabinets", () => {
 			win.frappe.boot.lang = "ru";
 			return Promise.resolve(view.refresh({ year: 2027, balances: [
 				{ days: 2.5, label: "Оплачиваемый отпуск" }, { days: 0, label: "Учебный отпуск" },
+				{ days: null, label: "Нет данных" },
 			] })).then(() => {
 				const metrics = Array.from(panel.querySelectorAll(".portal-cabinet-metric"));
-				expect(metrics.map(node => node.textContent.replace(/\s+/g, " "))).to.deep.equal(["2,5 дн.", "0 дн."]);
+				expect(metrics.map(node => node.textContent.replace(/\s+/g, " "))).to.deep.equal(["2,5 дн.", "0 дн.", "—"]);
+				expect(metrics.every(node => !node.children.length)).to.equal(true);
 				expect(panel.querySelectorAll("button[aria-label] svg")).to.have.length(2);
 			}).finally(() => { win.frappe.boot.lang = originalLanguage; view.destroy(); panel.remove(); });
 		});
@@ -96,7 +102,13 @@ describe("Dinext Portal cabinets", () => {
 		as("lead", "/app/my-team");
 		cy.get('[data-portal-chart="leave"] canvas').should("exist");
 		timelineChart().then((chart) => {
-			const { series } = chart.getOption();
+			const { series, xAxis } = chart.getOption();
+			const format = xAxis[0].axisLabel.formatter;
+			for (const instant of [Date.UTC(2026, 11, 1), Date.UTC(2027, 0, 1)]) {
+				expect(format(instant)).to.equal(
+					new Intl.DateTimeFormat("ru", { timeZone: "UTC", month: "short" }).format(instant),
+				);
+			}
 			expect(series.flatMap((entry) => entry.data).filter((item) => item.name === "Елена Морозова").length)
 				.to.be.at.least(2);
 		});

@@ -95,7 +95,7 @@ def provider():
 				"Employee",
 				[
 					tile("cabinet-profile", "portal_profile", 0, 0, 12, 2),
-					shortcut("cabinet-leave", "DocType", "Leave Application", "Request Leave", 0, "New"),
+					shortcut("cabinet-leave", "DocType", "Leave Application", "New Leave Application", 0, "New"),
 					action("cabinet-payroll", "payroll", "Salary Slips", 4),
 					action("cabinet-catalog", "catalog", "Service Catalog", 8),
 					tile("cabinet-earnings", "portal_earnings", 0, 4, 7, 12, title="Quarterly Earnings"),

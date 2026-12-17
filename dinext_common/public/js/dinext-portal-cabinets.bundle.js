@@ -97,6 +97,10 @@ function payroll(parent, data) {
 	return { destroy: () => charts.forEach((chart) => chart.destroy?.()) };
 }
 
+function deskLocale() {
+	return (frappe.boot.lang || "en").replaceAll("_", "-");
+}
+
 function epoch(value) {
 	return new Date(value + "T00:00:00Z").getTime();
 }
@@ -174,13 +178,20 @@ async function timeline(parent, data, change) {
 		};
 	};
 	const palette = colors();
+	// Period bounds and series both represent calendar days at midnight UTC.
+	const labels = { ...palette.axis };
+	if (data.mode === "year") {
+		const month = new Intl.DateTimeFormat(deskLocale(), { month: "short", timeZone: "UTC" });
+		labels.formatter = (value) => month.format(value);
+	}
 	const chart = DinextCharts.mount(host, {
+		useUTC: data.mode === "year",
 		animation: false,
 		backgroundColor: "transparent",
 		textStyle: palette.text,
 		grid: { left: 109, right: 18, bottom: 54, top: 12 },
 		legend: { bottom: 4, left: 0, textStyle: palette.axis },
-		xAxis: { type: "time", min: epoch(data.first), max: epoch(data.last) + day, axisLabel: palette.axis },
+		xAxis: { type: "time", min: epoch(data.first), max: epoch(data.last) + day, axisLabel: labels },
 		yAxis: {
 			type: "category", inverse: true, data: data.rows.map((_, index) => String(index)),
 			axisLabel: { ...palette.axis, width: 98, overflow: "truncate", formatter: (index) => data.rows[index]?.label || "" },
@@ -244,12 +255,13 @@ const handlers = {
 	portal_earnings: payroll,
 	portal_balance(parent, data, change) {
 		// Float formatters in Desk may return HTML. The metric uses plain text.
-		const days = new Intl.NumberFormat((frappe.boot.lang || "en").replaceAll("_", "-"), {
+		const days = new Intl.NumberFormat(deskLocale(), {
 			style: "unit", unit: "day", unitDisplay: "short", maximumFractionDigits: 2,
 		});
 		periodControls(parent, data.year, change);
 		list(parent, data.balances, __("No leave allocation in this year"), (row, item) => {
-			element(row, "strong", days.format(item.days), "portal-cabinet-metric");
+			const value = item.days == null ? "—" : days.format(item.days);
+			element(row, "strong", value, "portal-cabinet-metric");
 			element(row, "span", item.label, "text-muted ml-2");
 		});
 		links(parent, data.links);
