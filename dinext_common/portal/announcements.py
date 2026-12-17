@@ -106,7 +106,11 @@ def prevent_sharing(doc, method=None, *args, **kwargs):
 
 
 def on_source_change(doc, method=None, *args, **kwargs):
-	if frappe.flags.in_install or frappe.flags.in_migrate:
+	if (
+		frappe.flags.in_install
+		or frappe.flags.in_migrate
+		or (frappe.flags.in_import and doc.doctype == "DocType")
+	):
 		return
 	config = settings()
 	if config and config.enabled and config.document_type == doc.doctype:

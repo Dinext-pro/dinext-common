@@ -196,6 +196,14 @@ class TestCorporateNews(FrappeTestCase):
 		for role in (AUTHOR, CATEGORY_OWNER, READER):
 			self.assertTrue(frappe.db.exists("Role", role))
 
+	def test_syncing_doctype_metadata_does_not_load_announcement_settings(self):
+		with (
+			patch.dict(frappe.flags, in_import=True),
+			patch.object(announcements, "settings") as loader,
+		):
+			announcements.on_source_change(frappe._dict(doctype="DocType"))
+		loader.assert_not_called()
+
 	def test_administrator_can_create_and_send_news_for_category_approval(self):
 		article = self._article(owner="Administrator")
 		self.assertEqual(self._status(article), ("Draft", 0))
