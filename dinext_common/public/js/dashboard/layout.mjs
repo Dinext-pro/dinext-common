@@ -69,6 +69,8 @@ export function stage(pending, values) {
 }
 
 export function template(row, includePosition = false) {
-	const { data, id, changed, app, settings, can_reset, positioned, x, y, h, w, parent, ...config } = row;
+	const {
+		data, id, changed, app, settings, source_settings, can_reset, positioned, x, y, h, w, parent, ...config
+	} = row;
 	return includePosition ? { ...config, w, h, parent } : config;
 }

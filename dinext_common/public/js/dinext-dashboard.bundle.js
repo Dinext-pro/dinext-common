@@ -40,6 +40,7 @@ class Dashboard {
 				recent_routes: collect_recent_routes(),
 				patch: this.patch,
 				include_records: Number(initial && this.editing),
+				include_source_settings: Number(this.editing),
 				reset: Number(this.reset),
 			});
 		} catch (error) {
@@ -74,28 +75,34 @@ class Dashboard {
 
 	setupMenu() {
 		this.menu = true;
-		this.addMenu("Customize for Me", () => this.open(true));
+		this.addMenu("Customize for Me", "es-line-manage", () => this.open(true));
 		if (this.result.manage && this.result.public)
-			this.addMenu("Edit Shared Dashboard", () => this.open(true, true));
+			this.addMenu("Edit Shared Dashboard", "es-line-edit", () => this.open(true, true));
 		if ((this.result.manage && this.result.public) || this.result.can_restrict)
-			this.addMenu("Workspace Settings", () =>
+			this.addMenu("Workspace Settings", "es-line-settings", () =>
 				frappe.set_route("Form", "Workspace", this.name)
 			);
 		if (this.result.manage && !this.result.managed)
-			this.addMenu("Disable Dashboard", async () => {
+			this.addMenu("Disable Dashboard", "es-line-close-circle", async () => {
 				await this.call("set_enabled", { enabled: 0 });
 				location.reload();
 			});
 		if (frappe.user.has_role("System Manager")) {
-			if (this.result.manage) this.addMenu("Export Dashboard", () => exportDashboard(this));
-			this.addMenu("Import Dashboard", () => importDashboard(this));
+			if (this.result.manage)
+				this.addMenu("Export Dashboard", "es-line-download", () => exportDashboard(this));
+			this.addMenu("Import Dashboard", "es-line-upload", () => importDashboard(this));
 		}
-		this.addMenu("Refresh", () => this.refresh());
+		this.addMenu("Refresh", "es-line-reload", () => this.refresh());
 	}
 
 	toolbar() {
 		const bar = element("div", "dx-toolbar");
-		const save = button("Save", async () => {
+		const toolbarButton = (label, icon, callback) => {
+			const control = button(label, callback, icon);
+			control.append(" ", control.title);
+			return control;
+		};
+		const save = toolbarButton("Save", "es-line-check", async () => {
 			save.disabled = true;
 			try {
 				await this.call("save_layout", {
@@ -119,12 +126,15 @@ class Dashboard {
 		);
 		const { lock_add, lock_layout } = this.result.restrictions;
 		if (!lock_add) {
-			bar.append(button("Add Widget", () => this.catalog()));
-			if (!lock_layout) bar.append(button("Add Section", () => this.addSection()));
+			bar.append(toolbarButton("Add Widget", "es-line-add", () => this.catalog()));
+			if (!lock_layout)
+				bar.append(
+					toolbarButton("Add Section", "es-line-header-row", () => this.addSection())
+				);
 		}
 		if (this.result.can_reset)
 			bar.append(
-				button("Reset Dashboard", () =>
+				toolbarButton("Reset Dashboard", "es-line-reload", () =>
 					frappe.confirm(__("Reset this layout to its defaults?"), () => {
 						this.reset = true;
 						this.patch = {};
@@ -133,7 +143,7 @@ class Dashboard {
 				)
 			);
 		bar.append(
-			button("Cancel", () => this.open()),
+			toolbarButton("Cancel", "es-line-close", () => this.open()),
 			save
 		);
 		this.host.append(bar);
@@ -224,8 +234,12 @@ class Dashboard {
 		);
 	}
 
-	async resolve(definition) {
-		return this.call("preview_widget", { definition, recent_routes: collect_recent_routes() });
+	async resolve(definition, includeSourceSettings = false) {
+		return this.call("preview_widget", {
+			definition,
+			recent_routes: collect_recent_routes(),
+			include_source_settings: Number(includeSourceSettings),
+		});
 	}
 
 	async preview(definition) {
@@ -246,7 +260,7 @@ class Dashboard {
 
 	async add(entry, parent, dialog) {
 		const def = entry.definition;
-		const resolved = entry.generic ? { kind: def.kind } : await this.resolve(def);
+		const resolved = entry.generic ? { kind: def.kind } : await this.resolve(def, true);
 		if (resolved.kind === "section") parent = "";
 		configure(
 			this,
@@ -295,7 +309,7 @@ class Dashboard {
 	}
 
 	async editPreset(entry, dialog) {
-		const row = await this.resolve(entry.definition);
+		const row = await this.resolve(entry.definition, true);
 		configure(
 			this,
 			row,

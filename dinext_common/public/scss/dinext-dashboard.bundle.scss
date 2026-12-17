@@ -8,6 +8,14 @@
 	}
 }
 
+.dx-source-settings dd {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	&:last-child {
+		margin-bottom: 0;
+	}
+}
+
 .dx-transfer-file.form-control {
 	height: auto;
 	margin-bottom: var(--margin-md);

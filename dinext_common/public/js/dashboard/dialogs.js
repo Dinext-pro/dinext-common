@@ -1,5 +1,6 @@
 import { catalogExcludedKinds, delta } from "./layout.mjs";
 import { button, element, skeleton } from "./render";
+import { showSourceSettings } from "./source_settings";
 
 // Bootstrap stores just one scrollbar compensation per element. A second modal
 // overwrites it, so keep the Desk and first modal states for the whole stack.
@@ -212,7 +213,9 @@ export function configure(
 		"paragraph",
 		...(targetType ? [kind] : []),
 	];
-	if (row.ref && !row.target && sourceTypes.includes(kind)) {
+	const canChangeSource = row.ref && !row.target && sourceTypes.includes(kind);
+	if (row.source_settings) fields.push(field("current_source", "", "HTML"));
+	if (canChangeSource) {
 		fields.push(
 			field("change_source", "Change Source", "Check", {
 				description: __("Keep the original source unless you select a new one."),
@@ -280,7 +283,7 @@ export function configure(
 		if (["header", "paragraph"].includes(kind))
 			fields.push(field("text", "Text", "Small Text"));
 	}
-	if (fields.some((df) => df.fieldname === "change_source")) {
+	if (canChangeSource) {
 		for (const df of fields.slice(sourceStart)) {
 			const depends = df.depends_on?.replace(/^eval:/, "") || "true";
 			df.depends_on = "eval:doc.change_source && (" + depends + ")";
@@ -357,11 +360,13 @@ export function configure(
 			}
 		},
 		primary_action: async (values) => {
-			if (row.ref && !row.target && !values.change_source) {
+			const keepSource = canChangeSource && !Number(values.change_source);
+			if (keepSource) {
 				for (const key of [
 					"target",
 					"target_type",
 					"destination",
+					"filters",
 					"links",
 					"text",
 					"view",
@@ -371,7 +376,7 @@ export function configure(
 			if (values.target_type === "URL") values.target = values.destination;
 			delete values.change_source;
 			delete values.destination;
-			if (group) {
+			if (!keepSource && group) {
 				const value = JSON.stringify(group.get_filters());
 				if (value !== "[]" || row.filters) values.filters = value;
 			}
@@ -397,7 +402,7 @@ export function configure(
 				if (JSON.stringify(values.roles) === JSON.stringify(initial.roles))
 					delete values.roles;
 			}
-			if (readSources) {
+			if (!keepSource && readSources) {
 				const sources = readSources();
 				if (JSON.stringify(row.list_sources) !== JSON.stringify(sources)) {
 					values.list_sources = sources;
@@ -413,6 +418,8 @@ export function configure(
 			catalogDialog?.hide();
 		},
 	});
+	if (row.source_settings)
+		showSourceSettings(dialog.get_field("current_source"), row.source_settings);
 	dialog.show();
 	filters();
 }

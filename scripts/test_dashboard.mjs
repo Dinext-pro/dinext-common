@@ -86,7 +86,15 @@ test("reset and edit keep only the explicit settings", () => {
 
 test("a reusable template omits the live data and page position", () => {
 	assert.deepEqual(
-		template({ id: "one", kind: "chart", data: { points: [7] }, x: 4, y: 3, target: "Summary" }),
+		template({
+			id: "one",
+			kind: "chart",
+			data: { points: [7] },
+			source_settings: { record: { doctype: "Dashboard Chart", name: "Summary" } },
+			x: 4,
+			y: 3,
+			target: "Summary",
+		}),
 		{ kind: "chart", target: "Summary" },
 	);
 });

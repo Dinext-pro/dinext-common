@@ -13,6 +13,7 @@ from . import layouts, restrictions
 from .permissions import allowed_page, can_manage, require, visible_pages, with_roles
 from .providers.access import HubAccess
 from .providers.records import RECORD_TYPES, Records
+from .providers.source_settings import describe_source
 from .providers.widgets import resolve_data
 from .providers.workspace import sources, stable
 from .registry import BUILTINS, NATIVE, registry
@@ -82,6 +83,7 @@ class Dashboard:
 		allow_native=False,
 		catalog_only=False,
 		metadata_only=False,
+		include_source_settings=False,
 	):
 		self.pages = visible_pages()
 		self.page = allowed_page(workspace, self.pages)
@@ -90,6 +92,7 @@ class Dashboard:
 		self.records = Records()
 		self.recent = recent or []
 		self.metadata_only = metadata_only
+		self.include_source_settings = include_source_settings
 		self.manage = can_manage(self.page)
 		require(not shared or self.manage)
 		self.shared = bool(shared and self.page.public)
@@ -186,12 +189,16 @@ class Dashboard:
 			)
 		if "items" in data and row.get("limit"):
 			data = {**data, "items": data["items"][: row["limit"]]}
-		return {
+		result = {
 			**configuration(row),
 			"app": row.get("app"),
 			"data": data,
 			"title": row.get("title") or self.title(row),
 		}
+		if self.include_source_settings and (row.get("ref") or row.get("preset") or kind in RECORD_TYPES):
+			if settings := describe_source(row, data):
+				result["source_settings"] = settings
+		return result
 
 	def title(self, row):
 		kind, target = row["kind"], row.get("target")
