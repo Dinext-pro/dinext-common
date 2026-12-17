@@ -38,6 +38,8 @@ module.exports = {
 			const scenarioFixture = (method, args) => runFixture(method, "workflow_scenario_ui", 300000, args);
 			const actionDeskFixture = (method) => runFixture(method, "ui_test_helpers", 300000);
 			on("task", {
+				portalCabinetSeed: () => runFixture("seed", "portal_cabinet_ui"),
+				portalCabinetCleanup: (key) => runFixture("cleanup", "portal_cabinet_ui", 180000, [key]),
 				portalDeskSeed: () => runFixture("seed", "portal_desk_ui"),
 				organizationChartSeed: () => runFixture("seed", "organization_chart_ui"),
 				organizationChartCleanup: (run) => runFixture("cleanup", "organization_chart_ui", 180000, [run]),
