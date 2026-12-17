@@ -1,0 +1,173 @@
+"""Read cabinet data under the current Desk user's permissions."""
+
+from collections import defaultdict
+from datetime import date
+
+import frappe
+from frappe.utils import add_days, cint, flt, getdate
+from frappe.utils.caching import request_cache
+
+
+def read(doctype, fields, filters, *, order_by="name asc", limit=0):
+	if not frappe.db.exists("DocType", doctype) or not frappe.has_permission(doctype, "read"):
+		return []
+	try:
+		return frappe.get_list(
+			doctype,
+			fields=fields,
+			filters=filters,
+			order_by=order_by,
+			limit_page_length=limit,
+		)
+	except frappe.PermissionError:
+		return []
+
+
+@request_cache
+def current_employee(user):
+	if not frappe.db.exists("DocType", "Employee"):
+		return None
+	return frappe.db.get_value(
+		"Employee",
+		{"user_id": user, "status": "Active"},
+		["name", "employee_name", "department", "designation", "company"],
+		as_dict=True,
+	)
+
+
+@request_cache
+def team_members(user, manager):
+	"""Walk the reporting links, then read active descendants with the viewer's permissions."""
+	seen = {manager}
+	parents = [manager]
+	while parents:
+		children = frappe.get_all("Employee", filters={"reports_to": ["in", parents]}, pluck="name")
+		parents = sorted(set(children) - seen)
+		seen.update(parents)
+
+	descendants = sorted(seen - {manager})
+	if not descendants:
+		return {}
+	return {
+		row.name: row
+		for row in read(
+			"Employee",
+			["name", "employee_name", "user_id"],
+			{"name": ["in", descendants], "status": "Active"},
+		)
+	}
+
+
+def year_option(options):
+	year = cint(options.get("year")) or getdate().year
+	if 1900 <= year <= 2100:
+		return year
+	return getdate().year
+
+
+def item_limit(options, default):
+	return min(50, max(1, cint(options.get("items")) or default))
+
+
+def quarter_totals(slips):
+	totals = defaultdict(lambda: [0.0] * 4)
+	for slip in slips:
+		if slip.currency and slip.start_date:
+			totals[slip.currency][(getdate(slip.start_date).month - 1) // 3] += flt(slip.gross_pay)
+	return [{"currency": currency, "amounts": totals[currency]} for currency in sorted(totals)]
+
+
+def timeline_window(options):
+	if options.get("range") != "weeks":
+		year = year_option(options)
+		return "year", date(year, 1, 1), date(year, 12, 31)
+	try:
+		day = getdate(options.get("start"))
+	except (TypeError, ValueError, frappe.ValidationError):
+		day = getdate()
+	if not 1900 <= day.year <= 2100:
+		day = getdate()
+	first = add_days(day, -day.weekday())
+	return "weeks", first, add_days(first, 27)
+
+
+def plan_type(name=None):
+	doctype = name or "Staff Leave Plan"
+	if not frappe.db.exists("DocType", doctype):
+		return None
+	meta = frappe.get_meta(doctype)
+	employee = meta.get_field("employee")
+	dates = [meta.get_field(field) for field in ("from_date", "to_date")]
+	if (
+		employee
+		and employee.fieldtype == "Link"
+		and employee.options == "Employee"
+		and all(field and field.fieldtype == "Date" for field in dates)
+	):
+		return meta
+
+
+def leave_rows(members, first, last, configured_plan=None):
+	clauses = {
+		"employee": ["in", list(members)],
+		"from_date": ["<=", last],
+		"to_date": [">=", first],
+	}
+	fields = ["name", "employee", "from_date", "to_date"]
+	approved = read("Leave Application", fields, {**clauses, "status": "Approved", "docstatus": 1})
+	leave_ids = {row.name for row in approved}
+	periods = {employee: [] for employee in members}
+	for row in approved:
+		periods[row.employee].append(period(row, "approved", "Leave Application"))
+	if meta := plan_type(configured_plan):
+		source = meta.get_field("source_leave")
+		link = bool(source and source.fieldtype == "Link" and source.options == "Leave Application")
+		plan_fields = [*fields, "source_leave"] if link else fields
+		for row in read(meta.name, plan_fields, {**clauses, "docstatus": ["<", 2]}):
+			if row.get("source_leave") not in leave_ids:
+				periods[row.employee].append(period(row, "planned", meta.name))
+	return [
+		{"label": member.employee_name, "periods": sorted(periods[key], key=lambda row: row["from_date"])}
+		for key, member in sorted(members.items(), key=lambda entry: (entry[1].employee_name or "", entry[0]))
+		if periods[key]
+	]
+
+
+def period(row, kind, doctype):
+	return {
+		"from_date": getdate(row.from_date).isoformat(),
+		"to_date": getdate(row.to_date).isoformat(),
+		"kind": kind,
+		"route": ["Form", doctype, row.name],
+	}
+
+
+def goal_summary(members, limit):
+	if not members or not frappe.db.exists("DocType", "Goal"):
+		return [], None
+	meta = frappe.get_meta("Goal")
+	owner = meta.get_field("goal_owner")
+	employee = meta.get_field("employee")
+	if owner and owner.fieldtype == "Link" and owner.options == "User":
+		key, label = "goal_owner", "subject"
+		values = {member.user_id: member.employee_name for member in members.values() if member.user_id}
+	elif employee and employee.fieldtype == "Link" and employee.options == "Employee":
+		key, label = "employee", "goal_name"
+		values = {name: member.employee_name for name, member in members.items()}
+	else:
+		return [], None
+	if not values or not meta.has_field(label) or not meta.has_field("progress"):
+		return [], None
+	filters = {key: ["in", list(values)]}
+	items = [
+		{
+			"label": row.get(label) or row.name,
+			"employee": values.get(row.get(key)),
+			"progress": min(100, max(0, flt(row.progress))),
+			"route": ["Form", "Goal", row.name],
+		}
+		for row in read(
+			"Goal", ["name", key, label, "progress"], filters, order_by="modified desc", limit=limit
+		)
+	]
+	return items, filters

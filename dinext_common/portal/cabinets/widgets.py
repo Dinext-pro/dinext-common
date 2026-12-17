@@ -1,0 +1,284 @@
+"""Assemble each Portal widget from authorized records and standard Desk routes."""
+
+from datetime import date
+
+import frappe
+from frappe import _
+from frappe.utils import getdate, now_datetime
+
+from dinext_common.dinext_dashboard.providers.access import HubAccess
+from dinext_common.portal.cabinets import data
+
+
+def actor():
+	return data.current_employee(frappe.session.user)
+
+
+def team(employee):
+	return data.team_members(frappe.session.user, employee.name) if employee else {}
+
+
+def route(label, parts, filters=None):
+	return {"label": _(label), "parts": parts, "filters": filters or {}}
+
+
+def list_link(label, doctype, filters=None):
+	if frappe.db.exists("DocType", doctype) and frappe.has_permission(doctype, "read"):
+		return route(label, ["List", doctype], filters)
+
+
+def url_link(label, url):
+	return {"label": _(label), "url": url}
+
+
+def personal_profile(workspace, options):
+	employee = actor()
+	return (
+		{
+			"name": employee.employee_name,
+			"details": [employee.designation, employee.department, employee.company],
+		}
+		if employee
+		else {"unavailable": "profile"}
+	)
+
+
+def portal_action(workspace, options):
+	employee = actor()
+	if not employee:
+		return {"unavailable": "profile"}
+	match options.get("action"):
+		case "payroll":
+			link = list_link("Salary Slips", "Salary Slip", {"employee": employee.name, "docstatus": 1})
+		case "catalog":
+			names = (options.get("catalog_workspace"), "Service Catalog", _("Service Catalog", lang="ru"))
+			access = HubAccess()
+			target = next(
+				(url for name in names if name and (url := access.card_route("Workspace", name))), None
+			)
+			link = url_link("Service Catalog", target) if target else None
+		case "calendar":
+			members = team(employee)
+			link = (
+				calendar_link(
+					"Team Calendar",
+					"Leave Application",
+					options.get("calendar_view"),
+					{"employee": ["in", list(members)], "status": "Approved"},
+				)
+				if members
+				else None
+			)
+		case _:
+			link = None
+	return {"link": link}
+
+
+def earnings(workspace, options):
+	employee = actor()
+	if not employee:
+		return {"unavailable": "profile"}
+	year = data.year_option(options)
+	filters = {
+		"employee": employee.name,
+		"docstatus": 1,
+		"start_date": ["between", [f"{year}-01-01", f"{year}-12-31"]],
+	}
+	rows = data.read("Salary Slip", ["start_date", "gross_pay", "currency"], filters)
+	return {
+		"year": year,
+		"currencies": data.quarter_totals(rows),
+		"links": [
+			list_link("Salary Slips", "Salary Slip", filters),
+		],
+	}
+
+
+def calendar_link(label, doctype, calendar_view=None, filters=None):
+	if not frappe.db.exists("DocType", doctype) or not frappe.has_permission(doctype, "read"):
+		return None
+	if calendar_view and frappe.db.get_value("Calendar View", calendar_view, "reference_doctype") == doctype:
+		return route(label, ["List", doctype, "Calendar", calendar_view], filters)
+	return route(label, ["List", doctype, "Calendar"], filters)
+
+
+def leave_balance(workspace, options):
+	employee = actor()
+	if not employee:
+		return {"unavailable": "profile"}
+	if "hrms" not in frappe.get_installed_apps():
+		return {"unavailable": "source"}
+	from hrms.hr.doctype.leave_application.leave_application import get_leave_details
+
+	year = data.year_option(options)
+	today = getdate()
+	as_of = min(max(today, date(year, 1, 1)), date(year, 12, 31))
+	allocations = get_leave_details(employee.name, as_of)["leave_allocation"]
+	selected = options.get("leave_type")
+	return {
+		"year": year,
+		"workspace": workspace,
+		"balances": [
+			{"label": _(name), "days": row["remaining_leaves"]}
+			for name, row in sorted(allocations.items())
+			if not selected or name == selected
+		],
+		"links": [
+			list_link("Leave History", "Leave Application", {"employee": employee.name}),
+			calendar_link(
+				"Leave Calendar",
+				"Leave Application",
+				options.get("calendar_view"),
+				{"employee": employee.name},
+			),
+		],
+	}
+
+
+def training(workspace, options):
+	employee = actor()
+	if not employee:
+		return {"unavailable": "profile"}
+	events = []
+	if frappe.db.exists("DocType", "Training Event Employee"):
+		assignments = frappe.get_all(
+			"Training Event Employee",
+			filters={"parenttype": "Training Event", "employee": employee.name},
+			pluck="parent",
+		)
+		if assignments:
+			events = data.read(
+				"Training Event",
+				["name", "event_name", "start_time"],
+				{
+					"name": ["in", assignments],
+					"event_status": "Scheduled",
+					"start_time": [">=", now_datetime()],
+				},
+				order_by="start_time asc",
+				limit=1,
+			)
+	return {
+		"event": (
+			{
+				"label": events[0].event_name,
+				"starts_at": events[0].start_time,
+				"route": ["Form", "Training Event", events[0].name],
+			}
+			if events
+			else None
+		),
+		"links": [
+			list_link("Training Schedule", "Training Event", {"event_status": "Scheduled"}),
+			list_link("Completed Training", "Training Event", {"event_status": "Completed"}),
+			list_link("Training Certificates", "Staff Training Certificate", {"employee": employee.name}),
+		],
+	}
+
+
+def helpdesk_tickets(workspace, options):
+	if not actor():
+		return {"unavailable": "profile"}
+	if not frappe.db.exists("DocType", "HD Ticket"):
+		return {"unavailable": "helpdesk"}
+	rows = data.read(
+		"HD Ticket",
+		["name", "subject", "status", "creation"],
+		{"raised_by": frappe.session.user},
+		order_by="creation desc",
+		limit=data.item_limit(options, 3),
+	)
+	links = [url_link("All Requests", "/helpdesk/my-tickets")]
+	from helpdesk.utils import is_agent
+
+	if is_agent():
+		links.append(url_link("Service Queue", "/helpdesk/tickets"))
+	return {
+		"items": [
+			{"label": row.subject, "status": _(row.status), "creation": row.creation, "name": row.name}
+			for row in rows
+		],
+		"links": links,
+	}
+
+
+def team_leave(workspace, options):
+	employee = actor()
+	if not employee:
+		return {"unavailable": "profile"}
+	mode, first, last = data.timeline_window(options)
+	members = team(employee)
+	plan_source = options.get("plan_source")
+	plan = data.plan_type(plan_source)
+	return {
+		"workspace": workspace,
+		"mode": mode,
+		"first": first.isoformat(),
+		"last": last.isoformat(),
+		"rows": data.leave_rows(members, first, last, plan_source) if members else [],
+		"links": [
+			calendar_link(
+				"Planned Leave Calendar",
+				plan.name,
+				options.get("calendar_view"),
+				{"employee": ["in", list(members)]},
+			)
+			if plan and members
+			else None,
+			route("Annual Leave Schedule", ["List", plan.name, "Gantt"], {"employee": ["in", list(members)]})
+			if plan and members and frappe.has_permission(plan.name, "read")
+			else None,
+		],
+	}
+
+
+def pending_approvals(workspace, options):
+	if not actor():
+		return {"unavailable": "profile"}
+	rows = data.read(
+		"Leave Application",
+		["name", "employee_name", "from_date", "to_date", "total_leave_days"],
+		{"leave_approver": frappe.session.user, "status": "Open", "docstatus": 0},
+		order_by="creation asc",
+		limit=data.item_limit(options, 5),
+	)
+	return {
+		"items": [
+			{
+				"label": row.employee_name,
+				"from_date": row.from_date,
+				"to_date": row.to_date,
+				"days": row.total_leave_days,
+				"route": ["Form", "Leave Application", row.name],
+			}
+			for row in rows
+		],
+		"links": [url_link("My Approvals", "/app/my-approvals")],
+	}
+
+
+def team_goals(workspace, options):
+	employee = actor()
+	if not employee:
+		return {"unavailable": "profile"}
+	members = team(employee)
+	items, filters = data.goal_summary(members, data.item_limit(options, 5))
+	return {
+		"items": items,
+		"links": [
+			list_link("All Goals", "Goal", filters) if filters else None,
+			list_link("Appraisals", "Appraisal", {"employee": ["in", list(members)]}) if members else None,
+		],
+	}
+
+
+def feedback(workspace, options):
+	employee = actor()
+	if not employee:
+		return {"unavailable": "profile"}
+	filters = {"reviewer": employee.name, "docstatus": 0}
+	rows = data.read("Employee Performance Feedback", ["name"], filters)
+	return {
+		"count": len(rows),
+		"links": [list_link("Open Feedback Queue", "Employee Performance Feedback", filters)],
+	}
