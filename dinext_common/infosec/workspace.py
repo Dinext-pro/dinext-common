@@ -223,8 +223,7 @@ def get_operations_page(name: str):
 	return original(name)
 
 
-@frappe.whitelist()
-def get_doctype_meta(doctype: str, with_parent: int | bool = False, cached_timestamp: str | None = None):
+def _load_doctype_meta(doctype, with_parent, cached_timestamp):
 	from frappe.desk.form.load import getdoctype as original
 
 	if doctype != SETTINGS:
@@ -238,13 +237,19 @@ def get_doctype_meta(doctype: str, with_parent: int | bool = False, cached_times
 				)
 			finally:
 				frappe.flags.pop("audit_form_metadata_delegating", None)
-		return original(doctype, with_parent, cached_timestamp)
+	return original(doctype, with_parent, cached_timestamp)
+
+
+@frappe.whitelist()
+def get_doctype_meta(doctype: str, with_parent: int | bool = False, cached_timestamp: str | None = None):
+	if doctype not in (SETTINGS, "Workspace"):
+		return _load_doctype_meta(doctype, with_parent, cached_timestamp)
 
 	# Frappe reports a permission message while probing optional Kanban columns.
-	# A journal reader has no Kanban grant, and neither of these forms needs a board.
+	# Journal reports load Workspace metadata even when the reader cannot read boards.
 	log = frappe.local.message_log
 	start = len(log)
-	result = original(doctype, with_parent, cached_timestamp)
+	result = _load_doctype_meta(doctype, with_parent, cached_timestamp)
 	board = _("Kanban Board")
 	optional_messages = {
 		_("No permission to read {0}").format(board),

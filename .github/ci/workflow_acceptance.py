@@ -282,7 +282,9 @@ def run_browser(bench, app, artifacts, *, native=False):
                     "electron", *config_args, "--spec", ",".join(spec_paths), "--reporter", "junit",
                     "--reporter-options", f"mochaFile={artifacts / (report_prefix + '[hash].xml')}", "--config",
                     f"screenshotsFolder={artifacts / 'screenshots'}"],
-                cwd=bench, env=env, check=True, timeout=1500,
+                cwd=bench, env=env, check=True,
+                # Budget for the combined workflow, security, dashboard and portal suites.
+                timeout=2100 if app == "dinext_common" and not native else 1500,
             )
         finally:
             for process in (realtime, server):

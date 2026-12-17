@@ -90,12 +90,26 @@ class TestInformationSecurityWorkspace(LocalContextTestCase):
 		self.patch_local("session", SimpleNamespace(user="reader@example.invalid"))
 
 		def original(*args):
-			log.extend([{"message": "No permission to read Kanban Board"}, {"message": "Other warning"}])
+			denied = "User {0} does not have doctype access via role permission for document {1}".format(
+				frappe.bold(frappe.session.user), frappe.bold("Kanban Board"),
+			)
+			log.extend([
+				{"message": "No permission to read Kanban Board"}, {"message": denied}, {"message": "Other warning"},
+			])
 			return "use_cache"
 
-		with patch.object(workspace, "_", str), patch.object(load, "getdoctype", side_effect=original):
-			self.assertEqual(workspace.get_doctype_meta(workspace.SETTINGS), "use_cache")
-		self.assertEqual(log, [{"message": "Prior message"}, {"message": "Other warning"}])
+		with (
+			patch.object(workspace, "_", str),
+			patch.object(frappe, "get_hooks", return_value={}),
+			patch.object(load, "getdoctype", side_effect=original),
+		):
+			for doctype in (workspace.SETTINGS, "Workspace"):
+				with self.subTest(doctype=doctype):
+					log[:] = [{"message": "Prior message"}]
+					self.assertEqual(workspace.get_doctype_meta(doctype), "use_cache")
+					self.assertEqual(log, [{"message": "Prior message"}, {"message": "Other warning"}])
+			workspace.get_doctype_meta("Note")
+			self.assertIn({"message": "No permission to read Kanban Board"}, log)
 
 	def test_other_form_metadata_reaches_the_installed_override(self):
 		from frappe.desk.form import load
