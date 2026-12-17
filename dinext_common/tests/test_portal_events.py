@@ -8,6 +8,20 @@ from dinext_common.portal import employee_events as events
 
 
 class TestPortalEvents(FrappeTestCase):
+	def test_policy_selection_keeps_the_existing_policy_permission(self):
+		config = frappe.get_single(events.SETTINGS)
+		config.birthday_days = config.anniversary_days = 30
+		config.birthday_enabled = config.anniversary_enabled = 0
+		config.birthday_policy = "synthetic-policy"
+		with patch.object(frappe, "has_permission", return_value=False) as allowed:
+			with self.assertRaises(frappe.PermissionError):
+				config.validate()
+			allowed.assert_called_once_with("Privacy Consent Policy", "select", doc=config.birthday_policy)
+			# An unrelated change to the period keeps the administrator's previous choice.
+			config._doc_before_save = frappe._dict(birthday_policy=config.birthday_policy)
+			config.anniversary_days = 45
+			config.validate()
+
 	def test_leap_day_window_and_first_anniversary(self):
 		leap = date(2000, 2, 29)
 		self.assertEqual(events.next_occurrence(leap, date(2027, 2, 28)), date(2027, 2, 28))

@@ -1462,6 +1462,7 @@ Select at least one audience role for each enabled event.,Для каждого 
 Enable privacy controls before publishing birthdays.,Перед публикацией дней рождения включите управление согласиями.
 Select a published birthday consent policy.,Выберите опубликованную политику согласия на публикацию дня рождения.
 No employee events in this period,В этом периоде нет событий сотрудников
+Selecting a new birthday policy requires access to published consent policies.,Для выбора новой политики требуется доступ к опубликованным политикам согласия.
 Employee Profile,Профиль сотрудника
 Cabinet Shortcut,Действие в кабинете
 Quarterly Earnings,Доход по кварталам

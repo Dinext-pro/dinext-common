@@ -13,6 +13,12 @@ class PortalEmployeeEventSettings(Document):
 				frappe.throw(_("Choose a period from 1 to 366 days."))
 			if self.get(f"{kind}_enabled") and not self.get(f"{kind}_roles"):
 				frappe.throw(_("Select at least one audience role for each enabled event."))
+		if self.birthday_policy and self.has_value_changed("birthday_policy"):
+			if not frappe.has_permission(privacy_consent.POLICY, "select", doc=self.birthday_policy):
+				frappe.throw(
+					_("Selecting a new birthday policy requires access to published consent policies."),
+					frappe.PermissionError,
+				)
 		if self.birthday_enabled:
 			if not privacy_consent.resources_enabled():
 				frappe.throw(_("Enable privacy controls before publishing birthdays."))
