@@ -1,3 +1,4 @@
+const fixtures = "dinext_common.tests.workspace_hub_access_ui";
 const hubApi = "dinext_common.workspace_hub.get_workspace_hub";
 const card = ".dinext-workspace-hub__card";
 const history = ".dinext-workspace-hub__page-chip";
@@ -9,10 +10,10 @@ context("Dinext Hub destination access", () => {
 	before(() => {
 		cy.login();
 		cy.openDesk("/app/dinext");
-		cy.task("dashboardAccessSeed", null, { log: false, timeout: 180000 }).then((value) => {
+		cy.call(fixtures + ".seed").its("body.message").then((value) => {
 			fixture = value;
 		});
-		cy.task("dashboardAccessSeed", null, { log: false, timeout: 180000 }).then((value) => {
+		cy.call(fixtures + ".seed").its("body.message").then((value) => {
 			revocationFixture = value;
 		});
 	});
@@ -21,7 +22,7 @@ context("Dinext Hub destination access", () => {
 		cy.login();
 		cy.openDesk("/app/dinext");
 		for (const value of [fixture, revocationFixture]) {
-			if (value) cy.task("dashboardAccessCleanup", value.tag, { timeout: 180000 });
+			if (value) cy.call(fixtures + ".cleanup", { tag: value.tag });
 		}
 	});
 
@@ -84,7 +85,7 @@ context("Dinext Hub destination access", () => {
 			const destinations = [...links].filter((link) => link.textContent.trim() === value.workspace);
 			expect(destinations).to.have.length(2);
 		});
-		cy.task("dashboardAccessRevoke", value.tag, { timeout: 180000 });
+		cy.call(fixtures + ".revoke", { tag: value.tag });
 		cy.window().then((win) => win.frappe.set_route("dinext"));
 		cy.location("pathname").should("eq", "/app/dinext");
 		cy.get('.dinext-workspace-hub[data-settings-name="Dinext"]').should("not.be.empty");
