@@ -1,6 +1,13 @@
 @import "../../../node_modules/gridstack/dist/gridstack";
 @import "dashboard_navigation";
 
+.dx-role-select.multiselect-list {
+	width: 100%;
+	> .dropdown-menu {
+		min-width: 0;
+	}
+}
+
 .dx-transfer-file.form-control {
 	height: auto;
 	margin-bottom: var(--margin-md);

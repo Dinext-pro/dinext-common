@@ -147,6 +147,51 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		checkCatalog();
 	});
 
+	it("keeps the native Roles picker usable in shared widget and preset dialogs", () => {
+		menu("Edit Shared Dashboard");
+		const roles = '.modal.show .multiselect-list[data-fieldname="roles"]';
+		const role = "Workspace Manager";
+
+		for (const [action, theme, width] of [
+			["Edit", "light", 1440],
+			["Save to Catalog", "dark", 320],
+		]) {
+			cy.viewport(width, 900);
+			cy.window().then((win) => win.frappe.ui.set_theme(theme));
+			cy.get("html").should("have.attr", "data-theme", theme);
+			cy.contains(".dx-controls", "Documentation").find(`button[aria-label="${action}"]`).click();
+			cy.window().its("frappe.ui.open_dialogs").should("have.length", 1);
+			cy.get(roles).should(($picker) => {
+				const picker = $picker[0];
+				const fieldWidth = picker.closest(".frappe-control").clientWidth;
+				expect(picker.getBoundingClientRect().width, "Roles field width").to.be.closeTo(fieldWidth, 2);
+				expect(fieldWidth).to.be.greaterThan(100);
+			});
+			cy.get(`${roles} > [data-toggle="dropdown"]`).click();
+			cy.get(`${roles} > .dropdown-menu.show`).should(($menu) => {
+				const dropdown = $menu[0];
+				const bounds = dropdown.getBoundingClientRect();
+				expect(bounds.width).to.be.closeTo(dropdown.parentElement.clientWidth, 2);
+				expect(bounds.left).to.be.at.least(0);
+				expect(bounds.right).to.be.at.most(dropdown.ownerDocument.defaultView.innerWidth);
+			});
+			cy.get(`${roles} .dropdown-menu.show input`).type(role);
+			cy.contains(`${roles} .selectable-item`, role).click();
+			cy.get(`${roles} .status-text`).should("have.text", role);
+			cy.window().its("cur_dialog").should((dialog) => {
+				expect(dialog.get_value("roles")).to.deep.equal([role]);
+			});
+			cy.get(`${roles} .clear-selections`).click();
+			cy.window().its("cur_dialog").should((dialog) => {
+				expect(dialog.get_value("roles")).to.deep.equal([]);
+			});
+			cy.get(".modal.show .btn-modal-close").click();
+			cy.get(".modal.show").should("not.exist");
+		}
+
+		cy.contains(".dx-toolbar button", "Cancel").click();
+	});
+
 	it("edits visibility and independent DocType filters on the shared page", () => {
 		menu("Edit Shared Dashboard");
 		const edit = (title) =>

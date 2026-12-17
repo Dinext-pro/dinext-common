@@ -69,6 +69,12 @@ const field = (fieldname, label, fieldtype = "Data", props = {}) => ({
 	fieldtype,
 	...props,
 });
+const roleField = (props = {}) =>
+	field("roles", "Roles", "MultiSelectList", {
+		input_class: "dx-role-select",
+		get_data: (txt) => frappe.db.get_link_options("Role", txt),
+		...props,
+	});
 
 // Each source owns its FilterGroup so changing one DocType never reuses another's filters.
 function listSources(host, initial) {
@@ -173,8 +179,7 @@ export function configure(
 		initial.roles = row.roles || [];
 		fields.push(
 			field("disabled", "Disabled", "Check"),
-			field("roles", "Roles", "MultiSelectList", {
-				get_data: (txt) => frappe.db.get_link_options("Role", txt),
+			roleField({
 				description: __("Leave empty to use the Workspace permissions."),
 			})
 		);
@@ -649,10 +654,9 @@ export function presetDialog(editor, row, callback, preset, catalogDialog) {
 				default: preset?.public ?? Number(editor.shared),
 				read_only: !!preset || editor.shared,
 			}),
-			field("roles", "Roles", "MultiSelectList", {
+			roleField({
 				depends_on: "public",
 				default: preset?.roles,
-				get_data: (txt) => frappe.db.get_link_options("Role", txt),
 			})
 		);
 	}
