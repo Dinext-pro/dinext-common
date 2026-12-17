@@ -16,7 +16,7 @@ class DeskAttendanceSettings(Document):
 		except (ZoneInfoNotFoundError, ValueError):
 			frappe.throw(_("Choose a valid statistics time zone."))
 		previous = self.get_doc_before_save()
-		if previous and previous.time_zone and self.time_zone != previous.time_zone and frappe.db.exists(VISIT):
+		if previous and previous.time_zone and self.time_zone != previous.time_zone and frappe.db.exists(VISIT, {}):
 			frappe.throw(_("The statistics time zone is fixed after the first visit."))
 		if self.enabled and not self.workspaces:
 			frappe.throw(_("Select at least one public workspace."))

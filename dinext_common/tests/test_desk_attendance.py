@@ -83,6 +83,11 @@ class TestDeskAttendance(FrappeTestCase):
 			day.return_value = date(2094, 12, 30)
 			stats.record_visit(page.name, str(uuid4()))
 			stats.record_visit(page.name, token)
+			saved = frappe.get_single(stats.SETTINGS)
+			saved._doc_before_save = frappe._dict(time_zone="UTC")
+			saved.time_zone = "Europe/Paris"
+			with self.assertRaises(frappe.ValidationError):
+				saved.validate()
 			self.assertEqual(stats.today_card()["value"], 1)
 			day.return_value = end
 			self.assertEqual(stats.week_card()["value"], 2)
