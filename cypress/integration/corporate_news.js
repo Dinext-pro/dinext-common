@@ -229,8 +229,10 @@ describe("Corporate News in Desk", () => {
 		cy.get("#navbar-search").clear().type(query);
 		cy.contains(".awesomplete li:visible", `Search for ${query}`).click({ scrollBehavior: false });
 		cy.wait("@articleSearch").its("response.statusCode").should("eq", 200);
-		// Standard Global Search labels the link with the document ID when Fuzzy Search is disabled.
-		cy.get(`.search-dialog:visible .result-section-link[href="${articleRoute(name)}"]`).click();
+		// Global Search uses the Form route by default and the canonical route with Fuzzy Search.
+		const formRoute = `/app/Form/${encodeURIComponent(ARTICLE)}/${encodeURIComponent(name)}`;
+		cy.get(".search-dialog:visible .result-section-link")
+			.filter(`[href="${articleRoute(name)}"], [href="${formRoute}"]`).should("have.length", 1).click();
 		cy.location("pathname").should("eq", articleRoute(name));
 		cy.get(`${readerMode} .title-text`).should("have.text", headline);
 
