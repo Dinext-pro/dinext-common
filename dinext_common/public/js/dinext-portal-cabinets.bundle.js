@@ -32,7 +32,7 @@ function link(parent, item, classes = "btn btn-link btn-xs") {
 
 function links(parent, items) {
 	if (items?.some(Boolean)) {
-		const bar = element(parent, "div", "", "d-flex flex-wrap mt-2");
+		const bar = element(parent, "div", "", "portal-cabinet-links");
 		for (const item of items) link(bar, item);
 	}
 }
@@ -57,7 +57,7 @@ function list(parent, items, message, render) {
 }
 
 function periodControls(parent, year, change) {
-	const bar = element(parent, "div", "", "d-flex align-items-center flex-wrap mb-2");
+	const bar = element(parent, "div", "", "portal-cabinet-period");
 	button(bar, __("Previous Year"), () => change({ year: year - 1 }));
 	element(bar, "strong", String(year), "mx-2");
 	button(bar, __("Next Year"), () => change({ year: year + 1 }));
@@ -72,13 +72,14 @@ function cash(amount, currency) {
 }
 
 function payroll(parent, data) {
-	element(parent, "div", String(data.year), "text-muted small mb-2");
+	element(parent, "div", String(data.year), "portal-cabinet-period-label");
 	if (!data.currencies.length) empty(parent, __("No submitted salary slips"));
 	const charts = data.currencies.map(({ currency, amounts }) => {
 		element(parent, "div", currency, "text-muted small");
 		return new frappe.Chart(element(parent, "div"), {
 			type: "bar",
-			height: 176,
+			height: 205,
+			colors: ["#7864da"],
 			data: { labels: [__("Q1"), __("Q2"), __("Q3"), __("Q4")], datasets: [{ values: amounts }] },
 			tooltipOptions: { formatTooltipY: (value) => cash(value, currency) },
 		});
@@ -121,19 +122,21 @@ function timelineSeries(data, label, kind, color, offset) {
 }
 
 async function timeline(parent, data, change) {
-	const bar = element(parent, "div", "", "d-flex flex-wrap mb-2");
+	const bar = element(parent, "div", "", "portal-cabinet-period");
 	bar.dataset.portalRange = data.mode;
 	const year = +data.first.slice(0, 4);
 	const today = frappe.datetime.get_today();
 	const anchor = data.mode === "year" && today >= data.first && today <= data.last ? today : data.first;
-	button(bar, __("Year"), () => change({ range: "year", year }));
-	button(bar, __("Four Weeks"), () => change({ range: "weeks", start: anchor }));
+	const yearButton = button(bar, __("Year"), () => change({ range: "year", year }));
+	const weeksButton = button(bar, __("Four Weeks"), () => change({ range: "weeks", start: anchor }));
+	yearButton.setAttribute("aria-pressed", String(data.mode === "year"));
+	weeksButton.setAttribute("aria-pressed", String(data.mode === "weeks"));
 	const go = (direction) => data.mode === "year"
 		? change({ year: +data.first.slice(0, 4) + direction })
 		: change({ start: dateShift(data.first, direction * 28) });
 	button(bar, __("Previous Period"), () => go(-1));
 	button(bar, __("Next Period"), () => go(1));
-	element(parent, "div", [formatDate(data.first), formatDate(data.last)].join(" – "), "text-muted small mb-2");
+	element(parent, "div", [formatDate(data.first), formatDate(data.last)].join(" – "), "portal-cabinet-period-label");
 	if (!data.rows.length) {
 		empty(parent, __("No team leave in this period"));
 		links(parent, data.links);
@@ -156,8 +159,8 @@ async function timeline(parent, data, change) {
 			axis: { color: color("--text-muted", "#687178") },
 			surface: color("--fg-color", "#fff"),
 			border: color("--border-color", "#dce1e6"),
-			approved: color("--blue-500", "#449cf0"),
-			planned: color("--orange-400", "#ffa354"),
+			approved: color("--green-500", "#268779"),
+			planned: "#7864da",
 		};
 	};
 	const palette = colors();
@@ -165,12 +168,12 @@ async function timeline(parent, data, change) {
 		animation: false,
 		backgroundColor: "transparent",
 		textStyle: palette.text,
-		grid: { left: 118, right: 26, bottom: 24, top: 28 },
-		legend: { textStyle: palette.axis },
+		grid: { left: 109, right: 18, bottom: 54, top: 12 },
+		legend: { bottom: 4, left: 0, textStyle: palette.axis },
 		xAxis: { type: "time", min: epoch(data.first), max: epoch(data.last) + day, axisLabel: palette.axis },
 		yAxis: {
 			type: "category", inverse: true, data: data.rows.map((_, index) => String(index)),
-			axisLabel: { ...palette.axis, width: 111, overflow: "truncate", formatter: (index) => data.rows[index]?.label || "" },
+			axisLabel: { ...palette.axis, width: 98, overflow: "truncate", formatter: (index) => data.rows[index]?.label || "" },
 		},
 		dataZoom: data.rows.length > 8 ? [{ type: "slider", yAxisIndex: 0, startValue: 0, endValue: 7 }] : [],
 		tooltip: {
@@ -212,8 +215,9 @@ async function timeline(parent, data, change) {
 
 const handlers = {
 	portal_profile(parent, data) {
-		element(parent, "div", data.name, "h5 mb-1");
-		element(parent, "div", data.details.filter(Boolean).join(" · "), "text-muted");
+		element(parent, "strong", data.name);
+		const details = data.details.filter(Boolean);
+		if (details.length) element(parent, "span", details.join(" · "), "text-muted");
 	},
 	portal_action(parent, data) {
 		if (data.link) link(parent, data.link, "btn btn-default btn-sm");
@@ -223,7 +227,7 @@ const handlers = {
 	portal_balance(parent, data, change) {
 		periodControls(parent, data.year, change);
 		list(parent, data.balances, __("No leave allocation in this year"), (row, item) => {
-			element(row, "strong", __("{0} days", [frappe.format(item.days, { fieldtype: "Float" })]));
+			element(row, "strong", __("{0} days", [frappe.format(item.days, { fieldtype: "Float" })]), "portal-cabinet-metric");
 			element(row, "span", item.label, "text-muted ml-2");
 		});
 		links(parent, data.links);
@@ -262,7 +266,7 @@ const handlers = {
 		links(parent, data.links);
 	},
 	portal_feedback(parent, data) {
-		element(parent, "strong", __("{0} reviews to complete", [data.count]));
+		element(parent, "strong", __("{0} reviews to complete", [data.count]), "portal-cabinet-metric");
 		links(parent, data.links);
 	},
 };
@@ -277,10 +281,12 @@ Object.entries(handlers).forEach(([kind, handler]) => {
 	dashboard.register(kind, {
 		mount(body, row) {
 			const card = !["portal_profile", "portal_action"].includes(kind);
-			const container = element(body, "div", "", card ? "widget h-100 mb-0" : "");
+			const classes = card ? "widget portal-cabinet-panel"
+				: kind === "portal_profile" ? "portal-cabinet-profile" : "portal-cabinet-action";
+			const container = element(body, "div", "", classes);
 			container.dataset.portalWidget = row.id;
 			if (card) {
-				const header = element(container, "div", "", "widget-head mb-2");
+				const header = element(container, "div", "", "widget-head");
 				const label = element(header, "div", "", "widget-label");
 				element(label, "h3", row.title, "widget-title");
 			}

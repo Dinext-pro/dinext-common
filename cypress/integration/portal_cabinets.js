@@ -32,6 +32,25 @@ describe("Dinext Portal cabinets", () => {
 		cy.get(widget("team-feedback")).should("be.visible");
 	});
 
+	it("renders compact portal panels without horizontal overflow in both themes", () => {
+		for (const [role, route, id] of [
+			["employee", "my-cabinet", "cabinet-earnings"],
+			["lead", "my-team", "team-leave"],
+		]) {
+			as(role, "/app/" + route);
+			cy.viewport(1440, 960);
+			cy.get(widget(id)).should("have.class", "portal-cabinet-panel");
+			cy.get(widget(id)).find("h3").should("be.visible");
+			cy.viewport(390, 844);
+			for (const theme of ["light", "dark"]) {
+				cy.document().then((doc) => doc.documentElement.setAttribute("data-theme", theme));
+				cy.get(widget(id)).should(($card) => {
+					expect($card[0].scrollWidth).to.be.at.most($card[0].clientWidth + 2);
+				});
+			}
+		}
+	});
+
 	it("loads only personal earnings and Helpdesk records", () => {
 		as("employee", "/app/my-cabinet");
 		dashboard("My Cabinet").then(({ widgets }) => {
