@@ -1334,3 +1334,56 @@ Unmatched dashboard source {0},Не найден дашборд для исто�
 Dashboard migration incomplete for {0},Перенос дашборда {0} не завершён
 "Workspace or provider catalog name, for example Dinext.","Имя рабочего места или каталога приложения, например Dinext.",""
 "Limit the catalog to these roles, for example Workspace Manager.","Доступ к каталогу только для выбранных ролей, например Workspace Manager.",""
+My Cabinet,Мой кабинет
+My Team,Моя команда
+Employee Profile,Профиль сотрудника
+Cabinet Shortcut,Действие в кабинете
+Quarterly Earnings,Доход по кварталам
+Upcoming Training,Ближайшее обучение
+My Requests,Мои обращения
+Team Leave,Отпуска команды
+Awaiting Decision,Ожидают решения
+Team Goals,Цели команды
+360° Feedback,Обратная связь 360°
+Salary Slips,Расчётные листки
+Service Catalog,Каталог услуг
+Service Catalog Workspace,Рабочее пространство каталога услуг
+Saved Calendar,Сохранённый календарь
+Team Calendar,Календарь команды
+Request Leave,Взять отпуск
+Add Leave Plan,Добавить план
+Leave History,История отпусков
+Leave Calendar,График отпусков
+Training Schedule,Расписание обучения
+Completed Training,Пройденное обучение
+Training Certificates,Сертификаты
+All Requests,Все обращения
+Service Queue,Очередь службы
+Leave Plan DocType,Тип документа плана отпусков
+Planned Leave Calendar,Календарь планов
+Annual Leave Schedule,Годовой график отпусков
+All Goals,Все цели
+Open Feedback Queue,Открыть очередь отзывов
+Four Weeks,Четыре недели
+Previous Year,Предыдущий год
+Next Year,Следующий год
+Previous Period,Предыдущий период
+Next Period,Следующий период
+No submitted salary slips,Нет проведённых расчётных листков
+No team leave in this period,В этот период отпусков команды нет
+No leave allocation in this year,На этот год отпуск не начислен
+No upcoming sessions,Нет предстоящих занятий
+No requests yet,Обращений пока нет
+No leave requests await a decision,Все заявки на отпуск рассмотрены
+No team goals,Нет назначенных целей
+{0} reviews to complete,Отзывов к заполнению — {0}
+No active employee dossier is linked to this account,К аккаунту не привязана карточка активного сотрудника
+This data source is unavailable,Источник данных недоступен
+Helpdesk is unavailable on this site,Helpdesk недоступен на этом сайте
+This action is unavailable,Действие недоступно
+Q1,I квартал
+Q2,II квартал
+Q3,III квартал
+Q4,IV квартал
+Planned,План
+Remaining Leave,Остаток отпуска

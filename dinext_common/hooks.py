@@ -212,6 +212,7 @@ after_sync = [
 before_migrate = [
 	"dinext_common.dinext_dashboard.upgrade.preflight",
 	"dinext_common.dinext_dashboard.migration.detach",
+	"dinext_common.portal.cabinets.migration.migrate_legacy_workspaces",
 	"dinext_common.workflow_approval.scenarios.compat.initialize",
 	"dinext_common.workflow_approval.scenarios.metadata.ensure_fields",
 	"dinext_common.workflow_approval.metadata.ensure_workflow_candidate_fields",
@@ -460,7 +461,10 @@ get_changelog_feed = "dinext_common.changelog_feed.get_feed"
 # Overriding Methods
 # ------------------------------
 #
-dinext_dashboard_providers = ["dinext_common.dinext_dashboard.registry.standard_pages"]
+dinext_dashboard_providers = [
+	"dinext_common.dinext_dashboard.registry.standard_pages",
+	"dinext_common.portal.cabinets.registry.provider",
+]
 dinext_dashboard_target_access = ["dinext_common.infosec.workspace.dashboard_target_access"]
 
 override_whitelisted_methods = {

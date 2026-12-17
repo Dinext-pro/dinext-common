@@ -210,6 +210,12 @@ Open `/app/dinext-org-chart` in Desk. The chart shows ERPNext companies, branche
 
 System Managers can open **Dinext Organization Chart Settings** to use a readable staff directory. The directory must link to `Employee`. Map its display name, designation and photo fields as needed. With the directory field empty, the chart uses the standard Employee permissions.
 
+### Employee and manager cabinets
+
+Open **My Cabinet** or **My Team** from the Desk sidebar. The Dinext Portal Workspaces provide separate widgets for personal payroll, leave, training and Helpdesk requests, and for team leave, approvals, goals and feedback.
+
+Workspace roles control who can open each cabinet. Team charts and goals follow the active employees reporting to the viewer and their Frappe permissions. To configure a period, leave type, calendar or service catalog, edit the widget in the dashboard editor. The team chart uses the Common ECharts bundle. The requests widget uses the installed Helpdesk app.
+
 ### Workspace sidebar hover-expand
 
 The feature is **enabled** by default. Disable it through the site's `site_config.json`:

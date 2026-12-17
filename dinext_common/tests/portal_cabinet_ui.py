@@ -1,0 +1,228 @@
+"""Disposable records for the Cabinet and Team Desk acceptance scenarios."""
+
+import os
+import re
+from datetime import date
+from secrets import token_urlsafe
+
+import frappe
+from frappe.desk.doctype.notification_settings.notification_settings import create_notification_settings
+from frappe.utils import add_days, getdate
+from frappe.utils.password import remove_encrypted_password, update_password
+
+from dinext_common.portal.cabinets.registry import CABINET, TEAM
+
+FIXTURE_DOCTYPES = (
+	"HD Ticket",
+	"Staff Leave Plan",
+	"Leave Application",
+	"Leave Type",
+	"Salary Slip",
+	"Employee",
+	"User Permission",
+	"Company",
+)
+READABLE = ("Employee", "Salary Slip", "Leave Type", "Leave Application", "Goal", "HD Ticket")
+
+
+def guard():
+	if frappe.local.site not in ("localhost", "ci.test") or os.getenv("DEV_SERVER") != "1":
+		frappe.throw("Use the local or CI site for cabinet fixtures.", frappe.PermissionError)
+
+
+def seed():
+	guard()
+	frappe.set_user("Administrator")
+	key = frappe.generate_hash(length=9).lower()
+	password = token_urlsafe(24)
+
+	def add(doctype, suffix, **fields):
+		name = "Северная Линия " + key + " " + suffix
+		doc = frappe.get_doc({"doctype": doctype, "name": name, **fields})
+		doc.db_insert()
+		return name
+
+	role = f"Cabinet access {key}"
+	frappe.get_doc(doctype="Role", role_name=role).insert(ignore_permissions=True)
+	for doctype in READABLE:
+		if frappe.db.exists("DocType", doctype):
+			permission = (
+				"Custom DocPerm" if frappe.db.exists("Custom DocPerm", {"parent": doctype}) else "DocPerm"
+			)
+			frappe.get_doc(
+				doctype=permission,
+				parent=doctype,
+				parenttype="DocType",
+				parentfield="permissions",
+				role=role,
+				permlevel=0,
+				read=1,
+			).db_insert()
+			frappe.clear_cache(doctype=doctype)
+
+	def user(first, last, suffix, workspace, language):
+		email = f"cabinet-{key}-{suffix}@example.invalid"
+		roles = [role, *[row.role for row in frappe.get_doc("Workspace", workspace).roles]]
+		doc = frappe.get_doc(
+			doctype="User",
+			name=email,
+			email=email,
+			first_name=first,
+			last_name=last,
+			full_name=f"{first} {last}",
+			enabled=1,
+			user_type="System User",
+			send_welcome_email=0,
+			language=language,
+			roles=[{"role": name} for name in dict.fromkeys(roles)],
+		)
+		doc.db_insert()
+		for assigned in doc.roles:
+			assigned.db_insert()
+		update_password(email, password)
+		create_notification_settings(email)
+		frappe.db.set_value("Notification Settings", email, "enable_email_notifications", 0)
+		return email
+
+	lead_user = user("Антон", "Волков", "lead", TEAM, "ru")
+	employee_user = user("Елена", "Морозова", "employee", CABINET, "en")
+	peer_user = user("Юлия", "Ковалева", "peer", CABINET, "en")
+	company = add(
+		"Company", "Компания", company_name=f"Северная Линия {key}", abbr=key[:5], default_currency="RUB"
+	)
+
+	for index, account in enumerate((lead_user, employee_user, peer_user), 1):
+		add(
+			"User Permission",
+			f"Доступ {index}",
+			user=account,
+			allow="Company",
+			for_value=company,
+			apply_to_all_doctypes=1,
+		)
+		frappe.clear_cache(user=account)
+
+	def employee(first, last, reports=None, linked=None, status="Active"):
+		return add(
+			"Employee",
+			last,
+			first_name=first,
+			last_name=last,
+			employee_name=f"{first} {last}",
+			date_of_joining=date(2024, 5, 13),
+			company=company,
+			reports_to=reports,
+			user_id=linked,
+			status=status,
+		)
+
+	lead = employee("Антон", "Волков", linked=lead_user)
+	own = employee("Елена", "Морозова", reports=lead, linked=employee_user)
+	descendant = employee("Назар", "Анисимов", reports=own)
+	peer = employee("Юлия", "Ковалева", linked=peer_user)
+	inactive = employee("Иван", "Лебедев", reports=lead, status="Left")
+	now = getdate()
+	day1 = date(now.year, now.month, 2)
+	for person, amount in ((own, 120000), (peer, 177000)):
+		add(
+			"Salary Slip",
+			person.split()[-1] + " Расчётный листок",
+			employee=person,
+			company=company,
+			start_date=day1,
+			end_date=add_days(day1, 14),
+			gross_pay=amount,
+			net_pay=amount,
+			currency="RUB",
+			docstatus=1,
+			status="Submitted",
+		)
+
+	leave_type = add("Leave Type", "Оплачиваемый отпуск", leave_type_name=f"Оплачиваемый отпуск {key}")
+	for index, person in enumerate((own, own, descendant, peer, inactive)):
+		from_date = add_days(day1, index * 3)
+		add(
+			"Leave Application",
+			f"Отпуск {index}",
+			company=company,
+			employee=person,
+			status="Approved",
+			docstatus=1,
+			leave_type=leave_type,
+			from_date=from_date,
+			to_date=add_days(from_date, 1),
+		)
+	if frappe.db.exists("DocType", "Staff Leave Plan"):
+		add(
+			"Staff Leave Plan",
+			"План на месяц",
+			employee=own,
+			company=company,
+			from_date=add_days(day1, 18),
+			to_date=add_days(day1, 22),
+			plan_title=f"Отпуск по графику · {key}",
+		)
+
+	ticket = None
+	if frappe.db.exists("DocType", "HD Ticket"):
+		ticket = add(
+			"HD Ticket",
+			"Доступ в кадровый кабинет",
+			status="Open",
+			raised_by=employee_user,
+			subject="Доступ в кадровый кабинет",
+			opening_date=now,
+		)
+		add(
+			"HD Ticket",
+			"Печать корреспонденции",
+			status="Open",
+			raised_by=peer_user,
+			subject="Печать корреспонденции",
+			opening_date=now,
+		)
+
+	frappe.db.commit()
+	return {
+		"key": key,
+		"lead": lead_user,
+		"employee": employee_user,
+		"password": password,
+		"ticket": ticket,
+		"year": now.year,
+	}
+
+
+def cleanup(key):
+	guard()
+	if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9]{9}", key):
+		frappe.throw("Invalid cabinet fixture.")
+	frappe.set_user("Administrator")
+	role = f"Cabinet access {key}"
+	from frappe.sessions import clear_sessions
+
+	for doctype in FIXTURE_DOCTYPES:
+		if frappe.db.exists("DocType", doctype):
+			frappe.db.delete(doctype, {"name": ["like", f"Северная Линия {key} %"]})
+			frappe.clear_cache(doctype=doctype)
+	for suffix in ("lead", "employee", "peer"):
+		user = f"cabinet-{key}-{suffix}@example.invalid"
+		if frappe.db.exists("User", user):
+			clear_sessions(user, force=True)
+			frappe.db.delete("Dinext Dashboard Layout", {"scope_user": user})
+			for doctype in ("Has Role", "Notification Type Preference", "Notification Subscribed Document"):
+				frappe.db.delete(doctype, {"parent": user})
+			frappe.db.delete("Notification Settings", {"name": user})
+			remove_encrypted_password("User", user)
+			frappe.db.delete("User", {"name": user})
+			frappe.clear_document_cache("Notification Settings", user)
+			frappe.clear_cache(user=user)
+	for table in ("DocPerm", "Custom DocPerm"):
+		frappe.db.delete(table, {"role": role})
+	if frappe.db.exists("Role", role):
+		frappe.db.delete("Role", {"name": role})
+	for doctype in READABLE:
+		frappe.clear_cache(doctype=doctype)
+	frappe.cache.delete_value("doctype_permission_map")
+	frappe.db.commit()
+	return True
