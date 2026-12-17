@@ -1,6 +1,7 @@
 """Install editable defaults for the corporate news workflow."""
 
 import frappe
+from frappe import _
 
 from dinext_common.portal import news
 
@@ -72,6 +73,25 @@ def ensure_defaults():
 		_ensure_record("Role", "role_name", role, desk_access=1)
 	ensure_workflow()
 	ensure_search_type()
+	ensure_kinds()
+	from dinext_common.portal.editorial import provision
+
+	provision()
+
+
+def ensure_kinds():
+	key = "dinext_publication_kinds_initialized"
+	if not frappe.db.exists("DocType", "Publication Kind") or frappe.db.get_default(key):
+		return
+	if not frappe.db.count("Publication Kind"):
+		from frappe.translate import get_all_translations, get_translations_from_apps
+
+		lang = frappe.db.get_single_value("System Settings", "language") or "en"
+		# During migration the merged catalog can still predate this app's new contextual translations.
+		labels = get_translations_from_apps(lang, ["dinext_common"]) | get_all_translations(lang)
+		for kind in ("News", "Article"):
+			_ensure_record("Publication Kind", "kind_name", labels.get(f"{kind}:Publication Kind", kind))
+	frappe.db.set_default(key, 1)
 
 
 def ensure_workflow():

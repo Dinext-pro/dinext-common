@@ -69,6 +69,11 @@ def _clean_docinfo(name):
 
 @frappe.whitelist()
 def getdoc(doctype, name):
+	if doctype == "Report":
+		from dinext_common.portal import news_reports
+
+		if name in news_reports.REPORTS and not frappe.has_permission("Report", "read", doc=name):
+			return news_reports.report_metadata(name)
 	if doctype != news.ARTICLE:
 		from dinext_common.infosec.report_access import get_report_document
 

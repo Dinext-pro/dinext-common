@@ -16,6 +16,9 @@ class CorporateNews(Document):
 
 	def onload(self):
 		self.set_onload(
+			"record_openings", bool(frappe.db.get_single_value("Publication Settings", "record_openings"))
+		)
+		self.set_onload(
 			"corporate_news_can_rate",
 			news.is_published(self)
 			and (frappe.has_permission(news.RATING, "create") or frappe.has_permission(news.RATING, "write")),
@@ -32,11 +35,15 @@ class CorporateNews(Document):
 		):
 			frappe.throw(_("The publication end must be later than its start."))
 		before = self.get_doc_before_save()
+		if self.publication_kind and (not before or before.publication_kind != self.publication_kind):
+			if frappe.db.get_value("Publication Kind", self.publication_kind, "disabled"):
+				frappe.throw(_("Select an active publication kind."))
 		if before and before.workflow_state == PENDING:
 			fields = (
 				"headline",
 				"company",
 				"topic",
+				"publication_kind",
 				"priority",
 				"published_on",
 				"publish_until",

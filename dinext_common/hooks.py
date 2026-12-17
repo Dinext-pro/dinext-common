@@ -468,8 +468,12 @@ get_changelog_feed = "dinext_common.changelog_feed.get_feed"
 dinext_dashboard_providers = [
 	"dinext_common.dinext_dashboard.registry.standard_pages",
 	"dinext_common.portal.cabinets.registry.provider",
+	"dinext_common.portal.editorial.provider",
 ]
-dinext_dashboard_target_access = ["dinext_common.infosec.workspace.dashboard_target_access"]
+dinext_dashboard_target_access = [
+	"dinext_common.infosec.workspace.dashboard_target_access",
+	"dinext_common.portal.news_reports.report_access",
+]
 
 override_whitelisted_methods = {
 	"frappe.utils.print_format.report_to_pdf": "dinext_common.infosec.output_events.report_to_pdf",

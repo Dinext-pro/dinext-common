@@ -241,6 +241,7 @@ def seed():
 	return {
 		"users": fixture["users"],
 		"articles": fixture["articles"],
+		"category": fixture["category"],
 		"transitions": fixture["transitions"],
 		"password": password,
 	}
@@ -268,7 +269,10 @@ def _seed(fixture, company, password):
 			("approval", "Новый порядок оформления пропусков"),
 			("revision", "Обновлены заявки на обслуживание оборудования"),
 			("public", "Бронирование переговорных комнат"),
-			("private", "Размещение заявок на ремонт переговорных"),
+			(
+				"private",
+				"Порядок подачи заявок на ремонт и техническое обслуживание переговорных комнат и прилагаемого оборудования в рабочие дни",
+			),
 			("urgent", "Изменение графика обслуживания"),
 		):
 			doc = _new(
@@ -284,6 +288,21 @@ def _seed(fixture, company, password):
 			)
 			fixture["articles"][key] = {"name": doc.name, "headline": doc.headline}
 			_remember(fixture)
+			if key == "private":
+				from frappe.utils.file_manager import save_file
+
+				file = save_file(
+					f"schedule-{tag}.txt",
+					f"График обслуживания {tag}".encode(),
+					ARTICLE,
+					doc.name,
+					is_private=1,
+				)
+				doc.article += (
+					f'<p><a href="{file.file_url}">'
+					"График_регламентного_обслуживания_оборудования_переговорных_комнат_центрального_офиса.txt</a></p>"
+				)
+				doc.save()
 	_select_for_search(fixture)
 	_configure_alert(fixture)
 	frappe.db.commit()
