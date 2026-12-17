@@ -340,6 +340,12 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 		fields,
 		size: "large",
 		primary_action_label: catalogDialog ? __("Add Widget") : __("Apply"),
+		on_page_show() {
+			// Frappe focuses the title when the opening animation ends.
+			if (multiple) {
+				readSources = listSources(dialog.get_field("sources_area").$wrapper, initial.list_sources);
+			}
+		},
 		primary_action: async (values) => {
 			if (row.ref && !row.target && !values.change_source) {
 				for (const key of [
@@ -398,8 +404,6 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 		},
 	});
 	dialog.show();
-	if (multiple)
-		readSources = listSources(dialog.get_field("sources_area").$wrapper, initial.list_sources);
 	filters();
 }
 

@@ -4,6 +4,7 @@ from collections import defaultdict
 
 import frappe
 from frappe import _
+from frappe.model.db_query import DatabaseQuery
 
 from dinext_common.permission_checks import quiet_permission_checks
 
@@ -13,6 +14,18 @@ RECORD_TYPES = {
 	"custom_block": "Custom HTML Block",
 	"onboarding": "Module Onboarding",
 }
+
+
+class _NumberCardQuery(DatabaseQuery):
+	"""Keep the normal list permissions when a Frappe v15 allowlist is empty."""
+
+	def get_permission_query_conditions(self):
+		condition = super().get_permission_query_conditions() or ""
+		# The native hook emits IN () for a user without any reports. An empty
+		# branch must never match, while the other card types still participate.
+		for field in ("report_name", "document_type", "module"):
+			condition = condition.replace(f"`{field}` IN ()", f"`{field}` IN (NULL)")
+		return condition
 
 
 def _choices(doctype, method):
@@ -60,7 +73,11 @@ def _records(kind):
 		for row in frappe.get_all(table, filters={"parenttype": doctype}, fields=["parent", "role"]):
 			roles[row.parent].add(row.role)
 	user_roles = set(frappe.get_roles())
-	for row in frappe.get_list(doctype, **options):
+	if kind == "number_card":
+		rows = _NumberCardQuery(doctype).execute(**options)
+	else:
+		rows = frappe.get_list(doctype, **options)
+	for row in rows:
 		allowed = roles[row.name]
 		if kind == "onboarding":
 			allowed.add("System Manager")
