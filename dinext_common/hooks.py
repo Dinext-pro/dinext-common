@@ -111,7 +111,7 @@ add_to_apps_screen = [
 
 # include js, css files in header of desk.html
 app_include_css = [
-    "/assets/dinext_common/css/common.css",
+    "/assets/dinext_common/css/common.css?v=67f60831d1",
     "/assets/dinext_common/css/workspace_sidebar_hover.css?v=45c0527a",
     "/assets/dinext_common/css/dinext-tour.css",
     "/assets/dinext_common/css/workflow_approval.css?v=20261128-1",
@@ -159,6 +159,7 @@ web_include_css = ["/assets/dinext_common/css/public_auth_header.css"]
 
 # include js in doctype views
 doctype_js = {
+	"Global Search Settings": "public/js/global_search_settings.js",
 	"Workflow": ["public/js/workflow_scenario_settings.js", "public/js/workflow_fingerprint_settings.js", "public/js/workflow_email_settings.js", "public/js/workflow_deadlines.js", "public/js/workflow_candidate_settings.js"],
 	"Project": "public/js/sticky-datatable.js",
 	"Workflow Action": "public/js/workflow_action_desk.js",
@@ -242,6 +243,7 @@ after_migrate = [
 	"dinext_common.infosec.privacy_export.install_request_fields",
 	"dinext_common.infosec.privacy_access.install_file_field",
 	"dinext_common.infosec.integration.provision",
+	"dinext_common.portal.news_setup.ensure_defaults",
 ]
 
 # Uninstallation
@@ -438,6 +440,7 @@ scheduler_events = {
 	],
 	"cron": {
 		"* * * * *": [
+			"dinext_common.portal.delivery.dispatch_due",
 			"dinext_common.workflow_approval.deadlines.delivery.dispatch_due_deadlines",
 			"dinext_common.workflow_approval.notifications.dispatch_due_notifications",
 			"dinext_common.workflow_approval.finalization.repair_pending_finalizations",
@@ -667,6 +670,41 @@ for _doctype in ("File", "Prepared Report"):
 	has_permission[_doctype] = [has_permission[_doctype], final_has_permission[_doctype]]
 
 # Optional Desk portal features.
+workflow_approval_candidate_sources = {"Corporate News": ["Corporate News Author"]}
+workflow_approval_domain_handlers = {
+	"Corporate News": {
+		"resolve_approvers": "dinext_common.portal.news.resolve_approvers",
+		"filter_native_transitions": "dinext_common.portal.news.filter_native_transitions",
+	},
+}
+
+for _doctype, _document_handler, _list_handler in (
+	("Corporate News", "news.article_permission", "news.article_query"),
+	("Publication Rating", "news.rating_permission", "news.rating_query"),
+	("Comment", "news_discussion.comment_permission", "news_discussion.comment_query"),
+):
+	_permission_handler = f"dinext_common.portal.{_document_handler}"
+	_query_handler = f"dinext_common.portal.{_list_handler}"
+	has_permission[_doctype] = _permission_handler
+	final_has_permission[_doctype] = _permission_handler
+	permission_query_conditions[_doctype] = _query_handler
+	final_permission_query_conditions[_doctype] = _query_handler
+
+override_doctype_class["Comment"] = "dinext_common.portal.news_discussion.NewsDiscussionComment"
+override_whitelisted_methods.update({
+	"frappe.desk.form.load.getdoc": "dinext_common.portal.news_discussion.getdoc",
+	"frappe.desk.form.load.get_docinfo": "dinext_common.portal.news_discussion.get_docinfo",
+	"frappe_comment_xt.overrides.whitelist.comment.get_all_replies":
+		"dinext_common.portal.news_discussion.get_all_replies",
+})
+for _doctype, _event, _handler in (
+	("DocShare", "validate", "dinext_common.portal.news.prevent_feedback_sharing"),
+	("Notification Log", "before_insert", "dinext_common.portal.news_discussion.validate_mention_delivery"),
+):
+	_events = doc_events.setdefault(_doctype, {})
+	_handlers = _events.get(_event, [])
+	_events[_event] = [*([_handlers] if isinstance(_handlers, str) else _handlers), _handler]
+
 awesomebar_search = ["dinext_common.portal.search.awesomebar"]
 override_whitelisted_methods["frappe.utils.global_search.search"] = "dinext_common.portal.desk_search.search_global"
 app_include_js.append("dinext-global-search.bundle.js")
@@ -677,12 +715,17 @@ extend_bootinfo.append("dinext_common.portal.desk_search.add_to_boot")
 extend_bootinfo.append("dinext_common.portal.announcements.add_to_boot")
 
 _portal_document_events = doc_events.setdefault("*", {})
+for _event, _handler in (
+	("validate", "dinext_common.portal.announcements.validate_period"),
+	("validate_share", "dinext_common.portal.announcements.prevent_sharing"),
+):
+	_handlers = _portal_document_events.get(_event, [])
+	_portal_document_events[_event] = [*([_handlers] if isinstance(_handlers, str) else _handlers), _handler]
 for _event in ("on_update", "after_delete", "on_cancel", "after_rename"):
     _handlers = _portal_document_events.get(_event, [])
     if isinstance(_handlers, str):
         _handlers = [_handlers]
     _portal_document_events[_event] = [
         *_handlers,
-        "dinext_common.portal.search_settings.on_source_change",
         "dinext_common.portal.announcements.on_source_change",
     ]

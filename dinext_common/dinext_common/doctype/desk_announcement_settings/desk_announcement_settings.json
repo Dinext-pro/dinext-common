@@ -47,7 +47,7 @@
 		},
 		{
 			"fieldname": "ends_field",
-			"label": "Publish Until Field",
+			"label": "Urgency End Field",
 			"fieldtype": "Data"
 		},
 		{
@@ -65,6 +65,19 @@
 			"fieldname": "company_field",
 			"label": "Company Field",
 			"fieldtype": "Data"
+		},
+		{
+			"fieldname": "publication_end_field",
+			"label": "Publication End Field",
+			"fieldtype": "Data",
+			"description": "Optional end of access to the publication. Urgency can expire earlier."
+		},
+		{
+			"fieldname": "notification",
+			"label": "Notification",
+			"fieldtype": "Link",
+			"options": "Notification",
+			"description": "Choose a Custom system alert. Delivery starts at publication and respects the reader audience."
 		}
 	],
 	"field_order": [
@@ -79,7 +92,9 @@
 		"ends_field",
 		"required_role",
 		"audience_field",
-		"company_field"
+		"company_field",
+		"publication_end_field",
+		"notification"
 	],
 	"permissions": [
 		{

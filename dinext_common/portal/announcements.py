@@ -8,9 +8,18 @@ from frappe import _
 from frappe.realtime import get_site_room
 from frappe.utils import get_datetime, now_datetime
 
+from dinext_common.portal import news
+
 from dinext_common.portal.access import (
-	DATE_FIELDS, FILTER_FIELDS, TEXT_FIELDS, eligible_record, form_route, readable_fields, text,
-	validate_field, validate_source,
+	DATE_FIELDS,
+	FILTER_FIELDS,
+	TEXT_FIELDS,
+	eligible_record,
+	form_route,
+	readable_fields,
+	text,
+	validate_field,
+	validate_source,
 )
 
 SETTINGS = "Desk Announcement Settings"
@@ -32,6 +41,13 @@ def validate(config):
 	validate_field(meta, config.state_field, FILTER_FIELDS)
 	validate_field(meta, config.starts_field, DATE_FIELDS)
 	validate_field(meta, config.ends_field, DATE_FIELDS)
+	validate_field(meta, config.publication_end_field, DATE_FIELDS)
+	if config.notification:
+		rule = frappe.get_doc("Notification", config.notification)
+		if not valid_rule(rule, config):
+			frappe.throw(
+				_("Select a Custom system notification of type Alert for the configured document type.")
+			)
 	for field, target in ((config.audience_field, "Role"), (config.company_field, "Company")):
 		validate_field(meta, field, {"Link"})
 		if field and meta.get_field(field).options != target:
@@ -49,12 +65,67 @@ def invalidate():
 	frappe.publish_realtime(EVENT, room=get_site_room(), after_commit=True)
 
 
+def valid_rule(rule, config):
+	return (
+		rule.document_type == config.document_type
+		and rule.channel == "System Notification"
+		and rule.event == "Custom"
+		and rule.notification_type == "Alert"
+	)
+
+
+def _end(doc, field):
+	value = doc.get(field) if field else None
+	if value:
+		return get_datetime(value) + timedelta(days=int(doc.meta.get_field(field).fieldtype == "Date"))
+
+
+def expiry(config, doc):
+	return min(
+		(value for field in (config.ends_field, config.publication_end_field) if (value := _end(doc, field))),
+		default=None,
+	)
+
+
+def validate_period(doc, method=None, *args, **kwargs):
+	if frappe.flags.in_install or frappe.flags.in_migrate:
+		return
+	config = settings()
+	if not config or config.document_type != doc.doctype or not config.publication_end_field:
+		return
+	end = _end(doc, config.publication_end_field)
+	start = doc.get(config.starts_field) if config.starts_field else None
+	if end and start and get_datetime(start) >= end:
+		frappe.throw(_("The publication end must be later than its start."))
+
+
+def prevent_sharing(doc, method=None, *args, **kwargs):
+	config = settings()
+	if config and config.document_type == doc.doctype and config.publication_end_field:
+		frappe.throw(_("Access to timed publications is managed through roles."))
+
+
 def on_source_change(doc, method=None, *args, **kwargs):
 	if frappe.flags.in_install or frappe.flags.in_migrate:
 		return
 	config = settings()
 	if config and config.enabled and config.document_type == doc.doctype:
 		invalidate()
+		if config.notification:
+			from dinext_common.portal.delivery import schedule
+
+			schedule(config, doc, method, args)
+
+
+def audience_allowed(config, doc, user):
+	roles = set(frappe.get_roles(user))
+	if user == "Administrator":
+		return True
+	if "Desk User" not in roles or (config.required_role and config.required_role not in roles):
+		return False
+	role = doc.get(config.audience_field) if config.audience_field else None
+	company = doc.get(config.company_field) if config.company_field else None
+	return (not role or role in roles) and (not company or company in _companies(user))
 
 
 def _companies(user):
@@ -85,33 +156,29 @@ def current():
 	if config.headline_field not in readable_fields(doctype):
 		return None
 
-	meta = frappe.get_meta(doctype)
 	now = now_datetime()
-	filters = {"docstatus": ["<", 2], config.urgency_field: config.urgency_value}
+	filters = {"docstatus": 1 if doctype == news.ARTICLE else ["<", 2], config.urgency_field: config.urgency_value}
 	if config.state_field:
 		filters[config.state_field] = config.state_value
 	if config.starts_field:
 		filters[config.starts_field] = ["<=", now]
 	order_by = f"{config.starts_field or 'modified'} desc, modified desc, name desc"
-	companies = _companies(user) if config.company_field and user != "Administrator" else set()
 	start = 0
 
-	while rows := frappe.get_list(doctype, filters=filters, pluck="name", order_by=order_by, start=start, limit=50):
+	while rows := frappe.get_list(
+		doctype, filters=filters, pluck="name", order_by=order_by, start=start, limit=50
+	):
 		for name in rows:
 			doc = eligible_record(doctype, name, filters)
 			if not doc:
 				continue
-			audience = doc.get(config.audience_field) if config.audience_field else None
-			company = doc.get(config.company_field) if config.company_field else None
-			if user != "Administrator" and ((audience and audience not in roles) or (company and company not in companies)):
+			if doctype == news.ARTICLE and not news.is_published(doc, now):
 				continue
-			expires = doc.get(config.ends_field) if config.ends_field else None
-			if expires:
-				expires = get_datetime(expires)
-				if meta.get_field(config.ends_field).fieldtype == "Date":
-					expires += timedelta(days=1)
-				if expires <= now:
-					continue
+			if not audience_allowed(config, doc, user):
+				continue
+			expires = expiry(config, doc)
+			if expires and expires <= now:
+				continue
 			headline = text(doc.get(config.headline_field))
 			if headline:
 				version = sha256(f"{doctype}:{name}:{doc.modified}".encode()).hexdigest()

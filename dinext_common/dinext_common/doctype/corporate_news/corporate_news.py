@@ -1,0 +1,90 @@
+import frappe
+from frappe import _
+from frappe.model.document import Document
+from frappe.utils import get_datetime
+
+from dinext_common.portal import news
+from dinext_common.portal.news_setup import APPROVED, CANCELLED, DRAFT, PENDING, REVISION, STATE_FIELD
+
+
+class CorporateNews(Document):
+	def insert(self, *args, **kwargs):
+		from dinext_common.workflow_approval.api import _round_error_response
+
+		with _round_error_response():
+			return super().insert(*args, **kwargs)
+
+	def onload(self):
+		self.set_onload(
+			"corporate_news_can_rate",
+			news.is_published(self)
+			and (frappe.has_permission(news.RATING, "create") or frappe.has_permission(news.RATING, "write")),
+		)
+
+	def before_validate(self):
+		self.category_owner = news.category_owner(self.topic, active_only=True)
+
+	def validate(self):
+		if (
+			self.publish_until
+			and self.published_on
+			and get_datetime(self.publish_until) <= get_datetime(self.published_on)
+		):
+			frappe.throw(_("The publication end must be later than its start."))
+		before = self.get_doc_before_save()
+		if before and before.workflow_state == PENDING:
+			fields = (
+				"headline",
+				"company",
+				"topic",
+				"priority",
+				"published_on",
+				"publish_until",
+				"urgent_until",
+				"urgent_audience",
+				"pinned",
+				"article",
+				"search_terms",
+				"rating_visibility",
+			)
+			if any(self.get(field) != before.get(field) for field in fields):
+				frappe.throw(_("Return the news for revision before changing it."))
+		if self.workflow_state == PENDING and not news.is_eligible_owner(self.category_owner):
+			frappe.throw(
+				_("Select an active news category with an available owner before requesting approval.")
+			)
+
+	def before_submit(self):
+		from dinext_common.workflow_approval.scenarios.compat import is_authorized_finalization
+
+		owner = news.category_owner(self.topic, active_only=True, for_update=True)
+		user = frappe.session.user
+		if user != owner or not news.is_eligible_owner(owner):
+			frappe.throw(_("Only the current category owner can approve this news."), frappe.PermissionError)
+		if not (
+			is_authorized_finalization(self, user=user)
+			or frappe.flags.get("dinext_news_native_approval") == self.name
+		):
+			frappe.throw(_("Submit this news using its approval workflow."), frappe.PermissionError)
+
+	def before_cancel(self):
+		user = frappe.session.user
+		if user != "Administrator" and (
+			news.category_owner(self.topic, for_update=True) != user or not news.is_eligible_owner(user)
+		):
+			frappe.throw(_("Only the current category owner can withdraw this news."), frappe.PermissionError)
+		if self.get(STATE_FIELD) == APPROVED:
+			self.set(STATE_FIELD, CANCELLED)
+
+	def before_update_after_submit(self):
+		before = self.get_doc_before_save()
+		if before and before.get(STATE_FIELD) != self.get(STATE_FIELD):
+			frappe.throw(_("Change the news state using its workflow."), frappe.PermissionError)
+
+
+def request_guard(doc, method=None):
+	"""Give an author a useful error when an unavailable owner blocks a review."""
+	if doc.get(STATE_FIELD) not in {None, "", DRAFT, REVISION}:
+		return
+	if not news.is_eligible_owner(news.category_owner(doc.topic, active_only=True)):
+		frappe.throw(_("Select an active news category with an available owner before requesting approval."))

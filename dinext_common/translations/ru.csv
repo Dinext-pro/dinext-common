@@ -1232,3 +1232,112 @@ Top to Bottom,Сверху вниз
 Left to Right,Слева направо
 Save as Image,Сохранить как изображение
 Selection from Link,Значение из ссылки
+Fuzzy Search Settings,Настройки нечёткого поиска
+Enable Fuzzy Search,Включить нечёткий поиск
+"Extend Desk search with language profiles, related terms and enabled providers.","Использовать языковые профили, связанные выражения и включённые провайдеры в поиске Desk."
+Language Profiles,Языковые профили
+Search Language Profile,Языковой профиль поиска
+Choose languages from Language. The search mode is selected automatically.,Выберите языки из справочника. Режим поиска определяется автоматически.
+Search Mode,Режим поиска
+Dictionary,По словарю
+Stemming,По основе слова
+Standard,Обычный поиск
+Search Providers,Поисковые провайдеры
+Search Provider,Поисковый провайдер
+Fuzzy Search Provider,Провайдер нечёткого поиска
+Provider ID,Идентификатор провайдера
+Select which installed providers can contribute to Desk. Local application settings are independent.,Выберите провайдеры для глобального поиска Desk. Настройки поиска внутри приложений сохраняются.
+Add an alternative search phrase for a query. Only text search uses these alternatives.,Задайте дополнительную фразу для запроса. Она используется только в текстовом поиске.
+Index Status,Состояние индекса
+Rebuild Index,Перестроить индекс
+Index Details,Сведения об индексе
+Last Text Index Build,Последняя сборка текстового индекса
+Rebuild searchable text in the background without running OCR or generating embeddings.,Перестроить текстовые индексы в фоне без повторного распознавания и создания векторов.
+Refresh Status,Обновить состояние
+Text index rebuild queued,Перестроение текстового индекса добавлено в очередь
+Save your changes before refreshing.,Сохраните изменения перед обновлением.
+Save your changes before rebuilding.,Сохраните изменения перед перестроением индекса.
+By meaning,По смыслу
+Select each installed search provider only once.,Каждый установленный провайдер можно выбрать только один раз.
+Select each language only once.,Каждый язык можно выбрать только один раз.
+Indexing,Идёт индексация
+Not Configured,Не настроен
+Unavailable,Недоступен
+Disabled,Отключён
+Publication End Field,Поле окончания публикации
+Urgency End Field,Поле окончания срочности
+Optional end of access to the publication. Urgency can expire earlier.,Необязательное поле конца публикации. Срок срочности может закончиться раньше.
+Choose a Custom system alert. Delivery starts at publication and respects the reader audience.,Выберите системное оповещение с событием «Пользовательское». Доставка начинается при публикации с учётом прав читателей.
+Select a Custom system notification of type Alert for the configured document type.,Выберите системное уведомление типа «Оповещение» с событием «Пользовательское» для заданного типа документа.
+The publication end must be later than its start.,Окончание публикации должно быть позже её начала.
+Access to timed publications is managed through roles.,Доступ к публикациям с заданным сроком определяется ролями.
+Desk Announcement Delivery,Доставка объявлений Desk
+Due At,Время доставки
+Attempts,Попытки
+Portal Search Term,Связанное выражение
+Related Query,Связанный запрос
+Recipient,Получатель
+Delivered,Доставлено
+Document Name,Имя документа
+Corporate News,Корпоративные новости
+Corporate News Category,Рубрика новостей
+Publication Rating,Оценка публикации
+Corporate News Author,Автор корпоративных новостей
+Corporate News Category Owner,Владелец рубрики новостей
+Corporate News Reader,Читатель корпоративных новостей
+Corporate News Approval,Согласование корпоративных новостей
+Headline,Заголовок
+News Category,Рубрика
+Category Name,Название рубрики
+Category Owner,Владелец рубрики
+Publish From,Публиковать с
+Publish Until,Публиковать до
+Show Urgent Banner Until,Показывать срочную плашку до
+Urgent Announcement Audience,Аудитория срочного объявления
+Pin in Section,Закрепить в разделе
+Article,Текст публикации
+Rating Visibility,Видимость оценок
+Search Terms,Поисковые слова
+Urgent,Срочно
+Normal,Обычно,Corporate News
+Urgent,Срочно,Corporate News
+Private,Скрытые,Corporate News
+Public,Публичные,Corporate News
+Publication,Публикация
+Feedback,Отзыв
+A submitted article becomes visible at this time.,В это время проведённая статья станет доступна сотрудникам.
+Leave blank to keep the article available indefinitely.,Оставьте пустым для бессрочной публикации.
+Optional role for the urgent banner and alert.,Необязательная роль получателей плашки и оповещения.
+Choose who may read ratings and feedback for this article.,"Укажите, кто сможет читать оценки и отзывы по этой статье."
+Pending News Approval,На согласовании
+News Revision Requested,На доработке
+News Approved,Согласовано
+Request News Approval,Отправить на согласование
+Return News for Revision,Вернуть на доработку
+Approve News,Согласовать
+Rate,Оценить
+View Ratings,Посмотреть оценки
+Published {0},Опубликовано {0}
+Everyone who can read the article can see your rating and feedback.,Вашу оценку и отзыв видят все читатели статьи.
+"Your rating and feedback are visible to you, the article author and the category owner.","Вашу оценку и отзыв видите вы, автор статьи и владелец рубрики."
+You can rate an available published article only.,Можно оценить только доступную опубликованную статью.
+The publication and evaluator of a saved rating cannot be changed.,Публикацию и автора сохранённой оценки изменить нельзя.
+You already rated this article. Open your rating to change it.,"Вы уже оценили эту статью. Чтобы изменить оценку, откройте свою запись."
+Manage access to news and ratings through role permissions.,Доступ к новостям и оценкам настраивается через права ролей.
+Return the news for revision before changing it.,"Чтобы изменить новость, сначала верните её на доработку."
+Select an active news category with an available owner before requesting approval.,Перед отправкой на согласование выберите действующую рубрику с активным владельцем.
+Only the current category owner can approve this news.,Согласовать новость может только действующий владелец рубрики.
+Submit this news using its approval workflow.,Проведите новость через согласование.
+Only the current category owner can withdraw this news.,Снять новость может только действующий владелец рубрики.
+Change the news state using its workflow.,Изменяйте состояние новости через маршрут согласования.
+Choose an enabled Desk user with the Corporate News Category Owner role.,Выберите активного пользователя Desk с ролью владельца рубрики новостей.
+You can only reply to a visible comment on this article.,Ответить можно только на доступный комментарий к этой статье.
+Select a valid comment visibility.,Выберите допустимую видимость комментария.
+You were mentioned in a news discussion.,Вас упомянули в обсуждении новости.
+Visible to everyone,Всем читателям,Corporate News Comment
+Visible to mentioned,Упомянутым,Corporate News Comment
+Visible to only you,Только мне,Corporate News Comment
+Comment Visibility,Видимость комментария,Corporate News Comment
+Replying to {0},Ответ для {0},Corporate News Comment
+You commented,Вы оставили комментарий,Corporate News Comment
+{0} commented,{0} оставил комментарий,Corporate News Comment
