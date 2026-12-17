@@ -1,0 +1,55 @@
+{
+ "actions": [],
+ "creation": "2026-12-18 02:04:45.280746",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "workspaces",
+  "time_zone"
+ ],
+ "fields": [
+  {
+   "default": "0",
+   "description": "Record successful openings of the selected workspaces only.",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Collect Workspace Visits"
+  },
+  {
+   "description": "Select the public Desk workspaces to count. An empty list disables collection.",
+   "fieldname": "workspaces",
+   "fieldtype": "Table MultiSelect",
+   "label": "Tracked Workspaces",
+   "options": "Desk Attendance Workspace"
+  },
+  {
+   "description": "Defaults to the site time zone. After the first visit this value is fixed.",
+   "fieldname": "time_zone",
+   "fieldtype": "Select",
+   "label": "Statistics Time Zone"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-18 02:06:09.825656",
+ "modified_by": "Administrator",
+ "module": "Dinext Portal",
+ "name": "Desk Attendance Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

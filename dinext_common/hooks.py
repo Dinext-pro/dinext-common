@@ -721,6 +721,8 @@ if isinstance(extend_bootinfo, str):
     extend_bootinfo = [extend_bootinfo]
 extend_bootinfo.append("dinext_common.portal.desk_search.add_to_boot")
 extend_bootinfo.append("dinext_common.portal.announcements.add_to_boot")
+extend_bootinfo.append("dinext_common.portal.attendance.add_to_boot")
+app_include_js.append("/assets/dinext_common/js/desk_attendance.js")
 
 _portal_document_events = doc_events.setdefault("*", {})
 for _event, _handler in (

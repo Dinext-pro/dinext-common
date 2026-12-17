@@ -1,0 +1,172 @@
+"""Opt-in attendance of public Desk workspaces. Never accept a user, date or route."""
+
+import hashlib
+from datetime import datetime, timedelta
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+import frappe
+from frappe import _
+from frappe.query_builder.functions import Count
+from frappe.utils import get_system_timezone, getdate
+
+from dinext_common.dinext_dashboard.permissions import allowed_page, visible_pages
+from dinext_common.infosec.identity import document_reference
+
+SETTINGS = "Desk Attendance Settings"
+VISIT = "Desk Workspace Visit"
+
+
+def settings():
+	return frappe.get_cached_doc(SETTINGS)
+
+
+def selected(config):
+	return {row.workspace for row in config.workspaces if row.workspace} if config.enabled else set()
+
+
+def add_to_boot(bootinfo):
+	if not frappe.db.exists("DocType", SETTINGS):
+		return
+	names = selected(settings())
+	if names and frappe.session.user != "Guest":
+		bootinfo.dinext_attendance = sorted(names.intersection(visible_pages()))
+
+
+def today(config):
+	return datetime.now(ZoneInfo(config.time_zone or get_system_timezone())).date()
+
+
+@frappe.whitelist(methods=["POST"])
+def record_visit(workspace: str, visit_id: str):
+	config = settings()
+	if workspace not in selected(config):
+		return
+	page = allowed_page(workspace, visible_pages())
+	if not page.public or page.is_hidden:
+		raise frappe.PermissionError(_("Not permitted"))
+	try:
+		token = UUID(visit_id)
+		if token.version != 4:
+			raise ValueError
+	except (TypeError, AttributeError, ValueError):
+		frappe.throw(_("Invalid visit identifier."))
+	visitor = document_reference("User", frappe.session.user)
+	if not visitor:
+		return
+	# Only this narrow server operation can append events. The database primary
+	# key handles concurrent replays, including deliveries after midnight.
+	key = hashlib.sha256(f"{visitor}/{token.hex}".encode()).hexdigest()
+	frappe.get_doc(
+		doctype=VISIT, name=key, workspace=page.name, visit_date=today(config), visitor=visitor,
+	).db_insert(ignore_if_duplicate=True)
+
+
+def require_manager():
+	frappe.only_for("System Manager")
+
+
+def counts(start, end, *, group=None):
+	require_manager()
+	visit = frappe.qb.DocType(VISIT)
+	query = (
+		frappe.qb.from_(visit)
+		.select(Count(visit.name).as_("visits"), Count(visit.visitor).distinct().as_("visitors"))
+		.where(visit.visit_date.between(start, end))
+	)
+	if group:
+		column = {"day": visit.visit_date, "workspace": visit.workspace}[group]
+		query = query.select(column.as_("bucket")).groupby(column)
+	return query.run(as_dict=True)
+
+
+def period(filters):
+	config = settings()
+	end = getdate(filters.get("to_date") or today(config))
+	start = getdate(filters.get("from_date") or end - timedelta(days=6))
+	if not start or not end or end < start:
+		frappe.throw(_("The end date must be on or after the start date."))
+	return start, end
+
+
+def summary_config():
+	if not selected(settings()):
+		return _("Collection is off. Only previously recorded visits are shown.")
+
+
+def attendance(filters=None):
+	require_manager()
+	start, end = period(filters or {})
+	days = (end - start).days + 1
+	if days > 366:
+		frappe.throw(_("Select up to 366 days for the attendance report."))
+	by_day = {getdate(row.bucket): row for row in counts(start, end, group="day")}
+	data = []
+	for offset in range(days):
+		day = start + timedelta(days=offset)
+		row = by_day.get(day, {})
+		data.append({"day": day, "visits": row.get("visits", 0), "visitors": row.get("visitors", 0)})
+	columns = [
+		{"label": _("Date"), "fieldname": "day", "fieldtype": "Date", "width": 140},
+		{"label": _("Visits"), "fieldname": "visits", "fieldtype": "Int", "width": 120},
+		{"label": _("Daily Active Users"), "fieldname": "visitors", "fieldtype": "Int", "width": 195},
+	]
+	week = counts(end - timedelta(days=6), end)[0]
+	summary = [{
+		"value": week.visitors, "datatype": "Int",
+		"label": _("Unique visitors in the seven days ending {0}").format(frappe.utils.formatdate(end)),
+	}]
+	chart = {
+		"type": "line",
+		"data": {
+			"labels": [frappe.utils.formatdate(d["day"]) for d in data],
+			"datasets": [{"name": _("Daily Active Users"), "values": [d["visitors"] for d in data]}],
+		},
+	}
+	return columns, data, summary_config(), chart, summary
+
+
+def popularity(filters=None):
+	require_manager()
+	start, end = period(filters or {})
+	rows = sorted(counts(start, end, group="workspace"), key=lambda row: (-row.visits, row.bucket))
+	data = [{"workspace": _(row.bucket), "visits": row.visits, "visitors": row.visitors} for row in rows]
+	columns = [
+		{"label": _("Workspace"), "fieldname": "workspace", "fieldtype": "Data", "width": 260},
+		{"label": _("Visits"), "fieldname": "visits", "fieldtype": "Int", "width": 120},
+		{"label": _("Unique Visitors"), "fieldname": "visitors", "fieldtype": "Int", "width": 180},
+	]
+	chart = {
+		"type": "bar",
+		"data": {
+			"labels": [d["workspace"] for d in data],
+			"datasets": [
+				{"name": _("Visits"), "values": [d["visits"] for d in data]},
+				{"name": _("Unique Visitors"), "values": [d["visitors"] for d in data]},
+			],
+		},
+	}
+	return columns, data, summary_config(), chart
+
+
+@frappe.whitelist()
+def status_card(filters=None):
+	require_manager()
+	return _("Collection is on") if selected(settings()) else _("Collection is off")
+
+
+def visitors_card(days):
+	require_manager()
+	end = today(settings())
+	data = counts(end - timedelta(days=days - 1), end)[0]
+	return {"value": data.visitors, "fieldtype": "Int", "route": ["query-report", "Desk Attendance"]}
+
+
+@frappe.whitelist()
+def today_card(filters=None):
+	return visitors_card(1)
+
+
+@frappe.whitelist()
+def week_card(filters=None):
+	return visitors_card(7)
