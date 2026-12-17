@@ -79,7 +79,10 @@ def provider():
 		),
 		"news_activity": widget("Reader Activity", "activity", field("days", "Days", "Int")),
 		"news_links": widget(
-			"Editorial Links", "links", choices("group", "Group", GROUPS), roles=[*EDITORS, "System Manager"]
+			"Editorial Links",
+			"links",
+			choices("group", "Group", (*GROUPS, "My Publications")),
+			roles=[*EDITORS, "System Manager"],
 		),
 	}
 	pages = {}
@@ -109,12 +112,14 @@ def defaults():
 			3,
 			2,
 			title="My Publications",
-			options=json.dumps({"group": "Mine"}),
+			options=json.dumps({"group": "My Publications"}),
 		),
 		shortcut("news-calendar", "Publication Calendar", 6, news.ARTICLE, "Calendar"),
 		shortcut("news-topics", "News Categories", 9, news.CATEGORY),
 	]
-	for label, x, width in zip(QUEUES[:5], (0, 2, 4, 7, 9), (2, 2, 3, 2, 3), strict=True):
+	for label, x, width, accent in zip(
+		QUEUES[:5], (0, 2, 4, 7, 9), (2, 2, 3, 2, 3), ("gray", "orange", "blue", "green", "red"), strict=True
+	):
 		rows.append(
 			tile(
 				"news-count-" + frappe.scrub(label),
@@ -124,6 +129,8 @@ def defaults():
 				width,
 				3,
 				title=label,
+				border="accent",
+				accent=accent,
 				options=json.dumps({"queue": label}),
 			)
 		)
@@ -135,14 +142,15 @@ def defaults():
 				idx * 6,
 				5,
 				6,
-				9,
+				7,
 				title=label,
-				options=json.dumps({"queue": label, "items": 5}),
+				border="line",
+				options=json.dumps({"queue": label, "items": 3}),
 			)
 		)
 	rows += [
-		tile("news-trend", "news_trend", 0, 14, 6, 8, title="Publication Trend"),
-		tile("news-activity", "news_activity", 6, 14, 6, 8, title="Reader Activity"),
+		tile("news-trend", "news_trend", 0, 12, 6, 8, title="Publication Trend", border="line"),
+		tile("news-activity", "news_activity", 6, 12, 6, 8, title="Reader Activity", border="line"),
 	]
 	for idx, group in enumerate(GROUPS):
 		rows.append(
@@ -150,10 +158,11 @@ def defaults():
 				"news-links-" + group.lower(),
 				"news_links",
 				idx * 3,
-				22,
+				20,
 				3,
 				8,
 				title=group,
+				border="line",
 				options=json.dumps({"group": group}),
 			)
 		)
@@ -299,9 +308,13 @@ def links(workspace, options):
 				dict(label=_(dt), route=["Form", dt, dt] if single else ["List", dt, "List"], filters=filters)
 			)
 
-	if group == "Mine" and news.AUTHOR not in frappe.get_roles() and frappe.session.user != "Administrator":
+	if (
+		group == "My Publications"
+		and news.AUTHOR not in frappe.get_roles()
+		and frappe.session.user != "Administrator"
+	):
 		return
-	if group == "Mine":
+	if group == "My Publications":
 		report(reports.PLAN, "My Publications", mine=1)
 	elif group == "Publications":
 		report(reports.PLAN)
@@ -329,4 +342,4 @@ def links(workspace, options):
 			document(dt)
 		for dt in ("Workflow", "Desk Announcement Delivery"):
 			document(dt, document_type=news.ARTICLE)
-	return {"items": items, "single": group == "Mine"} if items else None
+	return {"items": items, "single": group == "My Publications"} if items else None

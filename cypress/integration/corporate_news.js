@@ -189,7 +189,8 @@ describe("Corporate News in Desk", () => {
 		login("author");
 		cy.intercept("**/api/method/dinext_common.portal.news_reports.calendar_events*").as("events");
 		openDesk(desk);
-		cy.contains(".dinext-dashboard", "Publication Calendar").click();
+		cy.contains('[data-widget-id="news-calendar"] .shortcut-widget-box', "Publication Calendar").click();
+		cy.location("pathname").should("include", "/corporate-news/view/calendar");
 		cy.wait("@events").then(({ response }) => {
 			expect(response.statusCode).to.eq(200);
 			expect(response.body.message.map(row => row.name)).to.include(fixture.articles.public.name);

@@ -191,6 +191,24 @@ class TestCorporateNews(FrappeTestCase):
 			with self.assertRaises(frappe.PermissionError):
 				reports.record_opening(draft, "a" * 32)
 
+	def test_install_links_states_after_workflow_without_replacing_site_choices(self):
+		from dinext_common.portal.news_setup import ensure_publication_settings
+
+		settings = frappe.get_single("Publication Settings")
+		for field in ("draft_state", "review_state", "revision_state"):
+			self.assertFalse(settings.meta.get_field(field).default)
+		self.assertEqual(
+			(settings.draft_state, settings.review_state, settings.revision_state), ("Draft", PENDING, REVISE)
+		)
+		settings.warning_days = 12
+		settings.revision_state = None
+		settings.save()
+		ensure_publication_settings()
+		current = frappe.get_single("Publication Settings")
+		self.assertFalse(current.revision_state)
+		self.assertEqual(cint(current.warning_days), 12)
+		self.assertFalse(cint(current.record_openings))
+
 	def test_editorial_schedule_respects_custom_settings_and_disabled_kinds(self):
 		from dinext_common.portal import news_reports as reports
 		from dinext_common.portal.news_setup import ensure_kinds

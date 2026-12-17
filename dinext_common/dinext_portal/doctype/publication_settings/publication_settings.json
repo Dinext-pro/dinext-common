@@ -23,21 +23,18 @@
    "reqd": 1
   },
   {
-   "default": "Draft",
    "fieldname": "draft_state",
    "fieldtype": "Link",
    "label": "Draft State",
    "options": "Workflow State"
   },
   {
-   "default": "Pending News Approval",
    "fieldname": "review_state",
    "fieldtype": "Link",
    "label": "Review State",
    "options": "Workflow State"
   },
   {
-   "default": "News Revision Requested",
    "fieldname": "revision_state",
    "fieldtype": "Link",
    "label": "Revision State",
@@ -60,7 +57,7 @@
  "grid_page_length": 50,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-18 01:23:06.963067",
+ "modified": "2026-12-18 01:59:30.958381",
  "modified_by": "Administrator",
  "module": "Dinext Portal",
  "name": "Publication Settings",

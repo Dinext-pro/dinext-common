@@ -72,11 +72,29 @@ def ensure_defaults():
 	for role in (news.AUTHOR, news.CATEGORY_OWNER, news.READER):
 		_ensure_record("Role", "role_name", role, desk_access=1)
 	ensure_workflow()
+	ensure_publication_settings()
 	ensure_search_type()
 	ensure_kinds()
 	from dinext_common.portal.editorial import provision
 
 	provision()
+
+
+def ensure_publication_settings():
+	"""Frappe initializes singles before the workflow is installed. Seed valid links just once."""
+	key = "dinext_publication_settings_initialized"
+	if frappe.db.get_default(key) or not frappe.db.exists("DocType", "Publication Settings"):
+		return
+	settings = frappe.get_single("Publication Settings")
+	mapping = {"draft_state": DRAFT, "review_state": PENDING, "revision_state": REVISION}
+	if not any(settings.get(field) for field in mapping) and frappe.db.exists(
+		"Workflow", {"name": WORKFLOW, "document_type": news.ARTICLE, "is_active": 1}
+	):
+		states = {row.state for row in frappe.get_doc("Workflow", WORKFLOW).states}
+		if set(mapping.values()) <= states:
+			settings.update(mapping)
+			settings.save(ignore_permissions=True)
+	frappe.db.set_default(key, 1)
 
 
 def ensure_kinds():
