@@ -206,8 +206,7 @@ describe("Corporate News in Desk", () => {
 		cy.viewport(1440, 960);
 		login("reader");
 		const { name, headline } = fixture.articles.public;
-		const newsList = `/app/corporate-news?name=${encodeURIComponent(name)}`;
-		openDesk(newsList);
+		openDesk(`/app/corporate-news?name=${encodeURIComponent(name)}`);
 		cy.contains(".list-row-container a:visible", headline).click();
 		cy.location("pathname").should("eq", articleRoute(name));
 		cy.get(`${readerMode} .title-text`).should("have.text", headline);
@@ -223,7 +222,13 @@ describe("Corporate News in Desk", () => {
 			cy.get(articleBody).should("be.visible");
 			cy.get(deskNavigation).should("be.visible");
 		}
-		openDesk(newsList);
+
+		cy.get(workspaceRail).trigger("mouseover", { eventConstructor: "MouseEvent" });
+		cy.get("body").should("have.class", "dinext-ws-sidebar-hover-open");
+		cy.get(`${deskNavigation} .item-anchor[href="/app/dinext"]:visible`).click({ scrollBehavior: false });
+		cy.location("pathname").should("eq", "/app/dinext");
+		cy.get('.page-container[data-page-route="Workspaces"]:visible').should("exist");
+
 		const query = headline.split(" ").at(-1);
 		cy.intercept("POST", "**/api/method/frappe.utils.global_search.search").as("articleSearch");
 		cy.get("#navbar-search").clear().type(query);
@@ -235,19 +240,6 @@ describe("Corporate News in Desk", () => {
 			.filter(`[href="${articleRoute(name)}"], [href="${formRoute}"]`).should("have.length", 1).click();
 		cy.location("pathname").should("eq", articleRoute(name));
 		cy.get(`${readerMode} .title-text`).should("have.text", headline);
-
-		// The standard search dialog can stay open after the route changes.
-		cy.get("body").then(($body) => {
-			const close = $body.find(".search-dialog.show .btn-modal-close:visible");
-			if (close.length) cy.wrap(close).click({ scrollBehavior: false });
-		});
-		cy.get(".search-dialog:visible").should("not.exist");
-
-		cy.get(workspaceRail).trigger("mouseover", { eventConstructor: "MouseEvent" });
-		cy.get("body").should("have.class", "dinext-ws-sidebar-hover-open");
-		cy.get(`${deskNavigation} .item-anchor[href="/app/dinext"]:visible`).click({ scrollBehavior: false });
-		cy.location("pathname").should("eq", "/app/dinext");
-		cy.get('.page-container[data-page-route="Workspaces"]:visible').should("exist");
 
 		cy.viewport(390, 844);
 		login("ru");
