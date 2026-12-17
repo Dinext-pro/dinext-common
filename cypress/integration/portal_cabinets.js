@@ -10,7 +10,7 @@ describe("Dinext Portal cabinets", () => {
 	function as(role, workspace) {
 		const user = fixture[role];
 		cy.login(user, fixture.password);
-		cy.openDesk(workspace);
+		cy.openDesk(encodeURI(workspace));
 	}
 
 	function dashboard(workspace) {

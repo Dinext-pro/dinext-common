@@ -208,6 +208,7 @@ def cleanup(key):
 	for suffix in ("lead", "employee", "peer"):
 		user = f"cabinet-{key}-{suffix}@example.invalid"
 		if frappe.db.exists("User", user):
+			frappe.db.delete("Dinext Dashboard Layout", {"scope_user": user})
 			clear_sessions(user, force=True)
 			frappe.delete_doc("User", user, ignore_permissions=True, force=True)
 	for table in ("DocPerm", "Custom DocPerm"):
