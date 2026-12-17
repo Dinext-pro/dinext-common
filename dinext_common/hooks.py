@@ -215,6 +215,7 @@ after_sync = [
 	"dinext_common.workflow_approval.email_preferences.migrate_preferences",
 	"dinext_common.workflow_approval.request_receipts.register_log_settings",
 	"dinext_common.dinext_common.doctype.workflow_deadline_delivery.workflow_deadline_delivery.register_log_settings",
+	"dinext_common.portal.news_setup.ensure_defaults",
 ]
 before_migrate = [
 	"dinext_common.workflow_approval.scenarios.compat.initialize",

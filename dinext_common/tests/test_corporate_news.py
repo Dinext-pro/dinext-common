@@ -37,6 +37,7 @@ class TestCorporateNews(FrappeTestCase):
 		self.addCleanup(self._restore)
 		self.enterContext(patch.dict(frappe.conf, enable_parallel_workflow_approval=1))
 		self.enterContext(patch.dict(frappe.flags, mute_emails=True))
+		self.enterContext(patch("frappe.core.doctype.user.user.ask_pass_update"))
 		# Leave the site's current notification configuration and Redis index alone.
 		self.enterContext(patch.object(announcements, "settings", return_value=None))
 		self.enterContext(patch.object(global_search, "sync_value_in_queue", global_search.sync_value))
