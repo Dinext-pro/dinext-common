@@ -12,7 +12,7 @@ from frappe.desk.query_report import get_report_doc
 from frappe.utils import cint, get_datetime, getdate, now_datetime
 
 from dinext_common.document_follow import _CommentVisibility
-from dinext_common.portal import news
+from dinext_common.portal import news, publication_catalog
 
 PLAN = "Editorial Plan"
 ANALYTICS = "Publication Analytics"
@@ -33,7 +33,7 @@ def authorized(report):
 	user = frappe.session.user
 	roles = set(frappe.get_roles())
 	return user == "Administrator" or (
-		(news.CATEGORY_OWNER in roles or (report != GAPS and news.AUTHOR in roles))
+		(news.owns_category(user) or (report != GAPS and news.AUTHOR in roles))
 		and frappe.has_permission(news.ARTICLE, "read")
 		and frappe.has_permission(news.ARTICLE, "report")
 	)
@@ -131,8 +131,8 @@ def article_columns():
 	return [
 		column("publication", "Publication", "Link", 155, options=news.ARTICLE),
 		column("headline", "Headline", width=290),
-		column("topic", "News Category", width=180),
-		column("publication_kind", "Publication Kind"),
+		column("topic_label", "News Category", width=180),
+		column("publication_kind_label", "Publication Kind"),
 		column("owner", "Author", width=190),
 	]
 
@@ -152,7 +152,7 @@ def managed(filters, *, conditions=None):
 	if user != "Administrator":
 		if news.AUTHOR in roles:
 			alternatives.append(["owner", "=", user])
-		if news.CATEGORY_OWNER in roles:
+		if news.owns_category(user):
 			topics = frappe.get_list(
 				news.CATEGORY, filters={"category_owner": user}, pluck="name", limit_page_length=0
 			)
@@ -202,6 +202,8 @@ def managed(filters, *, conditions=None):
 			frappe.get_doc(dict(row, doctype=news.ARTICLE)), user
 		):
 			result.append(row)
+	publication_catalog.set_labels(result, "topic", news.CATEGORY)
+	publication_catalog.set_labels(result, "publication_kind", publication_catalog.KIND)
 	return result
 
 
@@ -340,7 +342,7 @@ def coverage(filters=None):
 			raise frappe.ValidationError
 		where["name"] = filters["topic"]
 	topics = frappe.get_list(
-		news.CATEGORY, filters=where, fields=["name", "category_owner"], limit_page_length=0
+		news.CATEGORY, filters=where, fields=["name", "category_title", "category_owner"], limit_page_length=0
 	)
 	rows = managed(
 		{"topic": filters.get("topic")}, conditions=[["docstatus", "in", [1, 2]], ["published_on", "<", end]]
@@ -364,7 +366,8 @@ def coverage(filters=None):
 		result.append(
 			dict(
 				topic=topic.name,
-				category_owner=topic.category_owner,
+				topic_label=publication_catalog.translate_title(news.CATEGORY, topic.category_title),
+				category_owner=where.get("category_owner", topic.category_owner),
 				last_release=last.get(topic.name),
 				days=None
 				if incomplete
@@ -447,17 +450,21 @@ def editorial_rows(filters=None):
 
 def release_counts(rows, start, end, group):
 	counts = Counter()
+	labels = {}
 	for row, release, finish, known in publication_intervals([r for r in rows if r.docstatus in (1, 2)]):
 		if not known or not start <= release < end or (finish and finish <= release):
 			continue
 		if group == "Publication Kind":
-			key = row.publication_kind or _("Unspecified")
+			key = row.publication_kind or ""
+			labels[key] = row.publication_kind_label or _("Unspecified")
 		elif group == "News Category":
 			key = row.topic
+			labels[key] = row.topic_label
 		else:
 			key = release.strftime({"Week": "%G-W%V", "Month": "%Y-%m"}.get(group, "%Y-%m-%d"))
+			labels[key] = key
 		counts[key] += 1
-	return dict(sorted(counts.items()))
+	return [(labels[key], value) for key, value in sorted(counts.items())]
 
 
 def plan(filters=None):
@@ -471,13 +478,13 @@ def plan(filters=None):
 		counts = release_counts(rows, start, min(now_datetime(), end), group)
 		return (
 			[column("period", "Group", width=240), column("count", "Publications", "Int")],
-			[{"period": label, "count": value} for label, value in counts.items()],
+			[{"period": label, "count": value} for label, value in counts],
 			None,
 			{
 				"type": "bar",
 				"data": {
-					"labels": list(counts),
-					"datasets": [{"name": _("Publications"), "values": list(counts.values())}],
+					"labels": [label for label, _value in counts],
+					"datasets": [{"name": _("Publications"), "values": [value for _label, value in counts]}],
 				},
 			},
 		)

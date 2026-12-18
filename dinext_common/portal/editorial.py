@@ -5,11 +5,12 @@ from datetime import timedelta
 
 import frappe
 from frappe import _
+from frappe.permissions import SYSTEM_USER_ROLE
 from frappe.utils import cint, get_datetime, now_datetime
 from frappe.utils.caching import request_cache
 
 from dinext_common.dinext_dashboard.providers.access import HubAccess
-from dinext_common.portal import news
+from dinext_common.portal import news, publication_catalog
 from dinext_common.portal import news_reports as reports
 from dinext_common.portal.cabinets.registry import field, select, tile
 
@@ -25,13 +26,15 @@ QUEUES = (
 	"Published",
 	"Urgent",
 )
-EDITORS = (news.AUTHOR, news.CATEGORY_OWNER)
+EDITORS = (news.AUTHOR, SYSTEM_USER_ROLE)
+WORKSPACE_ROLES = (*EDITORS, "System Manager")
 GROUPS = ("Publications", "Approvals", "Analytics", "Settings")
 
 
 def provision():
 	"""Reserve the stock dashboard only when no site workspace already owns the title."""
 	if frappe.db.get_default(MARKER):
+		_upgrade_workspace_roles()
 		return
 	for name in {WORKSPACE, _(WORKSPACE, lang="ru")}:
 		if frappe.db.exists("Workspace", name) or frappe.db.exists("Workspace", {"title": name}):
@@ -42,8 +45,63 @@ def provision():
 	install_workspaces()
 
 
+def _upgrade_workspace_roles():
+	if not frappe.db.exists("Workspace", WORKSPACE):
+		return
+	page = frappe.get_doc("Workspace", WORKSPACE)
+	if {row.role for row in page.roles} != {news.AUTHOR, news.CATEGORY_OWNER, "System Manager"}:
+		return
+	for row in page.roles:
+		if row.role == news.CATEGORY_OWNER:
+			row.db_set("role", SYSTEM_USER_ROLE)
+	frappe.clear_cache(doctype="Workspace")
+
+
+def _may_open_editorial(user=None):
+	return bool({"Administrator", "System Manager", news.AUTHOR}.intersection(frappe.get_roles(user))) or (
+		news.owns_category(user)
+	)
+
+
+def _is_editorial_page(name):
+	return (
+		name == WORKSPACE
+		and cint(frappe.db.get_default(MARKER))
+		and frappe.get_cached_value("Workspace", name, "module") == "Dinext Portal"
+	)
+
+
+def workspace_permission(doc, ptype=None, user=None, **kwargs):
+	if ptype in ("read", "select") and _is_editorial_page(doc.name) and not _may_open_editorial(user):
+		return False
+
+
+@frappe.whitelist()
+def get_workspace_sidebar_items():
+	from dinext_common.setup.workspace import get_workspace_sidebar_items as original
+
+	payload = original()
+	if not _may_open_editorial():
+		payload["pages"] = [
+			page for page in payload.get("pages", []) if not _is_editorial_page(page.get("name"))
+		]
+	return payload
+
+
+@frappe.whitelist()
+def get_desktop_page(page):
+	from dinext_common.infosec.workspace import get_desktop_page as original
+
+	target = frappe.parse_json(page)
+	if isinstance(target, dict) and _is_editorial_page(target.get("name")) and not _may_open_editorial():
+		raise frappe.PermissionError
+	return original(page)
+
+
 def provider():
-	def widget(label, loader, *fields, roles=EDITORS):
+	editor_roles = EDITORS if news.owns_category() else (news.AUTHOR,)
+
+	def widget(label, loader, *fields, roles=editor_roles):
 		return {
 			"label": _(label),
 			"asset": ASSET,
@@ -83,7 +141,7 @@ def provider():
 			"Editorial Links",
 			"links",
 			choices("group", "Group", (*GROUPS, "My Publications")),
-			roles=[*EDITORS, "System Manager"],
+			roles=[*editor_roles, "System Manager"],
 		),
 	}
 	pages = {}
@@ -92,7 +150,7 @@ def provider():
 			"workspace": {
 				"module": "Dinext Portal",
 				"icon": "file",
-				"roles": [{"role": role} for role in (*EDITORS, "System Manager")],
+				"roles": [{"role": role} for role in WORKSPACE_ROLES],
 			},
 			"widgets": defaults(),
 		}
@@ -215,6 +273,7 @@ def published_articles(workspace, options):
 		if len(rows) < limit:
 			break
 		start += len(rows)
+	publication_catalog.set_labels(items, "topic", news.CATEGORY)
 	return {
 		"items": items,
 		"can_create": bool(frappe.has_permission(news.ARTICLE, "create")),
@@ -255,6 +314,7 @@ def queue(workspace, options):
 				headline=r.headline,
 				status=r.status,
 				topic=r.topic,
+				topic_label=r.topic_label,
 				owner=r.owner,
 				date=deadline(r),
 				ending="Expiring Soon" in r.queues,
@@ -278,8 +338,8 @@ def trend(workspace, options):
 		return
 	counts = reports.release_counts(_desk_rows(frappe.session.user), start, end, group)
 	return {
-		"labels": list(counts),
-		"values": list(counts.values()),
+		"labels": [label for label, _value in counts],
+		"values": [value for _label, value in counts],
 		"filters": {**filters, "group_by": group},
 	}
 
