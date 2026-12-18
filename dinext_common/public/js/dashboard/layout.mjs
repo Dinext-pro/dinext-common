@@ -1,3 +1,5 @@
+export const catalogExcludedKinds = new Set(["section", "spacer"]);
+
 // GridStack is the interactive editor. Pack the desktop layout before mounting so
 // newly introduced widgets can never displace an explicitly placed personal widget.
 const defaults = {
@@ -67,6 +69,8 @@ export function stage(pending, values) {
 }
 
 export function template(row, includePosition = false) {
-	const { data, id, changed, app, settings, can_reset, positioned, x, y, h, w, parent, ...config } = row;
+	const {
+		data, id, changed, app, settings, source_settings, can_reset, positioned, x, y, h, w, parent, ...config
+	} = row;
 	return includePosition ? { ...config, w, h, parent } : config;
 }

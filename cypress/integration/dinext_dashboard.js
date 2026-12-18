@@ -5,13 +5,22 @@ const sharedTitle = title + " Shared";
 const settingsTitle = title + " Settings";
 const transferTitle = title + " Transfer";
 const importedTitle = transferTitle + " Copy";
+const sectionTitle = title + " Sections";
+const layoutTypesTitle = title + " Layout Types";
+const sourceTitle = title + " Sources";
+const recordsTitle = title + " Records";
+const recordName = recordsTitle + " & Counts";
+const widgetMenuTitle = title + " Widget Menu";
+const widgetMenuRecord = widgetMenuTitle + " Record";
 const path = "/app/private/" + title.toLowerCase().replaceAll(" ", "-");
 const menu = (label) => {
 	cy.get("#page-Workspaces .dx-dashboard-menu:visible")
 		.should("have.attr", "aria-label")
 		.and("not.be.empty");
 	cy.get("#page-Workspaces .dx-dashboard-menu:visible").click({ scrollBehavior: false });
-	cy.contains("#page-Workspaces .dropdown-item:visible", label).click({ scrollBehavior: false });
+	cy.contains("#page-Workspaces .dropdown-item:visible", label)
+		.should(($item) => expect($item.find("svg use")).to.have.length(1))
+		.click({ scrollBehavior: false });
 };
 
 function drag(handle, dx, dy) {
@@ -51,7 +60,15 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		if (orientationTask) {
 			cy.call("frappe.client.delete", { doctype: "Task", name: orientationTask });
 		}
-		for (const page of [importedTitle, transferTitle]) {
+		for (const page of [
+			importedTitle,
+			transferTitle,
+			sectionTitle,
+			layoutTypesTitle,
+			sourceTitle,
+			recordsTitle,
+			widgetMenuTitle,
+		]) {
 			cy.call(
 				"frappe.desk.doctype.workspace.workspace.delete_page",
 				{
@@ -65,6 +82,11 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			{ doctype: "Number Card", name: transferTitle },
 			{ failOnStatusCode: false }
 		);
+		for (const doctype of ["Number Card", "Dashboard Chart"]) {
+			for (const name of [recordName, widgetMenuRecord]) {
+				cy.call("frappe.client.delete", { doctype, name }, { failOnStatusCode: false });
+			}
+		}
 		cy.call("frappe.desk.doctype.workspace.workspace.delete_page", {
 			page: JSON.stringify({ name, public: 0, title }),
 		});
@@ -74,6 +96,120 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		cy.call("frappe.desk.doctype.workspace.workspace.delete_page", {
 			page: JSON.stringify({ name: settingsTitle, public: 1, title: settingsTitle }),
 		});
+	});
+
+	it("creates and saves sections directly in the shared and personal editors", () => {
+		cy.call(api + "create_dashboard", { title: sectionTitle, public: 1 });
+		cy.openDesk("/app/" + sectionTitle.toLowerCase().replaceAll(" ", "-"));
+		for (const [mode, label, theme] of [
+			["Edit Shared Dashboard", "Shared section", "light"],
+			["Customize for Me", "Personal section", "dark"],
+		]) {
+			menu(mode);
+			cy.window().then((win) => win.frappe.ui.set_theme(theme));
+			cy.get("html").should("have.attr", "data-theme", theme);
+			const addSection = '.dx-toolbar button[aria-label="Add Section"]';
+			cy.get(addSection).prev().should("have.attr", "aria-label", "Add Widget");
+			cy.get(addSection).click();
+			cy.window().its("frappe.ui.open_dialogs").should("have.length", 1);
+			cy.get(".dx-catalog").should("not.exist");
+			cy.get(".modal.show").within(() => {
+				cy.get("[data-fieldname=title] input").type(label);
+				cy.get("[data-fieldname=columns] input").clear().type("3");
+				cy.contains("button.btn-primary", "Add Section").click();
+			});
+			cy.get(".modal.show").should("not.exist");
+			cy.contains(".dinext-dashboard section", label)
+				.find('button[aria-label="Add Widget"]')
+				.should("be.visible");
+			cy.contains(".dx-toolbar button", "Save").click();
+			cy.get(".dx-toolbar").should("not.exist");
+			cy.reload();
+			cy.contains(".dinext-dashboard h3", label).should("be.visible");
+		}
+	});
+
+	it("omits layout types from the catalog and keeps an existing native spacer", () => {
+		cy.call("frappe.desk.doctype.workspace.workspace.new_page", {
+			new_page: JSON.stringify({
+				title: layoutTypesTitle,
+				label: layoutTypesTitle,
+				public: 1,
+				content: JSON.stringify([
+					{ id: "heading", type: "header", data: { text: "Existing heading", col: 12 } },
+					{ id: "space", type: "spacer", data: { col: 12 } },
+				]),
+			}),
+		});
+		cy.call(api + "set_enabled", { workspace: layoutTypesTitle, enabled: 1 });
+		cy.openDesk("/app/" + layoutTypesTitle.toLowerCase().replaceAll(" ", "-"));
+		cy.get('.dx-widget[data-kind="spacer"]').should("exist");
+		menu("Customize for Me");
+		cy.get(".dx-toolbar").should("be.visible");
+		cy.get('.dx-widget[data-kind="spacer"]')
+			.closest(".dx-body")
+			.find('[aria-label="Save to Catalog"]')
+			.should("not.exist");
+		cy.contains(".dx-toolbar button", "Add Widget").click();
+		const checkCatalog = () => {
+			cy.get(".dx-catalog").should("not.have.attr", "aria-busy");
+			cy.get(".modal.show [data-fieldname=kind] select").should(($select) => {
+				const options = Array.from($select[0].options, (option) => option.value);
+				expect(options).to.include("header");
+				expect(options).not.to.include("section");
+				expect(options).not.to.include("spacer");
+			});
+			cy.get('.dx-card[data-kind="section"], .dx-card[data-kind="spacer"]').should("not.exist");
+		};
+		checkCatalog();
+		cy.get(".modal.show [data-fieldname=workspace] select").select(layoutTypesTitle);
+		cy.contains('.dx-card[data-kind="header"]', "Existing heading").should("be.visible");
+		checkCatalog();
+	});
+
+	it("keeps the native Roles picker usable in shared widget and preset dialogs", () => {
+		menu("Edit Shared Dashboard");
+		const roles = '.modal.show .multiselect-list[data-fieldname="roles"]';
+		const role = "Workspace Manager";
+
+		for (const [action, theme, width] of [
+			["Edit", "light", 1440],
+			["Save to Catalog", "dark", 320],
+		]) {
+			cy.viewport(width, 900);
+			cy.window().then((win) => win.frappe.ui.set_theme(theme));
+			cy.get("html").should("have.attr", "data-theme", theme);
+			cy.contains(".dx-controls", "Documentation").find(`button[aria-label="${action}"]`).click();
+			cy.window().its("frappe.ui.open_dialogs").should("have.length", 1);
+			cy.get(roles).should(($picker) => {
+				const picker = $picker[0];
+				const fieldWidth = picker.closest(".frappe-control").clientWidth;
+				expect(picker.getBoundingClientRect().width, "Roles field width").to.be.closeTo(fieldWidth, 2);
+				expect(fieldWidth).to.be.greaterThan(100);
+			});
+			cy.get(`${roles} > [data-toggle="dropdown"]`).click();
+			cy.get(`${roles} > .dropdown-menu.show`).should(($menu) => {
+				const dropdown = $menu[0];
+				const bounds = dropdown.getBoundingClientRect();
+				expect(bounds.width).to.be.closeTo(dropdown.parentElement.clientWidth, 2);
+				expect(bounds.left).to.be.at.least(0);
+				expect(bounds.right).to.be.at.most(dropdown.ownerDocument.defaultView.innerWidth);
+			});
+			cy.get(`${roles} .dropdown-menu.show input`).type(role);
+			cy.contains(`${roles} .selectable-item`, role).click();
+			cy.get(`${roles} .status-text`).should("have.text", role);
+			cy.window().its("cur_dialog").should((dialog) => {
+				expect(dialog.get_value("roles")).to.deep.equal([role]);
+			});
+			cy.get(`${roles} .clear-selections`).click();
+			cy.window().its("cur_dialog").should((dialog) => {
+				expect(dialog.get_value("roles")).to.deep.equal([]);
+			});
+			cy.get(".modal.show .btn-modal-close").click();
+			cy.get(".modal.show").should("not.exist");
+		}
+
+		cy.contains(".dx-toolbar button", "Cancel").click();
 	});
 
 	it("edits visibility and independent DocType filters on the shared page", () => {
@@ -107,7 +243,264 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		cy.contains(".dx-toolbar button", "Cancel").click();
 	});
 
+	it("shows the inherited source and discards an abandoned source change", () => {
+		const workspace = sourceTitle;
+		const route = "/app/" + workspace.toLowerCase().replaceAll(" ", "-");
+		const shortcut = "Open tasks";
+		const originalFilter = JSON.stringify([["ToDo", "status", "=", "Open"]]);
+		cy.call("frappe.client.insert", {
+			doc: {
+				doctype: "Workspace",
+				title: workspace,
+				label: workspace,
+				public: 1,
+				content: JSON.stringify([
+					{ id: "tasks", type: "shortcut", data: { shortcut_name: shortcut, col: 4 } },
+				]),
+				shortcuts: [
+					{
+						label: shortcut,
+						type: "DocType",
+						link_to: "ToDo",
+						doc_view: "List",
+						stats_filter: originalFilter,
+					},
+				],
+			},
+		});
+		cy.call(api + "set_enabled", { workspace, enabled: 1 });
+		cy.openDesk(route);
+		cy.window().then((win) => win.frappe.ui.set_theme("light"));
+		cy.get("html").should("have.attr", "data-theme", "light");
+		menu("Customize for Me");
+		const editShortcut = () => {
+			cy.contains(".dx-controls", shortcut).find('[aria-label="Edit"]').click();
+			cy.window().its("cur_dialog").should((dialog) => {
+				expect(dialog.display).to.eq(true);
+				expect(dialog.get_value("title")).to.eq(shortcut);
+			});
+		};
+		editShortcut();
+		const source = ".modal.show .dx-source-settings";
+		const replacement = ".modal.show [data-fieldname=change_source] input:enabled:visible";
+		const target = ".modal.show [data-fieldname=target] input:visible";
+		cy.get(source)
+			.should("be.visible")
+			.and("contain", "Current Source")
+			.and("contain", "ToDo")
+			.and("contain", "List");
+		cy.get(source)
+			.should("contain", "Status = Open")
+			.find("input, textarea, select")
+			.should("not.exist");
+		cy.get(target).should("not.exist");
+		cy.get(replacement).check();
+		cy.get(target).should("be.visible");
+		cy.window().then((win) => win.cur_dialog.set_value("target", "User"));
+		cy.window().its("fltr.doctype").should("eq", "User");
+		cy.window().then((win) => win.fltr.add_filter("User", "enabled", "=", 1));
+		cy.window().its("fltr").should((group) => {
+			const [filter] = group.get_filters();
+			expect(filter.slice(0, 3)).to.deep.equal(["User", "enabled", "="]);
+			expect(Number(filter[3])).to.eq(1);
+		});
+		cy.get(source).should("contain", "Status = Open");
+		cy.window().then((win) => win.cur_dialog.set_value("change_source", 0));
+		cy.get(replacement).should("not.be.checked");
+		cy.get(target).should("not.exist");
+		cy.get(".modal.show [data-fieldname=accent] select").select("green");
+		cy.contains(".modal.show button.btn-primary", "Apply").click();
+		cy.get(".modal.show").should("not.exist");
+		cy.contains(".dx-toolbar button", "Save").click();
+		cy.get(".dx-toolbar").should("not.exist");
+		cy.call(api + "get_dashboard", { workspace, include_source_settings: 1 })
+			.its("body.message.widgets.0")
+			.should((row) => {
+				expect(row.accent).to.eq("green");
+				expect(row.data.stats_filter).to.eq(originalFilter);
+				expect(row.settings).not.to.have.any.keys(
+					"target",
+					"target_type",
+					"filters",
+					"view",
+					"source_settings"
+				);
+			});
+
+		menu("Customize for Me");
+		editShortcut();
+		cy.get(source).should("contain", "Status = Open");
+		cy.get(replacement).check();
+		cy.get(target).should("be.visible");
+		cy.window().then((win) => win.cur_dialog.set_value("target", "User"));
+		cy.window().its("fltr.doctype").should("eq", "User");
+		cy.contains(".modal.show button.btn-primary", "Apply").click();
+		cy.get(".modal.show").should("not.exist");
+		editShortcut();
+		cy.get(source).should("contain", "User").and("contain", "No filters");
+		cy.get(replacement).should("not.exist");
+		cy.get(".modal.show .btn-modal-close").click();
+		cy.get(".modal.show").should("not.exist");
+		cy.contains(".dx-toolbar button", "Cancel").click();
+	});
+
+	it("shows native form links for configured cards and charts in the shared editor", () => {
+		const workspace = recordsTitle;
+		const route = "/app/" + workspace.toLowerCase().replaceAll(" ", "-");
+		const docs = [
+			{
+				doctype: "Number Card",
+				label: recordName,
+				type: "Document Type",
+				function: "Count",
+			},
+			{
+				doctype: "Dashboard Chart",
+				chart_name: recordName,
+				chart_type: "Count",
+				based_on: "creation",
+				filters_json: "[]",
+			},
+		];
+		for (const doc of docs) {
+			cy.call("frappe.client.insert", {
+				doc: { ...doc, document_type: "ToDo", is_public: 1, is_standard: 0 },
+			});
+		}
+		cy.call(api + "create_dashboard", { title: workspace, public: 1 });
+		cy.call(api + "get_dashboard", { workspace, shared: 1 })
+			.its("body.message.revision")
+			.then((revision) =>
+				cy.call(api + "save_layout", {
+					workspace,
+					revision,
+					shared: 1,
+					patch: {
+						"user-card": { kind: "number_card", target: recordName },
+						"user-chart": { kind: "chart", target: recordName },
+					},
+				})
+			);
+		cy.openDesk(route);
+		menu("Edit Shared Dashboard");
+		cy.viewport(390, 900);
+		cy.window().then((win) => win.frappe.ui.set_theme("dark"));
+		cy.get("html").should("have.attr", "data-theme", "dark");
+		for (const [id, slug, doctype] of [
+			["user-card", "number-card", "Number Card"],
+			["user-chart", "dashboard-chart", "Dashboard Chart"],
+		]) {
+			cy.get(`.grid-stack-item[gs-id="${id}"] .dx-controls [aria-label="Edit"]`).click();
+			const dialog = ".modal.show";
+			const href = `/app/${slug}/${encodeURIComponent(recordName)}`;
+			cy.get(`${dialog} [data-fieldname=change_source]`).should("not.exist");
+			cy.contains(`${dialog} .dx-source-settings a`, recordName).should(($link) => {
+				expect($link).to.have.attr("href", href);
+				expect($link).to.have.attr("target", "_blank");
+				expect($link).to.have.attr("rel", "noopener noreferrer");
+			});
+			cy.request(href).its("status").should("eq", 200);
+			cy.call("frappe.desk.form.load.getdoc", { doctype, name: recordName })
+				.its("body.docs.0.name")
+				.should("eq", recordName);
+			cy.location("pathname").should("eq", route);
+			cy.get(`${dialog} .btn-modal-close`).click();
+		}
+		cy.contains(".dx-toolbar button", "Cancel").click();
+	});
+
+	it("runs native widget actions from the full menu row in both Workspace engines", () => {
+		const route = "/app/" + widgetMenuTitle.toLowerCase().replaceAll(" ", "-");
+		const record = widgetMenuRecord;
+		for (const doc of [
+			{ doctype: "Number Card", label: record, type: "Document Type", function: "Count" },
+			{
+				doctype: "Dashboard Chart",
+				chart_name: record,
+				chart_type: "Count",
+				based_on: "creation",
+				filters_json: "[]",
+			},
+		]) {
+			cy.call("frappe.client.insert", {
+				doc: { ...doc, document_type: "ToDo", is_public: 1, is_standard: 0 },
+			});
+		}
+		cy.call("frappe.client.insert", {
+			doc: {
+				doctype: "Workspace",
+				title: widgetMenuTitle,
+				label: widgetMenuTitle,
+				public: 1,
+				content: JSON.stringify([
+					{ id: "count", type: "number_card", data: { number_card_name: record, col: 4 } },
+					{ id: "chart", type: "chart", data: { chart_name: record, col: 8 } },
+				]),
+				number_cards: [{ label: record, number_card_name: record }],
+				charts: [{ label: record, chart_name: record }],
+			},
+		});
+		cy.openDesk(route);
+		const action = (menu, id) => {
+			cy.get(`${menu} > [data-toggle="dropdown"]`).click({ scrollBehavior: false });
+			return cy.get(`${menu} .dropdown-menu.show a[data-action="${id}"]`);
+		};
+		const checkForm = (doctype, slug) => {
+			cy.location("pathname", { timeout: 12000 }).should(
+				"eq",
+				`/app/${slug}/${encodeURIComponent(record)}`
+			);
+			cy.window().its("cur_frm.doc").should("include", { doctype, name: record });
+			cy.go("back");
+			cy.location("pathname").should("eq", route);
+		};
+		for (const [enabled, root] of [
+			[false, ".editor-js-container"],
+			[true, ".dinext-dashboard"],
+		]) {
+			if (enabled) {
+				cy.call(api + "set_enabled", { workspace: widgetMenuTitle, enabled: 1 });
+				cy.reload();
+			}
+			const card = `${root} .number-widget-box`;
+			const cardMenu = `${card} .card-actions`;
+			cy.get(`${card} .number`).should("be.visible");
+			action(cardMenu, "action-edit").parent().click("right", { scrollBehavior: false });
+			checkForm("Number Card", "number-card");
+			action(cardMenu, "action-edit").then(($link) => {
+				const link = $link[0];
+				const range = link.ownerDocument.createRange();
+				range.selectNodeContents(link);
+				const text = range.getBoundingClientRect();
+				const bounds = link.getBoundingClientRect();
+				cy.wrap(link).click(
+					text.left - bounds.left + text.width / 2,
+					text.top - bounds.top + text.height / 2,
+					{ scrollBehavior: false }
+				);
+			});
+			checkForm("Number Card", "number-card");
+			cy.get(`${card} .number`).should("be.visible");
+			const refresh = enabled ? "dinextCardRefresh" : "nativeCardRefresh";
+			cy.intercept("POST", "**/api/method/frappe.desk.doctype.number_card.number_card.get_result").as(refresh);
+			action(cardMenu, "action-refresh").parent().click("right", { scrollBehavior: false });
+			cy.wait(`@${refresh}`).its("response.statusCode").should("eq", 200);
+			cy.location("pathname").should("eq", route);
+			action(`${root} .dashboard-widget-box .chart-actions`, "action-edit").click("right", {
+				scrollBehavior: false,
+			});
+			checkForm("Dashboard Chart", "dashboard-chart");
+		}
+	});
+
 	it("keeps native pages opt-in and saves personal widgets without changing Workspace content", () => {
+		const nativeActions = (visible) => {
+			for (const action of ["edit", "new"]) {
+				cy.get(`#page-Workspaces .workspace-footer .btn-${action}-workspace`).should(
+					visible ? "be.visible" : "not.be.visible"
+				);
+			}
+		};
 		cy.call("frappe.desk.doctype.workspace.workspace.new_page", {
 			new_page: JSON.stringify({
 				title,
@@ -120,8 +513,20 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		cy.openDesk(path);
 		cy.get(".editor-js-container").should("be.visible");
 		cy.get(".dinext-dashboard").should("not.exist");
+		nativeActions(true);
 		menu("Enable Dashboard");
 		cy.get(".dinext-dashboard").should("be.visible");
+		nativeActions(false);
+		cy.viewport(390, 900);
+		const mobileMenu = '#page-Workspaces .menu-btn-group button[aria-label="Menu"]';
+		cy.get(mobileMenu).click();
+		cy.get("#page-Workspaces .menu-btn-group .dropdown-item:visible").should(($items) => {
+			const dashboardItems = $items.toArray().filter((item) => item.textContent.trim().startsWith("Dashboard > "));
+			expect(dashboardItems.length).to.be.greaterThan(0);
+			for (const item of dashboardItems) expect(item.querySelector(".menu-item-icon svg use")).to.exist;
+		});
+		cy.get(mobileMenu).click();
+		cy.viewport(1440, 900);
 		menu("Customize for Me");
 		cy.contains(".dx-toolbar button", "Add Widget").click();
 		cy.get(".dx-catalog").should("be.visible");
@@ -148,10 +553,10 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		cy.get(".dinext-dashboard h4").should("have.length", 1);
 		cy.contains(".dx-toolbar button", "Cancel").click();
 		cy.get(".dx-toolbar").should("not.exist");
-		cy.call(api + "set_enabled", { workspace: name, enabled: 0 });
-		cy.reload();
+		menu("Disable Dashboard");
 		cy.get(".editor-js-container").should("be.visible");
 		cy.get(".dinext-dashboard").should("not.exist");
+		nativeActions(true);
 		cy.call(api + "set_enabled", { workspace: name, enabled: 1 });
 		cy.reload();
 		cy.contains(".dinext-dashboard h4", "Personal heading").should("be.visible");
@@ -297,6 +702,9 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		cy.intercept("**/dinext_common.dinext_dashboard.api.get_catalog", () => pending).as("sources");
 		menu("Customize for Me");
 		cy.get(".dx-toolbar").should("be.visible");
+		for (const label of ["Add Widget", "Add Section", "Reset Dashboard", "Cancel", "Save"]) {
+			cy.contains(".dx-toolbar button", label).find("svg use").should("have.length", 1);
+		}
 		cy.get(selector).click({ scrollBehavior: false });
 		cy.get(selector)
 			.siblings(".dropdown-menu")
@@ -304,6 +712,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			.should(($items) => {
 				expect($items.length).to.be.greaterThan(0);
 				for (const item of $items) {
+					expect(item.querySelector("svg use"), item.innerText).to.exist;
 					const box = item.getBoundingClientRect();
 					const top = item.ownerDocument.elementFromPoint(
 						box.left + box.width / 2,

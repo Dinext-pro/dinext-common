@@ -1355,6 +1355,7 @@ Reset Dashboard,Сбросить раскладку
 Reset this layout to its defaults?,Вернуть исходную раскладку этой страницы?
 Reset Widget,Сбросить настройки виджета
 Add Widget,Добавить виджет
+Add Section,Добавить раздел
 Widget Catalog,Каталог виджетов
 Save to Catalog,Сохранить в каталог
 Unable to load the dashboard.,Не удалось загрузить дашборд.
@@ -1395,6 +1396,10 @@ All categories,Все категории
 Linked preset,Связанный вариант
 Saved to catalog,Сохранено в каталог
 Change Source,Изменить источник
+Current Source,Текущий источник
+Filter settings unavailable,Настройки фильтров недоступны
+No filters,Без фильтров
+Source record unavailable,Запись источника недоступна
 Keep the original source unless you select a new one.,Без выбора нового источника используется исходный.
 "One link per line. Use DocType|Task|Tasks, Report|Name or Page|Name.","По одной ссылке на строку. Формат — DocType|Task|Задачи, Report|Название или Page|Название."
 Invalid Workspace content,Некорректное содержимое рабочего места

@@ -1,5 +1,6 @@
-import { delta } from "./layout.mjs";
+import { catalogExcludedKinds, delta } from "./layout.mjs";
 import { button, element, skeleton } from "./render";
+import { showSourceSettings } from "./source_settings";
 
 // Bootstrap stores just one scrollbar compensation per element. A second modal
 // overwrites it, so keep the Desk and first modal states for the whole stack.
@@ -69,6 +70,12 @@ const field = (fieldname, label, fieldtype = "Data", props = {}) => ({
 	fieldtype,
 	...props,
 });
+const roleField = (props = {}) =>
+	field("roles", "Roles", "MultiSelectList", {
+		input_class: "dx-role-select",
+		get_data: (txt) => frappe.db.get_link_options("Role", txt),
+		...props,
+	});
 
 // Each source owns its FilterGroup so changing one DocType never reuses another's filters.
 function listSources(host, initial) {
@@ -146,7 +153,12 @@ function listSources(host, initial) {
 	};
 }
 
-export function configure(editor, row, callback, { preset = false, catalogDialog } = {}) {
+export function configure(
+	editor,
+	row,
+	callback,
+	{ preset = false, catalogDialog, primaryActionLabel } = {}
+) {
 	const kind = row.kind;
 	const type = editor.result.types[kind];
 	const layoutLocked = editor.result.restrictions.lock_layout;
@@ -168,8 +180,7 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 		initial.roles = row.roles || [];
 		fields.push(
 			field("disabled", "Disabled", "Check"),
-			field("roles", "Roles", "MultiSelectList", {
-				get_data: (txt) => frappe.db.get_link_options("Role", txt),
+			roleField({
 				description: __("Leave empty to use the Workspace permissions."),
 			})
 		);
@@ -202,7 +213,9 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 		"paragraph",
 		...(targetType ? [kind] : []),
 	];
-	if (row.ref && !row.target && sourceTypes.includes(kind)) {
+	const canChangeSource = row.ref && !row.target && sourceTypes.includes(kind);
+	if (row.source_settings) fields.push(field("current_source", "", "HTML"));
+	if (canChangeSource) {
 		fields.push(
 			field("change_source", "Change Source", "Check", {
 				description: __("Keep the original source unless you select a new one."),
@@ -270,7 +283,7 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 		if (["header", "paragraph"].includes(kind))
 			fields.push(field("text", "Text", "Small Text"));
 	}
-	if (fields.some((df) => df.fieldname === "change_source")) {
+	if (canChangeSource) {
 		for (const df of fields.slice(sourceStart)) {
 			const depends = df.depends_on?.replace(/^eval:/, "") || "true";
 			df.depends_on = "eval:doc.change_source && (" + depends + ")";
@@ -339,7 +352,7 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 		title: __(type.label),
 		fields,
 		size: "large",
-		primary_action_label: catalogDialog ? __("Add Widget") : __("Apply"),
+		primary_action_label: primaryActionLabel || (catalogDialog ? __("Add Widget") : __("Apply")),
 		on_page_show() {
 			// Frappe focuses the title when the opening animation ends.
 			if (multiple) {
@@ -347,11 +360,13 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 			}
 		},
 		primary_action: async (values) => {
-			if (row.ref && !row.target && !values.change_source) {
+			const keepSource = canChangeSource && !Number(values.change_source);
+			if (keepSource) {
 				for (const key of [
 					"target",
 					"target_type",
 					"destination",
+					"filters",
 					"links",
 					"text",
 					"view",
@@ -361,7 +376,7 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 			if (values.target_type === "URL") values.target = values.destination;
 			delete values.change_source;
 			delete values.destination;
-			if (group) {
+			if (!keepSource && group) {
 				const value = JSON.stringify(group.get_filters());
 				if (value !== "[]" || row.filters) values.filters = value;
 			}
@@ -387,7 +402,7 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 				if (JSON.stringify(values.roles) === JSON.stringify(initial.roles))
 					delete values.roles;
 			}
-			if (readSources) {
+			if (!keepSource && readSources) {
 				const sources = readSources();
 				if (JSON.stringify(row.list_sources) !== JSON.stringify(sources)) {
 					values.list_sources = sources;
@@ -403,6 +418,8 @@ export function configure(editor, row, callback, { preset = false, catalogDialog
 			catalogDialog?.hide();
 		},
 	});
+	if (row.source_settings)
+		showSourceSettings(dialog.get_field("current_source"), row.source_settings);
 	dialog.show();
 	filters();
 }
@@ -545,7 +562,7 @@ export function catalog(editor, parent) {
 		card.append(actions);
 		return card;
 	});
-	let all = types;
+	let all = [];
 	let loading = false;
 	let sequence = 0;
 	const keys = ["kind", "category", "app", "module"];
@@ -581,9 +598,7 @@ export function catalog(editor, parent) {
 	};
 	const populate = (items, preserve = false) => {
 		const top = preserve ? host.scrollTop : 0;
-		all = editor.result.restrictions.lock_layout
-			? items.filter((item) => item.kind !== "section")
-			: items;
+		all = items.filter((item) => !catalogExcludedKinds.has(item.kind));
 		loading = true;
 		for (const key of keys) {
 			const previous = preserve && dialog.get_value(key);
@@ -646,10 +661,9 @@ export function presetDialog(editor, row, callback, preset, catalogDialog) {
 				default: preset?.public ?? Number(editor.shared),
 				read_only: !!preset || editor.shared,
 			}),
-			field("roles", "Roles", "MultiSelectList", {
+			roleField({
 				depends_on: "public",
 				default: preset?.roles,
-				get_data: (txt) => frappe.db.get_link_options("Role", txt),
 			})
 		);
 	}

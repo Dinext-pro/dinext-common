@@ -1,6 +1,6 @@
 import { bindTour } from "./tour";
 import { GridStack } from "gridstack";
-import { pack, delta } from "./layout.mjs";
+import { pack, delta, catalogExcludedKinds } from "./layout.mjs";
 import { make_icon, navigation, sectionAnchors, clear_tour_anchors } from "./navigation";
 
 const nav = ["navigation", "create", "recent", "frequent", "assigned", "liked", "attention"];
@@ -289,9 +289,10 @@ export class View {
 			controls.append(
 				button("Duplicate", () => this.editor.duplicate(row), "es-line-duplicate")
 			);
-		controls.append(
-			button("Save to Catalog", () => this.editor.savePreset(row), "es-line-star")
-		);
+		if (!catalogExcludedKinds.has(row.kind))
+			controls.append(
+				button("Save to Catalog", () => this.editor.savePreset(row), "es-line-star")
+			);
 		if (row.can_reset)
 			controls.append(
 				button("Reset Widget", () => this.editor.resetWidget(row), "es-line-reload")

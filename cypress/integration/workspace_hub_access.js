@@ -98,12 +98,29 @@ context("Dinext Hub destination access", () => {
 	it("lets only System Managers restrict personal changes and keeps content editable", () => {
 		const api = "dinext_common.dinext_dashboard.api.set_dashboard_restrictions";
 		const fields = ["lock_layout", "lock_add", "lock_remove"];
-		cy.login();
-		cy.openDesk("/app/dinext");
-		cy.window().then((win) => win.frappe.set_route("Form", "Workspace", fixture.catalog));
-		cy.contains(".page-head:visible button", "Dashboard Restrictions").click();
+		const openRestrictions = () => {
+			cy.login();
+			cy.openDesk("/app/dinext");
+			cy.window().then((win) => win.frappe.set_route("Form", "Workspace", fixture.catalog));
+			cy.contains(".page-head:visible button", "Dashboard Restrictions").click();
+		};
+		const customize = () => {
+			cy.get(".dx-dashboard-menu:visible").click({ scrollBehavior: false });
+			cy.contains(".dropdown-item:visible", "Customize for Me").click({ scrollBehavior: false });
+		};
+		openRestrictions();
 		cy.intercept("POST", "**/" + api).as("restrictions");
-		for (const field of fields) {
+		cy.get('.modal.show input[data-fieldname="lock_layout"]').should("not.be.checked").check();
+		cy.contains(".modal.show .btn-primary", "Save").click();
+		cy.wait("@restrictions").its("response.statusCode").should("eq", 200);
+		openCatalog(fixture, fixture.reader);
+		customize();
+		cy.contains(".dx-toolbar button", "Add Widget").should("be.visible");
+		cy.contains(".dx-toolbar button", "Add Section").should("not.exist");
+
+		openRestrictions();
+		cy.get('.modal.show input[data-fieldname="lock_layout"]').should("be.checked");
+		for (const field of ["lock_add", "lock_remove"]) {
 			cy.get(`.modal.show input[data-fieldname="${field}"]`).should("not.be.checked").check();
 		}
 		cy.contains(".modal.show .btn-primary", "Save").click();
@@ -118,12 +135,12 @@ context("Dinext Hub destination access", () => {
 		cy.call(api, { workspace: fixture.catalog, values: {}, revision: "0" }, { failOnStatusCode: false })
 			.its("status")
 			.should("eq", 403);
-		cy.get(".dx-dashboard-menu:visible").click({ scrollBehavior: false });
-		cy.contains(".dropdown-item:visible", "Customize for Me").click({ scrollBehavior: false });
+		customize();
 		cy.get(".dx-controls").should("exist");
 		cy.get(".dinext-dashboard .dx-move, .dinext-dashboard .ui-resizable-handle").should("not.exist");
 		cy.get('.dx-controls [aria-label="Duplicate"], .dx-controls [aria-label="Remove"]').should("not.exist");
 		cy.contains(".dinext-dashboard button", "Add Widget").should("not.exist");
+		cy.contains(".dinext-dashboard button", "Add Section").should("not.exist");
 		cy.contains(".dx-controls", "External help")
 			.find('[aria-label="Edit"]')
 			.click({ scrollBehavior: "center" });
