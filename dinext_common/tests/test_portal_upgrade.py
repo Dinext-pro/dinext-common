@@ -37,6 +37,9 @@ personal = "reader@example.invalid"
 patch = "dinext_common.portal.cabinets.retain_catalog_links"
 choices = {"action": "catalog", "catalog_workspace": "Settings"}
 stock = [item["id"] for item in provider()["pages"][CABINET]["widgets"]]
+pending_profiles = [name for name in frappe.get_all("Role Profile", pluck="name")
+    if frappe.get_doc("Role Profile", name).is_locked]
+assert not pending_profiles, f"Role Profile updates did not finish: {pending_profiles}"
 """
 SEED = CONTEXT + """
 assert key in stock
@@ -101,6 +104,7 @@ class TestPortalUpgrade(unittest.TestCase):
 		runner_sites = Path(os.environ["RUNNER_TEMP"]) / "dinext-test-bench" / "sites"
 		sites = work / "sites"
 		sites.mkdir()
+		(work / "logs").mkdir()
 		config = json.loads((runner_sites / "common_site_config.json").read_text())
 		config["bench_id"] = f"portal-upgrade-{work.name}"
 		(sites / "common_site_config.json").write_text(json.dumps(config))
@@ -120,6 +124,7 @@ class TestPortalUpgrade(unittest.TestCase):
 
 		bench = ["-m", "frappe.utils.bench_helper", "frappe"]
 		target = [*bench, "--site", SITE]
+
 		def migrate(root):
 			run(*target, "migrate", root=root)
 			# Role Profile imports queue updates and lock the profile until the worker runs.
