@@ -143,6 +143,66 @@ describe("Corporate News in Desk", () => {
 		widget(fixture.category, 1).its("items").should("have.length", 1);
 	});
 
+	it("shows translated classification labels through native Desk links and the reader widget", () => {
+		for (const [user, language] of [["reader", "en"], ["ru", "ru"]]) {
+			login(user);
+			openArticle("public");
+			const { labels, kind, category } = fixture;
+			widget(category).then(({ items }) => {
+				expect(items[0].topic_label).to.eq(labels["category_" + language]);
+			});
+			cy.call("frappe.desk.search.search_link", {
+				doctype: "Publication Kind",
+				txt: labels["kind_" + language],
+				filters: { disabled: 0 },
+			}).its("body.message").should("deep.include", {
+				value: kind, label: labels["kind_" + language], description: kind,
+			});
+		}
+	});
+
+	it("requires a category owner when a manager enables a disabled category", () => {
+		cy.login();
+		openDesk("/app/corporate-news-category/" + encodeURIComponent(fixture.disabled_category));
+		cy.window().its("cur_frm.doc.name").should("eq", fixture.disabled_category);
+		cy.window().should((win) => {
+			expect(win.cur_frm.doc.category_owner || "").to.eq("");
+			expect(Boolean(win.cur_frm.get_field("category_owner").df.reqd)).to.eq(false);
+		});
+		cy.window().then((win) => win.cur_frm.set_value("disabled", 0));
+		cy.window().should((win) => expect(Boolean(win.cur_frm.get_field("category_owner").df.reqd)).to.eq(true));
+		cy.window().then((win) => {
+			cy.call("frappe.client.save", { doc: win.cur_frm.doc }, { failOnStatusCode: false })
+				.its("body.exc_type").should("eq", "MandatoryError");
+		});
+		cy.window().then((win) => win.cur_frm.set_value("category_owner", fixture.users.owner));
+		cy.window().then((win) => win.cur_frm.save());
+		cy.window().should((win) => expect(win.cur_frm.is_dirty()).to.eq(false));
+	});
+
+	it("keeps an existing widget filter when a rubric title is edited", () => {
+		cy.login();
+		openDesk("/app/corporate-news-category/" + encodeURIComponent(fixture.category));
+		cy.window().its("cur_frm.doc.name").should("eq", fixture.category);
+		const title = fixture.labels.category_en + " North";
+		cy.get('.page-container:visible [data-fieldname="category_title"] input:visible')
+			.clear().type(title);
+		cy.intercept("POST", "**/api/method/frappe.desk.form.save.savedocs").as("saveCategory");
+		cy.contains(".page-container:visible .primary-action:visible", "Save").click();
+		cy.wait("@saveCategory").then(({ response }) => {
+			expect(response.statusCode).to.eq(200);
+			expect(response.body.docs[0]).to.include({ name: fixture.category, category_title: title });
+		});
+		widget(fixture.category).then(({ items }) => {
+			expect(items.map((row) => row.name)).to.include(fixture.articles.public.name);
+			expect(items[0].topic_label).to.eq(title);
+		});
+		cy.call("frappe.client.set_value", {
+			doctype: "Corporate News Category", name: fixture.category,
+			fieldname: "category_title", value: fixture.labels.category_en,
+		});
+	});
+
 	it("keeps editorial creation separate from the published preview", () => {
 		login("author");
 		openDesk(desk);

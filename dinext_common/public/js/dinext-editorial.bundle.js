@@ -30,9 +30,10 @@ function publicationList(parent, items, editorial) {
 	for (const item of items) {
 		const entry = node(list, "li", "", "list-group-item bg-transparent px-0 py-2 text-break");
 		const when = frappe.datetime.str_to_user(item.date || item.published_on);
+		const topic = item.topic_label || item.topic;
 		const labels = editorial
-			? [item.status, item.topic, item.owner, item.ending ? __("Ends {0}", [when]) : when]
-			: [item.pinned && __("Pinned"), item.priority === "Urgent" && __("Urgent"), item.topic, when];
+			? [item.status, topic, item.owner, item.ending ? __("Ends {0}", [when]) : when]
+			: [item.pinned && __("Pinned"), item.priority === "Urgent" && __("Urgent"), topic, when];
 		action(
 			entry,
 			item.headline,

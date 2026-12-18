@@ -1,12 +1,22 @@
 # Copyright (c) 2026, Dinext and contributors
 # For license information, please see license.txt
 
-from dinext_common.changelog_feed import setup_dinext_news_feed
+import frappe
+
 from dinext_common.apps import ensure_default_apps
+from dinext_common.changelog_feed import setup_dinext_news_feed
 from dinext_common.setup.workspace import configure_workspace_menu
 
 
+def before_install() -> None:
+	frappe.flags.dinext_common_first_install = "dinext_common" not in frappe.get_installed_apps()
+
+
 def after_install() -> None:
+	if frappe.flags.pop("dinext_common_first_install", False):
+		from dinext_common.portal.publication_catalog import install
+
+		install()
 	from dinext_common.workflow_approval.scenarios.migration import execute as enable_workflow_scenarios
 	enable_workflow_scenarios()
 	from dinext_common.workflow_approval.deadlines.metadata import ensure_metadata

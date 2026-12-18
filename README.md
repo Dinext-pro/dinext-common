@@ -355,9 +355,21 @@ Readers use the **Published Articles** widget on any dashboard. Select a categor
 and item count in its settings. Changing this widget never changes the sidebar.
 Pinned items come first, followed by the most recent available publications.
 
-A System Manager maintains **Publication Kind** (initially News and Article)
-and **Corporate News Category**. Kind describes the format. The category owner
-approves the document. The optional kind can stay blank on existing publications.
+A System Manager maintains **Publication Kind** and **Corporate News Category**.
+A fresh installation with empty catalogs adds these entries once.
+
+| Catalog | Starting entries |
+| --- | --- |
+| News categories | Company and Strategy, People and Culture, Policies and Processes, Benefits and Support, Learning and Development, Workplace and Services, Company Events |
+| Publication kinds | News, Article, Announcement, Instruction |
+
+Starter categories are disabled. Select a user in **Category Owner** and enable
+the category when it is ready. The default workflow assigns reviews to that
+user. Edit the displayed name to rename an entry while retaining its links.
+Desk displays the starter labels in the viewer's language. Add local names and
+translations with the standard catalog and **Translation** records. Disabling
+an entry removes it from new selections and preserves saved publication links.
+Upgrades preserve both catalogs. The publication kind is optional.
 In **Publication Settings**, select the active workflow's draft, revision and
 review states and the expiry warning interval (seven days by default).
 Dashboard layout changes survive upgrades.
@@ -391,16 +403,14 @@ above the comments and rating actions on the original Desk route. The native men
 and workflow actions follow the user's permissions on the article. Sites with
 Frappe Comment Xt also show threaded replies, mentions and comment visibility.
 
-1. Assign **Corporate News Author**, **Corporate News Category Owner** and
-   **Corporate News Reader** to the people who need them. In Role Permission
-   Manager, you can grant the article, category and rating permissions to roles
-   already used on your site.
-2. Create **Corporate News Category** records and select an enabled Desk user
-   with the owner role for each. In the default **Corporate News Approval**
-   Workflow, the author can save a draft and send it to that category's owner.
-   Administrator can send their own drafts through the same workflow. The owner
-   can return an article with a reason, approve and submit it, or cancel a
-   submitted article to withdraw it.
+1. Assign **Corporate News Author** and **Corporate News Reader** to the people
+   who need them. Use Role Permission Manager to adapt access for your site.
+2. In **Corporate News Category**, assign the owner in **Category Owner**.
+   The stock workflow routes approvals to the assigned Desk user. Administrator
+   can send their own drafts through the same workflow. The owner can return
+   an article with a reason, approve and submit it, or cancel a submitted
+   article to withdraw it. If the owner changes during review, the workflow
+   opens a task for the new approver and records the previous task as cancelled.
 3. Leave **Company** blank for an article available to eligible readers across
    companies. Choose a company to limit it to readers with permission for that
    company. Set **Publish From**, an optional **Publish Until**, and **Rating

@@ -178,6 +178,14 @@
     {
       "role": "Corporate News Reader",
       "read": 1
+    },
+    {
+      "role": "Desk User",
+      "report": 1,
+      "read": 1,
+      "write": 1,
+      "submit": 1,
+      "cancel": 1
     }
   ],
   "sort_field": "published_on",

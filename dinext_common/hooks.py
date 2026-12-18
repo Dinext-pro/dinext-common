@@ -3,7 +3,6 @@ from dinext_common.dinext_common.doctype.workflow_deadline_delivery.workflow_dea
 )
 from dinext_common.workflow_approval.request_receipts import DEFAULT_RETENTION_DAYS as _receipt_retention_days
 
-
 app_name = "dinext_common"
 app_title = "Dinext Common"
 app_publisher = "Dinext"
@@ -197,7 +196,7 @@ doctype_list_js = {
 # Installation
 # ------------
 
-# before_install = "dinext_common.install.before_install"
+before_install = "dinext_common.install.before_install"
 after_install = "dinext_common.install.after_install"
 after_sync = [
 	"dinext_common.infosec.privacy_export.install_request_fields",
@@ -705,8 +704,13 @@ for _doctype, _document_handler, _list_handler in (
 	permission_query_conditions[_doctype] = _query_handler
 	final_permission_query_conditions[_doctype] = _query_handler
 
+final_has_permission["Workspace"] = "dinext_common.portal.editorial.workspace_permission"
+
 override_doctype_class["Comment"] = "dinext_common.portal.news_discussion.NewsDiscussionComment"
 override_whitelisted_methods.update({
+	"frappe.desk.search.get_link_title": "dinext_common.portal.publication_catalog.get_link_title",
+	"frappe.desk.desktop.get_workspace_sidebar_items": "dinext_common.portal.editorial.get_workspace_sidebar_items",
+	"frappe.desk.desktop.get_desktop_page": "dinext_common.portal.editorial.get_desktop_page",
 	"frappe.desk.form.load.getdoc": "dinext_common.portal.news_discussion.getdoc",
 	"frappe.desk.form.load.get_docinfo": "dinext_common.portal.news_discussion.get_docinfo",
 	"frappe_comment_xt.overrides.whitelist.comment.get_all_replies":
@@ -719,6 +723,8 @@ for _doctype, _event, _handler in (
 	_events = doc_events.setdefault(_doctype, {})
 	_handlers = _events.get(_event, [])
 	_events[_event] = [*([_handlers] if isinstance(_handlers, str) else _handlers), _handler]
+
+standard_queries = {"Publication Kind": "dinext_common.portal.publication_catalog.search_kinds"}
 
 awesomebar_search = ["dinext_common.portal.search.awesomebar"]
 override_whitelisted_methods["frappe.utils.global_search.search"] = "dinext_common.portal.desk_search.search_global"

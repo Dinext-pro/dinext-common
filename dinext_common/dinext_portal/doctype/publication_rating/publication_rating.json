@@ -52,6 +52,10 @@
     {
       "role": "Corporate News Category Owner",
       "read": 1
+    },
+    {
+      "role": "Desk User",
+      "read": 1
     }
   ],
   "sort_field": "modified",
