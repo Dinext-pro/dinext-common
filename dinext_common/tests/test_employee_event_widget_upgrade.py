@@ -14,7 +14,7 @@ import frappe
 
 SITE = "employee-event-upgrade.test"
 BASE = "0d7d825c10237b7bc75ea778099c8cb936ab9fa0"
-CANDIDATE = "9a44ec7df2bae82b7dad6a5fd4edfe6d450cc8a0"
+CANDIDATE = "d3bb56da084672b85470d3710978544a2f2d71c3"
 
 CONTEXT = """
 import hashlib, json, os
