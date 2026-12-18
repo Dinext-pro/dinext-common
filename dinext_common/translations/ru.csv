@@ -1450,6 +1450,21 @@ Dashboard migration incomplete for {0},Перенос дашборда {0} не 
 "Limit the catalog to these roles, for example Workspace Manager.","Доступ к каталогу только для выбранных ролей, например Workspace Manager.",""
 My Cabinet,Мой кабинет
 My Team,Моя команда
+My Company,Моя компания
+Company News,Новости компании
+Colleague Events,События коллег
+All News,Все новости
+Show All News Link,Показывать ссылку на все новости
+New Colleagues,Новые коллеги
+Show New Colleagues,Показывать новых коллег
+Look back from today. Choose between 1 and 366 days.,Выберите от 1 до 366 дней до сегодняшнего дня включительно.
+No new colleagues in this period,В этом периоде нет новых коллег
+Upcoming Events,Ближайшие события
+Event Category,Категория события
+Only public events in this category are shown.,Показываются общедоступные события выбранной категории.
+No upcoming events in this period,В этом периоде нет ближайших событий
+Open Calendar,Открыть календарь
+Leave Company blank to publish for eligible readers across companies.,Оставьте поле «Компания» пустым для публикации среди читателей с правами доступа из всех компаний.
 Portal Employee Event Settings,Настройки событий сотрудников
 Birthdays,Дни рождения
 Work Anniversaries,Годовщины работы

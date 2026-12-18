@@ -8,7 +8,9 @@ from dinext_common.infosec import privacy_consent
 
 class PortalEmployeeEventSettings(Document):
 	def validate(self):
-		for kind in ("birthday", "anniversary"):
+		if self.get("new_colleague_days") is None:
+			self.new_colleague_days = self.meta.get_field("new_colleague_days").default
+		for kind in ("birthday", "anniversary", "new_colleague"):
 			if not 1 <= cint(self.get(f"{kind}_days")) <= 366:
 				frappe.throw(_("Choose a period from 1 to 366 days."))
 			if self.get(f"{kind}_enabled") and not self.get(f"{kind}_roles"):

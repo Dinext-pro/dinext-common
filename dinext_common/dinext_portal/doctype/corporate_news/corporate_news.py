@@ -11,6 +11,8 @@ class CorporateNews(Document):
 	def insert(self, *args, **kwargs):
 		from dinext_common.workflow_approval.api import _round_error_response
 
+		# An empty company is an explicit audience and takes precedence over user defaults.
+		self.company = self.get("company") or ""
 		with _round_error_response():
 			return super().insert(*args, **kwargs)
 
@@ -41,7 +43,6 @@ class CorporateNews(Document):
 		if before and before.workflow_state == PENDING:
 			fields = (
 				"headline",
-				"company",
 				"topic",
 				"publication_kind",
 				"priority",
@@ -54,7 +55,8 @@ class CorporateNews(Document):
 				"search_terms",
 				"rating_visibility",
 			)
-			if any(self.get(field) != before.get(field) for field in fields):
+			company_changed = (self.get("company") or "") != (before.get("company") or "")
+			if company_changed or any(self.get(field) != before.get(field) for field in fields):
 				frappe.throw(_("Return the news for revision before changing it."))
 		if self.workflow_state == PENDING and not news.is_eligible_owner(self.category_owner):
 			frappe.throw(

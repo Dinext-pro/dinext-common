@@ -62,6 +62,7 @@ def provider():
 			"published_articles",
 			field("category", "News Category", "Link", options=news.CATEGORY),
 			limit,
+			field("show_all", "Show All News Link", "Check"),
 			roles=[],
 		),
 		"news_counter": widget("Publication Count", "counter", choices("queue", "Editorial Queue", QUEUES)),
@@ -214,7 +215,11 @@ def published_articles(workspace, options):
 		if len(rows) < limit:
 			break
 		start += len(rows)
-	return {"items": items, "can_create": bool(frappe.has_permission(news.ARTICLE, "create"))}
+	return {
+		"items": items,
+		"can_create": bool(frappe.has_permission(news.ARTICLE, "create")),
+		"show_all": bool(cint(options.get("show_all"))),
+	}
 
 
 @request_cache

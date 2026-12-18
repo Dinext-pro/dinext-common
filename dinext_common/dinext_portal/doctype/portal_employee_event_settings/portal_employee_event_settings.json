@@ -13,7 +13,11 @@
   "anniversary_section",
   "anniversary_enabled",
   "anniversary_roles",
-  "anniversary_days"
+  "anniversary_days",
+  "new_colleague_section",
+  "new_colleague_enabled",
+  "new_colleague_roles",
+  "new_colleague_days"
  ],
  "fields": [
   {
@@ -72,6 +76,32 @@
    "default": "30",
    "description": "Include today. Choose between 1 and 366 days.",
    "fieldname": "anniversary_days",
+   "fieldtype": "Int",
+   "label": "Days to Show"
+  },
+  {
+   "fieldname": "new_colleague_section",
+   "fieldtype": "Section Break",
+   "label": "New Colleagues"
+  },
+  {
+   "default": "0",
+   "description": "Only active employees in the permitted directory are considered.",
+   "fieldname": "new_colleague_enabled",
+   "fieldtype": "Check",
+   "label": "Show New Colleagues"
+  },
+  {
+   "description": "Select the roles allowed to see these events. An empty audience hides the widget.",
+   "fieldname": "new_colleague_roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Audience Roles",
+   "options": "Has Role"
+  },
+  {
+   "default": "30",
+   "description": "Look back from today. Choose between 1 and 366 days.",
+   "fieldname": "new_colleague_days",
    "fieldtype": "Int",
    "label": "Days to Show"
   }
