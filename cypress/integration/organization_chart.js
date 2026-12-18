@@ -231,3 +231,24 @@ describe("Dinext Organization Chart", () => {
 		}).its("status").should("eq", 403);
 	});
 });
+
+describe("Employee event privacy", () => {
+	it("offers separate birthday and anniversary settings with an opt-in audience", () => {
+		cy.login();
+		cy.openDesk("/app/portal-employee-event-settings");
+		cy.get('.frappe-control[data-fieldname="birthday_enabled"]:visible').should("exist");
+		cy.get('.frappe-control[data-fieldname="anniversary_enabled"]:visible').should("exist");
+		cy.get('.frappe-control[data-fieldname="birthday_policy"]:visible').should("exist");
+	});
+	it("keeps both reusable widgets private until configured", () => {
+		cy.login();
+		cy.openDesk("/app/dinext");
+		for (const kind of ["portal_birthdays", "portal_anniversaries"]) {
+			cy.call("dinext_common.dinext_dashboard.api.preview_widget", {
+				workspace: "Dinext", definition: JSON.stringify({ kind }),
+			}, { failOnStatusCode: false }).then(({ status }) => {
+				expect(status).to.equal(403);
+			});
+		}
+	});
+});

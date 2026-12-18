@@ -90,6 +90,7 @@ SERVER_TESTS = {
         "dinext_common.dinext_dashboard.tests.test_sources": (),
         "test_portal_language": (),
         "test_organization_chart": (),
+        "test_portal_events": (),
         "test_fuzzy_search": (),
         "test_portal_cabinets": (),
         "test_portal_global_search": (),
