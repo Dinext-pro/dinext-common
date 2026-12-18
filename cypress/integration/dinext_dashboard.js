@@ -273,13 +273,17 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		cy.window().then((win) => win.frappe.ui.set_theme("light"));
 		cy.get("html").should("have.attr", "data-theme", "light");
 		menu("Customize for Me");
-		const editShortcut = () =>
+		const editShortcut = () => {
 			cy.contains(".dx-controls", shortcut).find('[aria-label="Edit"]').click();
+			cy.window().its("cur_dialog").should((dialog) => {
+				expect(dialog.display).to.eq(true);
+				expect(dialog.get_value("title")).to.eq(shortcut);
+			});
+		};
 		editShortcut();
 		const source = ".modal.show .dx-source-settings";
 		const replacement = ".modal.show [data-fieldname=change_source] input:enabled:visible";
 		const target = ".modal.show [data-fieldname=target] input:visible";
-		cy.window().its("frappe.ui.open_dialogs").should("have.length", 1);
 		cy.get(source)
 			.should("be.visible")
 			.and("contain", "Current Source")
@@ -336,6 +340,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		cy.get(source).should("contain", "User").and("contain", "No filters");
 		cy.get(replacement).should("not.exist");
 		cy.get(".modal.show .btn-modal-close").click();
+		cy.get(".modal.show").should("not.exist");
 		cy.contains(".dx-toolbar button", "Cancel").click();
 	});
 
