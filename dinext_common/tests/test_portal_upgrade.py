@@ -1,7 +1,9 @@
 """One-off Portal acceptance, restricted to the disposable Actions runner."""
 
+import json
 import os
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -91,9 +93,20 @@ def prepare_checkout(folder):
 )
 class TestPortalUpgrade(unittest.TestCase):
 	def test_saved_overrides_survive_two_migrations(self):
-		sites = Path(os.environ["RUNNER_TEMP"]) / "dinext-test-bench" / "sites"
 		self.assertEqual(frappe.local.site, "ci.test")
-		self.assertFalse((sites / SITE).exists())
+		with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
+			self.exercise_upgrade(Path(work))
+
+	def exercise_upgrade(self, work):
+		runner_sites = Path(os.environ["RUNNER_TEMP"]) / "dinext-test-bench" / "sites"
+		sites = work / "sites"
+		sites.mkdir()
+		config = json.loads((runner_sites / "common_site_config.json").read_text())
+		config["bench_id"] = f"portal-upgrade-{work.name}"
+		(sites / "common_site_config.json").write_text(json.dumps(config))
+		shutil.copyfile(runner_sites / "apps.txt", sites / "apps.txt")
+		(sites / "assets").symlink_to(runner_sites / "assets", target_is_directory=True)
+
 		source = Path(__file__).resolve().parents[2]
 		apps = [name for name in frappe.get_installed_apps() if name != "frappe"]
 		self.assertIn("dinext_common", apps)
@@ -107,18 +120,24 @@ class TestPortalUpgrade(unittest.TestCase):
 
 		bench = ["-m", "frappe.utils.bench_helper", "frappe"]
 		target = [*bench, "--site", SITE]
-		with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as tmp:
+		def migrate(root):
+			run(*target, "migrate", root=root)
+			# Role Profile imports queue updates and lock the profile until the worker runs.
+			# This bench id belongs solely to the disposable upgrade site.
+			run(*bench, "worker", "--queue", "default", "--burst", root=root)
+
+		with tempfile.TemporaryDirectory(dir=work) as tmp:
 			prepare_checkout(tmp)
 			run(*bench, "new-site", SITE, "--db-host", "127.0.0.1", "--no-mariadb-socket",
 				"--mariadb-root-password", "ci", "--admin-password", secrets.token_urlsafe())
 			for name in apps:
 				run(*target, "execute", "frappe.cache_manager.clear_global_cache")
 				run(*target, "install-app", name)
-			run(*target, "migrate")
+			migrate(source)
 			run("-c", SEED)
 			hashes = []
 			for _ in range(2):
-				run(*target, "migrate", root=tmp)
+				migrate(tmp)
 				output = run("-c", VERIFY, root=tmp, capture=True)
 				hashes.append(next(line for line in output.splitlines() if line.startswith("portal-layout:")))
 			self.assertEqual(hashes[0], hashes[1])
