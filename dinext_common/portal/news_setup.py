@@ -1,6 +1,7 @@
 """Install editable defaults for the corporate news workflow."""
 
 import frappe
+from frappe import _
 
 from dinext_common.portal import news
 
@@ -71,7 +72,44 @@ def ensure_defaults():
 	for role in (news.AUTHOR, news.CATEGORY_OWNER, news.READER):
 		_ensure_record("Role", "role_name", role, desk_access=1)
 	ensure_workflow()
+	ensure_publication_settings()
 	ensure_search_type()
+	ensure_kinds()
+	from dinext_common.portal.editorial import provision
+
+	provision()
+
+
+def ensure_publication_settings():
+	"""Frappe initializes singles before the workflow is installed. Seed valid links just once."""
+	key = "dinext_publication_settings_initialized"
+	if frappe.db.get_default(key) or not frappe.db.exists("DocType", "Publication Settings"):
+		return
+	settings = frappe.get_single("Publication Settings")
+	mapping = {"draft_state": DRAFT, "review_state": PENDING, "revision_state": REVISION}
+	if not any(settings.get(field) for field in mapping) and frappe.db.exists(
+		"Workflow", {"name": WORKFLOW, "document_type": news.ARTICLE, "is_active": 1}
+	):
+		states = {row.state for row in frappe.get_doc("Workflow", WORKFLOW).states}
+		if set(mapping.values()) <= states:
+			settings.update(mapping)
+			settings.save(ignore_permissions=True)
+	frappe.db.set_default(key, 1)
+
+
+def ensure_kinds():
+	key = "dinext_publication_kinds_initialized"
+	if not frappe.db.exists("DocType", "Publication Kind") or frappe.db.get_default(key):
+		return
+	if not frappe.db.count("Publication Kind"):
+		from frappe.translate import get_all_translations, get_translations_from_apps
+
+		lang = frappe.db.get_single_value("System Settings", "language") or "en"
+		# During migration the merged catalog can still predate this app's new contextual translations.
+		labels = get_translations_from_apps(lang, ["dinext_common"]) | get_all_translations(lang)
+		for kind in ("News", "Article"):
+			_ensure_record("Publication Kind", "kind_name", labels.get(f"{kind}:Publication Kind", kind))
+	frappe.db.set_default(key, 1)
 
 
 def ensure_workflow():

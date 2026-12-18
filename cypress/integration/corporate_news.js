@@ -104,6 +104,187 @@ describe("Corporate News in Desk", () => {
 		cy.get('.page-container:visible [data-fieldname="headline"] input:visible').should("be.enabled");
 	});
 
+	const dashboard = "dinext_common.dinext_dashboard.api.";
+	const workspace = "News and Articles";
+	const desk = "/app/news-and-articles";
+	const reports = "frappe.desk.query_report.run";
+	const plan = "Editorial Plan";
+	const analytics = "Publication Analytics";
+	const gaps = "Categories Without Publications";
+
+	function widget(category, items = 5) {
+		return cy.call(dashboard + "preview_widget", {
+			workspace: "Dinext",
+			definition: { kind: "news_published", options: JSON.stringify({ category, items }) },
+		}).its("body.message.data");
+	}
+
+	it("keeps a long submitted title and attachment inside the reading column", () => {
+		login("reader");
+		const article = openArticle("private");
+		for (const width of [1280, 390]) {
+			cy.viewport(width, 900);
+			cy.get(`${readerMode} .title-text`).should("have.text", article.headline);
+			cy.get(`${articleBody} a[href$=".txt"]`).should("be.visible").and(([$link]) => {
+				expect($link.getBoundingClientRect().right).to.be.at.most(width + 1);
+			});
+		}
+	});
+
+	it("filters the reader widget by category and omits drafts", () => {
+		login("reader");
+		openArticle("public");
+		widget(fixture.category).then((data) => {
+			expect(data.can_create).to.be.false;
+			expect(data.items.map((r) => r.name)).to.have.members([
+				fixture.articles.public.name, fixture.articles.private.name,
+			]);
+		});
+		widget(fixture.category, 1).its("items").should("have.length", 1);
+	});
+
+	it("keeps editorial creation separate from the published preview", () => {
+		login("author");
+		openDesk(desk);
+		widget(fixture.category).then((data) => {
+			expect(data.can_create).to.be.true;
+			expect(data.items.map((r) => r.name)).not.to.include(fixture.articles.approval.name);
+		});
+		cy.contains(".dinext-dashboard", "Create Publication").should("be.visible");
+	});
+
+	it("keeps a personalized preview separate from the saved workspace", () => {
+		login("author");
+		openDesk(desk);
+		const get = () => cy.call(dashboard + "get_dashboard", { workspace }).its("body.message");
+		get().then(({ revision }) => {
+			widget(fixture.category);
+			get().its("revision").should("eq", revision);
+		});
+	});
+
+	it("denies the editorial desk and analysis to a reader on direct requests", () => {
+		login("reader");
+		openArticle("public");
+		cy.call(dashboard + "get_dashboard", { workspace }, { failOnStatusCode: false })
+			.its("status").should("eq", 403);
+		for (const name of [plan, analytics, gaps]) {
+			cy.call(reports, { report_name: name }, { failOnStatusCode: false }).its("status").should("eq", 403);
+		}
+	});
+
+	it("opens the matching plan from a counter and preserves the article route", () => {
+		login("author");
+		openDesk(desk);
+		cy.get('[data-news-widget="news-count-drafts"] button').should("contain.text", "3").click();
+		cy.window().its("frappe.query_report.report_name").should("eq", plan);
+		cy.window().should((win) => {
+			const report = win.frappe.query_report;
+			expect(report.get_filter_value("queue")).to.eq("Drafts");
+			expect(report.data.map((row) => row.publication)).to.include(fixture.articles.revision.name);
+		});
+	});
+
+	it("shows permitted articles on the publication calendar without dragging submitted dates", () => {
+		login("author");
+		cy.intercept("**/api/method/dinext_common.portal.news_reports.calendar_events*").as("events");
+		openDesk(desk);
+		cy.contains('[data-widget-id="news-calendar"] .shortcut-widget-box', "Publication Calendar").click();
+		cy.location("pathname").should("include", "/corporate-news/view/calendar");
+		cy.wait("@events").then(({ response }) => {
+			expect(response.statusCode).to.eq(200);
+			expect(response.body.message.map(row => row.name)).to.include(fixture.articles.public.name);
+		});
+		cy.contains(".fc-event", fixture.articles.public.headline).should("not.have.class", "fc-draggable");
+	});
+
+	it("uses the active workflow and the saved publication kind settings", () => {
+		login("author");
+		openArticle("approval");
+		cy.get('.page-container:visible [data-fieldname="publication_kind"] input:visible')
+			.should("be.enabled").and("have.value", "");
+		cy.call(dashboard + "get_dashboard", { workspace }).its("body.message.widgets").then((rows) => {
+			expect(rows.some((row) => row.id === "news-activity")).to.be.true;
+			expect(rows.some((row) => row.id === "news-links-settings")).to.be.false;
+		});
+	});
+
+	it("opens editorial reports in one session with permitted navigation", () => {
+		login("owner");
+		openDesk(desk);
+		cy.get('[data-news-widget="news-links-analytics"]').should("contain.text", gaps);
+		cy.contains('[data-news-widget="news-links-analytics"] button', analytics).click();
+		cy.window().should((win) => {
+			const report = win.frappe.query_report;
+			expect(report.report_name).to.eq(analytics);
+			expect(report.data.map((row) => row.publication)).to.include(fixture.articles.public.name);
+		});
+		cy.window().then((win) => win.frappe.set_route("query-report", gaps));
+		cy.window().its("frappe.query_report.report_name").should("eq", gaps);
+	});
+
+	it("does not record background loads or visits without opt-in", () => {
+		login("reader");
+		let calls = 0;
+		cy.intercept("POST", "**/api/method/dinext_common.portal.news_reports.record_opening", (req) => {
+			calls++;
+			req.reply({ message: false });
+		});
+		openArticle("public");
+		cy.get(articleBody).should("be.visible");
+		cy.window().then((win) => win.cur_frm.refresh());
+		cy.get(articleBody).should("be.visible").then(() => expect(calls).to.eq(0));
+	});
+
+	it("counts a visible route once across rerenders with a synthetic browser opt-in", () => {
+		login("reader");
+		const visits = [];
+		cy.intercept("POST", "**/api/method/dinext_common.portal.news_reports.record_opening", (req) => {
+			visits.push(req.body);
+			req.reply({ message: true });
+		}).as("opening");
+		openArticle("public");
+		cy.get(articleBody).should("be.visible");
+		const show = () => cy.window().then((win) => {
+			win.cur_frm.doc.__onload.record_openings = true;
+			return win.cur_frm.script_manager.trigger("refresh");
+		});
+		show();
+		cy.wait("@opening");
+		show();
+		cy.window().then((win) => new Cypress.Promise((done) => win.requestAnimationFrame(() => done())));
+		cy.then(() => expect(visits).to.have.length(1));
+		cy.window().then((win) => win.frappe.set_route("List", ARTICLE, "List"));
+		cy.window().its("cur_list.doctype").should("eq", ARTICLE);
+		cy.window().then((win) => win.frappe.set_route("Form", ARTICLE, fixture.articles.public.name));
+		cy.get(articleBody).should("be.visible");
+		show();
+		cy.wait("@opening");
+		cy.then(() => {
+			expect(visits).to.have.length(2);
+			expect(visits[1]).not.to.deep.eq(visits[0]);
+		});
+	});
+
+	it("scopes publication metrics to managed articles and reports missing views", () => {
+		login("author");
+		openDesk(desk);
+		cy.call(reports, { report_name: analytics, filters: { publication: fixture.articles.public.name } })
+			.its("body.message").then(({ result, message }) => {
+				expect(result).to.have.length(1);
+				expect(result[0].openings).to.eq(null);
+				expect(message).to.include("unavailable");
+			});
+		cy.call(reports, { report_name: gaps }, { failOnStatusCode: false }).its("status").should("eq", 403);
+	});
+
+	it("counts a category as covered for an overlapping article", () => {
+		login("owner");
+		openDesk(desk);
+		cy.call(reports, { report_name: gaps, filters: { topic: fixture.category } })
+			.its("body.message.result").should("be.empty");
+	});
+
 	it("sends a draft to its category owner and publishes the approved article", () => {
 		login("author");
 		const article = openArticle("approval");
@@ -281,14 +462,29 @@ describe("Corporate News in Desk", () => {
 		});
 
 		login("other");
+		// Open on a phone before Comment Xt focuses and scrolls its rich text editor.
+		cy.viewport(390, 844);
 		openArticle("public");
 		cy.contains(timeline, privateNote).should("not.exist");
 		cy.contains(timeline, mentionText).should("be.visible");
 		cy.contains(`${timeline} .timeline-item[data-doctype="Comment"]`, visible)
 			.find(".reply-btn").click();
-		cy.get(`${timeline} .reply-container [contenteditable="true"]:visible`).click().type(reply);
+		cy.get(`${timeline} .reply-container [contenteditable="true"]:visible`).should("be.visible").type(reply);
 		cy.get(`${timeline} .reply-container .submit-reply:visible`).click();
 		cy.contains(`${timeline} .threaded-reply-container`, reply).should("be.visible");
+		for (const width of [390, 600, 601, 1280]) {
+			cy.viewport(width, 844);
+			cy.get(`${timeline} .reply-wrapper:visible, ${readerMode} .comment-select-group:visible`)
+				.should(($controls) => {
+					expect($controls.filter(".reply-wrapper").length).to.be.greaterThan(0);
+					for (const item of $controls) {
+						const rect = item.getBoundingClientRect();
+						expect(rect.left).to.be.at.least(-1);
+						expect(rect.right).to.be.at.most(width + 1);
+						expect(item.scrollWidth).to.be.at.most(item.clientWidth + 1);
+					}
+				});
+		}
 
 		login("ru");
 		openArticle("public");

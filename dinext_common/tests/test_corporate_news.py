@@ -141,6 +141,191 @@ class TestCorporateNews(FrappeTestCase):
 		):
 			yield
 
+	def test_publication_widget_filters_category_and_dates_even_for_editors(self):
+		from dinext_common.portal.editorial import published_articles
+
+		topic = self._category()
+		other = self._article()
+		current = self._article(topic=topic)
+		pinned = self._article(topic=topic, pinned=1)
+		future = self._article(topic=topic, published_on=self.stamp + timedelta(days=1))
+		expiring = self._article(topic=topic, publish_until=self.stamp + timedelta(hours=1))
+		self._article(topic=topic)
+		for item in (other, current, pinned, future, expiring):
+			self._approve(item)
+		for user in ("Administrator", self.author, self.reader):
+			with workflow_source_user(user), self._at(self.stamp + timedelta(hours=1)):
+				rows = published_articles("Dinext", {"category": topic})["items"]
+				self.assertEqual([r.name for r in rows], [pinned, current])
+				self.assertEqual(
+					len(published_articles("Dinext", {"category": topic, "items": 1})["items"]), 1
+				)
+				self.assertIsNone(published_articles("Dinext", {"category": ["!=", topic]}))
+		self._restrict_company(self.reader, self._company("separate"))
+		with workflow_source_user(self.reader):
+			self.assertFalse(published_articles("Dinext", {"category": topic})["items"])
+
+	def test_record_visits_only_when_enabled_and_visible(self):
+		from dinext_common.portal import news_reports as reports
+
+		name = self._article()
+		self._approve(name)
+		filters = {"publication": name, "from_date": self.stamp.date(), "to_date": self.stamp.date()}
+		with workflow_source_user(self.reader):
+			self.assertFalse(reports.record_opening(name, "a" * 32))
+			with self.assertRaises(frappe.PermissionError):
+				reports.analytics(filters)
+		self.assertIsNone(reports.analytics(filters)[1][0]["openings"])
+		with patch.object(reports, "recording_since", return_value=self.stamp):
+			with workflow_source_user(self.reader):
+				for token in ("a", "a", "b"):
+					reports.record_opening(name, token * 32)
+			with workflow_source_user(self.another_reader):
+				reports.record_opening(name, "b" * 32)
+			with workflow_source_user(self.author):
+				row = reports.analytics(filters)[1][0]
+				self.assertEqual((row["openings"], row["readers"]), (3, 2))
+			with workflow_source_user(self._user("unrelated", AUTHOR)):
+				self.assertFalse(reports.analytics(filters)[1])
+			draft = self._article()
+			with self.assertRaises(frappe.PermissionError):
+				reports.record_opening(draft, "a" * 32)
+
+	def test_install_links_states_after_workflow_without_replacing_site_choices(self):
+		from dinext_common.portal.news_setup import ensure_publication_settings
+
+		settings = frappe.get_single("Publication Settings")
+		for field in ("draft_state", "review_state", "revision_state"):
+			self.assertFalse(settings.meta.get_field(field).default)
+		self.assertEqual(
+			(settings.draft_state, settings.review_state, settings.revision_state), ("Draft", PENDING, REVISE)
+		)
+		settings.warning_days = 12
+		settings.revision_state = None
+		settings.save()
+		ensure_publication_settings()
+		current = frappe.get_single("Publication Settings")
+		self.assertFalse(current.revision_state)
+		self.assertEqual(cint(current.warning_days), 12)
+		self.assertFalse(cint(current.record_openings))
+
+	def test_editorial_schedule_respects_custom_settings_and_disabled_kinds(self):
+		from dinext_common.portal import news_reports as reports
+		from dinext_common.portal.news_setup import ensure_kinds
+
+		kind = frappe.get_doc({"doctype": "Publication Kind", "kind_name": self.token}).insert()
+		topic = self._category()
+		name = self._article(
+			topic=topic, publication_kind=kind.name, publish_until=self.stamp + timedelta(days=5)
+		)
+		draft = self._article(topic=topic)
+		self._approve(name)
+		kind.disabled = 1
+		kind.save()
+		ensure_kinds()
+		self.assertTrue(frappe.db.get_value("Publication Kind", kind.name, "disabled"))
+		with self.assertRaises(frappe.ValidationError):
+			self._article(topic=topic, publication_kind=kind.name)
+		settings = frappe.get_single(reports.SETTINGS)
+		settings.warning_days = 2
+		settings.revision_state, settings.draft_state = settings.draft_state, settings.revision_state
+		get_cached_doc = frappe.get_cached_doc
+
+		def site_settings(doctype, *args, **kwargs):
+			return settings if doctype == reports.SETTINGS else get_cached_doc(doctype, *args, **kwargs)
+
+		with workflow_source_user(self.author), patch.object(frappe, "get_cached_doc", site_settings):
+			self.assertFalse(reports.plan({"topic": topic, "queue": "Expiring Soon"})[1])
+			self.assertEqual(
+				[r.name for r in reports.plan({"topic": topic, "queue": "For Revision"})[1]], [draft]
+			)
+			events = reports.calendar_events(
+				str(self.stamp.date()),
+				str(self.stamp.date() + timedelta(days=1)),
+				[[NEWS, "topic", "=", topic]],
+			)
+			self.assertIn((name, 1), [(r["name"], r["docstatus"]) for r in events])
+		with workflow_source_user(self.reader), self.assertRaises(frappe.PermissionError):
+			reports.calendar_events(str(self.stamp.date()), str(self.stamp.date() + timedelta(days=1)))
+
+	def test_analytics_counts_only_visible_discussions_and_current_votes(self):
+		from dinext_common.portal import news_reports as reports
+
+		name = self._article()
+		self._approve(name)
+		self._post_comment(name, self.reader, "Изменения учтены.")
+		if frappe.get_meta("Comment").has_field("custom_visibility"):
+			private = self._post_comment(
+				name, self.reader, "Личная запись.", custom_visibility="Visible to only you"
+			)
+			self._post_comment(name, self.reader, "Уточнение.", custom_reply_to=private)
+		rating = self._rating(name, self.reader)
+		self._rating(name, self.another_reader, score=0.6)
+		with workflow_source_user(self.reader):
+			vote = frappe.get_doc(RATING, rating)
+			vote.score = 1
+			vote.save()
+		for user in (self.author, self.category_owner):
+			with workflow_source_user(user):
+				row = reports.analytics({"publication": name})[1][0]
+				self.assertEqual((row.comments, row.ratings, row.average), (1, 2, 4.0))
+
+	def test_coverage_distinguishes_missing_history_from_a_gap(self):
+		from dinext_common.portal import news_reports as reports
+
+		topic = self._category()
+		name = self._article(topic=topic)
+		# Frappe suppresses Version in tests. Exercise real submit history only for this document.
+		controller = type(frappe.get_doc(NEWS, name))
+		save_version = controller.save_version
+
+		def record_version(doc):
+			doc.flags.ignore_version = False
+			save_version(doc)
+
+		with patch.object(controller, "save_version", record_version):
+			self._approve(name)
+		filters = {"topic": topic, "from_date": self.stamp.date(), "to_date": self.stamp.date()}
+		with workflow_source_user(self.author), self.assertRaises(frappe.PermissionError):
+			reports.coverage(filters)
+		with workflow_source_user(self.category_owner):
+			self.assertFalse(reports.coverage(filters)[1])
+		previous = self.stamp.date() - timedelta(days=2)
+		self.assertEqual(
+			reports.coverage(dict(filters, from_date=previous, to_date=previous))[1][0]["days"], 1
+		)
+		frappe.db.delete("Version", {"ref_doctype": NEWS, "docname": name})
+		self.assertIsNone(reports.coverage(filters)[1][0]["days"])
+		with workflow_source_user(self._user("other-owner", CATEGORY_OWNER)):
+			self.assertFalse(reports.coverage(filters)[1])
+
+	def test_editorial_dashboard_respects_management_and_active_queues(self):
+		from dinext_common.dinext_dashboard.api import get_dashboard
+		from dinext_common.portal import news_reports as reports
+
+		topic = self._category()
+		name = self._article(topic=topic)
+		filters = {"topic": topic}
+		with workflow_source_user(self.reader):
+			with self.assertRaises(frappe.PermissionError):
+				get_dashboard("News and Articles")
+			with self.assertRaises(frappe.PermissionError):
+				reports.plan(filters)
+		with workflow_source_user(self.author):
+			workspace = get_dashboard("News and Articles")
+			self.assertIn("news-activity", [w["id"] for w in workspace["widgets"]])
+			self.assertEqual([r.name for r in reports.plan(dict(filters, queue="Drafts"))[1]], [name])
+		self._act(name, self.author, REQUEST)
+		with workflow_source_user(self.category_owner):
+			self.assertEqual(
+				[r.name for r in reports.plan(dict(filters, queue="Awaiting My Decision"))[1]], [name]
+			)
+		self._act(name, self.category_owner, APPROVE)
+		with workflow_source_user(self.author):
+			self.assertEqual([r.name for r in reports.plan(dict(filters, queue="Published"))[1]], [name])
+		with workflow_source_user(self._user("other-editor", AUTHOR)):
+			self.assertFalse(reports.plan(filters)[1])
+
 	def _status(self, article):
 		return frappe.db.get_value(NEWS, article, ["workflow_state", "docstatus"])
 
@@ -185,7 +370,15 @@ class TestCorporateNews(FrappeTestCase):
 			)
 
 	def test_standard_doctypes_and_default_roles_are_installed(self):
-		for doctype in (NEWS, CATEGORY, RATING, announcements.SETTINGS, delivery.QUEUE):
+		for doctype in (
+			NEWS,
+			CATEGORY,
+			RATING,
+			"Publication Kind",
+			"Publication Settings",
+			announcements.SETTINGS,
+			delivery.QUEUE,
+		):
 			with self.subTest(doctype=doctype):
 				meta = frappe.get_meta(doctype)
 				self.assertEqual(cint(meta.custom), 0)

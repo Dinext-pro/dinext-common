@@ -9,6 +9,7 @@ from tempfile import NamedTemporaryFile
 
 import frappe
 from frappe.contacts.doctype.contact.contact import get_contact_name
+from frappe.desk.doctype.form_tour.form_tour import get_onboarding_ui_tours
 from frappe.sessions import clear_sessions
 from frappe.utils import add_to_date, global_search, now_datetime
 
@@ -94,6 +95,10 @@ def _create_user(email, password, first_name, roles, company, language="en"):
 			first_name=first_name,
 			language=language,
 			user_type="System User",
+			# The workspace tour otherwise takes focus from the Desk search suggestions.
+			onboarding_status=frappe.as_json(
+				{name: {"is_complete": True} for name, _ in get_onboarding_ui_tours()}
+			),
 			send_welcome_email=0,
 			roles=[{"role": role} for role in roles],
 		)
@@ -241,6 +246,7 @@ def seed():
 	return {
 		"users": fixture["users"],
 		"articles": fixture["articles"],
+		"category": fixture["category"],
 		"transitions": fixture["transitions"],
 		"password": password,
 	}
@@ -268,7 +274,10 @@ def _seed(fixture, company, password):
 			("approval", "Новый порядок оформления пропусков"),
 			("revision", "Обновлены заявки на обслуживание оборудования"),
 			("public", "Бронирование переговорных комнат"),
-			("private", "Размещение заявок на ремонт переговорных"),
+			(
+				"private",
+				"Порядок подачи заявок на ремонт и техническое обслуживание переговорных комнат и прилагаемого оборудования в рабочие дни",
+			),
 			("urgent", "Изменение графика обслуживания"),
 		):
 			doc = _new(
@@ -284,6 +293,21 @@ def _seed(fixture, company, password):
 			)
 			fixture["articles"][key] = {"name": doc.name, "headline": doc.headline}
 			_remember(fixture)
+			if key == "private":
+				from frappe.utils.file_manager import save_file
+
+				file = save_file(
+					f"schedule-{tag}.txt",
+					f"График обслуживания {tag}".encode(),
+					ARTICLE,
+					doc.name,
+					is_private=1,
+				)
+				doc.article += (
+					f'<p><a href="{file.file_url}">'
+					"График_регламентного_обслуживания_оборудования_переговорных_комнат_центрального_офиса.txt</a></p>"
+				)
+				doc.save()
 	_select_for_search(fixture)
 	_configure_alert(fixture)
 	frappe.db.commit()

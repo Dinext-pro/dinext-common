@@ -1,0 +1,345 @@
+"""Dashboard data for readers and the editorial desk."""
+
+import json
+from datetime import timedelta
+
+import frappe
+from frappe import _
+from frappe.utils import cint, get_datetime, now_datetime
+from frappe.utils.caching import request_cache
+
+from dinext_common.dinext_dashboard.providers.access import HubAccess
+from dinext_common.portal import news
+from dinext_common.portal import news_reports as reports
+from dinext_common.portal.cabinets.registry import field, select, tile
+
+WORKSPACE = "News and Articles"
+MARKER = "dinext_editorial_workspace"
+ASSET = "dinext-editorial.bundle.js"
+QUEUES = (
+	"Drafts",
+	"For Revision",
+	"Awaiting My Decision",
+	"Scheduled",
+	"Expiring Soon",
+	"Published",
+	"Urgent",
+)
+EDITORS = (news.AUTHOR, news.CATEGORY_OWNER)
+GROUPS = ("Publications", "Approvals", "Analytics", "Settings")
+
+
+def provision():
+	"""Reserve the stock dashboard only when no site workspace already owns the title."""
+	if frappe.db.get_default(MARKER):
+		return
+	for name in {WORKSPACE, _(WORKSPACE, lang="ru")}:
+		if frappe.db.exists("Workspace", name) or frappe.db.exists("Workspace", {"title": name}):
+			return
+	from dinext_common.dinext_dashboard.registry import provision as install_workspaces
+
+	frappe.db.set_default(MARKER, 1)
+	install_workspaces()
+
+
+def provider():
+	def widget(label, loader, *fields, roles=EDITORS):
+		return {
+			"label": _(label),
+			"asset": ASSET,
+			"roles": roles,
+			"load": f"dinext_common.portal.editorial.{loader}",
+			"fields": list(fields),
+		}
+
+	def choices(key, title, values):
+		return select(key, title, [(v, v) for v in values])
+
+	limit = field("items", "Number of Records", "Int")
+	types = {
+		"news_published": widget(
+			"Published Articles",
+			"published_articles",
+			field("category", "News Category", "Link", options=news.CATEGORY),
+			limit,
+			roles=[],
+		),
+		"news_counter": widget("Publication Count", "counter", choices("queue", "Editorial Queue", QUEUES)),
+		"news_queue": widget(
+			"Editorial Queue",
+			"queue",
+			choices("queue", "Editorial Queue", ("Needs Attention", "Upcoming", *QUEUES)),
+			limit,
+		),
+		"news_trend": widget(
+			"Publication Trend",
+			"trend",
+			choices("group_by", "Group By", ("Day", "Week", "Month", "News Category", "Publication Kind")),
+			field("days", "Days", "Int"),
+		),
+		"news_activity": widget("Reader Activity", "activity", field("days", "Days", "Int")),
+		"news_links": widget(
+			"Editorial Links",
+			"links",
+			choices("group", "Group", (*GROUPS, "My Publications")),
+			roles=[*EDITORS, "System Manager"],
+		),
+	}
+	pages = {}
+	if frappe.db.get_default(MARKER):
+		pages[WORKSPACE] = {
+			"workspace": {
+				"module": "Dinext Portal",
+				"icon": "file",
+				"roles": [{"role": role} for role in (*EDITORS, "System Manager")],
+			},
+			"widgets": defaults(),
+		}
+	return {"types": types, "pages": pages}
+
+
+def defaults():
+	def shortcut(key, title, x, dt, view="List"):
+		return tile(key, "shortcut", x, 0, 3, 2, title=title, target_type="DocType", target=dt, view=view)
+
+	rows = [
+		shortcut("news-new", "Create Publication", 0, news.ARTICLE, "New"),
+		tile(
+			"news-own",
+			"news_links",
+			3,
+			0,
+			3,
+			2,
+			title="My Publications",
+			options=json.dumps({"group": "My Publications"}),
+		),
+		shortcut("news-calendar", "Publication Calendar", 6, news.ARTICLE, "Calendar"),
+		shortcut("news-topics", "News Categories", 9, news.CATEGORY),
+	]
+	for label, x, width, accent in zip(
+		QUEUES[:5], (0, 2, 4, 7, 9), (2, 2, 3, 2, 3), ("gray", "orange", "blue", "green", "red"), strict=True
+	):
+		rows.append(
+			tile(
+				"news-count-" + frappe.scrub(label),
+				"news_counter",
+				x,
+				2,
+				width,
+				3,
+				title=label,
+				border="accent",
+				accent=accent,
+				options=json.dumps({"queue": label}),
+			)
+		)
+	for idx, label in enumerate(("Needs Attention", "Upcoming")):
+		rows.append(
+			tile(
+				"news-" + frappe.scrub(label),
+				"news_queue",
+				idx * 6,
+				5,
+				6,
+				7,
+				title=label,
+				border="line",
+				options=json.dumps({"queue": label, "items": 3}),
+			)
+		)
+	rows += [
+		tile("news-trend", "news_trend", 0, 12, 6, 8, title="Publication Trend", border="line"),
+		tile("news-activity", "news_activity", 6, 12, 6, 8, title="Reader Activity", border="line"),
+	]
+	for idx, group in enumerate(GROUPS):
+		rows.append(
+			tile(
+				"news-links-" + group.lower(),
+				"news_links",
+				idx * 3,
+				20,
+				3,
+				8,
+				title=group,
+				border="line",
+				options=json.dumps({"group": group}),
+			)
+		)
+	return rows
+
+
+def published_articles(workspace, options):
+	"""The reader widget always uses the public window, including in editor previews."""
+	if not frappe.has_permission(news.ARTICLE, "read"):
+		return
+	category = options.get("category")
+	if category is not None and not isinstance(category, str):
+		return
+	if category and not frappe.db.exists(news.CATEGORY, {"name": category, "disabled": 0}):
+		return
+	limit = min(max(cint(options.get("items")) or 5, 1), 50)
+	now = news.now_datetime()
+	filters = {"docstatus": 1, "published_on": ["<=", now]}
+	if category:
+		filters["topic"] = category
+	items = []
+	start = 0
+	while len(items) < limit:
+		rows = frappe.get_list(
+			news.ARTICLE,
+			fields=[
+				"name",
+				"headline",
+				"topic",
+				"priority",
+				"pinned",
+				"published_on",
+				"publish_until",
+				"docstatus",
+			],
+			filters=filters,
+			or_filters=[["publish_until", "is", "not set"], ["publish_until", ">", now]],
+			order_by="pinned desc, published_on desc, name desc",
+			start=start,
+			page_length=limit,
+		)
+		for row in rows:
+			if news.is_published(row, now) and news._can_read_article(
+				frappe.get_doc(news.ARTICLE, row.name), frappe.session.user
+			):
+				items.append(row)
+				if len(items) == limit:
+					break
+		if len(rows) < limit:
+			break
+		start += len(rows)
+	return {"items": items, "can_create": bool(frappe.has_permission(news.ARTICLE, "create"))}
+
+
+@request_cache
+def _desk_rows(user):
+	# All instances on the same dashboard share one permission-checked query.
+	return reports.editorial_rows()
+
+
+def _selection(options, default):
+	selected = options.get("queue") or default
+	if selected not in (*QUEUES, "Needs Attention", "Upcoming"):
+		raise frappe.ValidationError
+	return selected, [row for row in _desk_rows(frappe.session.user) if selected in row.queues]
+
+
+def counter(workspace, options):
+	selected, rows = _selection(options, "Drafts")
+	return {"queue": selected, "count": len(rows)}
+
+
+def queue(workspace, options):
+	selected, rows = _selection(options, "Needs Attention")
+
+	def deadline(row):
+		return row.publish_until if "Expiring Soon" in row.queues else row.published_on
+
+	rows.sort(key=lambda row: get_datetime(deadline(row)))
+	return {
+		"queue": selected,
+		"items": [
+			dict(
+				name=r.name,
+				headline=r.headline,
+				status=r.status,
+				topic=r.topic,
+				owner=r.owner,
+				date=deadline(r),
+				ending="Expiring Soon" in r.queues,
+			)
+			for r in rows[: min(max(cint(options.get("items")) or 5, 1), 50)]
+		],
+	}
+
+
+def _window(options):
+	end = now_datetime()
+	days = min(max(cint(options.get("days")) or 30, 1), 3660)
+	start = get_datetime(end.date()) - timedelta(days=days - 1)
+	return start, end, {"from_date": str(start.date()), "to_date": str(end.date())}
+
+
+def trend(workspace, options):
+	start, end, filters = _window(options)
+	group = options.get("group_by") or "Week"
+	if group not in ("Day", "Week", "Month", "News Category", "Publication Kind"):
+		return
+	counts = reports.release_counts(_desk_rows(frappe.session.user), start, end, group)
+	return {
+		"labels": list(counts),
+		"values": list(counts.values()),
+		"filters": {**filters, "group_by": group},
+	}
+
+
+def activity(workspace, options):
+	_start, _end, filters = _window(options)
+	_columns, rows, message = reports.analytics(filters)
+	metrics = ["comments", "ratings"]
+	if reports.recording_since():
+		metrics.insert(0, "openings")
+	return {
+		"summary": [{"label": _(key.title()), "count": sum(r[key] or 0 for r in rows)} for key in metrics],
+		"filters": filters,
+		"message": message,
+	}
+
+
+def links(workspace, options):
+	group = options.get("group") or "Publications"
+	access = HubAccess()
+	items = []
+
+	def report(name, title=None, **filters):
+		if access.card_route("Report", name):
+			items.append(dict(label=_(title or name), route=["query-report", name], filters=filters))
+
+	def document(dt, **filters):
+		if access.card_route("DocType", dt):
+			single = frappe.get_meta(dt).issingle
+			items.append(
+				dict(label=_(dt), route=["Form", dt, dt] if single else ["List", dt, "List"], filters=filters)
+			)
+
+	if (
+		group == "My Publications"
+		and news.AUTHOR not in frappe.get_roles()
+		and frappe.session.user != "Administrator"
+	):
+		return
+	if group == "My Publications":
+		report(reports.PLAN, "My Publications", mine=1)
+	elif group == "Publications":
+		report(reports.PLAN)
+		for key in ("Drafts", "In Review", "Scheduled", "Published", "Archived"):
+			report(reports.PLAN, key, queue=key)
+	elif group == "Approvals":
+		for name in (
+			"My Approvals",
+			"My Approval History",
+			"Approval Duration",
+			"Approval Deadline Discipline",
+		):
+			report(name, reference_doctype=news.ARTICLE)
+	elif group == "Analytics":
+		report(reports.ANALYTICS)
+		report(
+			reports.ANALYTICS,
+			"Popular Articles",
+			rank_by="Openings" if reports.recording_since() else "Comments",
+		)
+		report(reports.PLAN, "Publication Trend", group_by="Month")
+		report(reports.GAPS)
+	elif group == "Settings":
+		for dt in (news.CATEGORY, "Publication Kind", reports.SETTINGS, "Desk Announcement Settings"):
+			document(dt)
+		for dt in ("Workflow", "Desk Announcement Delivery"):
+			document(dt, document_type=news.ARTICLE)
+	return {"items": items, "single": group == "My Publications"} if items else None

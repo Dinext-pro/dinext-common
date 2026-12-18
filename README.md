@@ -338,6 +338,37 @@ the audit journal export and archive.
 
 [Information Security setup and integration guide](docs/information-security.md)
 
+### News and Articles
+
+Open **News and Articles** in Desk to manage your own publications as an author,
+review your categories as a category owner or see all material as Administrator.
+Readers use the **Published Articles** widget on any dashboard. Select a category
+and item count in its settings. Changing this widget never changes the sidebar.
+Pinned items come first, followed by the most recent available publications.
+
+A System Manager maintains **Publication Kind** (initially News and Article)
+and **Corporate News Category**. Kind describes the format. The category owner
+approves the document. The optional kind can stay blank on existing publications.
+In **Publication Settings**, select the active workflow's draft, revision and
+review states and the expiry warning interval (seven days by default).
+Dashboard layout changes survive upgrades.
+
+**Editorial Plan** shows deadlines, scheduled, current and withdrawn items.
+Select a period and group releases by day, week, month, category or kind.
+**Publication Analytics** counts eligible comments, ratings and confirmed
+Desk openings for the selected period. **Popular Articles** ranks by openings
+when collection is enabled and by visible comments otherwise.
+**Categories Without Publications** checks overlap with actual publication
+intervals. Only category owners and Administrator can check coverage.
+Incomplete history is flagged. Approval history, duration, deadline and
+delivery links follow their own permissions.
+
+**Record article openings** is off by default. Review data collection and
+retention before enabling it. A visible article visit records the signed-in
+user and article in View Log. Cached returns count again. Background loads
+and comment refreshes do not. View Log retention limits the history available.
+Missing collection data does not mean zero readers.
+
 ### Corporate News in Desk
 
 The **Dinext Portal** module includes Corporate News, categories, publication

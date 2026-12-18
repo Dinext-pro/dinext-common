@@ -2,6 +2,39 @@
 	const RATING_DOCTYPE = "Publication Rating";
 	const localizedFooters = new WeakSet();
 
+	// A new visit starts only after leaving this form, even when Desk reuses its cache.
+	let displayed;
+	function recordVisibleArticle(frm) {
+		if (!frm.doc.__onload?.record_openings || frm.doc.docstatus !== 1) return;
+		const name = frm.docname;
+		const check = () => {
+			const [view, type, current] = frappe.get_route();
+			if (view !== "Form" || type !== frm.doctype || current !== name || window.cur_frm !== frm) return;
+			if (document.hidden || displayed === name || !frm.$wrapper.is(":visible")) return;
+			if (!frm.get_field("article").$wrapper.find(".control-value:visible").length) return;
+			displayed = name;
+			const bytes = crypto.getRandomValues(new Uint8Array(16));
+			const visit = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+			frappe.call({
+				method: "dinext_common.portal.news_reports.record_opening",
+				args: { publication: name, visit },
+				quiet: true,
+				freeze: false,
+			}).catch(() => {});
+		};
+		requestAnimationFrame(check);
+	}
+	if (!frappe.ui.form.dinextNewsVisits) {
+		frappe.ui.form.dinextNewsVisits = true;
+		frappe.router.on("change", () => {
+			const [view, type, current] = frappe.get_route();
+			if (view !== "Form" || type !== "Corporate News" || current !== displayed) displayed = null;
+		});
+		document.addEventListener("visibilitychange", () => {
+			if (!document.hidden && window.cur_frm?.doctype === "Corporate News") recordVisibleArticle(cur_frm);
+		});
+	}
+
 	function localizeDiscussion(frm) {
 		const context = "Corporate News Comment";
 		const footer = frm.footer?.wrapper?.get(0);
@@ -33,7 +66,7 @@
 				);
 				if (text && __("Reply") !== "Reply") text.textContent = " " + __("Reply");
 			}
-			for (const item of footer.querySelectorAll(".reply-container > .text-muted, .reply-wrapper .timeline-user")) {
+			for (const item of footer.querySelectorAll(".reply-container > .text-muted, .timeline-user")) {
 				const title = item.textContent.trim();
 				if (title.startsWith("Replying to ")) {
 					setText(item, __("Replying to {0}", [title.slice("Replying to ".length)], context));
@@ -91,7 +124,20 @@
 	}
 
 	frappe.ui.form.on("Corporate News", {
+		setup(frm) {
+			frm.set_query("publication_kind", () => ({ filters: { disabled: 0 } }));
+		},
+
 		refresh(frm) {
+			// Datetime appends a time zone to its translated key before rendering the help box.
+			for (const key of ["published_on", "publish_until"]) {
+				const field = frm.get_field(key);
+				const [hint, zone] = (field?.df.description || "").split("<br>");
+				if (zone && __(hint) !== hint) {
+					field.df.description = __(hint) + "<br>" + zone;
+					field.set_description();
+				}
+			}
 			const article = frm.get_field("article");
 			const reading = Boolean(article && frm.doc.docstatus === 1);
 			const { create, cancel, print, email } = frm.perm[0];
@@ -106,6 +152,7 @@
 			article.$wrapper.closest(".form-section").addClass("dinext-news-body-section");
 			const details = $('<div class="dinext-news-details">').insertAfter(article.$wrapper);
 			showDate(details, frm.doc.published_on);
+			recordVisibleArticle(frm);
 
 			const publication = frm.doc.name;
 			const canReadRatings = frappe.model.can_read(RATING_DOCTYPE);
