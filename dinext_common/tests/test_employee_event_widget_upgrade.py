@@ -14,7 +14,7 @@ import frappe
 
 SITE = "employee-event-upgrade.test"
 BASE = "0d7d825c10237b7bc75ea778099c8cb936ab9fa0"
-CANDIDATE = "d3bb56da084672b85470d3710978544a2f2d71c3"
+CANDIDATE = "246b35bc745a0a26255cb6a022d53b14914c2e5d"
 
 CONTEXT = """
 import hashlib, json, os
@@ -37,12 +37,14 @@ assert not locks, locks
 SEED = CONTEXT + """
 assert frappe.db.exists("DocType", legacy)
 settings = frappe.get_single(legacy)
+settings.birthday_enabled = 0
+settings.birthday_days = 30
 settings.anniversary_enabled = 1
 settings.anniversary_days = 21
-settings.anniversary_roles = [{"role":"Employee"}]
+settings.set("anniversary_roles", [{"role":"Employee"}])
 settings.new_colleague_enabled = 1
 settings.new_colleague_days = 7
-settings.new_colleague_roles = [{"role":"Employee"}]
+settings.set("new_colleague_roles", [{"role":"Employee"}])
 settings.save(ignore_permissions=True)
 layouts.write(workspace, layouts.PUBLIC, {
     anniversary: {"roles": ["Blogger"], "x": 4},
