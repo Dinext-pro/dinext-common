@@ -9,6 +9,7 @@ from tempfile import NamedTemporaryFile
 
 import frappe
 from frappe.contacts.doctype.contact.contact import get_contact_name
+from frappe.desk.doctype.form_tour.form_tour import get_onboarding_ui_tours
 from frappe.sessions import clear_sessions
 from frappe.utils import add_to_date, global_search, now_datetime
 
@@ -94,6 +95,10 @@ def _create_user(email, password, first_name, roles, company, language="en"):
 			first_name=first_name,
 			language=language,
 			user_type="System User",
+			# The workspace tour otherwise takes focus from the Desk search suggestions.
+			onboarding_status=frappe.as_json(
+				{name: {"is_complete": True} for name, _ in get_onboarding_ui_tours()}
+			),
 			send_welcome_email=0,
 			roles=[{"role": role} for role in roles],
 		)
