@@ -126,7 +126,10 @@
 	frappe.ui.form.on("Corporate News", {
 		setup(frm) {
 			frm.set_query("company", () => ({ ignore_user_permissions: false }));
+			frm.set_query("topic", () => ({ filters: { disabled: 0 } }));
 			frm.set_query("publication_kind", () => ({ filters: { disabled: 0 } }));
+			frm.get_field("publication_kind").get_translated = (value) =>
+				value ? __(value, null, "Publication Kind") : value;
 		},
 
 		refresh(frm) {

@@ -1,6 +1,9 @@
 frappe.query_reports["Categories Without Publications"] = {
 	formatter(value, row, column, data, format) {
 		if (column.fieldname === "days" && value == null) return "—";
+		if (column.fieldname === "topic" && data?.topic_label) {
+			frappe.utils.add_link_title("Corporate News Category", value, data.topic_label);
+		}
 		return format(value, row, column, data);
 	},
 	filters: [

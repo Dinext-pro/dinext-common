@@ -1615,3 +1615,14 @@ Days,Дни
 Day,День
 Week,Неделя
 Month,Месяц
+Category Owner is required for an enabled category.,Для включённой рубрики укажите владельца.
+Company and Strategy,Компания и стратегия
+People and Culture,Команда и культура
+Policies and Processes,Правила и процессы
+Benefits and Support,Льготы и поддержка
+Learning and Development,Обучение и развитие
+Workplace and Services,Рабочая среда и сервисы
+Company Events,События
+Announcement,Объявление,Publication Kind
+Instruction,Инструкция,Publication Kind
+Select an active news category.,Выберите включённую рубрику новостей.

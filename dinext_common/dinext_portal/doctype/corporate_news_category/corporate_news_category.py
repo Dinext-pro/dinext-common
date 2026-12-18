@@ -8,8 +8,8 @@ from dinext_common.portal.news_setup import PENDING
 
 class CorporateNewsCategory(Document):
 	def validate(self):
-		if not self.disabled and not news.is_eligible_owner(self.category_owner):
-			frappe.throw(_("Choose an enabled Desk user with the Corporate News Category Owner role."))
+		if not self.disabled and not self.category_owner:
+			frappe.throw(_("Category Owner is required for an enabled category."), frappe.MandatoryError)
 
 	def on_update(self):
 		from dinext_common.workflow_approval import engine

@@ -78,7 +78,10 @@ def getdoc(doctype, name):
 		from dinext_common.infosec.report_access import get_report_document
 
 		return get_report_document(doctype, name)
+	from dinext_common.portal.publication_catalog import translate_response_kind_titles
+
 	result = load.getdoc(doctype, name)
+	translate_response_kind_titles()
 	_clean_docinfo(name)
 	return result
 

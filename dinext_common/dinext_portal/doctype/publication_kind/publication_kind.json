@@ -1,7 +1,9 @@
 {
  "actions": [],
- "allow_rename": 1,
- "autoname": "field:kind_name",
+ "allow_rename": 0,
+ "show_title_field_in_link": 1,
+ "autoname": "hash",
+ "naming_rule": "Random",
  "creation": "2026-12-18 01:22:39.350299",
  "doctype": "DocType",
  "editable_grid": 1,
@@ -54,6 +56,10 @@
   {
    "role": "Corporate News Reader",
    "select": 1
+  },
+  {
+   "role": "Desk User",
+   "select": 1
   }
  ],
  "row_format": "Dynamic",
@@ -62,5 +68,6 @@
  "sort_order": "ASC",
  "states": [],
  "title_field": "kind_name",
+ "search_fields": "kind_name",
  "track_changes": 1
 }

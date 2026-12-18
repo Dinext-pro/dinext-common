@@ -28,7 +28,7 @@
       "label": "Category Owner",
       "fieldtype": "Link",
       "options": "User",
-      "reqd": 1,
+      "mandatory_depends_on": "eval:!doc.disabled",
       "in_list_view": 1
     },
     {
@@ -63,13 +63,20 @@
     {
       "role": "Corporate News Reader",
       "select": 1
+    },
+    {
+      "role": "Desk User",
+      "select": 1
     }
   ],
   "sort_field": "category_title",
   "sort_order": "ASC",
-  "autoname": "field:category_title",
-  "naming_rule": "By fieldname",
+  "autoname": "hash",
+  "naming_rule": "Random",
   "title_field": "category_title",
-  "allow_rename": 1,
+  "search_fields": "category_title",
+  "allow_rename": 0,
+  "show_title_field_in_link": 1,
+  "translated_doctype": 1,
   "track_changes": 1
 }
