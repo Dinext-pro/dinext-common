@@ -725,12 +725,21 @@ class TestCorporateNews(FrappeTestCase):
 				self._article(published_on=start, publish_until=finish)
 
 	def test_client_role_can_read_but_company_permissions_still_apply(self):
+		from frappe.model.meta import load_meta
+
+		get_meta = frappe.get_meta
+
+		def effective_meta(doctype, *args, **kwargs):
+			if doctype in (NEWS, RATING):
+				# The permission rows belong to this test's transaction.
+				return load_meta(doctype)
+			return get_meta(doctype, *args, **kwargs)
+
+		self.enterContext(patch.object(frappe, "get_meta", effective_meta))
 		role = f"News site readers {self.token}"
 		frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert()
 		add_permission(NEWS, role, ptype="read")
 		add_permission(RATING, role, ptype="read")
-		frappe.clear_cache(doctype=NEWS)
-		frappe.clear_cache(doctype=RATING)
 		same_company = self._user("custom-reader", role)
 		other_company = self._user("company-limited", role)
 		desk_role = f"Office dispatchers {self.token}"
