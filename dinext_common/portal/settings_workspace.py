@@ -33,7 +33,6 @@ def sections():
 	]
 	items[-1]["label"] = "Organization Chart"
 	optional = (
-		("Employee Events", "DocType", "Portal Employee Event Settings", "calendar"),
 		("Search", "DocType", "Global Search Settings", "search"),
 		("Search", "DocType", "Fuzzy Search Settings", "search"),
 		("Analytics", "DocType", "Desk Attendance Settings", "setting"),

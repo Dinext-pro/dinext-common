@@ -21,6 +21,7 @@ class TestCorporatePortalSettings(FrappeTestCase):
 			self.assertFalse(any(row["section"] == "Analytics" for row in sections()))
 		with patch.object(frappe.db, "exists", return_value=True), patch.object(frappe, "get_roles", return_value=["Employee"]):
 			self.assertEqual(controls(), [])
+			self.assertNotIn("Employee Events", {row["section"] for row in sections()})
 			for row in sections():
-				if row["section"] in ("Employee Events", "Analytics", "Reports"):
+				if row["section"] in ("Analytics", "Reports"):
 					self.assertEqual(row["required_role"], "System Manager")
