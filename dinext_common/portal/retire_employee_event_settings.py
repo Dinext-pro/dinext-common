@@ -23,7 +23,7 @@ def legacy_settings(values, assignments):
 		audience = list(dict.fromkeys(roles[f"{prefix}_roles"]))
 		if not audience and not any(key.startswith(f"{prefix}_") for key in values):
 			continue
-		days = cint(values.get(f"{prefix}_days", DEFAULT_DAYS))
+		days = cint(values.get(f"{prefix}_days"))
 		disabled = not (cint(values.get(f"{prefix}_enabled")) and audience and valid_period(days))
 		options = {"days": days if valid_period(days) else DEFAULT_DAYS}
 		if kind == "portal_birthdays":
@@ -55,8 +55,11 @@ def migrate_rows(rows, base, configs, presets, *, personal=False):
 		if personal:
 			if key not in rows:
 				continue
-			inherited = expand(base.get(key, {}), presets)
-			if kind == inherited.get("kind") and not {"roles", "disabled"}.intersection(rows[key]):
+			original = base.get(key, {})
+			changes = rows[key]
+			inherited = expand(original, presets)
+			preset_changed = changes.get("preset") and changes["preset"] != original.get("preset")
+			if kind == inherited.get("kind") and not preset_changed and not {"roles", "disabled"}.intersection(changes):
 				continue
 		settings = dict(configs[kind])
 		if row.get("roles"):

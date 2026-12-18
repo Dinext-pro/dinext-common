@@ -241,10 +241,10 @@ class Dashboard:
 			except (frappe.PermissionError, frappe.DoesNotExistError, frappe.ValidationError, ValueError):
 				return None
 
-	def widgets(self, layer, *, preview=False):
+	def widgets(self, layer):
 		rows = {}
 		for key, config in overlay(self.defaults, layer).items():
-			row = self.safe(config, editing=self.shared, preview=preview)
+			row = self.safe(config, editing=self.shared)
 			if row:
 				protected = self.registry.types.get(row["kind"], {}).get("configure_role")
 				if (
@@ -339,7 +339,7 @@ class Dashboard:
 				layer[key][shared_settings.KEY] = shared_settings.update(spec, previous, change)
 				for field in shared_settings.FIELDS:
 					layer[key].pop(field, None)
-		after = self.widgets(layer, preview=bool(patch or reset))
+		after = self.widgets(layer)
 		restricted = any(self.restrictions.values())
 		if patch or (reset and restricted):
 			before = self.widgets(self.layer)
@@ -480,7 +480,11 @@ class Dashboard:
 		for key, preset in self.presets.items():
 			if self.scope == layouts.PUBLIC and self.page.public and not preset.get("public"):
 				continue
-			row = self.safe(preset["definition"])
+			definition = preset["definition"]
+			protected = bool(self.registry.types.get(definition.get("kind"), {}).get("configure_role"))
+			if protected and not self.shared:
+				continue
+			row = self.safe(definition, preview=protected)
 			if row:
 				entries.append(
 					{

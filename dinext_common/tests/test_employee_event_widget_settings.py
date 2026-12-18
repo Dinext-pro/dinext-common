@@ -125,3 +125,51 @@ class TestEmployeeEventWidgetSettings(FrappeTestCase):
 		current = layout()
 		self.assertEqual(current.definition, expected)
 		self.assertTrue(current.lock_add)
+
+	def test_personal_draft_respects_hidden_widgets_with_addition_locked(self):
+		self.save({
+			"user-heading": {"kind": "header", "title": "Shared"},
+			"user-off": {"kind": "portal_anniversaries", "disabled": True},
+		})
+		rows = layouts.changes(layouts.get_layout(self.workspace, layouts.PUBLIC))
+		layouts.write(self.workspace, layouts.PUBLIC, rows, restrictions={"lock_add": 1})
+		with patch.object(frappe, "get_roles", return_value=["Desk User", "Employee"]):
+			result = api.get_dashboard(self.workspace, patch={"user-heading": {"title": "Personal"}})
+		self.assertEqual([(row["id"], row["title"]) for row in result["widgets"]], [("user-heading", "Personal")])
+
+	def test_missing_legacy_period_cannot_enable_publication(self):
+		role = frappe._dict(parentfield="anniversary_roles", role="Employee")
+		config = migration.legacy_settings({"anniversary_enabled": 1}, [role])["portal_anniversaries"]
+		self.assertTrue(config["disabled"])
+		self.assertEqual(json.loads(config["options"]), {"days": 30})
+
+	def test_existing_personal_preset_preserves_the_shared_audience(self):
+		preset = api.save_preset(
+			self.workspace, "Event appearance", {"kind": "portal_anniversaries", "accent": "green"},
+			public=1,
+		)
+		self.assertIn(
+			{"preset": preset},
+			[row["definition"] for row in api.get_catalog(self.workspace, shared=1, include_records=0)],
+		)
+		self.assertNotIn(
+			{"preset": preset},
+			[row["definition"] for row in api.get_catalog(self.workspace, include_records=0)],
+		)
+		shared = {"user-event": {"kind": "portal_anniversaries", "roles": ["Blogger"]}}
+		personal = {"user-event": {"preset": preset, "w": 3}}
+		legacy = migration.legacy_settings(
+			{"anniversary_days": 17, "anniversary_enabled": 1},
+			[frappe._dict(parentfield="anniversary_roles", role="Employee")],
+		)
+		presets = {preset: {"kind": "portal_anniversaries", "accent": "green"}}
+		layouts.write(self.workspace, layouts.PUBLIC, migration.migrate_rows(shared, {}, legacy, presets))
+		converted = migration.migrate_rows(personal, shared, legacy, presets, personal=True)
+		layouts.write(self.workspace, frappe.session.user, converted)
+		self.assertEqual(converted["user-event"][shared_settings.KEY]["legacy_roles"], ["Blogger"])
+		with patch.object(employee_events, "anniversaries", return_value={"items": []}):
+			with patch.object(frappe, "get_roles", return_value=["Desk User", "Employee"]):
+				self.assertEqual(api.get_dashboard(self.workspace)["widgets"], [])
+			with patch.object(frappe, "get_roles", return_value=["Desk User", "Employee", "Blogger"]):
+				row = api.get_dashboard(self.workspace)["widgets"][0]
+				self.assertEqual((row["w"], row["accent"]), (3, "green"))

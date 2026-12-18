@@ -182,7 +182,9 @@ export function configure(
 		fields.push(
 			field("disabled", "Disabled", "Check"),
 			roleField({
-				description: __("Leave empty to use the Workspace permissions."),
+				description: type.shared_settings
+					? __("Select at least one audience role for each enabled event.")
+					: __("Leave empty to use the Workspace permissions."),
 			})
 		);
 	}
@@ -491,14 +493,16 @@ function windowedCatalog(host, card) {
 }
 
 export function catalog(editor, parent) {
-	const types = Object.entries(editor.result.types).map(([kind, spec]) => ({
-		...spec,
-		title: __(spec.label),
-		category: __("Create New"),
-		kind,
-		definition: { kind },
-		generic: true,
-	}));
+	const types = Object.entries(editor.result.types)
+		.filter(([, spec]) => editor.shared || !spec.shared_settings)
+		.map(([kind, spec]) => ({
+			...spec,
+			title: __(spec.label),
+			category: __("Create New"),
+			kind,
+			definition: { kind },
+			generic: true,
+		}));
 	const dialog = transientDialog({
 		title: __("Widget Catalog"),
 		size: "large",
