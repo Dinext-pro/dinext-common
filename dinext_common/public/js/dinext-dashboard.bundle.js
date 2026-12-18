@@ -187,6 +187,10 @@ class Dashboard {
 		return this.change({ [row.id]: null });
 	}
 
+	canAddKind(kind) {
+		return this.shared || !this.result.types[kind]?.shared_settings;
+	}
+
 	duplicate(row) {
 		const id = newId();
 		const copy = (item) => {
@@ -200,7 +204,7 @@ class Dashboard {
 		};
 		const changes = { [id]: copy(row) };
 		for (const child of this.result.widgets.filter((item) => item.parent === row.id)) {
-			changes[newId()] = { ...copy(child), parent: id };
+			if (this.canAddKind(child.kind)) changes[newId()] = { ...copy(child), parent: id };
 		}
 		return this.change(changes);
 	}

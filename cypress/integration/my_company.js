@@ -162,6 +162,14 @@ describe("My Company in Desk", () => {
 		cy.contains(widget("portal_new_colleagues"), "Joined today")
 			.should("not.contain.text", "Алина Сафронова");
 		cy.screenshot("employee-event-periods", { capture: "viewport" });
+		cy.get("#page-Workspaces .dx-dashboard-menu:visible").click();
+		cy.contains("#page-Workspaces .dropdown-item:visible", "Настроить для себя").click();
+		cy.get(".dx-toolbar:visible").should("exist");
+		cy.get(widget("portal_new_colleagues")).siblings(".dx-controls")
+			.should("have.length", 2).find('button[title="Дублировать"]').should("not.exist");
+		cy.get(defaultWidget("company-news")).siblings(".dx-controls")
+			.find('button[title="Дублировать"]').should("exist");
+		open("restricted");
 		cy.intercept("**/api/method/dinext_common.portal.organization_chart.get_chart*").as(
 			"filteredChart"
 		);

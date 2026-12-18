@@ -494,7 +494,7 @@ function windowedCatalog(host, card) {
 
 export function catalog(editor, parent) {
 	const types = Object.entries(editor.result.types)
-		.filter(([, spec]) => editor.shared || !spec.shared_settings)
+		.filter(([kind]) => editor.canAddKind(kind))
 		.map(([kind, spec]) => ({
 			...spec,
 			title: __(spec.label),

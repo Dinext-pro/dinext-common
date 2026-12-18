@@ -276,6 +276,7 @@ export class View {
 		const controls = element("div", "dx-controls");
 		const { lock_layout, lock_add, lock_remove } = this.restrictions;
 		const fixedSection = lock_layout && row.kind === "section";
+		const canAddKind = this.editor.canAddKind(row.kind);
 		if (!lock_layout) controls.append(this.moveButton(row));
 		controls.append(
 			element(
@@ -285,11 +286,11 @@ export class View {
 			),
 			button("Edit", () => this.editor.edit(row), "es-line-edit")
 		);
-		if (!lock_add && !fixedSection)
+		if (!lock_add && !fixedSection && canAddKind)
 			controls.append(
 				button("Duplicate", () => this.editor.duplicate(row), "es-line-duplicate")
 			);
-		if (!catalogExcludedKinds.has(row.kind))
+		if (canAddKind && !catalogExcludedKinds.has(row.kind))
 			controls.append(
 				button("Save to Catalog", () => this.editor.savePreset(row), "es-line-star")
 			);
