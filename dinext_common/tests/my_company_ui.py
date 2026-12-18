@@ -57,6 +57,40 @@ def restore_settings(doc, values):
 	frappe.clear_document_cache(doc.doctype, doc.name)
 
 
+def grant_ci_calendar_read(add, role, run):
+	event = company_workspace.EVENT
+	# Extend the active permission layer so other CI roles retain their existing access.
+	permission_table = (
+		"Custom DocPerm" if frappe.db.exists("Custom DocPerm", {"parent": event}) else "DocPerm"
+	)
+	add(
+		permission_table,
+		frappe.generate_hash(),
+		parent=event,
+		parenttype="DocType",
+		parentfield="permissions",
+		role=role,
+		permlevel=0,
+		read=1,
+	)
+	if frappe.db.exists("DocType", "DocType Permission"):
+		pattern = frappe.db.escape(f"Company Calendar {run} %")
+		condition = f"`tabEvent`.`name` like {pattern}"
+		for rule in frappe.get_all("DocType Permission", filters={"ref_doctype": event}, pluck="name"):
+			add(
+				"DocType Permission Condition",
+				frappe.generate_hash(),
+				parent=rule,
+				parenttype="DocType Permission",
+				parentfield="conditions",
+				role=role,
+				perm_level="Full Access",
+				script=f"conditions = {condition!r}",
+			)
+	frappe.clear_cache(doctype=event)
+	frappe.cache.delete_value("doctype_permission_map")
+
+
 def seed():
 	organization_chart_ui.check_site()
 	data = organization_chart_ui.seed()
@@ -81,22 +115,23 @@ def seed():
 		return name
 
 	try:
+		role = f"My Company Viewers {run}"
+		frappe.get_doc({"doctype": "Role", "role_name": role}).insert()
+		created.append(("Role", role))
+		if frappe.local.site == "ci.test":
+			grant_ci_calendar_read(add, role, run)
 		calendar_role = os.environ.get("DINEXT_MY_COMPANY_TEST_EVENT_ROLE")
 		for user in (data["viewer"], data["restricted"]):
 			reader = frappe.get_doc("User", user)
-			reader.add_roles(news.READER)
+			roles = [news.READER, role]
 			if calendar_role:
-				reader.add_roles(calendar_role)
+				roles.append(calendar_role)
+			reader.add_roles(*roles)
 			if not frappe.has_permission(company_workspace.EVENT, "read", user=user):
 				raise RuntimeError(
 					"Set DINEXT_MY_COMPANY_TEST_EVENT_ROLE to an existing test role that can read Event"
 				)
 		frappe.get_doc("User", data["viewer"]).add_roles("Workspace Manager", news.AUTHOR)
-		role = f"My Company Viewers {run}"
-		frappe.get_doc({"doctype": "Role", "role_name": role}).insert()
-		created.append(("Role", role))
-		for user in (data["viewer"], data["restricted"]):
-			frappe.get_doc("User", user).add_roles(role)
 
 		today = getdate()
 		for key, date in {
@@ -230,5 +265,8 @@ def cleanup(run):
 		if doctype == "Role":
 			frappe.delete_doc_if_exists(doctype, name, force=True)
 	frappe.db.commit()
+	if frappe.local.site == "ci.test":
+		frappe.clear_cache(doctype=company_workspace.EVENT)
+		frappe.cache.delete_value("doctype_permission_map")
 	stage.unlink()
 	return True
