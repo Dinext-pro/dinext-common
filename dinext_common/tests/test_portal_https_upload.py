@@ -24,6 +24,7 @@ FIXTURES = """
 import frappe, json, secrets
 from frappe.utils.password import set_encrypted_password
 from frappe.core.api.file import get_max_file_size
+from frappe.share import add_docshare
 
 frappe.init(site="portal-upload.test", sites_path=".")
 frappe.connect()
@@ -42,11 +43,27 @@ for name, role in [("owner", "Projects User"), ("other", "Employee")]:
         assigned.db_insert()
     set_encrypted_password("User", email, secret, fieldname="api_secret")
     keys[name] = "token " + key + ":" + secret
-frappe.get_doc(doctype="Project", name="PORTAL-CI", project_name="Portal CI", status="Open",
-    owner="owner@example.invalid").db_insert()
-frappe.get_doc(doctype="Task", name="UPLOAD-CI", subject="Private upload", status="Open",
-    project="PORTAL-CI", owner="owner@example.invalid").db_insert()
+owner = "owner@example.invalid"
+other = "other@example.invalid"
+project = frappe.get_doc(doctype="Project", name="PORTAL-CI", project_name="Portal CI", status="Open",
+    owner=owner, users=[{"user": owner}])
+project.db_insert()
+for member in project.users:
+    member.db_insert()
+task = frappe.get_doc(doctype="Task", name="UPLOAD-CI", subject="Private upload", status="Open",
+    project=project.name, owner=owner)
+task.db_insert()
+add_docshare("Task", task.name, owner, write=1)
 frappe.db.commit()
+try:
+    frappe.set_user(owner)
+    assert task.has_permission("write"), "The synthetic owner requires write access to the task"
+    assert frappe.has_permission("File", "create"), "The synthetic owner requires permission to attach files"
+    frappe.set_user(other)
+    assert not task.has_permission("read"), "The second user must not see the synthetic task"
+finally:
+    frappe.set_user("Administrator")
+    frappe.db.rollback()
 frappe.destroy()
 print(json.dumps(keys))
 """
@@ -195,7 +212,8 @@ class TestPortalHttpsUpload(unittest.TestCase):
 		content = os.urandom(50 * MIB)
 		digest = hashlib.sha256(content).hexdigest()
 		response = upload("private.bin", content)
-		self.assertEqual(response.status_code, 200)
+		reason = response.json().get("exc_type") if "application/json" in response.headers.get("Content-Type", "") else None
+		self.assertEqual(response.status_code, 200, f"Authorized multipart upload returned {reason}")
 		doc = response.json()["message"]
 		self.assertEqual(doc["owner"], "owner@example.invalid")
 		self.assertEqual(int(doc["is_private"]), 1)
