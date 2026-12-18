@@ -14,7 +14,7 @@ import frappe
 
 SITE = "employee-event-upgrade.test"
 BASE = "0d7d825c10237b7bc75ea778099c8cb936ab9fa0"
-CANDIDATE = "246b35bc745a0a26255cb6a022d53b14914c2e5d"
+CANDIDATE = "565796b6f40e97191dc55dd89e2e5be8451ce68b"
 
 CONTEXT = """
 import hashlib, json, os
@@ -97,7 +97,7 @@ def prepare_checkout(folder):
 	os.getenv("GITHUB_ACTIONS") == "true"
 	and os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
 	and os.getenv("GITHUB_REPOSITORY") == "Dinext-pro/dinext-common"
-	and os.getenv("GITHUB_REF") == "refs/heads/feature/event-widget-upgrade-check-20261218",
+	and os.getenv("GITHUB_REF") == "refs/heads/feature/event-widget-upgrade-final-20261218",
 	"Reserved for the isolated manual Portal upgrade check",
 )
 class TestPortalUpgrade(unittest.TestCase):
