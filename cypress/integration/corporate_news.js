@@ -161,6 +161,39 @@ describe("Corporate News in Desk", () => {
 		}
 	});
 
+	it("localizes titles in the standard category and kind lists and forms", () => {
+		for (const language of ["en", "ru"]) {
+			login("catalog-" + language);
+			for (const [route, name, label] of [
+				["corporate-news-category", fixture.category, fixture.labels["category_" + language]],
+				["publication-kind", fixture.kind, fixture.labels["kind_" + language]],
+			]) {
+				openDesk("/app/" + route);
+				cy.get(`.list-row-container a[data-name="${name}"]`).should("contain.text", label);
+				openDesk("/app/" + route + "/" + encodeURIComponent(name));
+				cy.window().its("cur_frm.doc.name").should("eq", name);
+				cy.get(".page-head:visible .title-text:visible").should("contain.text", label);
+			}
+		}
+	});
+
+	it("uses localized classification labels in the editorial report", () => {
+		login("owner");
+		openArticle("public");
+		for (const language of ["en", "ru"]) {
+			cy.call(reports, {
+				report_name: plan,
+				filters: { topic: fixture.category, queue: "Published" },
+				_lang: language,
+			}).its("body.message.result").then((rows) => {
+				expect(rows.find((row) => row.publication === fixture.articles.public.name)).to.include({
+					topic_label: fixture.labels["category_" + language],
+					publication_kind_label: fixture.labels["kind_" + language],
+				});
+			});
+		}
+	});
+
 	it("requires a category owner when a manager enables a disabled category", () => {
 		cy.login();
 		openDesk("/app/corporate-news-category/" + encodeURIComponent(fixture.disabled_category));

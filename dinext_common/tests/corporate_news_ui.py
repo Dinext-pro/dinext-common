@@ -230,7 +230,7 @@ def seed():
 		"tag": tag,
 		"users": {
 			role: f"news-{tag}-{role}@example.invalid"
-			for role in ("author", "owner", "reader", "other", "ru")
+			for role in ("author", "owner", "reader", "other", "ru", "catalog-en", "catalog-ru")
 		},
 		"audience_role": f"Закрытая рассылка {tag}",
 		"category": None,
@@ -269,8 +269,11 @@ def _seed(fixture, company, password):
 		("reader", "Анна Савина", [READER, fixture["audience_role"]]),
 		("other", "Михаил Серов", [READER]),
 		("ru", "Павел Поляков", [READER]),
+		("catalog-en", "Elena Sidorova", ["System Manager"]),
+		("catalog-ru", "Валерия Орлова", ["System Manager"]),
 	):
-		_create_user(fixture["users"][key], password, label, roles, company, "ru" if key == "ru" else "en")
+		language = "ru" if key in {"ru", "catalog-ru"} else "en"
+		_create_user(fixture["users"][key], password, label, roles, company, language)
 	fixture["labels"] = {
 		"category_en": f"Office services {tag}",
 		"category_ru": f"Офисные сервисы {tag}",
@@ -314,7 +317,7 @@ def _seed(fixture, company, password):
 				ARTICLE,
 				company=company,
 				topic=fixture["category"],
-				publication_kind=fixture["kind"],
+				publication_kind=fixture["kind"] if key in {"public", "private"} else None,
 				headline=f"{headline} {tag}",
 				article=ARTICLE_CONTENT,
 				published_on=add_to_date(now_datetime(), minutes=-2),
