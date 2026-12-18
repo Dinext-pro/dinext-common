@@ -1,6 +1,7 @@
 """Disposable fixtures for My Company on the local or CI site."""
 
 import json
+import os
 import re
 from datetime import timedelta
 from pathlib import Path
@@ -80,8 +81,16 @@ def seed():
 		return name
 
 	try:
+		calendar_role = os.environ.get("DINEXT_MY_COMPANY_TEST_EVENT_ROLE")
 		for user in (data["viewer"], data["restricted"]):
-			frappe.get_doc("User", user).add_roles(news.READER)
+			reader = frappe.get_doc("User", user)
+			reader.add_roles(news.READER)
+			if calendar_role:
+				reader.add_roles(calendar_role)
+			if not frappe.has_permission(company_workspace.EVENT, "read", user=user):
+				raise RuntimeError(
+					"Set DINEXT_MY_COMPANY_TEST_EVENT_ROLE to an existing test role that can read Event"
+				)
 		frappe.get_doc("User", data["viewer"]).add_roles("Workspace Manager", news.AUTHOR)
 		role = f"My Company Viewers {run}"
 		frappe.get_doc({"doctype": "Role", "role_name": role}).insert()
@@ -184,7 +193,7 @@ def hide_anniversaries(run):
 	return True
 
 
-def cleanup(run, draft=None):
+def cleanup(run):
 	organization_chart_ui.check_site()
 	stage = snapshot_path(run)
 	user = f"organization-chart-{run}-viewer@example.invalid"
@@ -206,8 +215,6 @@ def cleanup(run, draft=None):
 		else:
 			frappe.delete_doc(layouts.LAYOUT, current_layout.name, ignore_permissions=True)
 	filters = {"headline": f"Company Draft {run}", "docstatus": 0, "owner": user}
-	if draft:
-		filters["name"] = draft
 	if draft := frappe.db.get_value(news.ARTICLE, filters, "name"):
 		frappe.delete_doc(news.ARTICLE, draft, ignore_permissions=True)
 	created = backup["records"]

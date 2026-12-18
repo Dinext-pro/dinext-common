@@ -8,7 +8,6 @@ const resource = (name) => `/api/resource/Corporate%20News/${encodeURIComponent(
 
 describe("My Company in Desk", () => {
 	let fixture;
-	let draft;
 
 	before(() => {
 		cy.task("myCompanySeed", null, { log: false, timeout: 180000 }).then((data) => {
@@ -18,7 +17,7 @@ describe("My Company in Desk", () => {
 
 	after(() => {
 		if (fixture)
-			cy.task("myCompanyCleanup", [fixture.run, draft || null], { timeout: 180000 });
+			cy.task("myCompanyCleanup", fixture.run, { timeout: 180000 });
 	});
 
 	function open(user = "viewer") {
@@ -37,13 +36,16 @@ describe("My Company in Desk", () => {
 		cy.contains(".dx-toolbar button", "Add Widget").click();
 		cy.get(".modal.show [data-fieldname=search] input").type(label);
 		cy.contains(`.dx-card[data-kind="${kind}"]`, label).contains("Configure").click();
-		cy.get(".modal.show:has([data-fieldname=title])")
-			.last()
-			.within(() => {
-				cy.get("[data-fieldname=h] input:visible").clear().type("8");
-				if (category) cy.get("[data-fieldname=provider_category] select:visible").select(category);
-				cy.contains("button.btn-primary:visible", "Add Widget").click();
+		cy.window().its("cur_dialog")
+			.should((dialog) => expect(dialog.has_field("h")).to.eq(true))
+			.then(async (dialog) => {
+				await dialog.set_value("h", 8);
+				if (category) {
+					await dialog.set_value("provider_category", category);
+					expect(dialog.get_value("provider_category")).to.eq(category);
+				}
 			});
+		cy.contains(".modal.show:has([data-fieldname=title]) button.btn-primary:visible", "Add Widget").click();
 		cy.get(".dx-catalog").should("not.exist");
 		cy.contains(".dx-toolbar button", "Save").click();
 		cy.get(".dx-toolbar").should("not.exist");
@@ -102,19 +104,16 @@ describe("My Company in Desk", () => {
 		cy.contains(".dx-toolbar button", "Add Widget").click();
 		cy.get(".modal.show [data-fieldname=search] input").type("Navigation Card");
 		cy.contains('.dx-card[data-kind="navigation"]', "Navigation Card").contains("Configure").click();
-		cy.get(".modal.show:has([data-fieldname=target_type])")
-			.last()
-			.within(() => {
-				cy.get("[data-fieldname=title] input:visible").clear().type("Directory resources");
-				cy.get("[data-fieldname=target_type] select:visible").select("URL");
-				cy.get("[data-fieldname=destination] input:visible").type(chart);
-				cy.get("[data-fieldname=border] select:visible").select("line");
-				cy.get("[data-fieldname=x] input:visible").clear().type("3");
-				cy.get("[data-fieldname=y] input:visible").clear().type("0");
-				cy.get("[data-fieldname=w] input:visible").clear().type("3");
-				cy.get("[data-fieldname=h] input:visible").clear().type("2");
-				cy.contains("button.btn-primary:visible", "Add Widget").click();
+		cy.window().its("cur_dialog")
+			.should((dialog) => expect(dialog.has_field("destination")).to.eq(true))
+			.then(async (dialog) => {
+				await dialog.set_value("target_type", "URL");
+				await dialog.set_values({
+					title: "Directory resources", destination: chart, border: "line", x: 3, y: 0, w: 3, h: 2,
+				});
+				expect(dialog.get_value("destination")).to.eq(chart);
 			});
+		cy.contains(".modal.show:has([data-fieldname=destination]) button.btn-primary:visible", "Add Widget").click();
 		cy.get(".dx-catalog").should("not.exist");
 		cy.contains(".dx-toolbar button", "Save").click();
 		cy.get(".dx-toolbar").should("not.exist");
@@ -180,7 +179,8 @@ describe("My Company in Desk", () => {
 			.its("request.url")
 			.then((url) => {
 				const filters = JSON.parse(new URL(url).searchParams.get("filters"));
-				expect(filters).to.deep.include(["Event", "event_category", "=", fixture.event_category]);
+				const category = filters.find(([, field]) => field === "event_category");
+				expect(category?.slice(0, 4)).to.deep.eq(["Event", "event_category", "=", fixture.event_category]);
 			});
 	});
 
@@ -224,13 +224,10 @@ describe("My Company in Desk", () => {
 			await win.cur_frm.set_value("company", "");
 			await win.cur_frm.save();
 		});
-		cy.window()
-			.should((win) => {
-				expect(win.cur_frm.is_new()).to.be.falsy;
-				expect(win.cur_frm.doc.company).to.be.falsy;
-			})
-			.then((win) => {
-				draft = win.cur_frm.doc.name;
-			});
+		cy.window().should((win) => {
+			expect(win.cur_frm.is_new()).not.to.be.ok;
+			expect(win.cur_frm.doc.company).not.to.be.ok;
+			expect(win.cur_frm.doc.docstatus).to.eq(0);
+		});
 	});
 });
