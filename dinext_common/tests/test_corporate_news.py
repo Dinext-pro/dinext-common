@@ -304,6 +304,7 @@ class TestCorporateNews(FrappeTestCase):
 
 	def test_editorial_dashboard_respects_management_and_active_queues(self):
 		from dinext_common.dinext_dashboard.api import get_dashboard
+		from dinext_common.portal import editorial
 		from dinext_common.portal import news_reports as reports
 
 		topic = self._category()
@@ -314,6 +315,9 @@ class TestCorporateNews(FrappeTestCase):
 				get_dashboard("News and Articles")
 			with self.assertRaises(frappe.PermissionError):
 				reports.plan(filters)
+			workspace = frappe.get_cached_doc("Workspace", editorial.WORKSPACE)
+			with patch.object(editorial, "MARKER", f"custom_{self.token}"):
+				self.assertIsNone(editorial.workspace_permission(workspace, "read"))
 		with workflow_source_user(self.author):
 			workspace = get_dashboard("News and Articles")
 			self.assertIn("news-activity", [w["id"] for w in workspace["widgets"]])

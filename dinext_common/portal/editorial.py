@@ -64,7 +64,11 @@ def _may_open_editorial(user=None):
 
 
 def _is_editorial_page(name):
-	return name == WORKSPACE and frappe.get_cached_value("Workspace", name, "module") == "Dinext Portal"
+	return (
+		name == WORKSPACE
+		and cint(frappe.db.get_default(MARKER))
+		and frappe.get_cached_value("Workspace", name, "module") == "Dinext Portal"
+	)
 
 
 def workspace_permission(doc, ptype=None, user=None, **kwargs):
