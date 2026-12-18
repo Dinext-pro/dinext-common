@@ -34,6 +34,7 @@ Domain applications (`dinext_*`) consume its API and assets and provide their ow
 - [Installation](#-installation)
 - [Usage](#-usage)
   - [Organization chart in Dinext Portal](#organization-chart-in-dinext-portal)
+  - [My Company](#my-company)
 - [Technologies](#-technologies)
 - [Configuration](#-configuration)
 - [Requirements](#-requirements)
@@ -216,6 +217,14 @@ Open **My Cabinet** or **My Team** from the Desk sidebar. The Dinext Portal Work
 
 Workspace roles control who can open each cabinet. Team charts and goals follow the active employees reporting to the viewer and their Frappe permissions. To configure a period, leave type, calendar or service catalog, edit the widget in the dashboard editor. The team chart uses the Common ECharts bundle. The requests widget uses the installed Helpdesk app.
 
+### My Company
+
+Open **My Company** in the Desk sidebar for company news, the organization chart and employee events. The feed shows up to five current publications, with pinned articles first. **All News** opens Corporate News.
+
+1. A Workspace Manager can edit the shared dashboard. Add **Shortcut** widgets for your document library, calendar and support channels. Put them beside **Organization Chart** and select a destination that readers can access. Edit the news widget to choose a category and the number of articles.
+2. A System Manager can enable birthdays, work anniversaries or new colleagues in **Portal Employee Event Settings**. Choose the audience roles and period separately for each. Birthdays require an active consent policy and each employee's consent.
+3. To display **New Colleagues**, add it from the widget catalog after enabling it. For **Upcoming Events**, select a native Event category in the widget editor. The calendar widget shows the next three public occurrences within 30 days by default. Use the same category when configuring a separate calendar shortcut.
+
 ### Workspace sidebar hover-expand
 
 The feature is **enabled** by default. Disable it through the site's `site_config.json`:
@@ -392,7 +401,9 @@ Frappe Comment Xt also show threaded replies, mentions and comment visibility.
    Administrator can send their own drafts through the same workflow. The owner
    can return an article with a reason, approve and submit it, or cancel a
    submitted article to withdraw it.
-3. Choose **Publish From**, an optional **Publish Until**, and **Rating
+3. Leave **Company** blank for an article available to eligible readers across
+   companies. Choose a company to limit it to readers with permission for that
+   company. Set **Publish From**, an optional **Publish Until**, and **Rating
    Visibility** in the draft. A submitted article becomes available when its
    period starts. The end time is exclusive. Leave it empty for a permanent
    article. Updates preserve custom workflows and search settings.

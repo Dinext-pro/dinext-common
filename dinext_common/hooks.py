@@ -203,6 +203,7 @@ after_sync = [
 	"dinext_common.infosec.privacy_export.install_request_fields",
 	"dinext_common.infosec.privacy_access.install_file_field",
 	"dinext_common.infosec.integration.provision",
+	"dinext_common.portal.company_workspace.prepare_workspace",
 	"dinext_common.dinext_dashboard.migration.install",
 	"dinext_common.workflow_approval.metadata.ensure_workflow_candidate_fields",
 	"dinext_common.workflow_approval.migration.retire_legacy_script_apis",
@@ -242,6 +243,7 @@ after_migrate = [
 	"dinext_common.infosec.privacy_access.install_file_field",
 	"dinext_common.infosec.integration.provision",
 	"dinext_common.portal.news_setup.ensure_defaults",
+	"dinext_common.portal.company_workspace.prepare_workspace",
 	"dinext_common.dinext_dashboard.migration.install",
 ]
 
@@ -469,6 +471,7 @@ dinext_dashboard_providers = [
 	"dinext_common.dinext_dashboard.registry.standard_pages",
 	"dinext_common.portal.cabinets.registry.provider",
 	"dinext_common.portal.editorial.provider",
+	"dinext_common.portal.company_workspace.provider",
 ]
 dinext_dashboard_target_access = [
 	"dinext_common.infosec.workspace.dashboard_target_access",

@@ -369,6 +369,53 @@ class TestCorporateNews(FrappeTestCase):
 				.name
 			)
 
+	def test_shared_publications_keep_scope_in_strict_company_mode(self):
+		from dinext_common.portal.editorial import published_articles
+
+		other = self._company("other")
+		topic = self._category()
+		shared = self._article(topic=topic, company=None)
+		local = self._article(topic=topic)
+		foreign = self._article(topic=topic, company=other)
+		for article in (shared, local, foreign):
+			self._approve(article)
+		self._restrict_company(self.reader, self.company)
+		self._restrict_company(self.another_reader, other)
+		self.assertFalse(frappe.db.get_value(NEWS, shared, "company"))
+
+		system_settings = frappe.get_system_settings
+		with patch.object(frappe, "get_system_settings", side_effect=lambda key=None: (
+			1 if key == "apply_strict_user_permissions" else system_settings(key)
+		)):
+			for user, own, denied in ((self.reader, local, foreign), (self.another_reader, foreign, local)):
+				self._assert_read(shared, user, can_read=True)
+				self._assert_read(own, user, can_read=True)
+				self._assert_read(denied, user, can_read=False)
+				with workflow_source_user(user):
+					feed = published_articles("My Company", {"category": topic})["items"]
+					self.assertEqual({item.name for item in feed}, {shared, own})
+					self.assertTrue(announcements.audience_allowed(
+						frappe._dict(company_field="company", required_role=READER), frappe.get_doc(NEWS, shared), user,
+					))
+
+	def test_company_changes_check_saved_and_selected_company(self):
+		other = self._company("unavailable")
+		owned = self._article()
+		outside = self._article(company=other)
+		self._restrict_company(self.author, self.company)
+		with workflow_source_user(self.author):
+			own_doc = frappe.get_doc(NEWS, owned)
+			own_doc.company = other
+			with self.assertRaises(frappe.PermissionError):
+				own_doc.save()
+			foreign_doc = frappe.get_doc(NEWS, outside)
+			foreign_doc.company = ""
+			with self.assertRaises(frappe.PermissionError):
+				foreign_doc.save()
+			own_doc.company = ""
+			own_doc.save()
+			self.assertFalse(frappe.db.get_value(NEWS, owned, "company"))
+
 	def test_standard_doctypes_and_default_roles_are_installed(self):
 		for doctype in (
 			NEWS,

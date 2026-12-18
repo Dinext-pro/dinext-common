@@ -41,7 +41,8 @@
       "label": "Company",
       "fieldtype": "Link",
       "options": "Company",
-      "reqd": 1,
+      "description": "Leave Company blank to publish for eligible readers across companies.",
+      "ignore_user_permissions": 1,
       "in_standard_filter": 1
     },
     {

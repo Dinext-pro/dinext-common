@@ -76,6 +76,10 @@ def manages_article(doc, user):
 	return user == "Administrator" or is_author(doc, user) or _is_category_owner(doc, user)
 
 
+def allowed_companies(permissions):
+	return get_allowed_docs_for_doctype(permissions.get("Company", []), ARTICLE)
+
+
 def article_permission(doc, ptype=None, user=None, **kwargs):
 	user = user or frappe.session.user
 	if ptype == "share":
@@ -84,6 +88,16 @@ def article_permission(doc, ptype=None, user=None, **kwargs):
 		return None
 	if _restricted(user):
 		return False
+	companies = allowed_companies(get_user_permissions(user))
+	if companies:
+		# This Link uses the publication policy in place of Frappe's generic strict check.
+		if doc.get("company") and doc.company not in companies:
+			return False
+		if ptype in {"write", "submit", "cancel", "delete"} and not doc.is_new():
+			previous = doc.get_doc_before_save()
+			company = previous.get("company") if previous else frappe.db.get_value(ARTICLE, doc.name, "company")
+			if company and company not in companies:
+				return False
 	if ptype == "create":
 		return None
 	if ptype in {"submit", "cancel"}:
@@ -128,7 +142,11 @@ def _article_condition(table, user):
 		condition |= table.topic.isin(_category_names(user))
 	# Include the linked article's organization constraints in feedback lists too.
 	permissions = get_user_permissions(user)
-	for field, doctype in (("company", "Company"), ("topic", CATEGORY), ("name", ARTICLE)):
+	if companies := allowed_companies(permissions):
+		condition &= table.company.isnull() | (table.company == "") | table.company.isin(
+			[_value(name) for name in companies]
+		)
+	for field, doctype in (("topic", CATEGORY), ("name", ARTICLE)):
 		allowed = get_allowed_docs_for_doctype(permissions.get(doctype, []), ARTICLE)
 		if allowed:
 			condition &= table[field].isin([_value(name) for name in allowed])
