@@ -404,7 +404,8 @@ and workflow actions follow the user's permissions on the article. Sites with
 Frappe Comment Xt also show threaded replies, mentions and comment visibility.
 
 1. Assign **Corporate News Author** and **Corporate News Reader** to the people
-   who need them. Use Role Permission Manager to adapt access for your site.
+   who need them. Set reader access for your audience roles in Role Permission
+   Manager. The automatic **Desk User** grant supports scoped editorial access.
 2. In **Corporate News Category**, assign the owner in **Category Owner**.
    The stock workflow routes approvals to the assigned Desk user. Administrator
    can send their own drafts through the same workflow. The owner can return

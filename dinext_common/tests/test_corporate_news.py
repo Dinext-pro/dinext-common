@@ -733,6 +733,9 @@ class TestCorporateNews(FrappeTestCase):
 		frappe.clear_cache(doctype=RATING)
 		same_company = self._user("custom-reader", role)
 		other_company = self._user("company-limited", role)
+		desk_role = f"Office dispatchers {self.token}"
+		frappe.get_doc({"doctype": "Role", "role_name": desk_role, "desk_access": 1}).insert()
+		desk_only = self._user("office-dispatcher", desk_role)
 		self._restrict_company(same_company, self.company)
 		self._restrict_company(other_company, self._company("different"))
 		article = self._article(rating_visibility="Public")
@@ -741,6 +744,10 @@ class TestCorporateNews(FrappeTestCase):
 		self.assertNotIn(READER, frappe.get_roles(same_company))
 		self._assert_read(article, same_company, can_read=True)
 		self._assert_read(article, other_company, can_read=False)
+		self._assert_read(article, desk_only, can_read=False)
+		with workflow_source_user(desk_only):
+			self.assertEqual(frappe.get_list(NEWS, filters={"name": article}), [])
+			self.assertEqual(frappe.get_list(RATING, filters={"name": rating}), [])
 		with workflow_source_user(same_company):
 			self.assertEqual(client.get(RATING, rating)["name"], rating)
 		with workflow_source_user(other_company):

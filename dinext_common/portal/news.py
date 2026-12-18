@@ -66,15 +66,12 @@ def owns_category(user=None):
 
 
 def audience_read(doctype, user):
-	"""Treat the stock Desk grant as editorial plumbing and respect explicit site grants."""
-	roles = set(frappe.get_roles(user))
+	"""The automatic Desk grant is reserved for scoped editorial access."""
+	roles = set(frappe.get_roles(user)) - {SYSTEM_USER_ROLE}
 	permissions = [
 		row
 		for row in frappe.get_meta(doctype).permissions
-		if row.get("read")
-		and not row.get("permlevel")
-		and row.role in roles
-		and (row.role != SYSTEM_USER_ROLE or row.doctype == "Custom DocPerm")
+		if row.get("read") and not row.get("permlevel") and row.role in roles
 	]
 	return any(not row.get("if_owner") for row in permissions), any(
 		row.get("if_owner") for row in permissions
