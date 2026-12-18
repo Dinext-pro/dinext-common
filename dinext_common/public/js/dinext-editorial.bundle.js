@@ -47,6 +47,7 @@ function publicationList(parent, items, editorial) {
 const handlers = {
 	news_published(parent, data) {
 		publicationList(parent, data.items, false);
+		if (data.show_all) action(parent, __("All News"), ["List", "Corporate News", "List"]);
 		if (data.can_create) {
 			const button = node(parent, "button", __("Create Publication"), "btn btn-default btn-xs mt-2");
 			button.type = "button";

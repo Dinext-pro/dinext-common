@@ -1,8 +1,12 @@
 """Disposable fixtures for My Company on the local or CI site."""
 
+import json
+import re
 from datetime import timedelta
+from pathlib import Path
 
 import frappe
+from frappe.model import table_fields
 from frappe.utils import add_years, getdate, now_datetime
 from frappe.utils.global_search import delete_for_document
 
@@ -11,7 +15,6 @@ from dinext_common.portal import announcements, company_workspace, employee_even
 from dinext_common.tests import organization_chart_ui
 from dinext_common.tests.corporate_news_ui import SETTING_FIELDS, _sync_search
 
-CACHE = "my-company-ui:"
 EVENT_FIELDS = (
 	"birthday_enabled",
 	"anniversary_enabled",
@@ -23,24 +26,52 @@ EVENT_FIELDS = (
 )
 
 
+def snapshot_path(run):
+	if not isinstance(run, str) or not re.fullmatch(r"[a-z0-9]{9}", run):
+		raise frappe.PermissionError
+	return Path(frappe.get_site_path("private", f"dinext-my-company-ui-{run}.json"))
+
+
+def settings_snapshot(doc, fields):
+	stored = frappe.db.get_singles_dict(doc.doctype)
+	rows = doc.as_dict()
+	return {
+		key: rows[key] if doc.meta.get_field(key).fieldtype in table_fields else stored.get(key)
+		for key in fields
+	}
+
+
+def restore_settings(doc, values):
+	# A fixture can start with an unsaved singleton or with settings from before a migration.
+	for key, value in values.items():
+		if doc.meta.get_field(key).fieldtype in table_fields:
+			doc.set(key, value or [])
+			for row in doc.get(key):
+				row.set("__islocal", 1)
+			doc.update_child_table(key)
+		elif value is None:
+			frappe.db.delete("Singles", {"doctype": doc.doctype, "field": key})
+		else:
+			frappe.db.set_single_value(doc.doctype, key, value, update_modified=False)
+	frappe.clear_document_cache(doc.doctype, doc.name)
+
+
 def seed():
 	organization_chart_ui.check_site()
 	data = organization_chart_ui.seed()
 	run = data["run"]
 	created = []
 	settings = frappe.get_single(employee_events.SETTINGS)
-	before = settings.as_dict()
 	alert = frappe.get_single(announcements.SETTINGS)
 	current_layout = layouts.get_layout(company_workspace.WORKSPACE, layouts.PUBLIC)
-	frappe.cache.set_value(
-		CACHE + run,
-		{
-			"events": {key: before[key] for key in EVENT_FIELDS},
-			"alerts": {key: alert.get(key) for key in SETTING_FIELDS},
-			"layout": current_layout.definition if current_layout else None,
-		},
-		expires_in_sec=7200,
-	)
+	stage = snapshot_path(run)
+	backup = {
+		"events": settings_snapshot(settings, EVENT_FIELDS),
+		"alerts": settings_snapshot(alert, SETTING_FIELDS),
+		"layout": current_layout.definition if current_layout else None,
+		"layout_enabled": current_layout.enabled if current_layout else None,
+		"records": created,
+	}
 
 	def add(doctype, name, **fields):
 		doc = frappe.get_doc({"doctype": doctype, "name": name, **fields})
@@ -132,18 +163,21 @@ def seed():
 			)
 			data[event_type.lower() + "_event"] = name
 		data["draft"] = f"Company Draft {run}"
-		frappe.cache.set_value(CACHE + run + ":records", created, expires_in_sec=7200)
+		# Keep the fixture's snapshot through Desk cache clears during the run.
+		stage.touch(mode=0o600, exist_ok=False)
+		stage.write_text(frappe.as_json(backup), encoding="utf-8")
 		frappe.db.commit()
 		return data
 	except Exception:
 		frappe.db.rollback()
 		organization_chart_ui.cleanup(run)
+		stage.unlink(missing_ok=True)
 		raise
 
 
 def hide_anniversaries(run):
 	organization_chart_ui.check_site()
-	if not frappe.cache.get_value(CACHE + run):
+	if not snapshot_path(run).is_file():
 		raise frappe.PermissionError
 	frappe.db.set_single_value(employee_events.SETTINGS, "anniversary_enabled", 0)
 	frappe.db.commit()
@@ -152,22 +186,31 @@ def hide_anniversaries(run):
 
 def cleanup(run, draft=None):
 	organization_chart_ui.check_site()
-	backup = frappe.cache.get_value(CACHE + run)
-	if not backup:
+	stage = snapshot_path(run)
+	user = f"organization-chart-{run}-viewer@example.invalid"
+	if not stage.is_file():
+		if frappe.db.exists("User", user):
+			raise RuntimeError(f"The cleanup snapshot for My Company fixture {run} is missing")
 		return True
-	frappe.get_single(employee_events.SETTINGS).update(backup["events"]).save()
-	frappe.get_single(announcements.SETTINGS).update(backup["alerts"]).save()
+	backup = json.loads(stage.read_text(encoding="utf-8"))
+	restore_settings(frappe.get_single(employee_events.SETTINGS), backup["events"])
+	restore_settings(frappe.get_single(announcements.SETTINGS), backup["alerts"])
+	announcements.invalidate()
 	current_layout = layouts.get_layout(company_workspace.WORKSPACE, layouts.PUBLIC)
 	if current_layout:
 		if backup["layout"] is not None:
-			current_layout.db_set("definition", backup["layout"])
+			current_layout.db_set(
+				{"definition": backup["layout"], "enabled": backup.get("layout_enabled", 1)},
+				update_modified=False,
+			)
 		else:
 			frappe.delete_doc(layouts.LAYOUT, current_layout.name, ignore_permissions=True)
-	if draft and frappe.db.exists(
-		news.ARTICLE, {"name": draft, "headline": f"Company Draft {run}", "docstatus": 0}
-	):
+	filters = {"headline": f"Company Draft {run}", "docstatus": 0, "owner": user}
+	if draft:
+		filters["name"] = draft
+	if draft := frappe.db.get_value(news.ARTICLE, filters, "name"):
 		frappe.delete_doc(news.ARTICLE, draft, ignore_permissions=True)
-	created = frappe.cache.get_value(CACHE + run + ":records") or []
+	created = backup["records"]
 	for doctype, name in reversed(created):
 		if doctype == "Role":
 			continue
@@ -180,6 +223,5 @@ def cleanup(run, draft=None):
 		if doctype == "Role":
 			frappe.delete_doc_if_exists(doctype, name, force=True)
 	frappe.db.commit()
-	frappe.cache.delete_value(CACHE + run)
-	frappe.cache.delete_value(CACHE + run + ":records")
+	stage.unlink()
 	return True

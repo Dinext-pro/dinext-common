@@ -33,15 +33,17 @@ describe("My Company in Desk", () => {
 		cy.get(".dx-toolbar:visible").should("exist");
 	}
 
-	function configure(kind, label, values) {
+	function configure(kind, label, category) {
 		cy.contains(".dx-toolbar button", "Add Widget").click();
 		cy.get(".modal.show [data-fieldname=search] input").type(label);
 		cy.contains(`.dx-card[data-kind="${kind}"]`, label).contains("Configure").click();
-		const dialog = ".modal.show:has([data-fieldname=title]):visible";
-		cy.get(`${dialog} [data-fieldname=title] input`).should("be.visible");
-		if (values)
-			cy.window().then((win) => win.frappe.ui.open_dialogs.at(-1).set_values(values));
-		cy.get(`${dialog} .btn-primary`).contains("Add Widget").click();
+		cy.get(".modal.show:has([data-fieldname=title])")
+			.last()
+			.within(() => {
+				cy.get("[data-fieldname=h] input:visible").clear().type("8");
+				if (category) cy.get("[data-fieldname=provider_category] select:visible").select(category);
+				cy.contains("button.btn-primary:visible", "Add Widget").click();
+			});
 		cy.get(".dx-catalog").should("not.exist");
 		cy.contains(".dx-toolbar button", "Save").click();
 		cy.get(".dx-toolbar").should("not.exist");
@@ -51,10 +53,23 @@ describe("My Company in Desk", () => {
 		cy.viewport(1440, 900);
 		open("restricted");
 		cy.get(".desk-sidebar").contains("Моя компания").should("exist");
-		cy.get(defaultWidget("company-news")).should("contain.text", "Корпоративные новости");
+		cy.window().then((win) => win.frappe.ui.set_theme("light"));
+		cy.get("html").should("have.attr", "data-theme", "light");
+		cy.get(defaultWidget("company-news")).should("contain.text", "Новости компании");
 		cy.get(defaultWidget("company-news")).find("li").should("have.length.at.most", 5);
-		cy.contains(defaultWidget("company-org-chart"), "Оргструктура").should("be.visible");
-		cy.contains(defaultWidget("company-all-news"), "Все новости").should("be.visible");
+		cy.contains(defaultWidget("company-org-chart"), "Оргструктура")
+			.should("have.attr", "href", chart)
+			.focus()
+			.should("have.focus");
+		cy.contains(defaultWidget("company-news") + " button", "Все новости").should("be.visible");
+		cy.get(defaultWidget("company-news")).should(($news) => {
+			const occasions = Cypress.$(defaultWidget("section-company-occasions"))[0];
+			expect($news[0].getBoundingClientRect().right).to.be.at.most(
+				occasions.getBoundingClientRect().left
+			);
+		});
+		cy.window().then((win) => win.frappe.ui.set_theme("dark"));
+		cy.get("html").should("have.attr", "data-theme", "dark");
 		cy.viewport(390, 880);
 		cy.get(defaultWidget("company-news")).should(($news) => {
 			const org = Cypress.$(defaultWidget("company-org-chart"))[0];
@@ -63,35 +78,50 @@ describe("My Company in Desk", () => {
 			);
 			expect($news[0].getBoundingClientRect().right).to.be.at.most(391);
 		});
-		cy.contains(defaultWidget("company-news") + " button", fixture.shared_article).click();
+		cy.contains(defaultWidget("company-news") + " button", fixture.shared_article)
+			.focus()
+			.should("have.focus");
+		cy.then(async () => {
+			for (const type of ["rawKeyDown", "char", "keyUp"]) {
+				await Cypress.automation("remote:debugger:protocol", {
+					command: "Input.dispatchKeyEvent",
+					params: {
+						type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13,
+						text: type === "char" ? "\r" : "",
+					},
+				});
+			}
+		});
 		cy.location("pathname").should("eq", article(fixture.shared_article));
 	});
 
 	it("A manager configures resource shortcuts", () => {
 		open();
+		cy.get(defaultWidget("company-news")).should("contain.text", "Company News");
 		editShared();
 		cy.contains(".dx-toolbar button", "Add Widget").click();
-		cy.get(".modal.show [data-fieldname=search] input").type("Shortcut");
-		cy.contains('.dx-card[data-kind="shortcut"]', "Shortcut").contains("Configure").click();
-		cy.get(".modal.show [data-fieldname=target_type] select")
-			.should("be.visible")
-			.select("Page");
-		cy.window().then((win) =>
-			win.frappe.ui.open_dialogs.at(-1).set_values({
-				title: "Directory resources",
-				target: "dinext-org-chart",
-				x: 3,
-				y: 0,
-				w: 3,
-				h: 2,
-			})
-		);
-		cy.get(".modal.show:has([data-fieldname=target_type]) .btn-primary").click();
+		cy.get(".modal.show [data-fieldname=search] input").type("Navigation Card");
+		cy.contains('.dx-card[data-kind="navigation"]', "Navigation Card").contains("Configure").click();
+		cy.get(".modal.show:has([data-fieldname=target_type])")
+			.last()
+			.within(() => {
+				cy.get("[data-fieldname=title] input:visible").clear().type("Directory resources");
+				cy.get("[data-fieldname=target_type] select:visible").select("URL");
+				cy.get("[data-fieldname=destination] input:visible").type(chart);
+				cy.get("[data-fieldname=border] select:visible").select("line");
+				cy.get("[data-fieldname=x] input:visible").clear().type("3");
+				cy.get("[data-fieldname=y] input:visible").clear().type("0");
+				cy.get("[data-fieldname=w] input:visible").clear().type("3");
+				cy.get("[data-fieldname=h] input:visible").clear().type("2");
+				cy.contains("button.btn-primary:visible", "Add Widget").click();
+			});
 		cy.get(".dx-catalog").should("not.exist");
 		cy.contains(".dx-toolbar button", "Save").click();
 		cy.get(".dx-toolbar").should("not.exist");
 		open("restricted");
-		cy.contains(widget("shortcut"), "Directory resources").click();
+		cy.contains(widget("navigation"), "Directory resources")
+			.should("have.attr", "data-border", "line")
+			.click();
 		cy.location("pathname").should("eq", chart);
 	});
 
@@ -131,9 +161,7 @@ describe("My Company in Desk", () => {
 	it("A manager adds Upcoming Events", () => {
 		open();
 		editShared();
-		configure("portal_upcoming_events", "Upcoming Events", {
-			provider_category: fixture.event_category,
-		});
+		configure("portal_upcoming_events", "Upcoming Events", fixture.event_category);
 		open("restricted");
 		cy.get(widget("portal_upcoming_events"))
 			.should("contain.text", "Ближайшие события")
@@ -145,8 +173,15 @@ describe("My Company in Desk", () => {
 			`/app/event/${encodeURIComponent(fixture.public_event)}`
 		);
 		open("restricted");
+		cy.intercept("GET", "**/api/method/frappe.desk.doctype.event.event.get_events*").as("calendar");
 		cy.contains(widget("portal_upcoming_events") + " button", "Открыть календарь").click();
 		cy.location("pathname").should("include", "/app/event/view/calendar");
+		cy.wait("@calendar")
+			.its("request.url")
+			.then((url) => {
+				const filters = JSON.parse(new URL(url).searchParams.get("filters"));
+				expect(filters).to.deep.include(["Event", "event_category", "=", fixture.event_category]);
+			});
 	});
 
 	it("Company-scoped readers see shared and authorized news", () => {
@@ -185,8 +220,10 @@ describe("My Company in Desk", () => {
 			})
 		);
 		cy.window().its("cur_frm.doc.doctype").should("eq", "Corporate News");
-		cy.window().then((win) => win.cur_frm.set_value("company", ""));
-		cy.contains(".page-head .primary-action:visible", "Save").click();
+		cy.window().then(async (win) => {
+			await win.cur_frm.set_value("company", "");
+			await win.cur_frm.save();
+		});
 		cy.window()
 			.should((win) => {
 				expect(win.cur_frm.is_new()).to.be.falsy;

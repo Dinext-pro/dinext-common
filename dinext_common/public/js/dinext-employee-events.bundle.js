@@ -72,6 +72,7 @@ function mountOccasions(body, row) {
 }
 
 function mountColleagues(body, row) {
+	if (row.title === row.kind) row = { ...row, title: __("New Colleagues") };
 	return mountList(
 		body,
 		row,
@@ -95,6 +96,7 @@ function mountColleagues(body, row) {
 }
 
 function mountUpcoming(body, row) {
+	if (row.title === row.kind) row = { ...row, title: __("Upcoming Events") };
 	return mountList(
 		body,
 		row,

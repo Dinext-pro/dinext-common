@@ -8,7 +8,6 @@ from frappe.desk.doctype.event.event import get_events
 from frappe.desk.utils import slug
 from frappe.utils import add_days, cint, get_datetime, now_datetime
 
-from dinext_common.portal import news
 from dinext_common.portal.access import eligible_record, readable_fields, text
 from dinext_common.portal.cabinets.registry import field, select, tile
 
@@ -71,7 +70,7 @@ def page():
 		"widgets": [
 			tile(
 				"company-org-chart",
-				"shortcut",
+				"navigation",
 				0,
 				0,
 				3,
@@ -80,6 +79,7 @@ def page():
 				target_type="Page",
 				target="dinext-org-chart",
 				icon="organization",
+				density="compact",
 			),
 			tile(
 				"company-news",
@@ -88,22 +88,9 @@ def page():
 				2,
 				8,
 				12,
-				title="Corporate News",
+				title="Company News",
 				border="accent",
-				accent="blue",
-				options=json.dumps({"items": 5}),
-			),
-			tile(
-				"company-all-news",
-				"shortcut",
-				0,
-				14,
-				4,
-				2,
-				title="All News",
-				target_type="DocType",
-				target=news.ARTICLE,
-				view="List",
+				options=json.dumps({"items": 5, "show_all": 1}),
 			),
 			tile(OCCASIONS, "section", 8, 2, 4, None, title="Colleague Events", columns=1),
 			tile(

@@ -221,7 +221,7 @@ Workspace roles control who can open each cabinet. Team charts and goals follow 
 
 Open **My Company** in the Desk sidebar for company news, the organization chart and employee events. The feed shows up to five current publications, with pinned articles first. **All News** opens Corporate News.
 
-1. A Workspace Manager can edit the shared dashboard. Add **Shortcut** widgets for your document library, calendar and support channels. Put them beside **Organization Chart** and select a destination that readers can access. Edit the news widget to choose a category and the number of articles.
+1. A Workspace Manager can edit the shared dashboard. Add **Navigation Card** widgets beside **Organization Chart** for your document library, calendar and support channels. Select or enter a destination that readers can access. Edit the news widget to choose a category, set the number of articles or hide **All News**.
 2. A System Manager can enable birthdays, work anniversaries or new colleagues in **Portal Employee Event Settings**. Choose the audience roles and period separately for each. Birthdays require an active consent policy and each employee's consent.
 3. To display **New Colleagues**, add it from the widget catalog after enabling it. For **Upcoming Events**, select a native Event category in the widget editor. The calendar widget shows the next three public occurrences within 30 days by default. Use the same category when configuring a separate calendar shortcut.
 

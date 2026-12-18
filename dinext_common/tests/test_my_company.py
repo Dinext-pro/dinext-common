@@ -1,11 +1,12 @@
 from datetime import date, datetime, timedelta
+from json import loads
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from dinext_common.dinext_dashboard import api, registry
+from dinext_common.dinext_dashboard import layouts, registry
 from dinext_common.portal import company_workspace as company
 from dinext_common.portal import employee_events
 
@@ -15,25 +16,28 @@ class TestMyCompany(FrappeTestCase):
 		page = frappe.get_doc("Workspace", company.WORKSPACE)
 		self.assertEqual(page.module, "Dinext Portal")
 		self.assertTrue(page.public)
+		registered = registry.registry()
+		widgets = {row["id"]: row for row in registered.pages[page.name]["widgets"]}
+		self.assertEqual(widgets["company-org-chart"]["target"], "dinext-org-chart")
+		self.assertTrue(loads(widgets["company-news"]["options"])["show_all"])
+		for kind in (company.UPCOMING, "portal_new_colleagues"):
+			self.assertIn(kind, registered.types)
+			self.assertNotIn(kind, {row["kind"] for row in widgets.values()})
+		shared = {"company-news": {"title": "Shared publications"}}
+		personal = {"company-org-chart": {"title": "My chart"}}
+		layouts.write(page.name, layouts.PUBLIC, shared)
+		layouts.write(page.name, frappe.session.user, personal)
+		company.prepare_workspace()
 		registry.provision()
 		self.assertEqual(frappe.get_doc("Workspace", page.name).creation, page.creation)
-		response = api.get_dashboard(page.name)
-		widgets = {row["id"]: row for row in response["widgets"]}
-		self.assertEqual(widgets["company-org-chart"]["data"]["link_to"], "dinext-org-chart")
-		self.assertIn("company-news", widgets)
-		for kind in (company.UPCOMING, "portal_new_colleagues"):
-			self.assertIn(kind, response["types"])
-			self.assertNotIn(kind, {row["kind"] for row in widgets.values()})
+		self.assertEqual(layouts.changes(layouts.get_layout(page.name, layouts.PUBLIC)), shared)
+		self.assertEqual(layouts.changes(layouts.get_layout(page.name, frappe.session.user)), personal)
 
 	def test_workspace_provisioning_leaves_an_occupied_route_alone(self):
-		with (
-			patch.object(frappe.db, "get_default", return_value=None),
-			patch.object(frappe, "get_all", return_value=[frappe._dict(name="my-company")]),
-			patch.object(frappe.db, "set_default") as set_default,
-			patch.object(frappe, "logger"),
-		):
+		self.assertTrue(frappe.db.exists("Workspace", company.WORKSPACE))
+		with patch.object(company, "MARKER", f"my_company_test_{frappe.generate_hash(length=12)}"):
 			company.prepare_workspace()
-			set_default.assert_not_called()
+			self.assertIsNone(frappe.db.get_default(company.MARKER))
 
 	def test_new_colleagues_uses_recent_active_entries_in_the_authorized_directory(self):
 		today = date(2026, 12, 18)
