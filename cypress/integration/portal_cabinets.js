@@ -27,9 +27,54 @@ describe("Dinext Portal cabinets", () => {
 		as("employee", "/app/мой-кабинет");
 		cy.get(widget("cabinet-profile")).should("contain.text", "Елена Морозова");
 		cy.get(widget("cabinet-earnings")).should("be.visible");
+		cy.get(widget("cabinet-profile")).find("strong a").should("have.attr", "href").and("include", "/app/employee/");
+		cy.get(widget("cabinet-profile")).should(($row) => {
+			expect(parseFloat(getComputedStyle($row[0]).columnGap)).to.be.greaterThan(0);
+		});
 		as("lead", "/app/моя-команда");
 		cy.get(widget("team-profile")).should("contain.text", "Антон Волков");
 		cy.get(widget("team-feedback")).should("be.visible");
+	});
+
+	it("renders compact portal panels without horizontal overflow in both themes", () => {
+		for (const [role, route, id] of [
+			["employee", "my-cabinet", "cabinet-earnings"],
+			["lead", "my-team", "team-leave"],
+		]) {
+			as(role, "/app/" + route);
+			cy.viewport(1440, 960);
+			cy.get(widget(id)).should("have.class", "portal-cabinet-panel");
+			cy.get(widget(id)).find("h3").should("be.visible");
+			cy.viewport(390, 844);
+			for (const theme of ["light", "dark"]) {
+				cy.document().then((doc) => doc.documentElement.setAttribute("data-theme", theme));
+				cy.get(widget(id)).should(($card) => {
+					expect($card[0].scrollWidth).to.be.at.most($card[0].clientWidth + 2);
+				});
+			}
+		}
+	});
+
+	it("formats zero and fractional balances without HTML", () => {
+		as("employee", "/app/my-cabinet");
+		cy.get(widget("cabinet-balance")).should("be.visible");
+		cy.window().then((win) => {
+			const handler = win.dinext_common.dashboard.renderers.get("portal_balance");
+			const panel = win.document.createElement("section");
+			const view = handler.mount(panel, { id: "balance-fixture", title: "Остаток", options: "{}" });
+			win.document.body.append(panel);
+			const originalLanguage = win.frappe.boot.lang;
+			win.frappe.boot.lang = "ru";
+			return Promise.resolve(view.refresh({ year: 2027, balances: [
+				{ days: 2.5, label: "Оплачиваемый отпуск" }, { days: 0, label: "Учебный отпуск" },
+				{ days: null, label: "Нет данных" },
+			] })).then(() => {
+				const metrics = Array.from(panel.querySelectorAll(".portal-cabinet-metric"));
+				expect(metrics.map(node => node.textContent.replace(/\s+/g, " "))).to.deep.equal(["2,5 дн.", "0 дн.", "—"]);
+				expect(metrics.every(node => !node.children.length)).to.equal(true);
+				expect(panel.querySelectorAll("button[aria-label] svg")).to.have.length(2);
+			}).finally(() => { win.frappe.boot.lang = originalLanguage; view.destroy(); panel.remove(); });
+		});
 	});
 
 	it("loads only personal earnings and Helpdesk records", () => {
@@ -57,12 +102,39 @@ describe("Dinext Portal cabinets", () => {
 		as("lead", "/app/my-team");
 		cy.get('[data-portal-chart="leave"] canvas').should("exist");
 		timelineChart().then((chart) => {
-			const { series } = chart.getOption();
+			const { series, xAxis } = chart.getOption();
+			const format = xAxis[0].axisLabel.formatter;
+			for (const instant of [Date.UTC(2026, 11, 1), Date.UTC(2027, 0, 1)]) {
+				expect(format(instant)).to.equal(
+					new Intl.DateTimeFormat("ru", { timeZone: "UTC", month: "short" }).format(instant),
+				);
+			}
 			expect(series.flatMap((entry) => entry.data).filter((item) => item.name === "Елена Морозова").length)
 				.to.be.at.least(2);
 		});
 		cy.get(widget("team-leave")).contains("button", "Четыре недели").click();
 		cy.get(widget("team-leave")).find('[data-portal-range="weeks"]').should("exist");
+	});
+
+	it("resizes the leave chart with its dashboard cell and labels the period arrows", () => {
+		as("lead", "/app/my-team");
+		cy.viewport(1440, 960);
+		const leave = widget("team-leave");
+		cy.get(leave).find("button[aria-label='Предыдущий период'] svg").should("be.visible");
+		cy.get(leave).find("button[aria-label='Следующий период'] svg").should("be.visible");
+		cy.get(leave).find('[data-portal-chart="leave"] canvas').should("exist");
+		cy.get(leave).then(($panel) => {
+			const panel = $panel[0];
+			const frame = panel.closest(".grid-stack-item");
+			const host = panel.querySelector('[data-portal-chart="leave"]');
+			const height = host.clientHeight;
+			frame.style.height = (frame.clientHeight + 96) + "px";
+			cy.wrap(host).should(($host) => {
+				expect($host[0].clientHeight).to.be.greaterThan(height + 50);
+				expect(host.ownerDocument.defaultView.echarts.getInstanceByDom(host).getHeight())
+					.to.be.closeTo($host[0].clientHeight, 2);
+			});
+		});
 	});
 
 	it("keeps localized widget settings across reloads", () => {
