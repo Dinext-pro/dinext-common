@@ -32,10 +32,17 @@ describe("My Company in Desk", () => {
 		cy.get(".dx-toolbar:visible").should("exist");
 	}
 
-	function configure(kind, label, { category, days, title } = {}) {
+	function openSettings(kind, label) {
 		cy.contains(".dx-toolbar button", "Add Widget").click();
+		cy.get(".modal.show .dx-catalog:visible").should("not.have.attr", "aria-busy");
 		cy.get(".modal.show [data-fieldname=search] input").type(label);
-		cy.contains(`.dx-card[data-kind="${kind}"]`, label).contains("Configure").click();
+		cy.contains(`.modal.show .dx-card[data-kind="${kind}"]`, label)
+			.contains("button", "Configure")
+			.click();
+	}
+
+	function configure(kind, label, { category, days, title } = {}) {
+		openSettings(kind, label);
 		cy.window().its("cur_dialog")
 			.should((dialog) => expect(dialog.has_field("h")).to.eq(true))
 			.then(async (dialog) => {
@@ -171,10 +178,9 @@ describe("My Company in Desk", () => {
 	it("Birthday policy is a field of the widget settings", () => {
 		open("event_editor");
 		editShared();
-		cy.contains(".dx-toolbar button", "Add Widget").click();
-		cy.get(".modal.show [data-fieldname=search] input").type("Birthdays");
-		cy.contains('.dx-card[data-kind="portal_birthdays"]', "Birthdays").contains("Configure").click();
+		openSettings("portal_birthdays", "Birthdays");
 		cy.window().its("cur_dialog").should((dialog) => {
+			expect(dialog.has_field("provider_policy")).to.eq(true);
 			expect(dialog.get_field("provider_policy").df.options).to.eq("Privacy Consent Policy");
 			expect(Number(dialog.get_value("provider_days"))).to.eq(30);
 			expect(Boolean(dialog.get_value("disabled"))).to.eq(true);
