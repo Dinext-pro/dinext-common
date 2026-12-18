@@ -189,11 +189,15 @@ class Dashboard {
 
 	duplicate(row) {
 		const id = newId();
-		const copy = (item) =>
-			template(
-				{ ...item.settings, parent: item.parent, w: item.w, h: item.h },
-				!this.result.restrictions.lock_layout
-			);
+		const copy = (item) => {
+			const settings = { ...item.settings, parent: item.parent, w: item.w, h: item.h };
+			if (this.result.types[item.kind]?.shared_settings) {
+				delete settings.options;
+				delete settings.roles;
+				delete settings.disabled;
+			}
+			return template(settings, !this.result.restrictions.lock_layout);
+		};
 		const changes = { [id]: copy(row) };
 		for (const child of this.result.widgets.filter((item) => item.parent === row.id)) {
 			changes[newId()] = { ...copy(child), parent: id };
@@ -280,6 +284,7 @@ class Dashboard {
 		delete config.preset;
 		delete config.roles;
 		delete config.disabled;
+		if (this.result.types[row.kind]?.shared_settings) delete config.options;
 		presetDialog(
 			this,
 			row,
@@ -292,7 +297,7 @@ class Dashboard {
 					preset: row.preset && preset ? row.preset : undefined,
 				});
 				this.entries = null;
-				if (!preset) {
+				if (!preset && !this.result.types[row.kind]?.shared_settings) {
 					// Link this instance and let all of its unmodified fields follow the new preset.
 					await this.change({
 						[row.id]: {

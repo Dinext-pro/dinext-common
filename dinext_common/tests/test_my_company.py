@@ -71,12 +71,12 @@ class TestMyCompany(FrappeTestCase):
 			structural_path=lambda _person: iter([("department", "D", "Operations")]),
 		)
 		with (
-			patch.object(employee_events, "event_settings", return_value=(None, 30)) as settings,
+			patch.object(employee_events, "period", return_value=30) as settings,
 			patch.object(employee_events, "Organization", return_value=org),
 			patch.object(employee_events, "getdate", return_value=today),
 		):
 			data = employee_events.new_colleagues(company.WORKSPACE, {})
-			settings.assert_called_once_with("new_colleague")
+			settings.assert_called_once_with({})
 			self.assertEqual(
 				data["items"],
 				[

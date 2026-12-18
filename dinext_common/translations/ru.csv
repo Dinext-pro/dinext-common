@@ -1615,3 +1615,6 @@ Days,Дни
 Day,День
 Week,Неделя
 Month,Месяц
+Previous Audience,Прежняя аудитория
+The viewer must also have one of these roles. Changing Roles replaces this restriction.,Зрителю нужна также одна из этих ролей. Изменение поля «Роли» заменяет это ограничение.
+Invalid options in employee event settings.,Некорректные параметры виджета событий сотрудников.

@@ -164,6 +164,7 @@ export function configure(
 	const layoutLocked = editor.result.restrictions.lock_layout;
 	const appearance = editor.result.appearance;
 	const shared = editor.shared && !preset;
+	const manageVisibility = shared && kind !== "section" && (!type.shared_settings || type.can_configure);
 	const multiple =
 		["assigned", "attention", "liked"].includes(kind) &&
 		(row.list_sources || (shared && !row.ref));
@@ -175,8 +176,8 @@ export function configure(
 				: null);
 	const fields = [field("title", "Title"), field("description", "Description", "Small Text")];
 	const initial = { ...row };
-	if (shared && kind !== "section") {
-		initial.disabled = Boolean(row.disabled);
+	if (manageVisibility) {
+		initial.disabled = Boolean(row.disabled ?? type.shared_settings);
 		initial.roles = row.roles || [];
 		fields.push(
 			field("disabled", "Disabled", "Check"),
@@ -185,8 +186,15 @@ export function configure(
 			})
 		);
 	}
+	if (manageVisibility && row.legacy_roles?.length) {
+		fields.push(field("legacy_audience", "Previous Audience", "Small Text", {
+			read_only: 1,
+			default: row.legacy_roles.join(", "),
+			description: __("The viewer must also have one of these roles. Changing Roles replaces this restriction."),
+		}));
+	}
 	let readSources;
-	const custom = type.fields || [];
+	const custom = type.shared_settings && !manageVisibility ? [] : type.fields || [];
 	let dialog;
 	let group;
 	const filterable =
@@ -360,6 +368,7 @@ export function configure(
 			}
 		},
 		primary_action: async (values) => {
+			delete values.legacy_audience;
 			const keepSource = canChangeSource && !Number(values.change_source);
 			if (keepSource) {
 				for (const key of [
@@ -396,7 +405,7 @@ export function configure(
 				)
 					delete values[key];
 			}
-			if (shared && kind !== "section") {
+			if (manageVisibility) {
 				values.disabled = Boolean(Number(values.disabled));
 				values.roles = values.roles || [];
 				if (JSON.stringify(values.roles) === JSON.stringify(initial.roles))
