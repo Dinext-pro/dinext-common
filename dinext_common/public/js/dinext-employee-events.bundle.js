@@ -97,11 +97,16 @@ function mountColleagues(body, row) {
 
 function mountUpcoming(body, row) {
 	if (row.title === row.kind) row = { ...row, title: __("Upcoming Events") };
+	const canOpenEvent = frappe.model.can_read("Event");
 	return mountList(
 		body,
 		row,
 		(li, item) => {
-			li.append(action(item.subject, () => frappe.set_route("Form", "Event", item.event)));
+			if (canOpenEvent) {
+				li.append(action(item.subject, () => frappe.set_route("Form", "Event", item.event)));
+			} else {
+				li.append(document.createTextNode(item.subject));
+			}
 			const value = item.all_day ? item.start.slice(0, 10) : item.start;
 			const time = document.createElement("time");
 			time.className = "d-block small text-muted";
@@ -110,13 +115,13 @@ function mountUpcoming(body, row) {
 			li.append(time);
 		},
 		__("No upcoming events in this period"),
-		(footer, data) => {
+		canOpenEvent && ((footer, data) => {
 			footer.append(
 				action(__("Open Calendar"), () => {
 					frappe.set_route("List", "Event", "Calendar", "default", data.filters);
 				})
 			);
-		}
+		})
 	);
 }
 

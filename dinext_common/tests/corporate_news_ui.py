@@ -148,12 +148,17 @@ def _withdraw(fixture, name):
 		raise AssertionError("The category owner did not cancel the article")
 
 
-def _select_for_search(fixture):
+def _allow_articles_in_search():
 	config = frappe.get_single("Global Search Settings")
 	if not any(row.document_type == ARTICLE for row in config.allowed_in_global_search):
 		row = config.append("allowed_in_global_search", {"document_type": ARTICLE})
 		config.save()
-		fixture["search_row"] = row.name
+		return row.name
+
+
+def _select_for_search(fixture):
+	if row := _allow_articles_in_search():
+		fixture["search_row"] = row
 		_remember(fixture)
 
 

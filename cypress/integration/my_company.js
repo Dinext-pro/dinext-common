@@ -171,6 +171,7 @@ describe("My Company in Desk", () => {
 			"eq",
 			`/app/event/${encodeURIComponent(fixture.public_event)}`
 		);
+		cy.window().its("cur_frm.doc.name").should("eq", fixture.public_event);
 		open("restricted");
 		cy.intercept("GET", "**/api/method/frappe.desk.doctype.event.event.get_events*").as("calendar");
 		cy.contains(widget("portal_upcoming_events") + " button", "Открыть календарь").click();

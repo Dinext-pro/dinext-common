@@ -14,7 +14,7 @@ from frappe.utils.global_search import delete_for_document
 from dinext_common.dinext_dashboard import layouts
 from dinext_common.portal import announcements, company_workspace, employee_events, news
 from dinext_common.tests import organization_chart_ui
-from dinext_common.tests.corporate_news_ui import SETTING_FIELDS, _sync_search
+from dinext_common.tests.corporate_news_ui import SETTING_FIELDS, _allow_articles_in_search, _sync_search
 
 EVENT_FIELDS = (
 	"birthday_enabled",
@@ -57,7 +57,7 @@ def restore_settings(doc, values):
 	frappe.clear_document_cache(doc.doctype, doc.name)
 
 
-def grant_ci_calendar_read(add, role, run):
+def grant_ci_calendar_access(add, role, run):
 	event = company_workspace.EVENT
 	# Extend the active permission layer so other CI roles retain their existing access.
 	permission_table = (
@@ -72,6 +72,8 @@ def grant_ci_calendar_read(add, role, run):
 		role=role,
 		permlevel=0,
 		read=1,
+		# Event is read_only in Frappe metadata. The native Desk route requires a create or write grant.
+		create=1,
 	)
 	if frappe.db.exists("DocType", "DocType Permission"):
 		pattern = frappe.db.escape(f"Company Calendar {run} %")
@@ -119,7 +121,7 @@ def seed():
 		frappe.get_doc({"doctype": "Role", "role_name": role}).insert()
 		created.append(("Role", role))
 		if frappe.local.site == "ci.test":
-			grant_ci_calendar_read(add, role, run)
+			grant_ci_calendar_access(add, role, run)
 		calendar_role = os.environ.get("DINEXT_MY_COMPANY_TEST_EVENT_ROLE")
 		for user in (data["viewer"], data["restricted"]):
 			reader = frappe.get_doc("User", user)
@@ -157,6 +159,8 @@ def seed():
 
 		topic = add(news.CATEGORY, f"Company News {run}", category_title=f"Company News {run}")
 		data["topic"] = topic
+		if search_row := _allow_articles_in_search():
+			created.append(("Global Search DocType", search_row))
 		stamp = now_datetime()
 		data["search"] = f"WorkplaceScope{run}"
 		for key, employer in (("shared", ""), ("addressed", data["company"]), ("foreign", data["other"])):
@@ -265,6 +269,8 @@ def cleanup(run):
 		if doctype == "Role":
 			frappe.delete_doc_if_exists(doctype, name, force=True)
 	frappe.db.commit()
+	if any(doctype == "Global Search DocType" for doctype, _ in created):
+		frappe.cache.hdel("global_search", "search_priorities")
 	if frappe.local.site == "ci.test":
 		frappe.clear_cache(doctype=company_workspace.EVENT)
 		frappe.cache.delete_value("doctype_permission_map")
