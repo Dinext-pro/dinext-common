@@ -40,11 +40,14 @@ dinext_common.dashboard.register("portal_attendance_chart", {
 		link.href = report_route;
 		link.setAttribute("aria-label", __("Open report {0}", [title]));
 		body.append(heading, plot, link);
-		if (!chart?.data?.labels?.length) {
+		const hasData = chart?.data?.labels?.length;
+		if (!hasData || !["bar", "line"].includes(chart.type)) {
 			plot.classList.add("portal-report-empty");
 			const message = document.createElement("p");
 			message.className = "text-muted mb-0";
-			message.textContent = __("No workspace visits in this period.");
+			message.textContent = hasData
+				? __("Open the report to view this chart.")
+				: __("No workspace visits in this period.");
 			plot.append(message);
 			return;
 		}

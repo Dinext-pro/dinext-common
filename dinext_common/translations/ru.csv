@@ -1217,7 +1217,7 @@ Reports,Отчёты
 "Company news, colleague events and the organization chart.","Новости компании, события коллег и оргструктура."
 "Configure the directory sources, visible fields and employee access.","Настройте источники справочника, видимые поля и доступ сотрудников."
 Browse teams and find employees in the organization directory.,Просматривайте команды и находите сотрудников в оргструктуре.
-"Choose tracked workspaces, the time zone and retention period.","Выберите рабочие места, часовой пояс и срок хранения посещений."
+"Choose tracked workspaces and the statistics time zone.","Выберите рабочие пространства и часовой пояс статистики."
 Choose which document types appear in Desk search.,Выберите типы документов для поиска в Desk.
 Configure language profiles and providers for fuzzy matching.,Настройте языковые профили и провайдеры нечёткого поиска.
 Shows whether visit collection is active for the selected workspaces.,Показывает состояние сбора посещений для выбранных рабочих мест.
@@ -1229,6 +1229,7 @@ Desk report chart,График отчёта Desk
 Open report,Открыть отчёт
 Open report {0},Открыть отчёт «{0}»
 No workspace visits in this period.,За этот период посещений рабочих мест нет.
+Open the report to view this chart.,Откройте отчёт для просмотра графика.
 Organization Chart Settings,Настройки оргсхемы
 Directory Document Type,Тип документа справочника
 Leave empty to use the standard Employee access.,Оставьте поле пустым для использования штатных прав на карточки сотрудников.

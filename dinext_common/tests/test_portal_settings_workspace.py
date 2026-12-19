@@ -19,9 +19,9 @@ class TestCorporatePortalSettings(FrappeTestCase):
 
 		with patch.object(frappe.db, "exists", return_value=False):
 			self.assertFalse(any(row["section"] == "Analytics" for row in sections()))
-			self.assertEqual(controls(), [])
+			self.assertEqual(controls([]), [])
 		with patch.object(frappe.db, "exists", return_value=True), patch.object(frappe, "get_roles", return_value=["Employee"]):
-			self.assertEqual(controls(), [])
+			self.assertEqual(controls([]), [])
 			self.assertNotIn(CHART_KIND, provider()["types"])
 			self.assertTrue(all(row["description"] for row in sections()))
 			self.assertFalse({"Employee Events", "Reports"}.intersection(row["section"] for row in sections()))
@@ -35,8 +35,16 @@ class TestCorporatePortalSettings(FrappeTestCase):
 		with (
 			patch.object(frappe.db, "exists", return_value=True),
 			patch.object(frappe, "get_roles", return_value=["System Manager", "Workspace Manager"]),
+			patch("dinext_common.portal.settings_workspace.report_names", return_value=[
+				"Desk Attendance", "Workspace Popularity", "My Saved Attendance",
+			]),
 		):
-			page = provider()["pages"][PORTAL]
+			definition = provider()
+			page = definition["pages"][PORTAL]
+		self.assertEqual(
+			[option["value"] for option in definition["types"][CHART_KIND]["fields"][0]["options"]],
+			["Desk Attendance", "Workspace Popularity", "My Saved Attendance"],
+		)
 		widgets = page["widgets"]
 		self.assertTrue(all(row["description"] for row in widgets))
 		self.assertEqual(len({row["parent"] for row in widgets}), 1)
@@ -57,8 +65,10 @@ class TestCorporatePortalSettings(FrappeTestCase):
 		route = "/app/query-report/desk-attendance"
 		config = {"report": "Desk Attendance"}
 		with (
-			patch.object(frappe.db, "exists", return_value=True),
-			patch.object(frappe, "get_cached_doc", return_value=report),
+			patch.object(frappe.db, "exists", side_effect=lambda _doctype, filters: (
+				filters["name"] == "Desk Attendance"
+			)),
+			patch.object(settings_workspace, "get_report_doc", return_value=report),
 			patch.object(frappe, "get_roles", return_value=["Workspace Manager"]) as roles,
 			patch.object(settings_workspace.HubAccess, "card_route", return_value=None) as access,
 			patch.object(settings_workspace, "run", return_value={"chart": chart, "result": [{"private": 1}]}) as run,
@@ -80,3 +90,32 @@ class TestCorporatePortalSettings(FrappeTestCase):
 				{"chart": chart, "report_route": route},
 			)
 			run.assert_called_once_with("Desk Attendance", filters={}, ignore_prepared_report=True, are_default_filters=False)
+
+	def test_saved_attendance_report_uses_filters_from_the_authorized_source(self):
+		from dinext_common.portal import settings_workspace
+
+		name = "My Saved Attendance"
+		filters = {"from_date": "2090-08-01", "to_date": "2090-08-05"}
+		report = frappe._dict(
+			ref_doctype=settings_workspace.VISIT_DOCTYPE, is_standard="Yes",
+			report_type="Script Report", custom_filters=filters,
+		)
+		route = "/app/query-report/my-saved-attendance"
+		with (
+			patch.object(frappe, "get_roles", return_value=["System Manager"]),
+			patch.object(frappe.db, "exists", return_value=True),
+			patch.object(frappe, "get_all", return_value=[name]),
+			patch.object(settings_workspace, "get_report_doc", return_value=report),
+			patch.object(settings_workspace.HubAccess, "card_route", return_value=route),
+			patch.object(settings_workspace, "run", return_value={"chart": {}, "result": ["private"]}) as run,
+		):
+			self.assertEqual(settings_workspace.report_names(), [name])
+			self.assertEqual(
+				settings_workspace.load_chart(settings_workspace.PORTAL, {"report": name}),
+				{"chart": {}, "report_route": route},
+			)
+			run.assert_called_once_with(name, filters=filters, ignore_prepared_report=True, are_default_filters=False)
+			report.ref_doctype = "Employee"
+			self.assertEqual(settings_workspace.report_names(), [])
+			self.assertIsNone(settings_workspace.load_chart(settings_workspace.PORTAL, {"report": name}))
+			run.assert_called_once()

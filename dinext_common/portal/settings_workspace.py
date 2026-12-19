@@ -4,7 +4,7 @@ import json
 
 import frappe
 from frappe import _
-from frappe.desk.query_report import run
+from frappe.desk.query_report import get_report_doc, run
 
 from dinext_common.dinext_dashboard.providers.access import HubAccess
 from dinext_common.dinext_dashboard.providers.navigation import card_id, stable
@@ -21,7 +21,8 @@ METRICS = (
 	("Desk Visitors Today", "Unique users who visited a tracked workspace today."),
 	("Desk Visitors Last Seven Days", "Unique users who visited a tracked workspace in the last seven days."),
 )
-REPORTS = {
+VISIT_DOCTYPE = "Desk Workspace Visit"
+DEFAULT_REPORTS = {
 	"Desk Attendance": "Daily unique visitors in tracked workspaces over the last seven days.",
 	"Workspace Popularity": "Visits and unique visitors by workspace over the last seven days.",
 }
@@ -57,7 +58,7 @@ def sections():
 	if frappe.db.exists("DocType", "Desk Attendance Settings"):
 		items.insert(0, card(
 			ANALYTICS, "DocType", "Desk Attendance Settings", "setting",
-			"Choose tracked workspaces, the time zone and retention period.",
+			"Choose tracked workspaces and the statistics time zone.",
 			role="System Manager",
 		))
 	search = (
@@ -70,7 +71,7 @@ def sections():
 	return items
 
 
-def controls():
+def controls(report_names):
 	if "System Manager" not in frappe.get_roles():
 		return []
 	parent = "section-" + stable(PORTAL, ANALYTICS)
@@ -83,7 +84,7 @@ def controls():
 				"x": index * 4, "y": 0, "w": 4, "h": 5,
 			})
 	y = 5 if widgets else 0
-	reports = [(report, description) for report, description in REPORTS.items() if frappe.db.exists("Report", report)]
+	reports = [(name, description) for name, description in DEFAULT_REPORTS.items() if name in report_names]
 	for index, (report, description) in enumerate(reports):
 		width = 12 // len(reports)
 		widgets.append({
@@ -94,30 +95,49 @@ def controls():
 	return widgets
 
 
-def load_chart(workspace, options):
-	name = options.get("report")
-	if not isinstance(name, str) or name not in REPORTS or "System Manager" not in frappe.get_roles():
-		return None
-	if not frappe.db.exists("Report", name):
-		return None
-	report = frappe.get_cached_doc("Report", name)
-	if (
-		report.module != "Dinext Portal" or report.ref_doctype != "Desk Workspace Visit"
-		or report.is_standard != "Yes" or report.report_type != "Script Report"
-	):
-		return None
-	route = HubAccess().card_route("Report", name)
+def report_configuration(name, access):
+	route = access.card_route("Report", name)
 	if not route:
 		return None
-	result = run(name, filters={}, ignore_prepared_report=True, are_default_filters=False)
-	return {"chart": result.get("chart"), "report_route": route}
+	# Frappe resolves saved reports to their source and enforces its report permissions.
+	report = get_report_doc(name)
+	if (
+		report.ref_doctype != VISIT_DOCTYPE or report.is_standard != "Yes"
+		or report.report_type != "Script Report"
+	):
+		return None
+	return route, report.custom_filters or {}
 
+
+def report_names():
+	if "System Manager" not in frappe.get_roles():
+		return []
+	access = HubAccess()
+	names = frappe.get_all(
+		"Report", filters={"ref_doctype": VISIT_DOCTYPE, "disabled": 0, "report_type": ("in", ("Script Report", "Custom Report"))},
+		pluck="name", order_by="name",
+	)
+	return [name for name in names if report_configuration(name, access)]
+
+
+def load_chart(workspace, options):
+	name = options.get("report")
+	if not isinstance(name, str) or "System Manager" not in frappe.get_roles():
+		return None
+	if not frappe.db.exists("Report", {"name": name, "ref_doctype": VISIT_DOCTYPE}):
+		return None
+	config = report_configuration(name, HubAccess())
+	if not config:
+		return None
+	route, filters = config
+	result = run(name, filters=filters, ignore_prepared_report=True, are_default_filters=False)
+	return {"chart": result.get("chart"), "report_route": route}
 
 def provider():
 	items = sections()
-	widgets = controls()
+	names = report_names()
+	widgets = controls(names)
 	settings = next((item for item in items if item["section"] == ANALYTICS), None)
-	charts = [row for row in widgets if row["kind"] == CHART_KIND]
 	patches = [
 		{
 			"page": PORTAL, "action": "update", "id": card_id(PORTAL, settings),
@@ -134,11 +154,11 @@ def provider():
 				"fieldname": "report", "fieldtype": "Select", "label": _("Report"), "reqd": 1,
 				"options": [
 					{"value": name, "label": _(name)}
-					for name in REPORTS if frappe.db.exists("Report", name)
+					for name in names
 				],
 			}],
 		},
-	} if charts else {}
+	} if names else {}
 	return {
 		"patches": patches,
 		"types": types,
