@@ -657,6 +657,20 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			});
 			checkForm("Dashboard Chart", "dashboard-chart");
 		}
+
+		menu("Customize for Me");
+		cy.contains(".dx-toolbar button", "Add Widget").click();
+		cy.get(".modal.show [data-fieldname=search] input").type(record, { delay: 0 });
+		cy.contains('.dx-card[data-kind="number_card"]', record)
+			.find('[aria-label="Preview"]')
+			.click({ scrollBehavior: false });
+		const preview = '.modal.show [data-fieldname="preview"] [data-kind="number_card"]';
+		cy.get(`${preview} .number`).should("be.visible");
+		cy.get(`${preview} .dx-widget-heading`).should("contain.text", record);
+		cy.get('.modal.show:has([data-fieldname="preview"]) .btn-modal-close')
+			.click({ scrollBehavior: false });
+		cy.get(".modal.show:has(.dx-catalog) .btn-modal-close").click({ scrollBehavior: false });
+		cy.get(".modal:visible").should("not.exist");
 	});
 
 	it("keeps native pages opt-in and saves personal widgets without changing Workspace content", () => {
