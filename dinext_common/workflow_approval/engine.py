@@ -560,7 +560,9 @@ class WorkflowDomainRollbackError(frappe.ValidationError):
 
 
 def domain_handler(doctype: str, operation: str):
-	handlers = frappe.get_hooks("workflow_approval_domain_handlers") or {}
+	handlers = frappe.get_hooks("workflow_approval_domain_handlers")
+	if not isinstance(handlers, dict):
+		return None
 	paths = handlers.get(doctype, {}).get(operation)
 	return frappe.get_attr(paths[-1]) if paths else None
 
