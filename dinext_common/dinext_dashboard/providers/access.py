@@ -40,6 +40,14 @@ class HubAccess:
 	def _checks(self):
 		return [frappe.get_attr(path) for path in frappe.get_hooks(TARGET_ACCESS_HOOK)]
 
+	@quiet_permission_checks()
+	def allows_target(self, target):
+		"""Apply the application checks to a target already filtered by Desk."""
+		try:
+			return not any(check(target, "open") is False for check in self._checks)
+		except (frappe.DoesNotExistError, frappe.PermissionError):
+			return False
+
 	@cached_property
 	def _workspaces(self):
 		get_sidebar = frappe.get_attr(frappe.override_whitelisted_method(DESK_SIDEBAR))
@@ -100,8 +108,7 @@ class HubAccess:
 				return False
 		else:
 			return bool(self.card_route(kind, value))
-		target = HubTarget(kind, value)
-		return not any(check(target, "open") is False for check in self._checks)
+		return self.allows_target(HubTarget(kind, value))
 
 	def history_routes(self, routes, *, limit):
 		visible = []
@@ -222,7 +229,7 @@ class HubAccess:
 				target = HubTarget("Report", report.name)
 				route = self._report_route(target, report)
 
-			if route and not any(check(target, "open") is False for check in self._checks):
+			if route and self.allows_target(target):
 				return route
 		except (frappe.DoesNotExistError, frappe.PermissionError, frappe.ValidationError):
 			return None
