@@ -391,12 +391,17 @@ def get_content_fingerprint(doc: object, workflow: object) -> ContentFingerprint
 		),
 		None,
 	)
+	doctype = str(_value(doc, "doctype") or "")
+	excluded = _fingerprint_exclusions(doctype, workflow)
+	extra = domain_handler(doctype, "fingerprint_exclusions") if doctype else None
+	if extra:
+		excluded.update(extra(doc))
 	return fingerprint_document(
 		doc,
 		list(_value(_value(doc, "meta"), "fields", []) or []),
 		workflow_state_field=state_field,
 		workflow_update_field=update_field,
-		excluded_fields=_fingerprint_exclusions(str(_value(doc, "doctype") or ""), workflow),
+		excluded_fields=excluded,
 	)
 
 
@@ -555,7 +560,10 @@ class WorkflowDomainRollbackError(frappe.ValidationError):
 
 
 def domain_handler(doctype: str, operation: str):
-	paths = frappe.get_hooks("workflow_approval_domain_handlers", default={}).get(doctype, {}).get(operation)
+	handlers = frappe.get_hooks("workflow_approval_domain_handlers")
+	if not isinstance(handlers, dict):
+		return None
+	paths = handlers.get(doctype, {}).get(operation)
 	return frappe.get_attr(paths[-1]) if paths else None
 
 
