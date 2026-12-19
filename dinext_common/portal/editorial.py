@@ -10,13 +10,22 @@ from frappe.utils import cint, get_datetime, now_datetime
 from frappe.utils.caching import request_cache
 
 from dinext_common.dinext_dashboard.providers.access import HubAccess
-from dinext_common.portal import news, publication_catalog
+from dinext_common.portal import news, news_cover, publication_catalog
 from dinext_common.portal import news_reports as reports
 from dinext_common.portal.cabinets.registry import field, select, tile
 
 WORKSPACE = "News and Articles"
 MARKER = "dinext_editorial_workspace"
 ASSET = "dinext-editorial.bundle.js"
+NEWS_ASSET = "dinext-published-articles.bundle.js"
+NEWS_LAYOUTS = (
+	("list", "List"),
+	("cards", "Equal Cards"),
+	("masonry", "Masonry"),
+	("bento", "Bento Grid"),
+	("editorial", "Editorial Grid"),
+)
+CARD_SIZES = ("S", "M", "L")
 QUEUES = (
 	"Drafts",
 	"For Revision",
@@ -101,10 +110,10 @@ def get_desktop_page(page):
 def provider():
 	editor_roles = EDITORS if news.owns_category() else (news.AUTHOR,)
 
-	def widget(label, loader, *fields, roles=editor_roles):
+	def widget(label, loader, *fields, roles=editor_roles, asset=ASSET):
 		return {
 			"label": _(label),
-			"asset": ASSET,
+			"asset": asset,
 			"roles": roles,
 			"load": f"dinext_common.portal.editorial.{loader}",
 			"fields": list(fields),
@@ -121,7 +130,13 @@ def provider():
 			field("category", "News Category", "Link", options=news.CATEGORY),
 			limit,
 			field("show_all", "Show All News Link", "Check"),
+			field("show_image", "Show Cover Image", "Check", default=0),
+			field("show_subtitle", "Show Subtitle", "Check", default=0),
+			select("display_mode", "Publication Layout", NEWS_LAYOUTS) | {"default": "list"},
+			choices("card_size", "Card Size", CARD_SIZES)
+			| {"default": "M", "depends_on": "eval:doc.provider_display_mode != 'list'"},
 			roles=[],
+			asset=NEWS_ASSET,
 		),
 		"news_counter": widget("Publication Count", "counter", choices("queue", "Editorial Queue", QUEUES)),
 		"news_queue": widget(
@@ -238,6 +253,14 @@ def published_articles(workspace, options):
 	if category and not frappe.db.exists(news.CATEGORY, {"name": category, "disabled": 0}):
 		return
 	limit = min(max(cint(options.get("items")) or 5, 1), 50)
+	mode = options.get("display_mode")
+	size = options.get("card_size")
+	show_image = bool(cint(options.get("show_image")))
+	fields = ["name", "headline", "topic", "priority", "pinned", "published_on", "publish_until", "docstatus"]
+	if cint(options.get("show_subtitle")):
+		fields.append("subtitle")
+	if show_image:
+		fields.append("cover_image")
 	now = news.now_datetime()
 	filters = {"docstatus": 1, "published_on": ["<=", now]}
 	if category:
@@ -247,16 +270,7 @@ def published_articles(workspace, options):
 	while len(items) < limit:
 		rows = frappe.get_list(
 			news.ARTICLE,
-			fields=[
-				"name",
-				"headline",
-				"topic",
-				"priority",
-				"pinned",
-				"published_on",
-				"publish_until",
-				"docstatus",
-			],
+			fields=fields,
 			filters=filters,
 			or_filters=[["publish_until", "is", "not set"], ["publish_until", ">", now]],
 			order_by="pinned desc, published_on desc, name desc",
@@ -274,10 +288,18 @@ def published_articles(workspace, options):
 			break
 		start += len(rows)
 	publication_catalog.set_labels(items, "topic", news.CATEGORY)
+	if show_image:
+		urls = news_cover.urls_for(items)
+		for item in items:
+			item.pop("cover_image", None)
+			if url := urls.get(item.name):
+				item.cover_url = url
 	return {
 		"items": items,
 		"can_create": bool(frappe.has_permission(news.ARTICLE, "create")),
 		"show_all": bool(cint(options.get("show_all"))),
+		"display_mode": mode if mode in tuple(key for key, _label in NEWS_LAYOUTS) else "list",
+		"card_size": size if size in CARD_SIZES else "M",
 	}
 
 

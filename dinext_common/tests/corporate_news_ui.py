@@ -3,6 +3,7 @@
 import json
 import os
 from contextlib import contextmanager
+from io import BytesIO
 from pathlib import Path
 from secrets import token_urlsafe
 from tempfile import NamedTemporaryFile
@@ -12,6 +13,7 @@ from frappe.contacts.doctype.contact.contact import get_contact_name
 from frappe.desk.doctype.form_tour.form_tour import get_onboarding_ui_tours
 from frappe.sessions import clear_sessions
 from frappe.utils import add_to_date, global_search, now_datetime
+from PIL import Image
 
 from dinext_common.portal import announcements, delivery
 from dinext_common.portal.news import ARTICLE, AUTHOR, CATEGORY, RATING, READER
@@ -375,6 +377,80 @@ def publish_urgent():
 	return True
 
 
+def seed_widget():
+	_guard()
+	fixture = _read_fixture()
+	if not fixture:
+		raise frappe.PermissionError
+	tag = fixture["tag"]
+	category = _new(
+		CATEGORY,
+		category_title=f"Office operations {tag}",
+		category_owner=fixture["users"]["owner"],
+	).name
+	fixture["widget_category"] = category
+	_remember(fixture)
+	company = frappe.db.get_value(ARTICLE, fixture["articles"]["public"]["name"], "company")
+	titles = (
+		"Порядок допуска посетителей и регистрации документов на площадке центрального офиса",
+		"Обновлена схема проезда к архиву",
+		"Работа столовой в январе",
+		"Служба эксплуатации открыла запись на плановое обслуживание",
+		"Замена пропусков на подземную парковку",
+		"Вечерняя выдача документов",
+		"Встреча координаторов филиалов",
+	)
+	names = []
+	with _user_session(fixture["users"]["author"]):
+		for idx, title in enumerate(titles):
+			doc = _new(
+				ARTICLE,
+				topic=category,
+				company=company,
+				headline=f"{title} {tag}",
+				subtitle="Порядок работы центрального офиса" if idx % 2 == 0 else None,
+				article=ARTICLE_CONTENT,
+				pinned=int(idx == 0),
+				published_on=add_to_date(now_datetime(), minutes=idx - 9),
+			)
+			names.append(doc.name)
+			fixture["articles"][f"widget-{idx}"] = {"name": doc.name, "headline": doc.headline}
+			if idx == 0:
+				image = BytesIO()
+				Image.new("RGB", (256, 144), color=tuple(tag.encode()[:3])).save(image, format="PNG")
+				cover = frappe.get_doc(
+					{
+						"doctype": "File",
+						"file_name": f"operations-{tag}.png",
+						"attached_to_doctype": ARTICLE,
+						"attached_to_name": doc.name,
+						"attached_to_field": "cover_image",
+						"content": image.getvalue(),
+						"is_private": 1,
+					}
+				).insert(ignore_permissions=True)
+				doc.cover_image = cover.file_url
+				doc.save()
+		draft = _new(
+			ARTICLE,
+			topic=category,
+			company=company,
+			headline=f"Изменение порядка выдачи пропусков {tag}",
+			article=ARTICLE_CONTENT,
+			published_on=add_to_date(now_datetime(), minutes=-30),
+		)
+		fixture["articles"]["widget-draft"] = {"name": draft.name, "headline": draft.headline}
+	_remember(fixture)
+	frappe.db.commit()
+	for name in names:
+		_approve(fixture, name)
+	return {
+		"category": category,
+		"first": fixture["articles"]["widget-0"],
+		"draft": fixture["articles"]["widget-draft"],
+	}
+
+
 def withdraw_urgent():
 	_guard()
 	fixture = _read_fixture()
@@ -428,6 +504,7 @@ def cleanup():
 		("Notification", fixture["notification"]),
 		(CATEGORY, fixture["category"]),
 		(CATEGORY, fixture.get("disabled_category")),
+		(CATEGORY, fixture.get("widget_category")),
 		("Publication Kind", fixture.get("kind")),
 		*(("Translation", name) for name in fixture.get("catalog_translations", [])),
 	):
@@ -436,6 +513,7 @@ def cleanup():
 	for email in fixture["users"].values():
 		if not frappe.db.exists("User", email):
 			continue
+		frappe.db.delete("Dinext Dashboard Layout", {"workspace": "My Company", "scope_user": email})
 		clear_sessions(email, force=True)
 		contact = get_contact_name(email)
 		if contact and frappe.db.get_value("Contact", contact, "user") == email:

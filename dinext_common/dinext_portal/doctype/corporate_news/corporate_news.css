@@ -118,6 +118,24 @@ body:has(.page-container.dinext-news-reader:not([style*="display: none"])) #navb
 	height: auto;
 }
 
+.dinext-news-reader .dinext-news-lead:not(:empty) {
+	margin-block-end: 1.25rem;
+}
+
+.dinext-news-reader .dinext-news-subtitle {
+	font-size: 1.25rem;
+	line-height: 1.4;
+	color: var(--text-muted);
+	overflow-wrap: anywhere;
+}
+
+.dinext-news-reader .dinext-news-cover {
+	display: block;
+	max-inline-size: 100%;
+	height: auto;
+	border-radius: var(--border-radius);
+}
+
 .dinext-news-reader .dinext-news-date {
 	display: block;
 	margin-block: 1rem;

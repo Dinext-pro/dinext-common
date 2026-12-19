@@ -355,6 +355,13 @@ Readers use the **Published Articles** widget on any dashboard. Select a categor
 and item count in its settings. Changing this widget never changes the sidebar.
 Pinned items come first, followed by the most recent available publications.
 
+In the widget settings, turn **Show Cover Image** and **Show Subtitle** on
+independently. Choose **List**, **Equal Cards**, **Masonry**, **Bento Grid** or
+**Editorial Grid**. Card sizes **S**, **M** and **L** adjust how many cards fit
+across the widget. Bento repeats groups of large and small cards. Editorial
+highlights the first publication. Existing widgets start in List with both
+display options off. The dashboard loads styles and scripts for the layouts it uses.
+
 A System Manager maintains **Publication Kind** and **Corporate News Category**.
 A fresh installation with empty catalogs adds these entries once.
 
@@ -402,6 +409,10 @@ user who can access them. The title, formatted text and publication date appear
 above the comments and rating actions on the original Desk route. The native menu
 and workflow actions follow the user's permissions on the article. Sites with
 Frappe Comment Xt also show threaded replies, mentions and comment visibility.
+
+While editing a draft, add an optional **Subtitle** and attach a **Cover Image**.
+The reading view places them above the article body. The private attachment is
+available to users who can read the article.
 
 1. Assign **Corporate News Author** and **Corporate News Reader** to the people
    who need them. Set reader access for your audience roles in Role Permission

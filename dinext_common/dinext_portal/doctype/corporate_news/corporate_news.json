@@ -10,6 +10,8 @@
   "owner": "Administrator",
   "field_order": [
     "headline",
+    "subtitle",
+    "cover_image",
     "company",
     "publication_kind",
     "topic",
@@ -35,6 +37,18 @@
       "in_list_view": 1,
       "in_global_search": 1,
       "in_standard_filter": 0
+    },
+    {
+      "fieldname": "subtitle",
+      "label": "Subtitle",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "cover_image",
+      "label": "Cover Image",
+      "fieldtype": "Attach Image",
+      "no_copy": 1,
+      "description": "The cover is shared with readers who can open this article."
     },
     {
       "fieldname": "company",

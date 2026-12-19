@@ -328,6 +328,7 @@ doc_events = {
 	"Activity Log": {"after_insert": "dinext_common.infosec.auth_events.activity_log_inserted"},
 	"File": {
 		"after_insert": "dinext_common.infosec.output_events.capture_generated_file",
+		"before_validate": "dinext_common.portal.news_cover.validate_file",
 	},
 	"Personal Data Source": {
 		"validate": "dinext_common.infosec.privacy_access.validate_source",
@@ -664,7 +665,10 @@ _audit_storage_doctypes = (
 )
 final_has_permission = {
 	"Workflow Action": "dinext_common.workflow_approval.permissions.has_workflow_action_permission",
-	"File": "dinext_common.infosec.report_access.has_report_attachment_permission",
+	"File": [
+		"dinext_common.infosec.report_access.has_report_attachment_permission",
+		"dinext_common.portal.news_cover.file_permission",
+	],
 	"Prepared Report": "dinext_common.infosec.report_access.has_prepared_report_permission",
 	**{
 		doctype: "dinext_common.infosec.report_access.deny_raw_document"
@@ -675,13 +679,17 @@ final_permission_query_conditions = {
 	doctype: "dinext_common.infosec.report_access.deny_raw_query"
 	for doctype in _audit_storage_doctypes
 }
-final_permission_query_conditions["File"] = "dinext_common.infosec.privacy_export.file_query_conditions"
+final_permission_query_conditions["File"] = [
+	"dinext_common.infosec.privacy_export.file_query_conditions",
+	"dinext_common.portal.news_cover.file_query",
+]
 final_permission_query_conditions["Number Card"] = permission_query_conditions["Number Card"]
 permission_query_conditions.update(final_permission_query_conditions)
 for _doctype in _audit_storage_doctypes:
 	has_permission[_doctype] = "dinext_common.infosec.report_access.deny_raw_document"
 for _doctype in ("File", "Prepared Report"):
-	has_permission[_doctype] = [has_permission[_doctype], final_has_permission[_doctype]]
+	_final = final_has_permission[_doctype]
+	has_permission[_doctype] = [has_permission[_doctype], *(_final if isinstance(_final, list) else [_final])]
 
 # Optional Desk portal features.
 workflow_approval_candidate_sources = {"Corporate News": ["Corporate News Author"]}

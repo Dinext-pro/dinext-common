@@ -130,6 +130,13 @@
 			frm.set_query("publication_kind", () => ({ filters: { disabled: 0 } }));
 			frm.get_field("publication_kind").get_translated = (value) =>
 				value ? __(value, null, "Publication Kind") : value;
+			frm.get_field("cover_image").df.options = {
+				make_attachments_public: false,
+				allow_toggle_private: false,
+				allow_web_link: false,
+				allow_google_drive: false,
+				disable_file_browser: true,
+			};
 		},
 
 		refresh(frm) {
@@ -147,13 +154,26 @@
 			const { create, cancel, print, email } = frm.perm[0];
 			frm.$wrapper.toggleClass("dinext-news-reader", reading);
 			frm.$wrapper.toggleClass("dinext-news-reader-menu", reading && Boolean(create || cancel || print || email));
-			frm.$wrapper.find(".dinext-news-details, .dinext-news-feedback").remove();
+			frm.$wrapper.find(".dinext-news-lead, .dinext-news-details, .dinext-news-feedback").remove();
 			localizeDiscussion(frm);
 			if (!reading) return;
 
 			frm.set_df_property(frm.meta.title_field, "read_only", 1);
 			frm.page.$title_area.removeClass("editable-title");
 			article.$wrapper.closest(".form-section").addClass("dinext-news-body-section");
+			const cover = frm.doc.__onload?.cover_url;
+			if (frm.doc.subtitle || cover) {
+				const lead = $("<div>", { class: "dinext-news-lead" }).insertBefore(article.$wrapper);
+				if (frm.doc.subtitle) {
+					$("<p>", { class: "dinext-news-subtitle", text: frm.doc.subtitle }).appendTo(lead);
+				}
+				if (cover) {
+					$("<img>", { class: "dinext-news-cover", alt: "", decoding: "async" })
+						.one("error", (event) => event.currentTarget.remove())
+						.attr("src", cover)
+						.appendTo(lead);
+				}
+			}
 			const details = $('<div class="dinext-news-details">').insertAfter(article.$wrapper);
 			showDate(details, frm.doc.published_on);
 			recordVisibleArticle(frm);

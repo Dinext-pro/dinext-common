@@ -3,7 +3,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import get_datetime
 
-from dinext_common.portal import news
+from dinext_common.portal import news, news_cover
 from dinext_common.portal.news_setup import APPROVED, CANCELLED, DRAFT, PENDING, REVISION, STATE_FIELD
 
 
@@ -20,6 +20,8 @@ class CorporateNews(Document):
 		self.set_onload(
 			"record_openings", bool(frappe.db.get_single_value("Publication Settings", "record_openings"))
 		)
+		if self.docstatus == 1 and self.cover_image:
+			self.set_onload("cover_url", news_cover.urls_for([self]).get(self.name))
 		self.set_onload(
 			"corporate_news_can_rate",
 			news.is_published(self)
@@ -46,6 +48,8 @@ class CorporateNews(Document):
 		if before and before.workflow_state == PENDING:
 			fields = (
 				"headline",
+				"subtitle",
+				"cover_image",
 				"topic",
 				"publication_kind",
 				"priority",
@@ -61,6 +65,8 @@ class CorporateNews(Document):
 			company_changed = (self.get("company") or "") != (before.get("company") or "")
 			if company_changed or any(self.get(field) != before.get(field) for field in fields):
 				frappe.throw(_("Return the news for revision before changing it."))
+		if self.cover_image and (not before or self.cover_image != before.cover_image):
+			news_cover.validate_article_cover(self)
 		if self.workflow_state == PENDING and not self.category_owner:
 			frappe.throw(
 				_("Select an active news category with an available owner before requesting approval.")
