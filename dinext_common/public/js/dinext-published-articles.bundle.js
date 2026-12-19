@@ -41,7 +41,7 @@ function icon(parent, glyph, label) {
 	mark.title = label;
 	mark.setAttribute("role", "img");
 	mark.setAttribute("aria-label", label);
-	mark.innerHTML = frappe.utils.icon(glyph, "sm");
+	mark.innerHTML = frappe.utils.icon(`es-line-${glyph}`, "sm");
 }
 
 function setColor(card, color) {

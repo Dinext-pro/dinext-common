@@ -766,7 +766,7 @@ describe("Corporate News in Desk", () => {
 			openDesk(companyRoute);
 			changeWidgets({
 				"company-news": {
-					options: definition({ items: null, display_mode: "masonry", show_ratings: 1 }),
+					options: definition({ items: null, display_mode: "masonry" }),
 					w: 12,
 					h: 5,
 				},
@@ -792,34 +792,49 @@ describe("Corporate News in Desk", () => {
 		it("opens a styled tile from the cover and keyboard and shows optional rating summaries", () => {
 			login("reader");
 			openDesk(companyRoute);
-			useLayout("cards");
-			openDesk(companyRoute);
 			cy.get(firstWidget + " .dx-news-ratings").should("not.exist");
 			editWidget();
-			cy.window().its("cur_dialog").then((form) => form.set_value("provider_show_ratings", 1));
+			cy.window().its("cur_dialog").then((form) => form.set_values({
+				provider_category: feed.category,
+				provider_items: 7,
+				provider_display_mode: "cards",
+				provider_card_size: "S",
+				provider_show_image: 1,
+				provider_show_ratings: 1,
+			}));
 			cy.contains(dialog + " button.btn-primary", "Apply").click();
 			cy.contains(".dx-toolbar button", "Save").click();
 			cy.get(".dx-toolbar:visible").should("not.exist");
-			openDesk(companyRoute);
+			cy.get(list).should("have.attr", "data-layout", "cards");
 			const card = list + " .dx-news-entry";
 			cy.get(card).first().should("have.attr", "href", articleRoute(feed.first.name));
 			cy.get(card).first().find('[role="img"][aria-label="Pinned"], [role="img"][aria-label="Urgent"]')
-				.should("have.length", 2);
+				.should("have.length", 2)
+				.find("use").should(($icons) => {
+					for (const glyph of $icons) expect(glyph.getBBox().width).to.be.greaterThan(0);
+				});
 			cy.get(card).first().should("not.contain.text", "Pinned").and("not.contain.text", "Urgent");
-			cy.get(card).first().find(".dx-news-score").should("have.text", "4.00");
+			cy.window().then((win) => {
+				cy.get(card).first().find(".dx-news-score").should("have.text", win.format_number(4, null, 2));
+			});
 			cy.get(card).first().find(".dx-news-rating-count").should("have.text", "(2)");
 			cy.get(card).first().scrollIntoView()
 				.should(($tile) => expect($tile).to.have.css("background-color", "rgb(41, 59, 83)"))
 				.then(($tile) => {
-					const { left, top } = $tile[0].getBoundingClientRect();
+					const tile = $tile[0];
+					const frame = tile.ownerDocument.defaultView.frameElement;
+					const { left, top } = tile.getBoundingClientRect();
+					const bounds = frame.getBoundingClientRect();
+					const scale = bounds.width / frame.offsetWidth;
 					return Cypress.automation("remote:debugger:protocol", {
-						command: "Input.dispatchMouseEvent", params: { type: "mouseMoved", x: left + 8, y: top + 8 },
+						command: "Input.dispatchMouseEvent",
+						params: { type: "mouseMoved", x: bounds.left + (left + 8) * scale, y: bounds.top + (top + 8) * scale },
 					});
 				});
 			cy.get(card).first().should("not.have.css", "box-shadow", "none");
 			cy.get(card).first().find("img").click();
 			cy.location("pathname").should("eq", articleRoute(feed.first.name));
-			openDesk(companyRoute);
+			cy.go("back");
 			cy.get(card).first().focus().then(() =>
 				Cypress.automation("remote:debugger:protocol", {
 					command: "Input.dispatchKeyEvent",
