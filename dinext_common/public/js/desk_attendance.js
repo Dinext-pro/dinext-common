@@ -6,7 +6,7 @@ $(document).on("app_ready", () => {
 	let stop = () => {};
 
 	function navigate() {
-		const [page, name] = frappe.get_route();
+		const [page, name] = frappe.get_route() ?? [];
 		const target = page === "Workspaces" && name !== "private" ? name : null;
 		if (previous === target) return;
 		previous = target;
