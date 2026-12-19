@@ -5,6 +5,7 @@ import csv
 import json
 import re
 from pathlib import Path
+from unittest.mock import PropertyMock, patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -26,6 +27,7 @@ from dinext_common.setup.workspace import (
 	SETTINGS_ROLES,
 	SETTINGS_WORKSPACE,
 	configure_workspace_menu,
+	filter_workspace_navigation,
 	get_settings_children,
 	get_workspace_sidebar_items,
 	omit_replaced_workspaces,
@@ -34,6 +36,28 @@ from dinext_common.setup.workspace import (
 
 
 class TestDinextWorkspaceMenu(FrappeTestCase):
+	def test_workspace_target_permission_is_applied_to_desk_navigation(self):
+		pages = [
+			{"name": "First workspace", "title": "First workspace", "public": 1},
+			{"name": "Closed workspace", "title": "Closed workspace", "public": 1},
+			{"name": "Last workspace", "title": "Last workspace", "public": 1},
+		]
+
+		def check(target, operation):
+			self.assertEqual(operation, "open")
+			self.assertEqual(target.kind, "Workspace")
+			if target.name == "Closed workspace":
+				return False
+
+		with patch.object(HubAccess, "_checks", new_callable=PropertyMock, return_value=[check]):
+			self.assertEqual(filter_workspace_navigation(pages), [pages[0], pages[2]])
+			with patch("frappe.desk.desktop.get_workspace_sidebar_items", return_value={"pages": pages}):
+				self.assertEqual(get_workspace_sidebar_items()["pages"], [pages[0], pages[2]])
+			access = HubAccess({row["name"]: frappe._dict(row) for row in pages})
+			with patch("frappe.has_permission", return_value=True):
+				self.assertIsNone(access.card_route("Workspace", "Closed workspace"))
+				self.assertEqual(access.card_route("Workspace", "First workspace"), "/app/first-workspace")
+
 	def test_configure_ensures_roots_hides_standard_and_nests_children(self):
 		configure_workspace_menu()
 
