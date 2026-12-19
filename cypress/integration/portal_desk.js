@@ -205,8 +205,15 @@ describe("Corporate Portal settings", () => {
 		cy.get(root).find('a[href*="dinext-organization-chart-settings"]').should("be.visible");
 		cy.get(root).find('a[href*="global-search-settings"]').should("exist");
 		cy.get(root).find('a[href*="fuzzy-search-settings"]').should("exist");
-		cy.get(root).find('a[href="/app/my-cabinet"]').should("have.length", 1);
-		cy.get(root).find('a[href="/app/my-team"]').should("have.length", 1);
+		const cabinets = root + ' [data-dinext-section="Cabinets"]';
+		cy.get(cabinets).find(".dinext-workspace-hub__card").should("have.length", 3);
+		for (const workspace of ["my-cabinet", "my-team", "my-company"]) {
+			cy.get(cabinets).find(`a[href="/app/${workspace}"]`).should("have.length", 1);
+		}
+		cy.get(cabinets).find(".dinext-workspace-hub__card").should(($cards) => {
+			const firstTop = $cards[0].getBoundingClientRect().top;
+			for (const card of $cards) expect(card.getBoundingClientRect().top).to.eq(firstTop);
+		});
 		cy.get(root).find('[data-widget-id="portal-cabinet-editors"]').should("not.exist");
 		cy.get(root).find(".dinext-workspace-hub__card").each(($card) => {
 			expect($card.find(".dinext-workspace-hub__card-description").text().trim()).not.to.be.empty;
@@ -225,6 +232,9 @@ describe("Corporate Portal settings", () => {
 		cy.window().should((win) => {
 			expect(win.document.documentElement.scrollWidth).to.be.at.most(win.innerWidth);
 		});
+		cy.get(cabinets).find('a[href="/app/my-company"]').click();
+		cy.location("pathname").should("eq", "/app/my-company");
+		cy.get('.dinext-workspace-hub[data-settings-name="My Company"]:visible').should("exist");
 	});
 
 	it("draws both charts and puts each report link below its plot", () => {

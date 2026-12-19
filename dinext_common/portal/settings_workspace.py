@@ -9,6 +9,7 @@ from frappe.desk.query_report import run
 from dinext_common.dinext_dashboard.providers.access import HubAccess
 from dinext_common.dinext_dashboard.providers.navigation import card_id, stable
 from dinext_common.portal.cabinets.registry import CABINET, TEAM
+from dinext_common.portal.company_workspace import WORKSPACE as COMPANY
 
 PORTAL = "Corporate Portal"
 PARENT = "Settings"
@@ -43,6 +44,7 @@ def sections():
 	items = [
 		card("Cabinets", "Workspace", CABINET, "customer", "Your requests, approvals, earnings and training."),
 		card("Cabinets", "Workspace", TEAM, "users", "Team leave, requests and goals."),
+		card("Cabinets", "Workspace", COMPANY, "organization", "Company news, colleague events and the organization chart."),
 		card(
 			"Employees", "DocType", "Dinext Organization Chart Settings", "organization",
 			"Configure the directory sources, visible fields and employee access.",
