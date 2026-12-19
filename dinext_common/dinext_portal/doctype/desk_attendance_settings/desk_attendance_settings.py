@@ -5,7 +5,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import get_system_timezone
 
-from dinext_common.portal.attendance import VISIT
+from dinext_common.portal.attendance import VISIT, WORKSPACES_INITIALIZED
 
 
 class DeskAttendanceSettings(Document):
@@ -25,5 +25,7 @@ class DeskAttendanceSettings(Document):
 				frappe.throw(_("Select a public workspace."))
 
 	def on_update(self):
+		if not self.flags.seeding_tracked_workspaces:
+			frappe.db.set_default(WORKSPACES_INITIALIZED, 1)
 		# The next Desk boot must use the updated set of tracked workspaces.
 		frappe.cache.delete_key("bootinfo")

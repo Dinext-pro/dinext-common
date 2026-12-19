@@ -1514,6 +1514,7 @@ Desk Attendance Settings,Настройки посещаемости Desk
 Desk Workspace Visit,Посещение раздела Desk
 Collect Workspace Visits,Собирать статистику посещаемости
 Record successful openings of the selected workspaces only.,Учитываются только успешные открытия выбранных разделов.
+Workspace,Рабочее пространство
 Tracked Workspaces,Отслеживаемые разделы
 Select the public Desk workspaces to count. An empty list disables collection.,Выберите общие разделы Desk. При пустом списке сбор отключён.
 Statistics Time Zone,Часовой пояс статистики

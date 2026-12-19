@@ -24,25 +24,31 @@ WORKSPACES_INITIALIZED = "dinext_attendance_workspaces_initialized"
 
 
 def ensure_default_workspaces():
-	"""Seed the tracked workspaces once, after dashboard provisioning."""
-	if frappe.db.get_default(WORKSPACES_INITIALIZED):
+	"""Complete the standard selection as dashboards become available."""
+	state = frappe.db.get_default(WORKSPACES_INITIALIZED)
+	if str(state) == "1":
 		return
 
 	config = frappe.get_single(SETTINGS)
-	if not config.workspaces:
-		available = set(frappe.get_all(
-			"Workspace", filters={"name": ("in", DEFAULT_WORKSPACES), "public": 1, "is_hidden": 0},
-			pluck="name",
-		))
-		if not available:
-			return
-		for workspace in DEFAULT_WORKSPACES:
-			if workspace in available:
-				config.append("workspaces", {"workspace": workspace})
+	selected = [row.workspace for row in config.workspaces]
+	if selected and state != "pending":
+		frappe.db.set_default(WORKSPACES_INITIALIZED, 1)
+		return
+
+	available = set(frappe.get_all(
+		"Workspace", filters={"name": ("in", DEFAULT_WORKSPACES), "public": 1, "is_hidden": 0},
+		pluck="name",
+	))
+	if not available:
+		return
+	defaults = [workspace for workspace in DEFAULT_WORKSPACES if workspace in available]
+	if selected != defaults:
+		config.set("workspaces", [{"workspace": workspace} for workspace in defaults])
+		config.flags.seeding_tracked_workspaces = True
 		config.save(ignore_permissions=True)
 
-	frappe.db.set_default(WORKSPACES_INITIALIZED, 1)
-
+	state = 1 if tuple(defaults) == DEFAULT_WORKSPACES else "pending"
+	frappe.db.set_default(WORKSPACES_INITIALIZED, state)
 
 def is_standard_report(report):
 	return (
