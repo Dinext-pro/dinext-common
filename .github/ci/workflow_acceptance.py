@@ -94,6 +94,7 @@ SERVER_TESTS = {
         "test_portal_events": (),
         "test_fuzzy_search": (),
         "test_portal_cabinets": (),
+        "test_portal_employee_avatars": (),
         "test_portal_global_search": (),
         "test_corporate_news": (),
         "test_my_company": (),

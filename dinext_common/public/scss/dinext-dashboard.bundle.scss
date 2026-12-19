@@ -1,6 +1,22 @@
 @import "../../../node_modules/gridstack/dist/gridstack";
 @import "dashboard_navigation";
 
+.portal-employee-label {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--margin-xs);
+	max-width: 100%;
+	vertical-align: middle;
+
+	> .portal-employee-avatar {
+		flex: none;
+	}
+
+	> .portal-employee-profile-details {
+		min-width: 0;
+	}
+}
+
 .dx-role-select.multiselect-list {
 	width: 100%;
 	> .dropdown-menu {

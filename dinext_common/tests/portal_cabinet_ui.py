@@ -11,6 +11,7 @@ from frappe.utils import add_days, getdate
 from frappe.utils.password import remove_encrypted_password, update_password
 
 from dinext_common.portal.cabinets.registry import CABINET, TEAM
+from dinext_common.tests.portal_portrait_ui import attach_portrait
 
 FIXTURE_DOCTYPES = (
 	"HD Ticket",
@@ -121,6 +122,8 @@ def seed():
 	descendant = employee("Назар", "Анисимов", reports=own)
 	peer = employee("Юлия", "Ковалева", linked=peer_user)
 	inactive = employee("Иван", "Лебедев", reports=lead, status="Left")
+	for person in (lead, own):
+		attach_portrait(person, key)
 	now = getdate()
 	day1 = date(now.year, now.month, 2)
 	for person, amount in ((own, 120000), (peer, 177000)):
@@ -163,6 +166,20 @@ def seed():
 			plan_title=f"Отпуск по графику · {key}",
 		)
 
+	add(
+		"Leave Application",
+		"Отпуск на согласовании",
+		company=company,
+		employee=own,
+		employee_name="Елена Морозова",
+		leave_approver=lead_user,
+		status="Open",
+		docstatus=0,
+		leave_type=leave_type,
+		from_date=day1,
+		to_date=day1,
+		total_leave_days=1,
+	)
 	ticket = None
 	if frappe.db.exists("DocType", "HD Ticket"):
 		ticket = add(
@@ -189,6 +206,7 @@ def seed():
 		"employee": employee_user,
 		"password": password,
 		"ticket": ticket,
+		"portrait": frappe.db.get_value("Employee", own, "image"),
 		"year": now.year,
 	}
 
@@ -201,6 +219,11 @@ def cleanup(key):
 	role = f"Cabinet access {key}"
 	from frappe.sessions import clear_sessions
 
+	for name in frappe.get_all("File", filters={
+		"attached_to_doctype": "Employee",
+		"attached_to_name": ("like", f"Северная Линия {key} %"),
+	}, pluck="name"):
+		frappe.delete_doc("File", name, ignore_permissions=True)
 	for doctype in FIXTURE_DOCTYPES:
 		if frappe.db.exists("DocType", doctype):
 			frappe.db.delete(doctype, {"name": ["like", f"Северная Линия {key} %"]})

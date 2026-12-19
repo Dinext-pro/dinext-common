@@ -14,6 +14,7 @@ from frappe.utils.global_search import delete_for_document
 from dinext_common.dinext_dashboard import layouts
 from dinext_common.portal import announcements, company_workspace, employee_events, news
 from dinext_common.tests import organization_chart_ui
+from dinext_common.tests.portal_portrait_ui import attach_portrait
 from dinext_common.tests.corporate_news_ui import SETTING_FIELDS, _allow_articles_in_search, _sync_search
 
 EVENT_FIELDS = (
@@ -117,6 +118,8 @@ def seed():
 		return name
 
 	try:
+		for person in (data["lead"], data["alina"]):
+			created.append(("File", attach_portrait(person, run)))
 		role = f"My Company Viewers {run}"
 		frappe.get_doc({"doctype": "Role", "role_name": role}).insert()
 		created.append(("Role", role))
@@ -259,6 +262,9 @@ def cleanup(run):
 	created = backup["records"]
 	for doctype, name in reversed(created):
 		if doctype == "Role":
+			continue
+		if doctype == "File":
+			frappe.delete_doc_if_exists(doctype, name, ignore_permissions=True)
 			continue
 		if doctype == news.ARTICLE and frappe.db.exists(doctype, name):
 			delete_for_document(frappe.get_doc(doctype, name))

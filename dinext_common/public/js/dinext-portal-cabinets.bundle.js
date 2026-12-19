@@ -1,3 +1,5 @@
+import { employeeAvatar, employeeLabel } from "./portal/employee-avatar";
+
 const dashboard = dinext_common.dashboard;
 const day = 24 * 60 * 60 * 1000;
 
@@ -97,6 +99,7 @@ function timelineSeries(data, label, kind, color, offset) {
 			value: [epoch(period.from_date), epoch(period.to_date) + day, index],
 			period,
 			name: row.label,
+			photo: row.photo,
 		}))
 	);
 	return {
@@ -116,6 +119,58 @@ function timelineSeries(data, label, kind, color, offset) {
 				height: rowHeight * 0.28,
 			}, params.coordSys);
 			return shape && { type: "rect", shape, style: api.style() };
+		},
+	};
+}
+
+function timelinePortraits(chart, rows) {
+	const size = 18;
+	const gap = 6;
+	const images = new Map();
+	const { yAxis, grid } = chart.getOption();
+	const width = yAxis[0].axisLabel.width;
+	chart.setOption({ grid: { left: grid[0].left + size + gap } });
+
+	function refresh() {
+		const theme = getComputedStyle(document.documentElement);
+		const rich = { employeeName: { width, padding: [0, 0, 0, gap], align: "left", overflow: "truncate" } };
+		const captions = rows.map((row, index) => {
+			const image = images.get(row.photo);
+			const ready = image?.complete && image.naturalWidth;
+			const token = "portrait" + index;
+			rich[token] = {
+				width: size, height: size, lineHeight: size, borderRadius: size / 2, fontSize: 9,
+				backgroundColor: ready ? { image } : theme.getPropertyValue("--avatar-frame-bg").trim(),
+			};
+			const initials = ready ? " " : frappe.get_abbr(row.label).replace(/[{}|]/g, "");
+			const name = (row.label || "").replace(/[{}|\r\n]/g, " ");
+			return "{" + token + "|" + initials + "}{employeeName|" + name + "}";
+		});
+		chart.setOption({
+			yAxis: { axisLabel: { width: width + size + gap, rich, formatter: (index) => captions[index] || "" } },
+		});
+	}
+
+	let frame = null;
+	for (const { photo } of rows) {
+		if (!photo || images.has(photo)) continue;
+		const image = new Image();
+		images.set(photo, image);
+		image.onload = () => {
+			if (frame !== null) return;
+			frame = requestAnimationFrame(() => {
+				frame = null;
+				refresh();
+			});
+		};
+		image.src = photo;
+	}
+	refresh();
+	return {
+		refresh,
+		destroy() {
+			if (frame !== null) cancelAnimationFrame(frame);
+			for (const image of images.values()) image.onload = null;
 		},
 	};
 }
@@ -178,9 +233,10 @@ async function timeline(parent, data, change) {
 			borderColor: palette.border,
 			textStyle: palette.text,
 			formatter({ data: item }) {
-				const escape = frappe.utils.escape_html;
-				return [item.name, formatDate(item.period.from_date) + " – " + formatDate(item.period.to_date)]
-					.map((text) => escape(text)).join("<br>");
+				const tooltip = document.createElement("div");
+				tooltip.append(employeeLabel(item.name, item.photo));
+				element(tooltip, "div", formatDate(item.period.from_date) + " – " + formatDate(item.period.to_date));
+				return tooltip;
 			},
 		},
 		series: [
@@ -188,6 +244,7 @@ async function timeline(parent, data, change) {
 			timelineSeries(data, __("Planned"), "planned", palette.planned, 0.17),
 		],
 	});
+	const portraits = timelinePortraits(chart, data.rows);
 	chart.on("click", ({ data: item }) => frappe.set_route(...item.period.route));
 	const theme = new MutationObserver(() => {
 		const palette = colors();
@@ -199,12 +256,14 @@ async function timeline(parent, data, change) {
 			tooltip: { backgroundColor: palette.surface, borderColor: palette.border, textStyle: palette.text },
 			series: [palette.approved, palette.planned].map((color) => ({ itemStyle: { color } })),
 		});
+		portraits.refresh();
 	});
 	theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 	return {
 		resize: () => chart.resize(),
 		destroy() {
 			theme.disconnect();
+			portraits.destroy();
 			DinextCharts.dispose(host);
 		},
 	};
@@ -245,7 +304,9 @@ const handlers = {
 	portal_team_leave: timeline,
 	portal_approvals(parent, data) {
 		list(parent, data.items, __("No leave requests await a decision"), (row, item) => {
-			link(row, { label: item.label, parts: item.route });
+			const identity = employeeLabel(item.label, item.photo, null);
+			link(identity, { label: item.label, parts: item.route });
+			row.append(identity);
 			element(row, "div", formatDate(item.from_date) + " – " + formatDate(item.to_date), "text-muted small");
 		});
 		links(parent, data.links);
@@ -253,7 +314,11 @@ const handlers = {
 	portal_goals(parent, data) {
 		list(parent, data.items, __("No team goals"), (row, item) => {
 			link(row, { label: item.label, parts: item.route });
-			element(row, "span", item.employee || "", "text-muted small ml-2");
+			if (item.employee) {
+				const identity = employeeLabel(item.employee, item.photo);
+				identity.classList.add("text-muted", "small", "ml-2");
+				row.append(identity);
+			}
 			const progress = element(row, "progress", "", "w-100");
 			progress.value = item.progress;
 			progress.max = 100;
@@ -312,7 +377,13 @@ Object.entries(handlers).forEach(([kind, handler]) => {
 					empty(parent, __(unavailable[data.unavailable] || unavailable.source));
 					return;
 				}
-				const next = await handler(parent, data, change);
+				let content = parent;
+				if (kind === "portal_profile") {
+					parent.classList.add("portal-employee-label");
+					parent.append(employeeAvatar(data.name, data.photo));
+					content = element(parent, "div", "", "portal-employee-profile-details");
+				}
+				const next = await handler(content, data, change);
 				if (request === sequence && parent.isConnected) view = next;
 				else next?.destroy?.();
 			}

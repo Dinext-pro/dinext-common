@@ -7,6 +7,9 @@ import frappe
 from frappe.utils import add_days, cint, flt, getdate
 from frappe.utils.caching import request_cache
 
+from dinext_common.permission_checks import quiet_permission_checks
+from dinext_common.portal.organization_chart import safe_photo
+
 
 def read(doctype, fields, filters, *, order_by="name asc", limit=0):
 	if not frappe.db.exists("DocType", doctype) or not frappe.has_permission(doctype, "read"):
@@ -24,13 +27,28 @@ def read(doctype, fields, filters, *, order_by="name asc", limit=0):
 
 
 @request_cache
+def employee_photos(employees):
+	if not employees:
+		return {}
+	photos = {}
+	for employee in read("Employee", ["name", "image"], {"name": ["in", employees]}):
+		if not employee.image:
+			continue
+		with quiet_permission_checks():
+			if frappe.has_permission("Employee", "read", doc=employee.name):
+				if photo := safe_photo(employee.image):
+					photos[employee.name] = photo
+	return photos
+
+
+@request_cache
 def current_employee(user):
 	if not frappe.db.exists("DocType", "Employee"):
 		return None
 	return frappe.db.get_value(
 		"Employee",
 		{"user_id": user, "status": "Active"},
-		["name", "employee_name", "department", "designation", "company"],
+		["name", "employee_name", "department", "designation", "company", "image"],
 		as_dict=True,
 	)
 
@@ -126,8 +144,13 @@ def leave_rows(members, first, last, configured_plan=None):
 		for row in read(meta.name, plan_fields, {**clauses, "docstatus": ["<", 2]}):
 			if row.get("source_leave") not in leave_ids:
 				periods[row.employee].append(period(row, "planned", meta.name))
+	photos = employee_photos(tuple(sorted(key for key, rows in periods.items() if rows)))
 	return [
-		{"label": member.employee_name, "periods": sorted(periods[key], key=lambda row: row["from_date"])}
+		{
+			"label": member.employee_name,
+			"photo": photos.get(key),
+			"periods": sorted(periods[key], key=lambda row: row["from_date"]),
+		}
 		for key, member in sorted(members.items(), key=lambda entry: (entry[1].employee_name or "", entry[0]))
 		if periods[key]
 	]
@@ -150,24 +173,26 @@ def goal_summary(members, limit):
 	employee = meta.get_field("employee")
 	if owner and owner.fieldtype == "Link" and owner.options == "User":
 		key, label = "goal_owner", "subject"
-		values = {member.user_id: member.employee_name for member in members.values() if member.user_id}
+		values = {member.user_id: name for name, member in members.items() if member.user_id}
 	elif employee and employee.fieldtype == "Link" and employee.options == "Employee":
 		key, label = "employee", "goal_name"
-		values = {name: member.employee_name for name, member in members.items()}
+		values = {name: name for name in members}
 	else:
 		return [], None
 	if not values or not meta.has_field(label) or not meta.has_field("progress"):
 		return [], None
 	filters = {key: ["in", list(values)]}
+	rows = read("Goal", ["name", key, label, "progress"], filters, order_by="modified desc", limit=limit)
+	goals = [(row, values.get(row.get(key))) for row in rows]
+	photos = employee_photos(tuple(sorted({employee for _, employee in goals if employee})))
 	items = [
 		{
 			"label": row.get(label) or row.name,
-			"employee": values.get(row.get(key)),
+			"employee": members[employee].employee_name if employee else None,
+			"photo": photos.get(employee),
 			"progress": min(100, max(0, flt(row.progress))),
 			"route": ["Form", "Goal", row.name],
 		}
-		for row in read(
-			"Goal", ["name", key, label, "progress"], filters, order_by="modified desc", limit=limit
-		)
+		for row, employee in goals
 	]
 	return items, filters
