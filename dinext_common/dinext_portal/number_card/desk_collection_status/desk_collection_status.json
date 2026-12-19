@@ -1,0 +1,23 @@
+{
+ "creation": "2026-12-18 02:05:12.370395",
+ "docstatus": 0,
+ "doctype": "Number Card",
+ "filters_config": "[]",
+ "filters_json": "{}",
+ "function": "Count",
+ "idx": 0,
+ "is_public": 1,
+ "is_standard": 1,
+ "label": "Desk Collection Status",
+ "method": "dinext_common.portal.attendance.status_card",
+ "modified": "2026-12-18 02:05:12.370395",
+ "modified_by": "Administrator",
+ "module": "Dinext Portal",
+ "name": "Desk Collection Status",
+ "owner": "Administrator",
+ "report_function": "Sum",
+ "show_full_number": 1,
+ "show_percentage_stats": 0,
+ "stats_time_interval": "Daily",
+ "type": "Custom"
+}
