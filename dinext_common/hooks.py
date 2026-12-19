@@ -777,11 +777,12 @@ for _doctype, _handler in (("DocShare", "guard_share"), ("File", "guard_file")):
 			*([_handler_before] if isinstance(_handler_before, str) else _handler_before),
 			_staff_records + _handler,
 		]
-_file_permission = final_has_permission.get("File", [])
-final_has_permission["File"] = [
-	*([_file_permission] if isinstance(_file_permission, str) else _file_permission),
-	_staff_records + "certificate_file_permission",
-]
+for _file_permissions in (has_permission, final_has_permission):
+	_file_permission = _file_permissions.get("File", [])
+	_file_permissions["File"] = [
+		*([_file_permission] if isinstance(_file_permission, str) else _file_permission),
+		_staff_records + "certificate_file_permission",
+	]
 _leave_events = doc_events.setdefault("Leave Application", {})
 for _event in ("on_submit", "before_cancel"):
 	_handler_before = _leave_events.get(_event, [])

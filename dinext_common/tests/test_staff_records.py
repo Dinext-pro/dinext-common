@@ -54,7 +54,8 @@ class TestStandardStaffRecords(TestCase):
 	def test_native_certificate_file_access_keeps_file_owners_and_explicit_file_shares(self):
 		file = frappe._dict(name="fixture-pdf", owner="fixture-owner")
 		certificate = self.row()
-		with (patch.object(staff, "_certificate_for_file", return_value=certificate),
+		with (patch.object(staff, "enabled", return_value=True),
+			  patch.object(staff, "_certificate_for_file", return_value=certificate),
 			  patch.object(staff, "allowed", return_value=False),
 			  patch.object(frappe.share, "get_shared", return_value=[]) as shares):
 			self.assertIsNone(staff.certificate_file_permission(file, "read", "fixture-owner"))
@@ -63,7 +64,7 @@ class TestStandardStaffRecords(TestCase):
 			shares.return_value = [file.name]
 			self.assertIsNone(staff.certificate_file_permission(file, "read", "fixture-recipient"))
 
-	def test_legacy_private_file_route_uses_the_existing_download_for_permitted_readers(self):
+	def test_legacy_private_file_route_keeps_the_requested_file_id(self):
 		file = frappe._dict(name="fixture-pdf", file_url="/private/files/fixture.pdf")
 		certificate = self.row(certificate_file=file.file_url)
 		fake = Mock(
@@ -72,15 +73,30 @@ class TestStandardStaffRecords(TestCase):
 			get_all=Mock(return_value=[file.name]), get_doc=Mock(return_value=file),
 		)
 		with (patch.object(staff, "frappe", fake), patch.object(staff, "enabled", return_value=True),
-			  patch.object(staff, "_certificate_for_file", return_value=certificate),
-			  patch.object(staff, "has_final_permission", return_value=True),
-			  patch.object(staff, "allowed", return_value=False) as allowed):
+			  patch.object(staff, "_certificate_for_file", return_value=None) as attached):
 			staff.route_certificate_file()
 			self.assertEqual(fake.form_dict, {"fid": file.name})
-			allowed.return_value = True
+			attached.return_value = certificate
 			staff.route_certificate_file()
-		self.assertEqual(fake.local.form_dict, {"cmd": staff.API + "download_certificate", "name": certificate.name})
+		self.assertEqual(fake.local.form_dict, {"cmd": staff.API + "download_certificate_link", "fid": file.name})
 		self.assertEqual(fake.get_all.call_args.kwargs["filters"]["name"], file.name)
+
+	def test_direct_certificate_download_cannot_fall_back_to_broader_document_permissions(self):
+		file = frappe._dict(name="fixture-pdf")
+		certificate = self.row()
+		download = getattr(staff.download_certificate_link, "__wrapped__", staff.download_certificate_link)
+		with (patch.object(staff, "frappe", Mock(session=frappe._dict(user="fixture-reader"),
+												 PermissionError=frappe.PermissionError)),
+			  patch.object(staff, "_requested_certificate_files", return_value=[(file, certificate)]),
+			  patch.object(staff, "_can_read_certificate_file", return_value=False) as can_read,
+			  patch.object(staff, "_allows_file_read", return_value=True),
+			  patch.object(staff, "_send_certificate_file") as send):
+			with self.assertRaises(frappe.PermissionError):
+				download(file.name)
+			send.assert_not_called()
+			can_read.return_value = True
+			download(file.name)
+			send.assert_called_once_with(file, inline=True)
 
 	@patch.object(frappe, "get_system_settings", return_value=False)
 	@patch.object(frappe.share, "get_shared", return_value=[])
