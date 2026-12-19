@@ -41,6 +41,9 @@ describe("My Company in Desk", () => {
 			.then(async (dialog) => {
 				await dialog.set_value("h", 8);
 				if (category) {
+					const options = Array.from(dialog.get_field("provider_category").$input[0].options);
+					expect(options[0].value).to.eq("");
+					expect(options.map((option) => option.label)).not.to.include("[object Object]");
 					await dialog.set_value("provider_category", category);
 					expect(dialog.get_value("provider_category")).to.eq(category);
 				}

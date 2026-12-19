@@ -12,6 +12,7 @@ const recordsTitle = title + " Records";
 const recordName = recordsTitle + " & Counts";
 const widgetMenuTitle = title + " Widget Menu";
 const widgetMenuRecord = widgetMenuTitle + " Record";
+const appearanceTitle = title + " Widget Appearance";
 const path = "/app/private/" + title.toLowerCase().replaceAll(" ", "-");
 const menu = (label) => {
 	cy.get("#page-Workspaces .dx-dashboard-menu:visible")
@@ -68,6 +69,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			sourceTitle,
 			recordsTitle,
 			widgetMenuTitle,
+			appearanceTitle,
 		]) {
 			cy.call(
 				"frappe.desk.doctype.workspace.workspace.delete_page",
@@ -281,6 +283,15 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			});
 		};
 		editShortcut();
+		const appearance = { accent: "green", background: "blue", border: "line", density: "compact", align: "center" };
+		const appearanceField = (field) => cy.get(`.modal.show [data-fieldname=${field}] select`);
+		for (const field of Object.keys(appearance)) {
+			appearanceField(field).then(($select) => {
+				const options = Array.from($select[0].options);
+				expect(options[0].value, field).to.eq("");
+				expect(options.map((option) => option.label)).not.to.include("[object Object]");
+			});
+		}
 		const source = ".modal.show .dx-source-settings";
 		const replacement = ".modal.show [data-fieldname=change_source] input:enabled:visible";
 		const target = ".modal.show [data-fieldname=target] input:visible";
@@ -308,7 +319,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		cy.window().then((win) => win.cur_dialog.set_value("change_source", 0));
 		cy.get(replacement).should("not.be.checked");
 		cy.get(target).should("not.exist");
-		cy.get(".modal.show [data-fieldname=accent] select").select("green");
+		for (const [field, choice] of Object.entries(appearance)) appearanceField(field).select(choice);
 		cy.contains(".modal.show button.btn-primary", "Apply").click();
 		cy.get(".modal.show").should("not.exist");
 		cy.contains(".dx-toolbar button", "Save").click();
@@ -316,7 +327,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		cy.call(api + "get_dashboard", { workspace, include_source_settings: 1 })
 			.its("body.message.widgets.0")
 			.should((row) => {
-				expect(row.accent).to.eq("green");
+				expect(row).to.include(appearance);
 				expect(row.data.stats_filter).to.eq(originalFilter);
 				expect(row.settings).not.to.have.any.keys(
 					"target",
@@ -326,6 +337,18 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 					"source_settings"
 				);
 			});
+
+		menu("Customize for Me");
+		editShortcut();
+		for (const field of Object.keys(appearance)) appearanceField(field).select(0).should("have.value", "");
+		cy.contains(".modal.show button.btn-primary", "Apply").click();
+		cy.get(".modal.show").should("not.exist");
+		cy.contains(".dx-toolbar button", "Save").click();
+		cy.get(".dx-toolbar").should("not.exist");
+		cy.call(api + "get_dashboard", { workspace }).its("body.message.widgets.0").should((row) => {
+			for (const field of Object.keys(appearance)) expect(row[field] || "", field).to.eq("");
+			expect(row.data.stats_filter).to.eq(originalFilter);
+		});
 
 		menu("Customize for Me");
 		editShortcut();
@@ -342,6 +365,73 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		cy.get(".modal.show .btn-modal-close").click();
 		cy.get(".modal.show").should("not.exist");
 		cy.contains(".dx-toolbar button", "Cancel").click();
+	});
+
+	it("keeps a widget heading visible and adapts its surface to the active theme", () => {
+		const workspace = appearanceTitle;
+		const heading = "A long link card title with the full text available from its label";
+		const widget = '.dinext-dashboard [data-widget-id="user-scrolling-links"]';
+		cy.call(api + "create_dashboard", { title: workspace, public: 1 });
+		cy.call(api + "get_dashboard", { workspace, shared: 1 }).its("body.message.revision").then((revision) =>
+			cy.call(api + "save_layout", {
+				workspace, shared: 1, revision,
+				patch: {
+					"user-section": { kind: "section", title: "Independent section", columns: 12, h: 9 },
+					"user-scrolling-links": {
+						kind: "card", title: heading, icon: "organization", w: 4, h: 5,
+						parent: "user-section",
+						background: "green", accent: "yellow", border: "accent",
+						links: Array.from({ length: 12 }, (_, index) => `DocType|ToDo|Link ${index + 1}`).join("\n"),
+					},
+				},
+			})
+		);
+		cy.openDesk("/app/" + workspace.toLowerCase().replaceAll(" ", "-"));
+		cy.get(`${widget} .link-item`).should("have.length", 12);
+		let lightSurface;
+		for (const theme of ["light", "dark"]) {
+			cy.window().then((win) => win.frappe.ui.set_theme(theme));
+			cy.get("html").should("have.attr", "data-theme", theme);
+			cy.get(widget).then(([$widget]) => {
+				const head = $widget.querySelector(".widget-head.dx-widget-heading");
+				expect(head, "the native widget header").not.to.be.null;
+				const label = head.querySelector(".widget-title");
+				const icon = head.querySelector(".dx-widget-heading-icon");
+				const scrollport = $widget.closest(".grid-stack-item-content");
+				const section = $widget.closest('[data-widget-id="user-section"]');
+				const sectionScrollport = section.closest(".grid-stack-item-content");
+				const sectionY = section.getBoundingClientRect().top;
+				const link = $widget.querySelector(".link-item");
+				const center = (rect) => (rect.top + rect.bottom) / 2;
+				const text = label.querySelector(".ellipsis");
+				expect(label.textContent).to.eq(heading);
+				expect(label.title).to.eq(heading);
+				expect(text.scrollWidth).to.be.greaterThan(text.clientWidth);
+				expect(center(icon.getBoundingClientRect())).to.be.closeTo(center(label.getBoundingClientRect()), 1);
+				scrollport.scrollTop = 65;
+				const y = head.getBoundingClientRect().top;
+				const linkY = link.getBoundingClientRect().top;
+				scrollport.scrollTop = 120;
+				expect(head.getBoundingClientRect().top).to.be.closeTo(y, 1);
+				expect(link.getBoundingClientRect().top).to.be.closeTo(linkY - 55, 1);
+				expect(sectionScrollport.scrollTop).to.eq(0);
+				expect(section.getBoundingClientRect().top).to.be.closeTo(sectionY, 1);
+				const win = $widget.ownerDocument.defaultView;
+				const surface = win.getComputedStyle($widget).backgroundColor;
+				expect(win.getComputedStyle(head).backgroundColor).to.eq(surface);
+				if (theme === "light") lightSurface = surface;
+				else expect(surface).not.to.eq(lightSurface);
+			});
+		}
+		cy.viewport(390, 844);
+		cy.get(`${widget} .widget-head`).should(($head) => {
+			const head = $head[0];
+			const { left, right } = head.getBoundingClientRect();
+			const icon = head.querySelector(".dx-widget-heading-icon");
+			expect(left).to.be.at.least(0);
+			expect(right).to.be.at.most(391);
+			expect(icon.getBoundingClientRect().height).to.be.greaterThan(0);
+		});
 	});
 
 	it("shows native form links for configured cards and charts in the shared editor", () => {
@@ -413,7 +503,10 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		const route = "/app/" + widgetMenuTitle.toLowerCase().replaceAll(" ", "-");
 		const record = widgetMenuRecord;
 		for (const doc of [
-			{ doctype: "Number Card", label: record, type: "Document Type", function: "Count" },
+			{
+				doctype: "Number Card", label: record, type: "Document Type", function: "Count",
+				background_color: "#e2f3e9", color: "#f2f2f2",
+			},
 			{
 				doctype: "Dashboard Chart",
 				chart_name: record,
@@ -460,11 +553,35 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		]) {
 			if (enabled) {
 				cy.call(api + "set_enabled", { workspace: widgetMenuTitle, enabled: 1 });
+				cy.call(api + "get_dashboard", { workspace: widgetMenuTitle, shared: 1 })
+					.its("body.message").then(({ revision, widgets }) => {
+						const id = widgets.find((row) => row.kind === "number_card").id;
+						cy.call(api + "save_layout", {
+							workspace: widgetMenuTitle, shared: 1, revision,
+							patch: { [id]: { icon: "organization" } },
+						});
+					});
 				cy.reload();
 			}
 			const card = `${root} .number-widget-box`;
 			const cardMenu = `${card} .card-actions`;
 			cy.get(`${card} .number`).should("be.visible");
+			if (enabled) {
+				let light;
+				for (const theme of ["light", "dark"]) {
+					cy.window().then((win) => win.frappe.ui.set_theme(theme));
+					cy.get("html").should("have.attr", "data-theme", theme);
+					cy.get(card).then(([box]) => {
+						const win = box.ownerDocument.defaultView;
+						const number = box.querySelector(".number");
+						const fill = win.getComputedStyle(box).backgroundColor;
+						expect(fill).not.to.eq(box.style.backgroundColor);
+						expect(win.getComputedStyle(number).color).not.to.eq(number.style.color);
+						if (theme === "light") light = fill;
+						else expect(fill).not.to.eq(light);
+					});
+				}
+			}
 			action(cardMenu, "action-edit").parent().click("right", { scrollBehavior: false });
 			checkForm("Number Card", "number-card");
 			action(cardMenu, "action-edit").then(($link) => {
@@ -485,6 +602,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			cy.intercept("POST", "**/api/method/frappe.desk.doctype.number_card.number_card.get_result").as(refresh);
 			action(cardMenu, "action-refresh").parent().click("right", { scrollBehavior: false });
 			cy.wait(`@${refresh}`).its("response.statusCode").should("eq", 200);
+			if (enabled) cy.get(`${card} .widget-head .dx-widget-heading-icon`).should("be.visible");
 			cy.location("pathname").should("eq", route);
 			action(`${root} .dashboard-widget-box .chart-actions`, "action-edit").click("right", {
 				scrollBehavior: false,
