@@ -120,6 +120,7 @@ describe("My Company in Desk", () => {
 						title: names[index + 1],
 						target_type: "URL",
 						target: chart,
+						icon: "file",
 						density: "compact",
 						x: (index + 1) * 3,
 						y: 0,
@@ -144,7 +145,9 @@ describe("My Company in Desk", () => {
 				const boxes = [...$links].map((link) => {
 					expect(link.getAttribute("href")).to.equal(chart);
 					const title = link.querySelector(".dinext-workspace-hub__card-title");
-					expect(title.scrollWidth).to.be.at.most(title.clientWidth + 1);
+					const label = title.querySelector(".dx-widget-heading-title") || title;
+					expect(label.scrollWidth).to.be.at.most(label.clientWidth + 1);
+					expect(label.scrollHeight).to.be.at.most(label.clientHeight + 1);
 					return link.getBoundingClientRect();
 				});
 				expect(boxes[0].top).to.equal(boxes[1].top);
@@ -163,6 +166,12 @@ describe("My Company in Desk", () => {
 			checkGrid();
 			cy.viewport(320, 750);
 			checkGrid();
+			cy.contains(`${group} .dinext-workspace-hub__card-title`, names[1]).should(($title) => {
+				const title = $title[0].querySelector(".dx-widget-heading-title") || $title[0];
+				const range = title.ownerDocument.createRange();
+				range.selectNodeContents(title);
+				expect(range.getClientRects().length).to.be.greaterThan(1);
+			});
 			cy.get(`${group} > a`).last().focus().should("have.focus").click();
 			cy.location("pathname").should("eq", chart);
 		});
