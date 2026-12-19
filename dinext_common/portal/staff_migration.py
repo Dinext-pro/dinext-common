@@ -472,6 +472,9 @@ def retire(snapshot: str):
 		for name in SYNC_SCRIPTS:
 			if frappe.db.exists("Server Script", name):
 				frappe.delete_doc("Server Script", name, delete_permanently=True)
+		# MariaDB implicitly commits DDL. Persist the verified metadata cleanup
+		# before dropping tables so the operation can resume after a failed drop.
+		frappe.db.commit()
 		# This is deliberately an allow-list, since trimming all orphan tables
 		# would touch other apps and previous work on the same site.
 		for source, _, __ in staff.SOURCES.values():

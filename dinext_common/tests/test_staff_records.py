@@ -1,5 +1,6 @@
+from contextlib import nullcontext
 from unittest import TestCase
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import frappe
 
@@ -115,6 +116,21 @@ class TestStandardStaffRecords(TestCase):
 		self.assertEqual(row["target"], "/app/staff-records/leave/new")
 		self.assertEqual(row["target_type"], "URL")
 		self.assertEqual(frappe.parse_json(schedule["options"]), {"plan_source": "Event", "year": 2027})
+
+	def test_retirement_commits_metadata_before_dropping_exact_source_tables(self):
+		sources = [source for source, _, _ in staff.SOURCES.values()]
+		database = Mock(exists=Mock(return_value=False), table_exists=Mock(return_value=True))
+		fake = Mock(session=Mock(user="Administrator"), db=database, get_all=Mock(return_value=[]))
+		fake.cache.lock.return_value = nullcontext()
+		config = {"enabled": True, "logs_verified": True, "snapshot": "verified", "counts": dict.fromkeys(sources, 1)}
+		with patch.object(staff_migration, "frappe", fake), patch.object(staff, "settings", return_value=config):
+			self.assertEqual(staff_migration.retire("verified"), {"retired": sources})
+		drops = [call.sql(f"DROP TABLE `tab{source}`") for source in sources]
+		self.assertEqual(database.sql.call_count, len(sources))
+		self.assertEqual(
+			[operation for operation in database.method_calls if operation[0] in {"commit", "sql"}],
+			[call.commit(), *drops],
+		)
 
 	def leave_policy(self):
 		return {
