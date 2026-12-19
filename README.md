@@ -426,6 +426,14 @@ above the comments and rating actions on the original Desk route. The native men
 and workflow actions follow the user's permissions on the article. Sites with
 Frappe Comment Xt also show threaded replies, mentions and comment visibility.
 
+The first installation publishes **Getting started with Dinext** in its own
+**Getting Started with Dinext** category. Readers with standard news access can
+open the article from the news list or a published-articles widget. The article
+uses Russian on Russian-language sites and English on other sites. It includes
+two packaged images and links to the user guides. The category has Administrator
+as its initial owner. Upgrades retain the article and category as configured on
+the site.
+
 While editing a draft, add an optional **Subtitle** and attach a **Cover Image**.
 The reading view places them above the article body. The private attachment is
 available to users who can read the article.

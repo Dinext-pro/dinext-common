@@ -13,7 +13,15 @@ from frappe.tests.utils import FrappeTestCase
 from frappe.utils import cint, global_search, now_datetime
 from PIL import Image
 
-from dinext_common.portal import announcements, delivery, desk_search, native_search, news, search_settings
+from dinext_common.portal import (
+	announcements,
+	delivery,
+	desk_search,
+	native_search,
+	news,
+	search_settings,
+	welcome_article,
+)
 from dinext_common.workflow_approval import api, engine
 from dinext_common.workflow_approval.permissions import workflow_source_user
 
@@ -749,6 +757,38 @@ class TestCorporateNews(FrappeTestCase):
 			self.assertFalse(rubric.category_owner)
 		for title in ("News", "Article", "Announcement", "Instruction"):
 			self.assertFalse(frappe.get_doc("Publication Kind", {"kind_name": title}).disabled)
+		article = frappe.get_doc(NEWS, welcome_article.RECORD_NAME)
+		self.assertTrue(news.is_published(article))
+		self.assertEqual(article.workflow_state, "News Approved")
+		self.assertEqual(article.topic, welcome_article.RECORD_NAME)
+		self.assertEqual(article.category_owner, "Administrator")
+		self.assertTrue(article.cover_image.startswith("/private/files/"))
+		self.assertIn("https://dinext.ru/documentation", article.article)
+
+	def test_welcome_article_install_submits_once_before_the_editorial_workflow(self):
+		name = f"welcome-{self.token}"
+		meta_class = type(frappe.get_meta(NEWS))
+		get_workflow = meta_class.get_workflow
+		with (
+			patch.object(welcome_article, "RECORD_NAME", name),
+			patch.object(welcome_article, "CATEGORY_TITLE", f"Getting started {self.token}"),
+			patch.object(meta_class, "get_workflow", lambda meta: None if meta.name == NEWS else get_workflow(meta)),
+			patch.dict(frappe.flags, in_install="dinext_common"),
+		):
+			welcome_article.install()
+			article = frappe.get_doc(NEWS, name)
+			welcome_article.install()
+
+		self.assertTrue(article.has_permission("read", user=self.reader))
+		self.assertFalse(article.has_permission("read", user="Guest"))
+		self.assertTrue(news.is_published(article))
+		self.assertFalse(article.company)
+		self.assertEqual(article.modified, frappe.db.get_value(NEWS, name, "modified"))
+		self.assertEqual(frappe.db.count("File", {
+			"attached_to_doctype": NEWS, "attached_to_name": name, "attached_to_field": "cover_image",
+			"is_private": 1,
+		}), 1)
+		self.assertFalse(frappe.db.exists("Workflow Task", {"reference_doctype": NEWS, "reference_name": name}))
 
 	def test_syncing_doctype_metadata_does_not_load_announcement_settings(self):
 		with (

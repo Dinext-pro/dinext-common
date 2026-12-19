@@ -458,6 +458,25 @@ describe("Corporate News in Desk", () => {
 		expectTransition("approve");
 	});
 
+	it("opens the installed getting-started article with its illustrations and guides", () => {
+		cy.viewport(1280, 900);
+		login("reader");
+		openDesk(articleRoute("dinext-getting-started"));
+		cy.get(`${readerMode} .title-text`).should("be.visible")
+			.invoke("text").should("match", /Getting started with Dinext|Первые шаги в Dinext/);
+		const image = (selector) => cy.get(selector).should(([$img]) => {
+			expect($img.naturalWidth).to.be.greaterThan(0);
+			expect($img.getBoundingClientRect().right).to.be.at.most($img.ownerDocument.defaultView.innerWidth);
+		});
+		image(`${readerMode} .dinext-news-cover`);
+		image(`${articleBody} img[src$="/onboarding/desk-search.png"]`);
+		cy.get(`${articleBody} a[href="https://dinext.ru/documentation"]`).should("be.visible");
+		cy.get(`${articleBody} a[href="https://docs.frappe.io/erpnext/awesomebar-global-search"]`).should("be.visible");
+		cy.viewport(390, 844);
+		image(`${readerMode} .dinext-news-cover`);
+		image(`${articleBody} img[src$="/onboarding/desk-search.png"]`);
+	});
+
 	it("opens a submitted article in reading mode and shows permitted native actions", () => {
 		cy.viewport(1440, 960);
 		const title = `${readerMode} .title-text`;
