@@ -12,6 +12,7 @@ const recordsTitle = title + " Records";
 const recordName = recordsTitle + " & Counts";
 const widgetMenuTitle = title + " Widget Menu";
 const widgetMenuRecord = widgetMenuTitle + " Record";
+const previewRecord = title + " Preview Card";
 const appearanceTitle = title + " Widget Appearance";
 const appearanceBlock = appearanceTitle + " HTML";
 const path = "/app/private/" + title.toLowerCase().replaceAll(" ", "-");
@@ -80,11 +81,9 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 				{ failOnStatusCode: false }
 			);
 		}
-		cy.call(
-			"frappe.client.delete",
-			{ doctype: "Number Card", name: transferTitle },
-			{ failOnStatusCode: false }
-		);
+		for (const name of [transferTitle, previewRecord]) {
+			cy.call("frappe.client.delete", { doctype: "Number Card", name }, { failOnStatusCode: false });
+		}
 		for (const doctype of ["Number Card", "Dashboard Chart"]) {
 			for (const name of [recordName, widgetMenuRecord]) {
 				cy.call("frappe.client.delete", { doctype, name }, { failOnStatusCode: false });
@@ -657,16 +656,29 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			});
 			checkForm("Dashboard Chart", "dashboard-chart");
 		}
+	});
 
+	it("loads a Number Card in the widget catalog preview", () => {
+		cy.call("frappe.client.insert", {
+			doc: {
+				doctype: "Number Card",
+				label: previewRecord,
+				type: "Document Type",
+				function: "Count",
+				document_type: "ToDo",
+				is_public: 1,
+				is_standard: 0,
+			},
+		});
 		menu("Customize for Me");
 		cy.contains(".dx-toolbar button", "Add Widget").click();
-		cy.get(".modal.show [data-fieldname=search] input").type(record, { delay: 0 });
-		cy.contains('.dx-card[data-kind="number_card"]', record)
+		cy.get(".modal.show [data-fieldname=search] input").type(previewRecord, { delay: 0 });
+		cy.contains('.dx-card[data-kind="number_card"]', previewRecord)
 			.find('[aria-label="Preview"]')
 			.click({ scrollBehavior: false });
 		const preview = '.modal.show [data-fieldname="preview"] [data-kind="number_card"]';
 		cy.get(`${preview} .number`).should("be.visible");
-		cy.get(`${preview} .dx-widget-heading`).should("contain.text", record);
+		cy.get(`${preview} .dx-widget-heading`).should("contain.text", previewRecord);
 		cy.get('.modal.show:has([data-fieldname="preview"]) .btn-modal-close')
 			.click({ scrollBehavior: false });
 		cy.get(".modal.show:has(.dx-catalog) .btn-modal-close").click({ scrollBehavior: false });
