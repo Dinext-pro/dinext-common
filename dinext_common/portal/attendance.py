@@ -12,6 +12,7 @@ from frappe.query_builder.functions import Count
 from frappe.utils import get_system_timezone, getdate
 
 from dinext_common.dinext_dashboard.permissions import allowed_page, visible_pages
+from dinext_common.dinext_dashboard.providers.access import _valid_report_references
 from dinext_common.infosec.identity import document_reference
 from dinext_common.portal.cabinets.registry import CABINET, TEAM
 from dinext_common.portal.company_workspace import WORKSPACE as COMPANY
@@ -50,38 +51,46 @@ def ensure_default_workspaces():
 	state = 1 if tuple(defaults) == DEFAULT_WORKSPACES else "pending"
 	frappe.db.set_default(WORKSPACES_INITIALIZED, state)
 
-def is_standard_report(report):
-	return (
-		report.name in REPORTS
-		and report.module == "Dinext Portal"
-		and report.ref_doctype == VISIT
-		and report.is_standard == "Yes"
-		and report.report_type == "Script Report"
-	)
+
+def is_attendance_report(name):
+	return bool(frappe.db.exists("Report", {"name": name, "ref_doctype": VISIT}))
+
+
+def authorized_report(name):
+	report = frappe.get_cached_doc("Report", name)
+	if (
+		report.ref_doctype != VISIT or report.disabled or not report.is_permitted()
+		or not _valid_report_references(report)
+	):
+		return None
+
+	source = get_report_doc(name)
+	if source.ref_doctype == VISIT and source.is_standard == "Yes" and source.report_type == "Script Report":
+		return report
 
 
 def report_access(target, check):
-	if target.kind == "Report" and target.name in REPORTS:
+	if target.kind == "Report" and is_attendance_report(target.name):
 		if "System Manager" not in frappe.get_roles():
 			return False
 		if check == "report_metadata":
-			return is_standard_report(frappe.get_cached_doc("Report", target.name))
+			return bool(authorized_report(target.name))
 
 
 def report_metadata(name):
-	# A site may permit running this report without allowing access to Report documents.
+	# Use the report's normal permission checks before handing Desk its display metadata.
 	require_manager()
-	report = get_report_doc(name)
-	if not is_standard_report(report):
+	report = authorized_report(name)
+	if report is None:
 		raise frappe.PermissionError
 	if frappe.response.docs is None:
 		frappe.response.docs = []
 	frappe.response.docs.append({
 		key: report.get(key) for key in (
-			"doctype", "name", "is_standard", "ref_doctype", "report_name", "report_type", "filters",
+			"doctype", "name", "is_standard", "ref_doctype", "report_name", "report_type",
+			"filters", "reference_report", "prepared_report",
 		)
 	})
-
 
 def settings():
 	return frappe.get_cached_doc(SETTINGS)

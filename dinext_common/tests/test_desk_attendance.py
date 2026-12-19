@@ -88,10 +88,12 @@ class TestDeskAttendance(FrappeTestCase):
 			doctype="Report", name=stats.REPORTS[0], module="Dinext Portal",
 			ref_doctype=stats.VISIT, is_standard="Yes", report_type="Script Report",
 			report_name=stats.REPORTS[0], filters=[], query="must not be returned",
+			is_permitted=lambda: True,
 		)
 		target = frappe._dict(kind="Report", name=report.name)
 		with (
 			patch.object(frappe, "get_roles", return_value=["System Manager"]) as roles,
+			patch.object(stats, "is_attendance_report", return_value=True),
 			patch.object(stats, "get_report_doc", return_value=report),
 			patch.object(frappe, "get_cached_doc", return_value=report),
 			patch.object(frappe, "response", frappe._dict(docs=[])),
@@ -107,6 +109,34 @@ class TestDeskAttendance(FrappeTestCase):
 			self.assertFalse(stats.report_access(target, "report_metadata"))
 			with self.assertRaises(frappe.PermissionError):
 				stats.report_metadata(report.name)
+
+	def test_report_only_metadata_for_authorized_saved_attendance_view(self):
+		source = frappe._dict(
+			name="Desk Attendance", ref_doctype=stats.VISIT, is_standard="Yes",
+			report_type="Script Report", is_permitted=lambda: True,
+		)
+		saved = frappe._dict(
+			doctype="Report", name="My Saved Attendance", ref_doctype=stats.VISIT, is_standard="No",
+			report_type="Custom Report", reference_report=source.name,
+			is_permitted=lambda: True, json='{"filters": {"private": "settings"}}',
+		)
+		target = frappe._dict(kind="Report", name=saved.name)
+		with (
+			patch.object(frappe, "get_roles", return_value=["System Manager"]),
+			patch.object(stats, "is_attendance_report", return_value=True),
+			patch.object(stats, "get_report_doc", return_value=source) as resolve,
+			patch.object(frappe, "get_cached_doc", side_effect=lambda _doctype, name: {source.name: source, saved.name: saved}[name]),
+			patch.object(frappe, "response", frappe._dict(docs=[])),
+		):
+			self.assertTrue(stats.report_access(target, "report_metadata"))
+			stats.report_metadata(saved.name)
+			self.assertEqual(frappe.response.docs[0]["name"], saved.name)
+			self.assertEqual(frappe.response.docs[0]["reference_report"], source.name)
+			self.assertNotIn("json", frappe.response.docs[0])
+			saved.reference_report = saved.name
+			resolve.reset_mock()
+			self.assertFalse(stats.report_access(target, "report_metadata"))
+			resolve.assert_not_called()
 
 	def test_administrative_data_is_private(self):
 		original = frappe.session.user

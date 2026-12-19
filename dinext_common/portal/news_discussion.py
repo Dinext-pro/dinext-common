@@ -80,7 +80,7 @@ def getdoc(doctype, name):
 		if doctype == "Report":
 			from dinext_common.portal import attendance
 
-			if name in attendance.REPORTS and not frappe.has_permission("Report", "read", doc=name):
+			if attendance.is_attendance_report(name) and not frappe.has_permission("Report", "read", doc=name):
 				return attendance.report_metadata(name)
 		return get_report_document(doctype, name)
 	from dinext_common.portal.publication_catalog import translate_response_kind_titles
