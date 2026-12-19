@@ -108,6 +108,8 @@ def plan_type(name=None):
 
 
 def leave_rows(members, first, last, configured_plan=None):
+	from dinext_common.portal import staff_records
+
 	clauses = {
 		"employee": ["in", list(members)],
 		"from_date": ["<=", last],
@@ -119,7 +121,14 @@ def leave_rows(members, first, last, configured_plan=None):
 	periods = {employee: [] for employee in members}
 	for row in approved:
 		periods[row.employee].append(period(row, "approved", "Leave Application"))
-	if meta := plan_type(configured_plan):
+	native = staff_records.leave_periods(members, first, last, configured=configured_plan)
+	if native is not None:
+		for row in native:
+			if row.source_leave not in leave_ids:
+				item = period(row, "approved" if row.docstatus == 1 else "planned", "Event")
+				item["route"] = staff_records.desk_route("leave", row.name)
+				periods[row.employee].append(item)
+	elif meta := plan_type(configured_plan):
 		source = meta.get_field("source_leave")
 		link = bool(source and source.fieldtype == "Link" and source.options == "Leave Application")
 		plan_fields = [*fields, "source_leave"] if link else fields

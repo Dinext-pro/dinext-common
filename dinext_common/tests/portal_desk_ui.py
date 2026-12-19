@@ -179,12 +179,18 @@ def cleanup():
 	if not fixture:
 		return True
 	frappe.set_user("Administrator")
-	_assign(frappe.get_doc(search_settings.SETTINGS), fixture["before"]["search"])
+	before_search = fixture["before"]["search"]
+	_assign(frappe.get_doc(search_settings.SETTINGS), before_search)
 	_assign(frappe.get_doc(announcements.SETTINGS), fixture["before"]["announcement"])
 	restored = frappe.get_doc(search_settings.SETTINGS)
-	for field in ("language_profiles", "providers", "related_terms"):
-		if len(restored.get(field)) != len(fixture["before"]["search"].get(field) or []):
+	for field in ("language_profiles", "related_terms"):
+		if len(restored.get(field)) != len(before_search.get(field) or []):
 			raise AssertionError("Search settings were not restored")
+	# Saving discovers providers that have no stored row yet and leaves them disabled.
+	previous_providers = {row["provider_id"]: row["enabled"] for row in before_search.get("providers") or []}
+	expected_providers = {name: previous_providers.get(name, 0) for name in search_settings.registry()}
+	if {row.provider_id: row.enabled for row in restored.providers} != expected_providers:
+		raise AssertionError("Search provider selections were not restored")
 	for name in fixture["notes"]:
 		frappe.delete_doc("Note", name, ignore_missing=True, ignore_permissions=True)
 	for email in fixture["users"]:
