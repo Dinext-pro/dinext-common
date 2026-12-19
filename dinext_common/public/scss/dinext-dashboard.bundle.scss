@@ -187,13 +187,12 @@
 		padding-block: 0;
 	}
 	&.dx-controls-in-heading {
-		inset: auto;
-		inset-inline-end: 0;
-		inset-block-start: 50%;
-		transform: translateY(-50%);
-		background: var(--dx-surface);
+		position: static;
+		flex: 0 1 auto;
+		justify-content: flex-end;
+		margin-inline-start: auto;
+		background: transparent;
 		padding: 0;
-		flex-wrap: nowrap;
 	}
 	.dx-controls-icon {
 		flex: none;
@@ -262,9 +261,8 @@
 	gap: var(--margin-sm);
 	min-width: 0;
 
-	// Keep the title's measured height when the editor actions sit beside it.
 	&:has(> .dx-controls-in-heading) {
-		position: relative;
+		gap: var(--margin-xs);
 	}
 
 	// The chart's native date range control can temporarily hide its title.
@@ -290,6 +288,9 @@
 }
 .dx-widget-heading > .widget-label {
 	flex: 1 1 auto;
+}
+.dx-widget-heading:has(.dx-controls-in-heading) {
+	inline-size: 100%;
 }
 .dx-widget .widget-head .dx-widget-heading-line > .widget-title {
 	white-space: nowrap;

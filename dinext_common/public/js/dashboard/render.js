@@ -633,6 +633,8 @@ export class View {
 				const controls = body.closest(".grid-stack-item")?.querySelector(":scope > .dx-controls");
 				if (controls) {
 					controls.classList.add("dx-controls-in-heading");
+					// Desk shortcuts navigate on clicks anywhere in the widget.
+					controls.addEventListener("click", (event) => event.stopPropagation());
 					controls.querySelector(".dx-controls-icon")?.remove();
 					if (!row.disabled) controls.querySelector(".dx-controls-title").classList.add("sr-only");
 					heading.parentElement.append(controls);

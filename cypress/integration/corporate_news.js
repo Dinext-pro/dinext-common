@@ -83,7 +83,8 @@ describe("Corporate News in Desk", () => {
 		}
 		cy.get(slider).should("have.attr", "aria-valuenow", String(stars));
 		const field = `${reviewDialog} [data-fieldname="feedback"] textarea:visible`;
-		cy.get(field).should("be.enabled").type(`{selectall}${text}`, { delay: 0 });
+		cy.get(field).click();
+		cy.get(field).should("be.focused").and("be.enabled").type(`{selectall}${text}`, { delay: 0 });
 		cy.get(field).should("have.value", text);
 		cy.contains(`${reviewDialog} .modal-footer .btn-primary`, "Save").click();
 		return cy.wait(`@${alias}`).then(({ response }) => {

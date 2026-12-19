@@ -384,7 +384,9 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		cy.get("html").should("have.attr", "data-theme", "light");
 		menu("Customize for Me");
 		const editShortcut = () => {
-			cy.contains(".dx-controls", shortcut).find('[aria-label="Edit"]').click();
+			cy.contains(".shortcut-widget-box .dx-widget-heading-line .dx-controls", shortcut)
+				.find('[aria-label="Edit"]').click();
+			cy.location("pathname").should("eq", route);
 			cy.window().its("cur_dialog").should((dialog) => {
 				expect(dialog.display).to.eq(true);
 				expect(dialog.get_value("title")).to.eq(shortcut);
