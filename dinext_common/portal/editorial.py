@@ -10,7 +10,7 @@ from frappe.utils import cint, get_datetime, now_datetime
 from frappe.utils.caching import request_cache
 
 from dinext_common.dinext_dashboard.providers.access import HubAccess
-from dinext_common.portal import news, news_cover, publication_catalog
+from dinext_common.portal import news, news_cover, news_ratings, publication_catalog
 from dinext_common.portal import news_reports as reports
 from dinext_common.portal.cabinets.registry import field, select, tile
 
@@ -363,7 +363,10 @@ def _publication_page(category, show_image, show_subtitle, show_ratings, *, limi
 			if url := urls.get(item.name):
 				item.cover_url = url
 	if show_ratings:
-		_set_ratings(items)
+		summaries = news_ratings.rating_summaries([item.name for item in items])
+		for item in items:
+			if item.name in summaries:
+				item.ratings = summaries[item.name]
 	return {"items": items, "next_cursor": next_cursor}
 
 
@@ -387,25 +390,6 @@ def _publication_rows(fields, filters, now, batch_size):
 		if len(rows) < batch_size:
 			break
 		start += len(rows)
-
-
-def _set_ratings(items):
-	if not items or not frappe.has_permission(news.RATING, "read"):
-		return
-	rows = frappe.get_list(
-		news.RATING,
-		filters={"publication": ["in", [item.name for item in items]]},
-		fields=["publication", "count(name) as ratings", "avg(score) as average"],
-		group_by="publication",
-		order_by="publication",
-		limit_page_length=0,
-	)
-	by_article = {row.publication: row for row in rows}
-	for item in items:
-		row = by_article.get(item.name)
-		item.ratings = (
-			{"count": row.ratings, "average": round(float(row.average) * 5, 2)} if row else {"count": 0}
-		)
 
 
 @request_cache

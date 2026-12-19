@@ -420,7 +420,7 @@ def seed_widget():
 				urgent_until=add_to_date(now_datetime(), minutes=-10) if idx == 0 else None,
 				published_on=add_to_date(now_datetime(), minutes=idx - 20),
 				background_color="#293B53" if idx == 0 else None,
-				rating_visibility="Public" if idx == 0 else "Private",
+				rating_visibility="Public" if idx < 2 else "Private",
 			)
 			names.append(doc.name)
 			fixture["articles"][f"widget-{idx}"] = {"name": doc.name, "headline": doc.headline}
@@ -456,10 +456,21 @@ def seed_widget():
 	for user, score in (("reader", 1), ("ru", 0.6)):
 		with _user_session(fixture["users"][user]):
 			_new(RATING, publication=names[0], score=score)
+	for user, feedback in (
+		("author", "Парковку при входе видно сразу."),
+		("owner", "По этой схеме водители находят архив быстрее."),
+		("reader", "Маршрут проверила, указатели на месте."),
+		("other", "Оставили место для разворота возле въезда."),
+		("ru", "Схему можно распечатать для курьера."),
+		("Administrator", "Добавили новый маршрут в инструкцию."),
+	):
+		with _user_session(fixture["users"].get(user, user)):
+			_new(RATING, publication=names[1], score=0.8, feedback=feedback)
 	frappe.db.commit()
 	return {
 		"category": category,
 		"first": fixture["articles"]["widget-0"],
+		"rated": fixture["articles"]["widget-1"],
 		"draft": fixture["articles"]["widget-draft"],
 		"total": len(names),
 	}

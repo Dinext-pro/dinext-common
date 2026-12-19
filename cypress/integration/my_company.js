@@ -80,7 +80,7 @@ describe("My Company in Desk", () => {
 			);
 			expect($news[0].getBoundingClientRect().right).to.be.at.most(391);
 		});
-		cy.contains(defaultWidget("company-news") + " button", fixture.shared_article)
+		cy.contains(defaultWidget("company-news") + " a", fixture.shared_article)
 			.focus()
 			.should("have.focus");
 		cy.then(async () => {

@@ -5,6 +5,8 @@ const articleBody = `${readerMode} [data-fieldname="article"] .control-value:vis
 const workspaceRail = `${readerMode} .dinext-ws-rail-section`;
 const deskNavigation = `${workspaceRail} .desk-sidebar`;
 const actionsMenu = ".page-head:visible .actions-btn-group";
+const feedbackPanel = `${readerMode} .dinext-news-feedback`;
+const reviewDialog = ".modal.show.dinext-news-review-dialog:visible";
 const releaseBanner = "[data-dinext-live-announcement]";
 const resource = (type, name) => `/api/resource/${encodeURIComponent(type)}/${encodeURIComponent(name)}`;
 const articleRoute = (name) => `/app/corporate-news/${encodeURIComponent(name)}`;
@@ -66,20 +68,31 @@ describe("Corporate News in Desk", () => {
 		cy.get(`${box} .btn-comment:visible`).click();
 	}
 
-	function selectRating(text, stars) {
-		cy.intercept("POST", "**/api/method/frappe.desk.form.save.savedocs").as("saveRating");
-		cy.contains(`${readerMode} .dinext-news-feedback button`, "Rate publication").click();
-		cy.window().its("cur_frm.doc.doctype").should("eq", RATING);
-		cy.get(`.page-container:visible [data-fieldname="score"] svg[data-rating="${stars}"]:visible`).click("right");
-		cy.get('.page-container:visible [data-fieldname="feedback"] textarea:visible').clear().type(text);
-		cy.contains(".page-head .primary-action:visible", "Save").click();
-		cy.wait("@saveRating").then(({ response }) => {
+	let ratingRequest = 0;
+	function selectRating(text, stars, { edit = false, audience, keyboard = false } = {}) {
+		const method = edit ? "set_value" : "insert";
+		const alias = `saveRating${++ratingRequest}`;
+		cy.intercept({ method: "POST", url: `**/api/method/frappe.client.${method}`, times: 1 }).as(alias);
+		cy.contains(`${feedbackPanel} button`, edit ? "Edit review" : "Rate publication").click();
+		if (audience) cy.get(reviewDialog).should("contain.text", audience);
+		const slider = `${reviewDialog} [role="slider"]`;
+		if (keyboard) {
+			cy.get(slider).focus().trigger("keydown", { key: "End", eventConstructor: "KeyboardEvent" });
+		} else {
+			cy.get(`${slider} svg[data-rating="${stars}"]`).click("right");
+		}
+		cy.get(slider).should("have.attr", "aria-valuenow", String(stars));
+		cy.get(`${reviewDialog} [data-fieldname="feedback"] textarea`).clear().type(text);
+		cy.contains(`${reviewDialog} .modal-footer .btn-primary`, "Save").click();
+		return cy.wait(`@${alias}`).then(({ response }) => {
 			expect(response.statusCode, response.body?.exception || "Rating saved").to.eq(200);
+			return response.body.message.name;
+		}).then((name) => {
+			cy.get(reviewDialog).should("not.exist");
+			cy.contains(`${feedbackPanel} .dinext-news-review`, text)
+				.should("be.visible").and("have.attr", "data-rating-name", name);
+			return cy.wrap(name, { log: false });
 		});
-		return cy.window().should((win) => {
-			expect(Boolean(win.cur_frm.is_new())).to.eq(false);
-			expect(win.cur_frm.doc.__unsaved).not.to.eq(1);
-		}).then((win) => win.cur_frm.doc.name);
 	}
 
 	it("opens a new article form before a discussion exists", () => {
@@ -592,13 +605,17 @@ describe("Corporate News in Desk", () => {
 		openArticle("public");
 		let publicRating;
 		let privateRating;
-		selectRating("Расписание легко открыть", 4).then((name) => { publicRating = name; });
-		cy.get('.page-container:visible [data-fieldname="score"]').should("contain.text", "Everyone who can read");
-		openArticle("public");
-		selectRating("Ссылку на расписание проверила", 5).then((name) => expect(name).to.eq(publicRating));
+		selectRating("Расписание легко открыть", 4, { audience: "Everyone who can read" })
+			.then((name) => { publicRating = name; });
+		cy.location("pathname").should("eq", articleRoute(fixture.articles.public.name));
+		selectRating("Ссылку на расписание проверила", 5, { edit: true, keyboard: true })
+			.then((name) => expect(name).to.eq(publicRating));
+		cy.window().then((win) => {
+			cy.get(`${feedbackPanel} .dinext-news-review-average`).should("contain.text", win.format_number(5, null, 1));
+		});
 		openArticle("private");
-		selectRating("Нужен контакт дежурного", 3).then((name) => { privateRating = name; });
-		cy.get('.page-container:visible [data-fieldname="score"]').should("contain.text", "category owner");
+		selectRating("Нужен контакт дежурного", 3, { audience: "category owner" })
+			.then((name) => { privateRating = name; });
 
 		login("other");
 		cy.then(() => {
@@ -606,20 +623,42 @@ describe("Corporate News in Desk", () => {
 				.should("eq", "Ссылку на расписание проверила");
 			cy.request({ url: resource(RATING, privateRating), failOnStatusCode: false }).its("status").should("eq", 403);
 		});
+		openArticle("public");
+		cy.contains(`${feedbackPanel} .dinext-news-review`, "Ссылку на расписание проверила").should("be.visible");
 		openArticle("private");
-		cy.contains(`${readerMode} button`, "View Ratings").click();
-		cy.window().its("cur_list.doctype").should("eq", RATING);
-		cy.get(".page-container:visible .no-result").should("be.visible");
-		openArticle("private");
+		cy.get(`${feedbackPanel} .dinext-news-review-summary`).should("contain.text", "No visible ratings yet");
+		cy.get(`${feedbackPanel} .dinext-news-review`).should("not.exist");
 		selectRating("Добавьте часы приёма заявок", 4).then((name) => {
 			expect(name).not.to.eq(privateRating);
 			cy.request(resource(RATING, name)).its("body.data.feedback").should("eq", "Добавьте часы приёма заявок");
 		});
 
 		login("owner");
+		openArticle("private");
+		cy.contains(`${feedbackPanel} .dinext-news-review`, "Нужен контакт дежурного").should("be.visible");
 		cy.then(() => {
 			cy.request(resource(RATING, privateRating)).its("body.data.feedback").should("eq", "Нужен контакт дежурного");
 		});
+	});
+
+	it("keeps the review text after a rejected save", () => {
+		login("reader");
+		openArticle("public");
+		cy.contains(`${feedbackPanel} button`, /^(Rate publication|Edit review)$/).click();
+		cy.get(`${reviewDialog} [role="slider"]`).focus().trigger("keydown", {
+			key: "End", eventConstructor: "KeyboardEvent",
+		});
+		const field = `${reviewDialog} [data-fieldname="feedback"] textarea`;
+		const text = "Проверка времени регистрации завершена.";
+		cy.get(field).clear().type(text);
+		cy.intercept("POST", /\/api\/method\/frappe\.client\.(insert|set_value)$/, {
+			statusCode: 403,
+			body: { exc_type: "PermissionError" },
+		}).as("rejectReview");
+		cy.contains(`${reviewDialog} .modal-footer .btn-primary`, "Save").click();
+		cy.wait("@rejectReview").its("response.statusCode").should("eq", 403);
+		cy.get(field).should("have.value", text);
+		cy.get(`${reviewDialog} .modal-footer .btn-primary`).should("be.enabled");
 	});
 
 	it("updates and withdraws an urgent article in an open mobile Desk session", () => {
@@ -720,6 +759,28 @@ describe("Corporate News in Desk", () => {
 			});
 			cy.get(readerMode + " .dinext-news-date").should("be.visible");
 			cy.get(articleBody).should("contain.text", "бронирования");
+			cy.viewport(1280, 900);
+			cy.get(readerMode + " .title-text").should("have.css", "font-size", "48px");
+			cy.get(articleBody).should(([$body]) => {
+				expect($body.getBoundingClientRect().width).to.be.at.most(720);
+			});
+			cy.viewport(390, 880);
+			cy.get(readerMode + " .dinext-news-cover").should(([$cover]) => {
+				expect($cover.getBoundingClientRect().right).to.be.at.most(390);
+			});
+		});
+
+		it("loads older reviews under the article without changing the rating summary", () => {
+			login("reader");
+			openDesk(articleRoute(feed.rated.name));
+			const cards = feedbackPanel + " .dinext-news-review";
+			cy.get(cards).should("have.length", 5);
+			cy.get(feedbackPanel + " .dinext-news-review-summary").should("contain.text", "6 ratings");
+			cy.contains(feedbackPanel + " button", "More reviews").click();
+			cy.get(cards).should("have.length", 6);
+			cy.get(feedbackPanel + " .dinext-news-review-summary").should("contain.text", "6 ratings");
+			cy.contains(feedbackPanel + " button", "More reviews").should("not.exist");
+			cy.location("pathname").should("eq", articleRoute(feed.rated.name));
 		});
 
 		it("saves cover and subtitle preferences independently per widget", () => {

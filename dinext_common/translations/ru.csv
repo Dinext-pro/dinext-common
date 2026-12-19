@@ -1646,3 +1646,19 @@ Choose a background color in #RRGGBB format.,Выберите цвет фона 
 Invalid publication cursor.,Не удалось продолжить загрузку публикаций с указанной позиции.
 Show Ratings,Показывать оценки
 Leave blank to load publications as you scroll.,Оставьте поле пустым для подгрузки публикаций при прокрутке.
+Ratings and reviews,Оценки и отзывы
+Edit review,Изменить отзыв
+Rating,Оценка,Publication Rating
+Feedback,Отзыв,Publication Rating
+{0} out of 5,{0} из 5,Publication Rating
+{0} rating,{0} оценка
+{0} ratings,{0} оценки,few
+{0} ratings,{0} оценок
+No visible ratings yet,Доступных оценок пока нет
+More reviews,Ещё отзывы
+Select a rating.,Выберите оценку.
+Review saved.,Отзыв сохранён.
+Could not load reviews.,Не удалось загрузить отзывы.
+Unknown author,Автор неизвестен
+Invalid review position.,Не удалось определить следующую страницу отзывов.
+"Your rating and feedback are visible to you, the article author, the category owner and the Administrator.","Вашу оценку и отзыв видите вы, автор статьи, владелец рубрики и администратор."

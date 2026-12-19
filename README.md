@@ -439,10 +439,12 @@ available to users who can read the article.
    against the stored value `Urgent`. If needed, map the urgent audience and
    end date separately from ordinary article access.
 
-Readers can update their own rating and optional feedback from **Rate publication**. A
-public rating is visible to readers of the article. A private rating is visible
-to the article author, current category owner and the employee who rated it.
-Comment visibility is configured per comment.
+**Ratings and reviews** below the article shows the average and recent reviews
+the current reader can see. Use **Rate publication** or **Edit review** to save
+a rating and optional feedback in a Desk dialog. A public rating is visible to
+readers of the article. A private rating is visible to the evaluator, the
+article author, the current category owner and Administrator. Comment visibility
+is configured per comment.
 
 ### Dinext News Feed / What's New
 

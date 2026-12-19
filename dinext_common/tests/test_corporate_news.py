@@ -268,6 +268,66 @@ class TestCorporateNews(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			self._article(topic=topic, background_color="url(https://example.invalid)")
 
+	def test_article_feedback_summary_and_reviews_follow_rating_permissions(self):
+		from dinext_common.portal.news_ratings import get_article_feedback
+
+		end = self.stamp + timedelta(hours=1)
+		article = self._article(publish_until=end)
+		self._approve(article)
+		own = self._rating(article, self.reader, score=0.9, feedback="Удобный график")
+		private = self._rating(article, self.another_reader, score=0.7, feedback="Личное уточнение")
+		with workflow_source_user(self.reader):
+			page = get_article_feedback(article)
+			self.assertEqual(page["summary"], {"count": 1, "average": 4.5})
+			self.assertEqual([item["name"] for item in page["items"]], [own])
+			self.assertEqual(page["items"][0]["feedback"], "Удобный график")
+			self.assertNotIn("owner", page["items"][0])
+			self.assertEqual(page["current"]["name"], own)
+			self.assertTrue(page["can_rate"])
+
+			client.set_value(RATING, own, {"score": 1, "feedback": "График уточнили"})
+			self.assertEqual(get_article_feedback(article)["summary"], {"count": 1, "average": 5.0})
+		with workflow_source_user(self.category_owner):
+			page = get_article_feedback(article)
+			self.assertEqual(page["summary"], {"count": 2, "average": 4.25})
+			self.assertEqual({item["name"] for item in page["items"]}, {own, private})
+			self.assertIsNone(page["current"])
+		with self._at(end):
+			with workflow_source_user(self.category_owner):
+				self.assertFalse(get_article_feedback(article)["can_rate"])
+			with workflow_source_user(self.reader), self.assertRaises(frappe.PermissionError):
+				get_article_feedback(article)
+			with workflow_source_user(self.reader), self.assertRaises(frappe.PermissionError):
+				client.set_value(RATING, own, {"score": 0.5, "feedback": "Поздняя оценка"})
+		self.assertEqual(frappe.db.get_value(RATING, own, "feedback"), "График уточнили")
+
+	def test_article_feedback_pages_keep_the_full_summary_and_order(self):
+		from dinext_common.portal import news_ratings
+
+		article = self._article(rating_visibility="Public")
+		self._approve(article)
+		names = [
+			self._rating(article, user, score=score)
+			for user, score in (
+				(self.reader, 1),
+				(self.another_reader, 0.8),
+				(self._user("third-evaluator", READER), 0.6),
+			)
+		]
+		for name in names:
+			frappe.db.set_value(RATING, name, "creation", self.stamp, update_modified=False)
+
+		with workflow_source_user(self.reader), patch.object(news_ratings, "PAGE_SIZE", 2):
+			expected = sorted(names, reverse=True)
+			page = news_ratings.get_article_feedback(article)
+			self.assertEqual([row["name"] for row in page["items"]], expected[:2])
+			self.assertEqual(page["summary"], {"count": 3, "average": 4.0})
+			more = news_ratings.get_article_feedback(article, page["next_cursor"])
+			self.assertEqual([row["name"] for row in more["items"]], expected[2:])
+			self.assertIsNone(more["next_cursor"])
+			with self.assertRaises(frappe.ValidationError):
+				news_ratings.get_article_feedback(article, ["incomplete"])
+
 	def test_cover_download_and_widget_follow_the_publication_window_and_company(self):
 		from dinext_common.portal.editorial import published_articles
 
