@@ -1641,3 +1641,8 @@ A publication cover must remain a private attachment.,Обложка публи�
 A publication cover must remain attached to its article.,Обложка должна оставаться прикреплённой к своей статье.
 Attach a valid image as the publication cover.,Для обложки прикрепите файл изображения.
 Attach a private cover image to this article.,Прикрепите приватное изображение обложки к этой статье.
+Background color for this publication in the news widget.,Цвет строки или карточки этой публикации в виджете новостей.
+Choose a background color in #RRGGBB format.,Выберите цвет фона в формате #RRGGBB.
+Invalid publication cursor.,Не удалось продолжить загрузку публикаций с указанной позиции.
+Show Ratings,Показывать оценки
+Leave blank to load publications as you scroll.,Оставьте поле пустым для подгрузки публикаций при прокрутке.

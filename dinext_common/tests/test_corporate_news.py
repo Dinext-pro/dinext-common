@@ -206,6 +206,68 @@ class TestCorporateNews(FrappeTestCase):
 			self.assertEqual(cards["items"][0]["subtitle"], "Service hours and customer appointments")
 			self.assertNotIn("cover_url", cards["items"][0])
 
+	def test_publication_pages_preserve_scope_order_and_limits(self):
+		from dinext_common.portal import editorial
+
+		topic = self._category()
+		pinned = self._article(topic=topic, pinned=1, published_on=self.stamp - timedelta(days=2))
+		older = self._article(topic=topic, published_on=self.stamp - timedelta(days=1))
+		current = [self._article(topic=topic) for _ in range(2)]
+		other = self._article()
+		expired = self._article(topic=topic, publish_until=self.stamp)
+		for name in (pinned, older, other, expired, *current):
+			self._approve(name)
+		with (
+			workflow_source_user(self.reader),
+			self._at(self.stamp),
+			patch.object(editorial, "NEWS_PAGE_SIZE", 2),
+		):
+			ranked = [pinned, *sorted(current, reverse=True), older]
+			widget = editorial.published_articles("Dinext", {"category": topic})
+			self.assertEqual([row.name for row in widget["items"]], ranked[:2])
+			next_page = editorial.get_published_articles_page(**widget["pagination"])
+			self.assertEqual([row.name for row in next_page["items"]], ranked[2:])
+			self.assertIsNone(next_page["next_cursor"])
+			pinned_page = editorial.get_published_articles_page(
+				[1, str(self.stamp - timedelta(days=2)), pinned], topic
+			)
+			self.assertEqual([row.name for row in pinned_page["items"]], ranked[1:3])
+			limited = editorial.published_articles("Dinext", {"category": topic, "items": 3})
+			self.assertEqual([row.name for row in limited["items"]], ranked[:3])
+			self.assertIsNone(limited["pagination"])
+			with self.assertRaises(frappe.ValidationError):
+				editorial.get_published_articles_page([0, "invalid-date", "record"], topic)
+		self._restrict_company(self.reader, self._company("unrelated"))
+		with workflow_source_user(self.reader):
+			page = editorial.get_published_articles_page(**widget["pagination"])
+			self.assertFalse(page["items"])
+
+	def test_widget_rating_summary_respects_feedback_visibility(self):
+		from dinext_common.portal import editorial
+
+		topic = self._category()
+		public = self._article(topic=topic, rating_visibility="Public", background_color="#293B53")
+		private = self._article(topic=topic, rating_visibility="Private", pinned=1)
+		for name in (public, private):
+			self._approve(name)
+			self._rating(name, self.reader, score=1)
+			self._rating(name, self.another_reader, score=0.6)
+		with patch.object(editorial, "NEWS_PAGE_SIZE", 1):
+			for user, count, average in ((self.reader, 1, 5.0), (self.category_owner, 2, 4.0)):
+				with workflow_source_user(user):
+					options = {"category": topic}
+					widget = editorial.published_articles("Dinext", options)
+					self.assertNotIn("ratings", widget["items"][0])
+					widget = editorial.published_articles("Dinext", options | {"show_ratings": 1})
+					self.assertEqual(widget["items"][0].name, private)
+					self.assertEqual(widget["items"][0].ratings, {"count": count, "average": average})
+					page = editorial.get_published_articles_page(**widget["pagination"])
+					self.assertEqual(page["items"][0].name, public)
+					self.assertEqual(page["items"][0].ratings, {"count": 2, "average": 4.0})
+					self.assertEqual(page["items"][0].background_color, "#293B53")
+		with self.assertRaises(frappe.ValidationError):
+			self._article(topic=topic, background_color="url(https://example.invalid)")
+
 	def test_cover_download_and_widget_follow_the_publication_window_and_company(self):
 		from dinext_common.portal.editorial import published_articles
 

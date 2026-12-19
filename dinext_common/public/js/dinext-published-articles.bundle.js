@@ -36,9 +36,40 @@ function geometry(list) {
 	return { width, gap, columns };
 }
 
+function icon(parent, glyph, label) {
+	const mark = node(parent, "span", "", "dx-news-icon");
+	mark.title = label;
+	mark.setAttribute("role", "img");
+	mark.setAttribute("aria-label", label);
+	mark.innerHTML = frappe.utils.icon(glyph, "sm");
+}
+
+function setColor(card, color) {
+	if (!/^#[0-9a-f]{6}$/i.test(color ?? "")) return;
+	const [red, green, blue] = [1, 3, 5].map((index) => {
+		const channel = parseInt(color.slice(index, index + 2), 16) / 255;
+		return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+	});
+	const luminance = red * 0.2126 + green * 0.7152 + blue * 0.0722;
+	card.style.setProperty("--dx-news-bg", color);
+	card.style.setProperty("--dx-news-fg", luminance > Math.sqrt(0.0525) - 0.05 ? "#000" : "#fff");
+}
+
+function rating(text, ratings) {
+	const line = node(text, "div", "", "dx-news-ratings small");
+	icon(line, "star", __("Ratings"));
+	if (ratings.count) {
+		node(line, "span", format_number(ratings.average, null, 2), "dx-news-score")
+			.title = __("Average Rating (1-5)");
+	}
+	node(line, "span", ratings.count ? `(${ratings.count})` : "0", "dx-news-rating-count");
+}
+
 function entry(list, item) {
 	const cell = node(list, "li");
-	const card = node(cell, "div", "", "dx-news-entry");
+	const card = node(cell, "a", "", "dx-news-entry");
+	card.href = frappe.utils.get_form_link("Corporate News", item.name);
+	setColor(card, item.background_color);
 	if (item.cover_url) {
 		const image = node(card, "img", "", "dx-news-image");
 		image.alt = "";
@@ -48,33 +79,94 @@ function entry(list, item) {
 		image.src = item.cover_url;
 	}
 	const text = node(card, "div", "", "dx-news-text");
-	action(
-		text, item.headline, ["Form", "Corporate News", item.name], {},
-		"btn btn-link p-0 text-left text-wrap font-weight-bold dx-news-title"
-	);
+	node(text, "span", item.headline, "font-weight-bold dx-news-title");
 	if (item.subtitle) node(text, "p", item.subtitle, "dx-news-subtitle");
-	const labels = [
-		item.pinned && __("Pinned"),
-		item.priority === "Urgent" && __("Urgent"),
-		item.topic_label || item.topic,
-		frappe.datetime.str_to_user(item.published_on),
-	];
-	node(text, "div", labels.filter(Boolean).join(" · "), "dx-news-meta text-muted small");
+	const meta = node(text, "div", "", "dx-news-meta small");
+	if (item.pinned) icon(meta, "pin", __("Pinned"));
+	if (item.priority === "Urgent") icon(meta, "alert-triangle", __("Urgent"));
+	const labels = [item.topic_label || item.topic, frappe.datetime.str_to_user(item.published_on)];
+	node(meta, "span", labels.filter(Boolean).join(" · "), "dx-news-caption");
+	if (item.ratings) rating(text, item.ratings);
+	return cell;
 }
 
-function renderItems(content, data, mode) {
-	if (!data.items.length) node(content, "p", __("No matching publications"), "text-muted small");
-	const list = node(content, "ul", "", "dx-news-list");
-	list.dataset.layout = mode;
-	list.dataset.size = data.card_size;
-	for (const item of data.items) entry(list, item);
+function renderActions(content, data) {
 	if (data.show_all) action(content, __("All News"), ["List", "Corporate News", "List"]);
 	if (data.can_create) {
 		const button = node(content, "button", __("Create Publication"), "btn btn-default btn-xs mt-2");
 		button.type = "button";
 		button.onclick = () => frappe.new_doc("Corporate News");
 	}
+}
+
+function renderItems(content, data, mode) {
+	if (data.pagination) renderActions(content, data);
+	if (!data.items.length) node(content, "p", __("No matching publications"), "text-muted small");
+	const list = node(content, "ul", "", "dx-news-list");
+	list.dataset.layout = mode;
+	list.dataset.size = data.card_size;
+	for (const item of data.items) entry(list, item);
+	if (!data.pagination) renderActions(content, data);
 	return list;
+}
+
+function mountPagination(list, data, onAppend) {
+	const { cursor: initialCursor, ...scope } = data.pagination;
+	let cursor = initialCursor;
+	let active = true;
+	let loading = false;
+	const seen = new Set(data.items.map((item) => item.name));
+	const button = node(list.parentElement, "button", __("Load more"), "btn btn-default btn-xs dx-news-more");
+	button.type = "button";
+	const observer = window.IntersectionObserver
+		? new IntersectionObserver((entries) => {
+			if (entries.some((entry) => entry.isIntersecting)) load();
+		})
+		: null;
+
+	async function load() {
+		if (!active || loading || !cursor) return;
+		loading = true;
+		observer?.unobserve(button);
+		button.disabled = true;
+		button.textContent = __("Loading...");
+		try {
+			const { message: page } = await frappe.call({
+				method: "dinext_common.portal.editorial.get_published_articles_page",
+				type: "GET",
+				args: { ...scope, cursor: JSON.stringify(cursor) },
+				silent: true,
+			});
+			if (!active) return;
+			const cells = [];
+			for (const item of page.items) {
+				if (seen.has(item.name)) continue;
+				seen.add(item.name);
+				cells.push(entry(list, item));
+			}
+			onAppend(cells);
+			cursor = page.next_cursor;
+			if (cursor) {
+				button.textContent = __("Load more");
+				observer?.observe(button);
+			} else {
+				button.remove();
+			}
+		} catch {
+			if (active) button.textContent = __("Retry");
+		} finally {
+			loading = false;
+			button.disabled = false;
+		}
+	}
+
+	button.onclick = load;
+	observer?.observe(button);
+	return () => {
+		active = false;
+		observer?.disconnect();
+		button.remove();
+	};
 }
 
 dinext_common.dashboard.register("news_published", {
@@ -86,11 +178,14 @@ dinext_common.dashboard.register("news_published", {
 		node(label, "h3", row.title, "widget-title");
 		const content = node(widget, "div", "", "widget-body");
 		let layout;
+		let stopPaging;
 		let revision = 0;
 		return {
 			async refresh(data) {
 				const generation = ++revision;
 				const mode = layouts.has(data.display_mode) ? data.display_mode : "list";
+				stopPaging?.();
+				stopPaging = null;
 				layout?.destroy?.();
 				layout = null;
 				const files = ["dinext-published-articles.bundle.css", `dinext-news-layout-${mode}.bundle.css`];
@@ -107,12 +202,14 @@ dinext_common.dashboard.register("news_published", {
 					} };
 				}
 				layout?.resize();
+				if (data.pagination) stopPaging = mountPagination(list, data, (cells) => layout?.append?.(cells));
 			},
 			resize() {
 				layout?.resize();
 			},
 			destroy() {
 				revision++;
+				stopPaging?.();
 				layout?.destroy?.();
 			},
 		};

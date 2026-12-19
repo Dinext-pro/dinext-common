@@ -23,6 +23,13 @@ dinext_common.mountNewsMasonry = (list, geometry) => {
 	for (const card of cards) observer.observe(card);
 	return {
 		resize,
+		append(cells) {
+			for (const card of cells) {
+				cards.push(card);
+				observer.observe(card);
+			}
+			resize();
+		},
 		destroy() {
 			observer.disconnect();
 			cancelAnimationFrame(frame);

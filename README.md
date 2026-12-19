@@ -352,15 +352,20 @@ the audit journal export and archive.
 Open **News and Articles** in Desk to manage your own publications as an author,
 review your categories as a category owner or see all material as Administrator.
 Readers use the **Published Articles** widget on any dashboard. Select a category
-and item count in its settings. Changing this widget never changes the sidebar.
-Pinned items come first, followed by the most recent available publications.
+and optionally set **Number of Records**. Leave it blank to load available
+publications as the reader scrolls. Pinned items come first, followed by the
+most recent available publications. Changing this widget preserves the sidebar.
 
-In the widget settings, turn **Show Cover Image** and **Show Subtitle** on
-independently. Choose **List**, **Equal Cards**, **Masonry**, **Bento Grid** or
+In the widget settings, turn **Show Cover Image**, **Show Subtitle** and
+**Show Ratings** on independently. The rating summary shows the number of
+ratings the current user can see and the average on a five-point scale.
+Choose **List**, **Equal Cards**, **Masonry**, **Bento Grid** or
 **Editorial Grid**. Card sizes **S**, **M** and **L** adjust how many cards fit
 across the widget. Bento repeats groups of large and small cards. Editorial
-highlights the first publication. Existing widgets start in List with both
-display options off. The dashboard loads styles and scripts for the layouts it uses.
+highlights the first publication. Existing widgets start in List with the
+optional display fields off. The dashboard loads assets for the layouts it uses.
+Click anywhere on the row or card to open the article. Pins and urgency use
+icons. The article's optional **Background Color** applies to its row or card.
 
 A System Manager maintains **Publication Kind** and **Corporate News Category**.
 A fresh installation with empty catalogs adds these entries once.

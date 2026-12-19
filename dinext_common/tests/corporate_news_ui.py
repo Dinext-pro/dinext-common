@@ -399,6 +399,11 @@ def seed_widget():
 		"Замена пропусков на подземную парковку",
 		"Вечерняя выдача документов",
 		"Встреча координаторов филиалов",
+		"Новое оборудование в переговорных",
+		"Порядок доступа к электронному архиву",
+		"График приёма первичных документов",
+		"Плановые работы во внутренней сети",
+		"Открытие справочной линии для сотрудников",
 	)
 	names = []
 	with _user_session(fixture["users"]["author"]):
@@ -411,7 +416,11 @@ def seed_widget():
 				subtitle="Порядок работы центрального офиса" if idx % 2 == 0 else None,
 				article=ARTICLE_CONTENT,
 				pinned=int(idx == 0),
-				published_on=add_to_date(now_datetime(), minutes=idx - 9),
+				priority="Urgent" if idx == 0 else "Normal",
+				urgent_until=add_to_date(now_datetime(), minutes=-10) if idx == 0 else None,
+				published_on=add_to_date(now_datetime(), minutes=idx - 20),
+				background_color="#293B53" if idx == 0 else None,
+				rating_visibility="Public" if idx == 0 else "Private",
 			)
 			names.append(doc.name)
 			fixture["articles"][f"widget-{idx}"] = {"name": doc.name, "headline": doc.headline}
@@ -433,7 +442,7 @@ def seed_widget():
 				doc.save()
 		draft = _new(
 			ARTICLE,
-			topic=category,
+			topic=fixture["category"],
 			company=company,
 			headline=f"Изменение порядка выдачи пропусков {tag}",
 			article=ARTICLE_CONTENT,
@@ -444,10 +453,15 @@ def seed_widget():
 	frappe.db.commit()
 	for name in names:
 		_approve(fixture, name)
+	for user, score in (("reader", 1), ("ru", 0.6)):
+		with _user_session(fixture["users"][user]):
+			_new(RATING, publication=names[0], score=score)
+	frappe.db.commit()
 	return {
 		"category": category,
 		"first": fixture["articles"]["widget-0"],
 		"draft": fixture["articles"]["widget-draft"],
+		"total": len(names),
 	}
 
 

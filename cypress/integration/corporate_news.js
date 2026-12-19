@@ -761,6 +761,74 @@ describe("Corporate News in Desk", () => {
 			cy.get(list).should("have.attr", "data-layout", "cards");
 		});
 
+		it("appends further publications when an unlimited masonry feed is scrolled", () => {
+			login("reader");
+			openDesk(companyRoute);
+			changeWidgets({
+				"company-news": {
+					options: definition({ items: null, display_mode: "masonry", show_ratings: 1 }),
+					w: 12,
+					h: 5,
+				},
+			}, 1);
+			cy.intercept("GET", "**/api/method/dinext_common.portal.editorial.get_published_articles_page*")
+				.as("nextPublications");
+			openDesk(companyRoute);
+			cy.get(list + " > li").should("have.length", 10);
+			cy.get(firstWidget + " .dx-news-more").scrollIntoView();
+			cy.wait("@nextPublications").then(({ request, response }) => {
+				expect(new URL(request.url).searchParams.get("category")).to.eq(feed.category);
+				expect(response.statusCode).to.eq(200);
+				expect(response.body.message.next_cursor).to.be.null;
+			});
+			cy.get(list + " > li").should("have.length", feed.total).and(($cells) => {
+				const links = [...$cells].map((cell) => cell.querySelector("a").href);
+				expect(new Set(links).size).to.eq(feed.total);
+				expect($cells.last()[0].style.top).not.to.eq("");
+			});
+			cy.get(firstWidget + " .dx-news-more").should("not.exist");
+		});
+
+		it("opens a styled tile from the cover and keyboard and shows optional rating summaries", () => {
+			login("reader");
+			openDesk(companyRoute);
+			useLayout("cards");
+			openDesk(companyRoute);
+			cy.get(firstWidget + " .dx-news-ratings").should("not.exist");
+			editWidget();
+			cy.window().its("cur_dialog").then((form) => form.set_value("provider_show_ratings", 1));
+			cy.contains(dialog + " button.btn-primary", "Apply").click();
+			cy.contains(".dx-toolbar button", "Save").click();
+			cy.get(".dx-toolbar:visible").should("not.exist");
+			openDesk(companyRoute);
+			const card = list + " .dx-news-entry";
+			cy.get(card).first().should("have.attr", "href", articleRoute(feed.first.name));
+			cy.get(card).first().find('[role="img"][aria-label="Pinned"], [role="img"][aria-label="Urgent"]')
+				.should("have.length", 2);
+			cy.get(card).first().should("not.contain.text", "Pinned").and("not.contain.text", "Urgent");
+			cy.get(card).first().find(".dx-news-score").should("have.text", "4.00");
+			cy.get(card).first().find(".dx-news-rating-count").should("have.text", "(2)");
+			cy.get(card).first().scrollIntoView()
+				.should(($tile) => expect($tile).to.have.css("background-color", "rgb(41, 59, 83)"))
+				.then(($tile) => {
+					const { left, top } = $tile[0].getBoundingClientRect();
+					return Cypress.automation("remote:debugger:protocol", {
+						command: "Input.dispatchMouseEvent", params: { type: "mouseMoved", x: left + 8, y: top + 8 },
+					});
+				});
+			cy.get(card).first().should("not.have.css", "box-shadow", "none");
+			cy.get(card).first().find("img").click();
+			cy.location("pathname").should("eq", articleRoute(feed.first.name));
+			openDesk(companyRoute);
+			cy.get(card).first().focus().then(() =>
+				Cypress.automation("remote:debugger:protocol", {
+					command: "Input.dispatchKeyEvent",
+					params: { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 },
+				})
+			);
+			cy.location("pathname").should("eq", articleRoute(feed.first.name));
+		});
+
 		it("adapts every mode to widget width, card size, language and theme", () => {
 			login("reader");
 			cy.viewport(1280, 900);

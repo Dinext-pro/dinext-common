@@ -1,7 +1,7 @@
 """Dashboard data for readers and the editorial desk."""
 
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import frappe
 from frappe import _
@@ -26,6 +26,7 @@ NEWS_LAYOUTS = (
 	("editorial", "Editorial Grid"),
 )
 CARD_SIZES = ("S", "M", "L")
+NEWS_PAGE_SIZE = 10
 QUEUES = (
 	"Drafts",
 	"For Revision",
@@ -128,10 +129,11 @@ def provider():
 			"Published Articles",
 			"published_articles",
 			field("category", "News Category", "Link", options=news.CATEGORY),
-			limit,
+			limit | {"description": _("Leave blank to load publications as you scroll.")},
 			field("show_all", "Show All News Link", "Check"),
 			field("show_image", "Show Cover Image", "Check", default=0),
 			field("show_subtitle", "Show Subtitle", "Check", default=0),
+			field("show_ratings", "Show Ratings", "Check", default=0),
 			select("display_mode", "Publication Layout", NEWS_LAYOUTS) | {"default": "list"},
 			choices("card_size", "Card Size", CARD_SIZES)
 			| {"default": "M", "depends_on": "eval:doc.provider_display_mode != 'list'"},
@@ -245,48 +247,114 @@ def defaults():
 
 def published_articles(workspace, options):
 	"""The reader widget always uses the public window, including in editor previews."""
-	if not frappe.has_permission(news.ARTICLE, "read"):
-		return
 	category = options.get("category")
-	if category is not None and not isinstance(category, str):
+	if not _can_load_publications(category):
 		return
-	if category and not frappe.db.exists(news.CATEGORY, {"name": category, "disabled": 0}):
-		return
-	limit = min(max(cint(options.get("items")) or 5, 1), 50)
+	limit = cint(options.get("items"))
+	limit = min(max(limit, 1), 50) if limit else 0
 	mode = options.get("display_mode")
 	size = options.get("card_size")
-	show_image = bool(cint(options.get("show_image")))
-	fields = ["name", "headline", "topic", "priority", "pinned", "published_on", "publish_until", "docstatus"]
-	if cint(options.get("show_subtitle")):
+	scope = {
+		"category": category or None,
+		**{key: int(bool(cint(options.get(key)))) for key in ("show_image", "show_subtitle", "show_ratings")},
+	}
+	page = _publication_page(limit=limit, **scope)
+	return {
+		"items": page["items"],
+		"pagination": scope | {"cursor": page["next_cursor"]} if page["next_cursor"] else None,
+		"can_create": bool(frappe.has_permission(news.ARTICLE, "create")),
+		"show_all": bool(cint(options.get("show_all"))),
+		"display_mode": mode if mode in tuple(key for key, _label in NEWS_LAYOUTS) else "list",
+		"card_size": size if size in CARD_SIZES else "M",
+	}
+
+
+def _can_load_publications(category):
+	return (
+		(category is None or isinstance(category, str))
+		and frappe.has_permission(news.ARTICLE, "read")
+		and (not category or frappe.db.exists(news.CATEGORY, {"name": category, "disabled": 0}))
+	)
+
+
+def _publication_cursor(cursor):
+	try:
+		pinned, published_on, name = frappe.parse_json(cursor)
+		stamp = datetime.fromisoformat(published_on)
+		if (
+			type(pinned) is int
+			and pinned in (0, 1)
+			and stamp.tzinfo is None
+			and isinstance(name, str)
+			and 0 < len(name) <= 140
+		):
+			return pinned, stamp, name
+	except (TypeError, ValueError):
+		pass
+	frappe.throw(_("Invalid publication cursor."))
+
+
+@frappe.whitelist(methods=["GET"])
+def get_published_articles_page(
+	cursor, category: str | None = None, show_image=0, show_subtitle=0, show_ratings=0
+):
+	if not _can_load_publications(category):
+		raise frappe.PermissionError
+	return _publication_page(
+		category,
+		cint(show_image),
+		cint(show_subtitle),
+		cint(show_ratings),
+		cursor=_publication_cursor(cursor),
+	)
+
+
+def _publication_ranges(cursor):
+	if not cursor:
+		yield []
+		return
+	pinned, stamp, name = cursor
+	yield [["pinned", "=", pinned], ["published_on", "=", stamp], ["name", "<", name]]
+	yield [["pinned", "=", pinned], ["published_on", "<", stamp]]
+	if pinned:
+		yield [["pinned", "=", 0]]
+
+
+def _publication_page(category, show_image, show_subtitle, show_ratings, *, limit=0, cursor=None):
+	fields = [
+		"name",
+		"headline",
+		"topic",
+		"priority",
+		"pinned",
+		"published_on",
+		"publish_until",
+		"docstatus",
+		"background_color",
+	]
+	if show_subtitle:
 		fields.append("subtitle")
 	if show_image:
 		fields.append("cover_image")
 	now = news.now_datetime()
-	filters = {"docstatus": 1, "published_on": ["<=", now]}
+	filters = [["docstatus", "=", 1], ["published_on", "<=", now]]
 	if category:
-		filters["topic"] = category
+		filters.append(["topic", "=", category])
+	page_size = limit or NEWS_PAGE_SIZE
+	fetch_size = page_size if limit else page_size + 1
 	items = []
-	start = 0
-	while len(items) < limit:
-		rows = frappe.get_list(
-			news.ARTICLE,
-			fields=fields,
-			filters=filters,
-			or_filters=[["publish_until", "is", "not set"], ["publish_until", ">", now]],
-			order_by="pinned desc, published_on desc, name desc",
-			start=start,
-			page_length=limit,
-		)
-		for row in rows:
-			if news.is_published(row, now) and news._can_read_article(
-				frappe.get_doc(news.ARTICLE, row.name), frappe.session.user
-			):
-				items.append(row)
-				if len(items) == limit:
-					break
-		if len(rows) < limit:
+	for bounds in _publication_ranges(cursor):
+		if len(items) == fetch_size:
 			break
-		start += len(rows)
+		for row in _publication_rows(fields, filters + bounds, now, fetch_size):
+			items.append(row)
+			if len(items) == fetch_size:
+				break
+	next_cursor = None
+	if len(items) > page_size:
+		items.pop()
+		last = items[-1]
+		next_cursor = [last.pinned, str(last.published_on), last.name]
 	publication_catalog.set_labels(items, "topic", news.CATEGORY)
 	if show_image:
 		urls = news_cover.urls_for(items)
@@ -294,13 +362,50 @@ def published_articles(workspace, options):
 			item.pop("cover_image", None)
 			if url := urls.get(item.name):
 				item.cover_url = url
-	return {
-		"items": items,
-		"can_create": bool(frappe.has_permission(news.ARTICLE, "create")),
-		"show_all": bool(cint(options.get("show_all"))),
-		"display_mode": mode if mode in tuple(key for key, _label in NEWS_LAYOUTS) else "list",
-		"card_size": size if size in CARD_SIZES else "M",
-	}
+	if show_ratings:
+		_set_ratings(items)
+	return {"items": items, "next_cursor": next_cursor}
+
+
+def _publication_rows(fields, filters, now, batch_size):
+	start = 0
+	while True:
+		rows = frappe.get_list(
+			news.ARTICLE,
+			fields=fields,
+			filters=filters,
+			or_filters=[["publish_until", "is", "not set"], ["publish_until", ">", now]],
+			order_by="pinned desc, published_on desc, name desc",
+			start=start,
+			page_length=batch_size,
+		)
+		for row in rows:
+			if news.is_published(row, now) and news._can_read_article(
+				frappe.get_doc(news.ARTICLE, row.name), frappe.session.user
+			):
+				yield row
+		if len(rows) < batch_size:
+			break
+		start += len(rows)
+
+
+def _set_ratings(items):
+	if not items or not frappe.has_permission(news.RATING, "read"):
+		return
+	rows = frappe.get_list(
+		news.RATING,
+		filters={"publication": ["in", [item.name for item in items]]},
+		fields=["publication", "count(name) as ratings", "avg(score) as average"],
+		group_by="publication",
+		order_by="publication",
+		limit_page_length=0,
+	)
+	by_article = {row.publication: row for row in rows}
+	for item in items:
+		row = by_article.get(item.name)
+		item.ratings = (
+			{"count": row.ratings, "average": round(float(row.average) * 5, 2)} if row else {"count": 0}
+		)
 
 
 @request_cache

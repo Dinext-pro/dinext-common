@@ -1,3 +1,5 @@
+import re
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -50,6 +52,7 @@ class CorporateNews(Document):
 				"headline",
 				"subtitle",
 				"cover_image",
+				"background_color",
 				"topic",
 				"publication_kind",
 				"priority",
@@ -67,6 +70,8 @@ class CorporateNews(Document):
 				frappe.throw(_("Return the news for revision before changing it."))
 		if self.cover_image and (not before or self.cover_image != before.cover_image):
 			news_cover.validate_article_cover(self)
+		if self.background_color and not re.fullmatch(r"#[0-9a-fA-F]{6}", self.background_color):
+			frappe.throw(_("Choose a background color in #RRGGBB format."))
 		if self.workflow_state == PENDING and not self.category_owner:
 			frappe.throw(
 				_("Select an active news category with an available owner before requesting approval.")

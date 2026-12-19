@@ -5,13 +5,14 @@
   "engine": "InnoDB",
   "custom": 0,
   "creation": "2026-12-16 00:00:00.000000",
-  "modified": "2026-12-18 01:30:00.000000",
+  "modified": "2026-12-19 15:00:00.000000",
   "modified_by": "Administrator",
   "owner": "Administrator",
   "field_order": [
     "headline",
     "subtitle",
     "cover_image",
+    "background_color",
     "company",
     "publication_kind",
     "topic",
@@ -49,6 +50,12 @@
       "fieldtype": "Attach Image",
       "no_copy": 1,
       "description": "The cover is shared with readers who can open this article."
+    },
+    {
+      "fieldname": "background_color",
+      "label": "Background Color",
+      "fieldtype": "Color",
+      "description": "Background color for this publication in the news widget."
     },
     {
       "fieldname": "company",
