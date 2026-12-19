@@ -1,7 +1,7 @@
 import { bindTour } from "./tour";
 import { GridStack } from "gridstack";
 import { pack, delta, catalogExcludedKinds } from "./layout.mjs";
-import { make_icon, navigation, sectionAnchors, clear_tour_anchors } from "./navigation";
+import { make_icon, mountWidgetHeading, navigation, sectionAnchors, clear_tour_anchors } from "./navigation";
 
 const nav = ["navigation", "create", "recent", "frequent", "assigned", "liked", "attention"];
 const history = ["recent", "frequent"];
@@ -69,8 +69,10 @@ function decorate(node, row) {
 	node.dataset.widgetId = row.id;
 	node.dataset.kind = row.kind;
 	node.classList.add("dx-widget");
-	if (row.accent) node.style.setProperty("--dx-accent", `var(--${row.accent}-500)`);
-	if (row.background) node.style.setProperty("--dx-bg", `var(--${row.background}-100)`);
+	if (row.accent)
+		node.style.setProperty("--dx-accent-color", `var(--text-on-${row.accent}, var(--text-color))`);
+	if (row.background)
+		node.style.setProperty("--dx-background-color", `var(--bg-${row.background}, var(--card-bg))`);
 	for (const key of ["density", "align", "border", "accent", "background"]) {
 		if (row[key]) node.dataset[key] = row[key];
 	}
@@ -360,18 +362,6 @@ export class View {
 					});
 				}
 				if (lists.includes(kind) || kind === "create") node.dataset.list = "";
-				if (kind !== "navigation") {
-					const label = node.querySelector(".dinext-workspace-hub__list-title") || node;
-					if (row.icon) {
-						if (kind === "create")
-							node.querySelector(".dinext-workspace-hub__create-btn-icon")?.remove();
-						label.prepend(make_icon(row.icon));
-					}
-					if (row.description) {
-						if (kind === "create") node.title = row.description;
-						else label.after(element("small", "text-muted", row.description));
-					}
-				}
 				host.append(decorate(node, row));
 			} else if (this.editing || !row.ref) {
 				host.append(decorate(element("div", "text-muted", __("No Data")), row));
@@ -382,8 +372,8 @@ export class View {
 			const section = decorate(element("section", "dinext-workspace-hub__section"), row);
 			section.dataset.dinextSection = data.section || title;
 			const header = element("h3", "", title);
-			if (row.icon) header.prepend(make_icon(row.icon));
 			section.append(header);
+			mountWidgetHeading(header, make_icon(row.icon));
 			if (row.description) section.append(element("p", "text-muted", row.description));
 			host.append(section);
 			this.renderGroup(
@@ -427,13 +417,20 @@ export class View {
 	async mount(body, row, disposers) {
 		const { kind, data, title, icon, description } = row;
 		if (kind === "spacer") return;
-		if (icon) body.append(make_icon(icon));
+		const glyph = make_icon(icon);
+		let heading, head;
 		if (kind === "header" || kind === "paragraph") {
 			const text = element(kind === "header" ? "h4" : "p", "");
 			if (row.ref && !row.text && title === strip_html(data.text))
 				text.innerHTML = data.text; // sanitized by the native adapter
 			else text.textContent = row.text || title;
 			body.append(text);
+			if (kind === "header") heading = text;
+			else if (glyph) {
+				glyph.setAttribute("aria-hidden", "true");
+				glyph.classList.add("mr-2");
+				text.prepend(glyph);
+			}
 		} else if (this.result.types[kind]?.asset || dinext_common.dashboard.renderers.has(kind)) {
 			const spec = this.result.types[kind];
 			if (spec.asset) await frappe.require(spec.asset);
@@ -443,6 +440,12 @@ export class View {
 			if (!body.isConnected) return instance?.destroy?.();
 			await instance?.refresh?.(data);
 			if (!body.isConnected) return instance?.destroy?.();
+			heading = body.querySelector(
+				":scope > :is([data-dashboard-title], h2, h3, h4), " +
+					":scope > .widget > :is([data-dashboard-title], .widget-title), " +
+					":scope > .widget > .widget-head .widget-title"
+			);
+			head = heading?.closest(".widget-head");
 			const observer = new ResizeObserver(() =>
 				instance?.resize?.(body.getBoundingClientRect())
 			);
@@ -474,6 +477,22 @@ export class View {
 					label: frappe.utils.escape_html(link.label),
 				}));
 			const instance = frappe.widget.make_widget(options);
+			if (kind === "chart") {
+				// Let CSS shorten the label while Desk keeps the full title in its tooltip.
+				if (instance.set_chart_title) instance.set_chart_title = () => instance.set_title();
+				const setActions = instance.set_chart_actions?.bind(instance);
+				if (setActions && body.closest(".grid-stack-item-content")) {
+					const toggle = () => instance.chart_actions?.find('[data-toggle="dropdown"]');
+					const disposeMenu = () => toggle()?.dropdown("dispose");
+					instance.set_chart_actions = (actions) => {
+						disposeMenu();
+						setActions(actions);
+						// A compact tile can clip a menu attached to the scrolling header.
+						toggle()?.dropdown({ boundary: "viewport", popperConfig: { positionFixed: true } });
+					};
+					disposers.push(disposeMenu);
+				}
+			}
 			// The stock links widget builds routes only for DocType, Page and Report.
 			if (kind === "card") {
 				data.links.forEach((link, index) => {
@@ -483,7 +502,24 @@ export class View {
 			}
 			disposers.push(() => instance?.dashboard_chart?.destroy?.());
 			await waitForWidget(instance, kind, disposers);
+			const label = instance.title_field?.[0];
+			if (label?.textContent.trim()) {
+				heading = label;
+				head = instance.head?.[0];
+			}
+			if (kind === "number_card") {
+				const { background_color, color } = instance.card_doc || {};
+				if (background_color && CSS.supports("color", background_color))
+					body.style.setProperty("--dx-number-background", background_color);
+				if (color && CSS.supports("color", color))
+					body.style.setProperty("--dx-number-color", color);
+			}
 		}
+		if (!heading && glyph && kind !== "paragraph") {
+			heading = element("h4", "widget-title", title);
+			body.prepend(heading);
+		}
+		if (heading) mountWidgetHeading(heading, glyph, head);
 		if (description) body.append(element("p", "text-muted small", description));
 	}
 }

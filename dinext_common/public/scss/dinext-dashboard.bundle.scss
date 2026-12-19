@@ -87,6 +87,57 @@
 	min-height: 220px;
 }
 
+@media (max-width: 600px) {
+	body[data-route="Workspaces/My Company"] #page-Workspaces .page-head .title-text {
+		max-width: none;
+	}
+
+	.dinext-dashboard:not(:has(> .dx-toolbar)) {
+		&:has(> .dinext-workspace-hub[data-settings-name="My Company"]) {
+			padding: var(--padding-sm) 0 var(--padding-lg);
+		}
+
+		> .dinext-workspace-hub[data-settings-name="My Company"] .dx-grid.grid-stack-static {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--margin-md);
+			margin-inline: 0;
+			// GridStack writes cell and container dimensions inline.
+			height: auto !important;
+			min-height: 0 !important;
+
+			> .grid-stack-item {
+				position: static;
+				width: auto !important;
+				height: auto !important;
+				min-width: 0;
+				order: calc(var(--gs-columns, 1) * var(--gs-y, 0) + var(--gs-x, 0));
+
+				&:not(:has(> .grid-stack-item-content > .dx-body > *)) {
+					display: none;
+				}
+
+				> .grid-stack-item-content {
+					position: static;
+					overflow: visible;
+				}
+			}
+
+			:is(.link-item.ellipsis, .link-content.ellipsis, .dx-widget-heading-title, .dx-widget-heading-title > .ellipsis) {
+				white-space: normal;
+				overflow-wrap: anywhere;
+			}
+
+			.grid-stack-item-content > .dx-body > .dx-widget {
+				> .dx-widget-heading,
+				> :is(.widget, .dinext-workspace-hub__card-body) > .dx-widget-heading {
+					position: static;
+				}
+			}
+		}
+	}
+}
+
 .dx-toolbar,
 .dx-controls,
 .dx-actions {
@@ -122,6 +173,10 @@
 }
 .dx-grid {
 	margin: 0 -6px;
+	.dx-grid {
+		// The parent section heading must paint above the nested sticky headings.
+		isolation: isolate;
+	}
 	.grid-stack-item-content:has(> .dx-body > .dx-controls) {
 		border: 1px dashed var(--gray-400);
 		border-radius: var(--border-radius-md);
@@ -136,20 +191,131 @@
 	.dx-body > .dinext-workspace-hub__card {
 		min-height: 100%;
 	}
-}
-.dx-widget {
-	&[data-accent] {
-		.dinext-workspace-hub__card-icon,
-		.widget-title,
-		> h3,
-		> h4,
-		.dinext-workspace-hub__card-title {
-			color: var(--dx-accent);
+	// Use the item's existing scrollport. Headings in fluid sections scroll with their section.
+	.grid-stack-item-content > .dx-body > .dx-widget {
+		> .dx-widget-heading,
+		> :is(.widget, .dinext-workspace-hub__card-body) > .dx-widget-heading {
+			position: sticky;
+			inset-block-start: 0;
+			z-index: 1;
+			background-color: var(--dx-surface);
 		}
 	}
-	&[data-background],
-	&[data-background] > .widget {
-		background: var(--dx-bg);
+}
+.dx-widget-heading-line {
+	display: flex;
+	align-items: center;
+	justify-content: var(--dx-heading-alignment);
+	gap: var(--margin-sm);
+	min-width: 0;
+
+	// The chart's native date range control can temporarily hide its title.
+	&:has(> .widget-title[style*="display: none"]) > .dx-widget-heading-icon {
+		display: none;
+	}
+}
+.dx-widget-heading-icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+}
+.dx-widget-heading-line > .dx-widget-heading-title {
+	min-width: 0;
+	white-space: nowrap;
+	&:not(:has(> .ellipsis)) {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	> .ellipsis {
+		min-width: 0;
+	}
+}
+.dx-widget-heading > .widget-label {
+	flex: 1 1 auto;
+}
+.dx-widget .widget-head .dx-widget-heading-line > .widget-title {
+	white-space: nowrap;
+	&:is(h2, h3, h4) {
+		margin-block: 0;
+	}
+}
+.dx-widget {
+	--dx-accent: var(--primary);
+	--dx-surface: var(--card-bg);
+	--dx-heading-alignment: flex-start;
+	--dx-background-strength: 100%;
+	--dx-number-background: var(--card-bg);
+	--dx-number-color: var(--text-color);
+	--dx-number-background-strength: 10%;
+
+	[data-theme="dark"] & {
+		--dx-background-strength: 55%;
+		--dx-number-background-strength: 22%;
+	}
+
+	&[data-accent] {
+		--dx-accent: color-mix(in srgb, var(--dx-accent-color) 70%, var(--text-color));
+
+		&.dinext-workspace-hub__create-btn,
+		> .dx-widget-heading,
+		> .dinext-workspace-hub__card-body > .dx-widget-heading,
+		> .widget > .dx-widget-heading-line,
+		> .widget > .widget-head > .widget-label > .dx-widget-heading-line {
+			color: var(--dx-accent);
+			> .dx-widget-heading-icon {
+				color: inherit;
+			}
+			> .widget-title {
+				// Desk gives Link Card titles and hovered Shortcuts their own important color.
+				color: inherit !important;
+			}
+		}
+	}
+	&[data-background] {
+		--dx-surface: color-mix(
+			in srgb,
+			var(--dx-background-color) var(--dx-background-strength),
+			var(--card-bg)
+		);
+		&,
+		> .widget {
+			background-color: var(--dx-surface);
+		}
+	}
+	&[data-kind="number_card"] {
+		&:not([data-background]) {
+			--dx-surface: color-mix(
+				in srgb,
+				var(--dx-number-background) var(--dx-number-background-strength),
+				var(--card-bg)
+			);
+		}
+		> .number-widget-box {
+			// Desk applies the stored source colors inline, including on Refresh.
+			background-color: var(--dx-surface) !important;
+			.dx-widget-heading-line {
+				margin-block-start: var(--margin-xs);
+				> .widget-title {
+					margin-top: 0;
+				}
+			}
+			.number {
+				color: color-mix(in srgb, var(--dx-number-color) 20%, var(--text-color)) !important;
+			}
+			.green-stat,
+			.green-stat use {
+				color: color-mix(in srgb, var(--text-on-green) 70%, var(--text-color));
+				stroke: currentColor;
+			}
+			.red-stat,
+			.red-stat use {
+				color: color-mix(in srgb, var(--text-on-red) 70%, var(--text-color));
+				stroke: currentColor;
+			}
+			.grey-stat {
+				color: var(--text-muted);
+			}
+		}
 	}
 	&[data-border] {
 		border-radius: var(--border-radius-md);
@@ -161,7 +327,7 @@
 		border: 1px solid var(--border-color);
 	}
 	&[data-border="accent"] {
-		border-inline-start: 3px solid var(--dx-accent, var(--primary));
+		border-inline-start: 3px solid var(--dx-accent);
 	}
 	&[data-density="compact"] {
 		padding: var(--padding-xs);
@@ -177,10 +343,12 @@
 		justify-content: flex-start;
 	}
 	&[data-align="center"] {
+		--dx-heading-alignment: center;
 		text-align: center;
 		justify-content: center;
 	}
 	&[data-align="right"] {
+		--dx-heading-alignment: flex-end;
 		text-align: right;
 		justify-content: flex-end;
 	}

@@ -35,6 +35,7 @@ Domain applications (`dinext_*`) consume its API and assets and provide their ow
 - [Usage](#-usage)
   - [Organization chart in Dinext Portal](#organization-chart-in-dinext-portal)
   - [My Company](#my-company)
+  - [Dinext Dashboard](#dinext-dashboard)
 - [Technologies](#-technologies)
 - [Configuration](#-configuration)
 - [Requirements](#-requirements)
@@ -261,6 +262,16 @@ On other Workspaces the owner of a private page or a Workspace Manager for a pub
 choose **Enable Dashboard** to copy the blocks and their settings once. Desk retains the original
 Workspace and controls access. Data and permissions stay current. Use **Edit Shared Dashboard**
 for defaults and **New Dashboard** to create a personal page or copy the current one.
+
+Use **Preview** in the Widget Catalog to see a widget before adding it. The dashboard, editor
+and preview follow the active Desk theme without a reload. A Number Card uses its selected
+dashboard background or adapts the background of its source card to the active theme.
+
+The widget title and icon share one line and stay visible when you scroll within a
+fixed-height widget. Hover over a shortened title to read it in full. The chart menu remains
+accessible in a compact tile. To clear an appearance setting, choose its blank option in
+**Appearance** and save the widget.
+
 System Managers can use **Export Dashboard** and **Import Dashboard** to transfer saved layouts
 and selected dependencies in JSON. Preview checks access and lists missing or differing dependencies.
 Existing records retain their local settings. Workspace management permissions still apply.
@@ -352,8 +363,20 @@ the audit journal export and archive.
 Open **News and Articles** in Desk to manage your own publications as an author,
 review your categories as a category owner or see all material as Administrator.
 Readers use the **Published Articles** widget on any dashboard. Select a category
-and item count in its settings. Changing this widget never changes the sidebar.
-Pinned items come first, followed by the most recent available publications.
+and optionally set **Number of Records**. Leave it blank to load available
+publications as the reader scrolls. Pinned items come first, followed by the
+most recent available publications. Changing this widget preserves the sidebar.
+
+In the widget settings, turn **Show Cover Image**, **Show Subtitle** and
+**Show Ratings** on independently. The rating summary shows the number of
+ratings the current user can see and the average on a five-point scale.
+Choose **List**, **Equal Cards**, **Masonry**, **Bento Grid** or
+**Editorial Grid**. Card sizes **S**, **M** and **L** adjust how many cards fit
+across the widget. Bento repeats groups of large and small cards. Editorial
+highlights the first publication. Existing widgets start in List with the
+optional display fields off. The dashboard loads assets for the layouts it uses.
+Click anywhere on the row or card to open the article. Pins and urgency use
+icons. The article's optional **Background Color** applies to its row or card.
 
 A System Manager maintains **Publication Kind** and **Corporate News Category**.
 A fresh installation with empty catalogs adds these entries once.
@@ -403,6 +426,10 @@ above the comments and rating actions on the original Desk route. The native men
 and workflow actions follow the user's permissions on the article. Sites with
 Frappe Comment Xt also show threaded replies, mentions and comment visibility.
 
+While editing a draft, add an optional **Subtitle** and attach a **Cover Image**.
+The reading view places them above the article body. The private attachment is
+available to users who can read the article.
+
 1. Assign **Corporate News Author** and **Corporate News Reader** to the people
    who need them. Set reader access for your audience roles in Role Permission
    Manager. The automatic **Desk User** grant supports scoped editorial access.
@@ -423,10 +450,12 @@ Frappe Comment Xt also show threaded replies, mentions and comment visibility.
    against the stored value `Urgent`. If needed, map the urgent audience and
    end date separately from ordinary article access.
 
-Readers can update their own rating and optional feedback from **Rate publication**. A
-public rating is visible to readers of the article. A private rating is visible
-to the article author, current category owner and the employee who rated it.
-Comment visibility is configured per comment.
+**Ratings and reviews** below the article shows the average and recent reviews
+the current reader can see. Use **Rate publication** or **Edit review** to save
+a rating and optional feedback in a Desk dialog. A public rating is visible to
+readers of the article. A private rating is visible to the evaluator, the
+article author, the current category owner and Administrator. Comment visibility
+is configured per comment.
 
 ### Dinext News Feed / What's New
 

@@ -55,6 +55,30 @@ const make_icon = (icon_name, size = "sm") => {
 	return wrap;
 };
 
+// Keep the Desk title node and its controls intact when the widget refreshes.
+export function mountWidgetHeading(title, icon, head) {
+	let line = title;
+	let label = title;
+	if (head) {
+		line = document.createElement("div");
+		title.before(line);
+		line.append(title);
+	} else {
+		label = document.createElement("span");
+		label.append(...title.childNodes);
+		line.append(label);
+	}
+	title.title ||= label.textContent.trim();
+	label.classList.add("dx-widget-heading-title");
+	line.classList.add("dx-widget-heading-line");
+	(head || line).classList.add("dx-widget-heading");
+	if (icon) {
+		icon.classList.add("dx-widget-heading-icon");
+		icon.setAttribute("aria-hidden", "true");
+		line.prepend(icon);
+	}
+}
+
 const navigate_route = (route, event) => {
 	if (!route) {
 		return;
@@ -83,10 +107,7 @@ const make_card = (item) => {
 	if (!item.edit_layout) link.addEventListener("click", (event) => navigate_route(item.route, event));
 
 	const icon = make_icon(item.icon, "md");
-	if (icon) {
-		icon.className = "dinext-workspace-hub__card-icon";
-		link.append(icon);
-	}
+	if (icon) icon.className = "dinext-workspace-hub__card-icon";
 
 	const body = document.createElement("div");
 	body.className = "dinext-workspace-hub__card-body";
@@ -94,6 +115,7 @@ const make_card = (item) => {
 	title.className = "dinext-workspace-hub__card-title";
 	title.textContent = __(item.label);
 	body.append(title);
+	mountWidgetHeading(title, icon);
 	if (item.description) {
 		const description = document.createElement("div");
 		description.className = "dinext-workspace-hub__card-description";
@@ -424,14 +446,14 @@ const make_page_chip = (item) => {
 	return link;
 };
 
-const make_page_row = (heading, items) => {
+const make_page_row = (row, items) => {
 	if (!items || !items.length) {
 		return null;
 	}
 
 	const wrap = document.createElement("div");
 	wrap.className = "dinext-workspace-hub__page-row";
-	wrap.append(make_column_heading(heading));
+	make_column_heading(wrap, row);
 	const chips = document.createElement("div");
 	chips.className = "dinext-workspace-hub__page-chips";
 	items.forEach((item) => chips.append(make_page_chip(item)));
@@ -454,21 +476,28 @@ const make_record_link = (item) => {
 	return link;
 };
 
-const make_column_heading = (heading) => {
+const make_column_heading = (parent, row) => {
 	const title = document.createElement("div");
 	title.className = "dinext-workspace-hub__list-title";
-	title.textContent = __(heading);
-	return title;
+	title.textContent = __(row.title);
+	parent.append(title);
+	mountWidgetHeading(title, make_icon(row.icon));
+	if (row.description) {
+		const description = document.createElement("small");
+		description.className = "text-muted";
+		description.textContent = row.description;
+		parent.append(description);
+	}
 };
 
-const make_list = (heading, items) => {
+const make_list = (row, items) => {
 	if (!items || !items.length) {
 		return null;
 	}
 
 	const wrap = document.createElement("div");
 	wrap.className = "dinext-workspace-hub__list";
-	wrap.append(make_column_heading(heading));
+	make_column_heading(wrap, row);
 	const ul = document.createElement("ul");
 	ul.className = "dinext-workspace-hub__list-items";
 	items.forEach((item) => {
@@ -492,10 +521,11 @@ const make_create_bar = (actions) => {
 		button.type = "button";
 		button.className = "dinext-workspace-hub__create-btn";
 		const label_text = __(action.label || action.doctype);
-		button.title = label_text;
-		const icon = make_icon("add", "xs");
+		button.title = action.description || label_text;
+		const icon = make_icon(action.icon || "add", "xs");
 		if (icon) {
-			icon.className = "dinext-workspace-hub__create-btn-icon";
+			icon.className = "dinext-workspace-hub__create-btn-icon dx-widget-heading-icon";
+			icon.setAttribute("aria-hidden", "true");
 			button.append(icon);
 		}
 		const label = document.createElement("span");
@@ -595,18 +625,19 @@ export function navigation(row, landmarks = {}) {
 		return card;
 	}
 	if (kind === "create") {
-		return make_create_bar([{ ...data, label: title }]).firstElementChild;
+		return make_create_bar([{ ...data, label: title, icon, description }]).firstElementChild;
 	}
 	if (kind === "recent" || kind === "frequent") {
 		const items = data.items.map(make_page_item);
-		const node = make_page_row(title, items);
+		const node = make_page_row(row, items);
 		if (node)
 			enrich_form_titles(items).then(() => {
-				if (node.isConnected) node.replaceChildren(...make_page_row(title, items).childNodes);
+				if (node.isConnected)
+					node.querySelector(".dinext-workspace-hub__page-chips").replaceChildren(...items.map(make_page_chip));
 			});
 		return node;
 	}
-	return make_list(title, data.items);
+	return make_list(row, data.items);
 }
 
 export function sectionAnchors(root) {

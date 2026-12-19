@@ -204,6 +204,7 @@ after_sync = [
 	"dinext_common.infosec.integration.provision",
 	"dinext_common.portal.company_workspace.prepare_workspace",
 	"dinext_common.dinext_dashboard.migration.install",
+	"dinext_common.portal.attendance.ensure_default_workspaces",
 	"dinext_common.workflow_approval.metadata.ensure_workflow_candidate_fields",
 	"dinext_common.workflow_approval.migration.retire_legacy_script_apis",
 	"dinext_common.workflow_approval.email_preferences.migrate_preferences",
@@ -244,6 +245,7 @@ after_migrate = [
 	"dinext_common.portal.news_setup.ensure_defaults",
 	"dinext_common.portal.company_workspace.prepare_workspace",
 	"dinext_common.dinext_dashboard.migration.install",
+	"dinext_common.portal.attendance.ensure_default_workspaces",
 ]
 
 # Uninstallation
@@ -328,6 +330,7 @@ doc_events = {
 	"Activity Log": {"after_insert": "dinext_common.infosec.auth_events.activity_log_inserted"},
 	"File": {
 		"after_insert": "dinext_common.infosec.output_events.capture_generated_file",
+		"before_validate": "dinext_common.portal.news_cover.validate_file",
 	},
 	"Personal Data Source": {
 		"validate": "dinext_common.infosec.privacy_access.validate_source",
@@ -664,7 +667,10 @@ _audit_storage_doctypes = (
 )
 final_has_permission = {
 	"Workflow Action": "dinext_common.workflow_approval.permissions.has_workflow_action_permission",
-	"File": "dinext_common.infosec.report_access.has_report_attachment_permission",
+	"File": [
+		"dinext_common.infosec.report_access.has_report_attachment_permission",
+		"dinext_common.portal.news_cover.file_permission",
+	],
 	"Prepared Report": "dinext_common.infosec.report_access.has_prepared_report_permission",
 	**{
 		doctype: "dinext_common.infosec.report_access.deny_raw_document"
@@ -675,13 +681,17 @@ final_permission_query_conditions = {
 	doctype: "dinext_common.infosec.report_access.deny_raw_query"
 	for doctype in _audit_storage_doctypes
 }
-final_permission_query_conditions["File"] = "dinext_common.infosec.privacy_export.file_query_conditions"
+final_permission_query_conditions["File"] = [
+	"dinext_common.infosec.privacy_export.file_query_conditions",
+	"dinext_common.portal.news_cover.file_query",
+]
 final_permission_query_conditions["Number Card"] = permission_query_conditions["Number Card"]
 permission_query_conditions.update(final_permission_query_conditions)
 for _doctype in _audit_storage_doctypes:
 	has_permission[_doctype] = "dinext_common.infosec.report_access.deny_raw_document"
 for _doctype in ("File", "Prepared Report"):
-	has_permission[_doctype] = [has_permission[_doctype], final_has_permission[_doctype]]
+	_final = final_has_permission[_doctype]
+	has_permission[_doctype] = [has_permission[_doctype], *(_final if isinstance(_final, list) else [_final])]
 
 # Optional Desk portal features.
 workflow_approval_candidate_sources = {"Corporate News": ["Corporate News Author"]}
@@ -734,6 +744,9 @@ if isinstance(extend_bootinfo, str):
     extend_bootinfo = [extend_bootinfo]
 extend_bootinfo.append("dinext_common.portal.desk_search.add_to_boot")
 extend_bootinfo.append("dinext_common.portal.announcements.add_to_boot")
+dinext_dashboard_target_access.append("dinext_common.portal.attendance.report_access")
+extend_bootinfo.append("dinext_common.portal.attendance.add_to_boot")
+app_include_js.append("/assets/dinext_common/js/desk_attendance.js")
 
 _portal_document_events = doc_events.setdefault("*", {})
 for _event, _handler in (
@@ -750,3 +763,44 @@ for _event in ("on_update", "after_delete", "on_cancel", "after_rename"):
         *_handlers,
         "dinext_common.portal.announcements.on_source_change",
     ]
+
+_staff_records = "dinext_common.portal.staff_records."
+extend_bootinfo.append(_staff_records + "add_to_boot")
+auth_hooks.append(_staff_records + "route_certificate_file")
+app_include_js.append("/assets/dinext_common/js/staff_record_routes.js")
+_staff_search = _staff_records + "portal_search"
+portal_search_providers = [_staff_search]
+portal_search_provider_info = [{
+	"method": _staff_search,
+	"label": "Staff directory and portal materials",
+	"application": "dinext_common",
+	"mode": "Full Text",
+}]
+for _doctype in ("Contact", "Document", "Event"):
+	permission_query_conditions[_doctype] = _staff_records + _doctype.lower() + "_query_condition"
+	has_permission[_doctype] = _staff_records + "document_permission"
+	_events = doc_events.setdefault(_doctype, {})
+	for _event in ("validate", "on_trash"):
+		_events[_event] = _staff_records + "guard_storage"
+for _doctype, _handler in (("DocShare", "guard_share"), ("File", "guard_file")):
+	_events = doc_events.setdefault(_doctype, {})
+	for _event in ("validate", "on_trash"):
+		_handler_before = _events.get(_event, [])
+		_events[_event] = [
+			*([_handler_before] if isinstance(_handler_before, str) else _handler_before),
+			_staff_records + _handler,
+		]
+for _file_permissions in (has_permission, final_has_permission):
+	_file_permission = _file_permissions.get("File", [])
+	_file_permissions["File"] = [
+		*([_file_permission] if isinstance(_file_permission, str) else _file_permission),
+		_staff_records + "certificate_file_permission",
+	]
+_leave_events = doc_events.setdefault("Leave Application", {})
+for _event in ("on_submit", "before_cancel"):
+	_handler_before = _leave_events.get(_event, [])
+	_leave_events[_event] = [
+		*([_handler_before] if isinstance(_handler_before, str) else _handler_before),
+		_staff_records + "sync_leave_application",
+	]
+override_whitelisted_methods["frappe.desk.doctype.event.event.get_events"] = _staff_records + "calendar_events"

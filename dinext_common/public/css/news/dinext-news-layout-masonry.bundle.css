@@ -1,0 +1,14 @@
+.dx-news-list[data-layout="masonry"] {
+	position: relative;
+}
+
+.dx-news-list[data-layout="masonry"] > li {
+	position: absolute;
+	inset-inline-start: 0;
+	top: 0;
+}
+
+.dx-news-list[data-layout="masonry"] .dx-news-image {
+	aspect-ratio: auto 16 / 9;
+	height: auto;
+}

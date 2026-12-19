@@ -48,6 +48,7 @@ module.exports = {
 				portalDeskSetPublic: (args) => run("dinext_common.tests.portal_desk_ui.set_public",
 					["--args", JSON.stringify(args)]),
 				corporateNewsSeed: () => runFixture("seed", "corporate_news_ui"),
+				corporateNewsWidgetSeed: () => runFixture("seed_widget", "corporate_news_ui"),
 				corporateNewsCleanup: () => runFixture("cleanup", "corporate_news_ui"),
 				corporateNewsPublishUrgent: () => runFixture("publish_urgent", "corporate_news_ui"),
 				corporateNewsWithdrawUrgent: () => runFixture("withdraw_urgent", "corporate_news_ui"),

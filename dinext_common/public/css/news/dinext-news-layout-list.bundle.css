@@ -1,0 +1,18 @@
+.dx-news-list[data-layout="list"] > li + li {
+	border-block-start: 1px solid var(--border-color);
+}
+
+.dx-news-list[data-layout="list"] .dx-news-entry {
+	display: flex;
+	align-items: start;
+	gap: .75rem;
+	border-color: transparent;
+	padding: .5rem;
+}
+
+.dx-news-list[data-layout="list"] .dx-news-image {
+	flex: none;
+	inline-size: min(4.5rem, 24%);
+	aspect-ratio: 4 / 3;
+	border-radius: var(--border-radius-md);
+}

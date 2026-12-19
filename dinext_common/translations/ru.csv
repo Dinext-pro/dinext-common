@@ -1509,6 +1509,37 @@ Service Queue,Очередь службы
 Leave Plan DocType,Тип документа плана отпусков
 Planned Leave Calendar,Календарь планов
 Annual Leave Schedule,Годовой график отпусков
+Desk Attendance Workspace,Отслеживаемый раздел Desk
+Desk Attendance Settings,Настройки посещаемости Desk
+Desk Workspace Visit,Посещение раздела Desk
+Collect Workspace Visits,Собирать статистику посещаемости
+Record successful openings of the selected workspaces only.,Учитываются только успешные открытия выбранных разделов.
+Workspace,Рабочее пространство
+Tracked Workspaces,Отслеживаемые разделы
+Select the public Desk workspaces to count. An empty list disables collection.,Выберите общие разделы Desk. При пустом списке сбор отключён.
+Statistics Time Zone,Часовой пояс статистики
+Defaults to the site time zone. After the first visit this value is fixed.,По умолчанию используется часовой пояс сайта. После первого посещения его нельзя изменить.
+Visit Date,Дата посещения
+Visitor Reference,Идентификатор посетителя
+Choose a valid statistics time zone.,Выберите действующий часовой пояс статистики.
+The statistics time zone is fixed after the first visit.,После первого посещения часовой пояс статистики нельзя изменить.
+Select at least one public workspace.,Выберите хотя бы один общий раздел.
+Select a public workspace.,Выберите общий раздел.
+Invalid visit identifier.,Неверный идентификатор посещения.
+The end date must be on or after the start date.,Дата окончания не может быть раньше даты начала.
+Select up to 366 days for the attendance report.,Выберите не более 366 дней для отчёта о посещаемости.
+Collection is off. Only previously recorded visits are shown.,Сбор отключён. Показаны только ранее зарегистрированные посещения.
+Visits,Посещения
+Daily Active Users,Уникальные посетители за день
+Unique visitors in the seven days ending {0},Уникальные посетители за семь дней по {0} включительно
+Unique Visitors,Уникальные посетители
+Collection is on,Сбор включён
+Collection is off,Сбор отключён
+Desk Attendance,Посещаемость Desk
+Workspace Popularity,Популярность разделов
+Desk Collection Status,Состояние сбора статистики
+Desk Visitors Today,Посетители сегодня
+Desk Visitors Last Seven Days,Уникальные посетители за 7 дней
 All Goals,Все цели
 Open Feedback Queue,Открыть очередь отзывов
 Four Weeks,Четыре недели
@@ -1626,3 +1657,39 @@ Company Events,События
 Announcement,Объявление,Publication Kind
 Instruction,Инструкция,Publication Kind
 Select an active news category.,Выберите включённую рубрику новостей.
+Subtitle,Подзаголовок
+Cover Image,Обложка
+The cover is shared with readers who can open this article.,Обложку могут видеть пользователи с доступом к статье.
+Show Cover Image,Показывать обложку
+Show Subtitle,Показывать подзаголовок
+Publication Layout,Раскладка публикаций
+Card Size,Размер карточек
+Equal Cards,Одинаковые карточки
+Masonry,Кирпичная кладка
+Bento Grid,Сетка Bento
+Editorial Grid,Редакционная сетка
+A publication cover must remain a private attachment.,Обложка публикации должна оставаться приватным вложением.
+A publication cover must remain attached to its article.,Обложка должна оставаться прикреплённой к своей статье.
+Attach a valid image as the publication cover.,Для обложки прикрепите файл изображения.
+Attach a private cover image to this article.,Прикрепите приватное изображение обложки к этой статье.
+Background color for this publication in the news widget.,Цвет строки или карточки этой публикации в виджете новостей.
+Choose a background color in #RRGGBB format.,Выберите цвет фона в формате #RRGGBB.
+Invalid publication cursor.,Не удалось продолжить загрузку публикаций с указанной позиции.
+Show Ratings,Показывать оценки
+Leave blank to load publications as you scroll.,Оставьте поле пустым для подгрузки публикаций при прокрутке.
+Ratings and reviews,Оценки и отзывы
+Edit review,Изменить отзыв
+Rating,Оценка,Publication Rating
+Feedback,Отзыв,Publication Rating
+{0} out of 5,{0} из 5,Publication Rating
+{0} rating,{0} оценка
+{0} ratings,{0} оценки,few
+{0} ratings,{0} оценок
+No visible ratings yet,Доступных оценок пока нет
+More reviews,Ещё отзывы
+Select a rating.,Выберите оценку.
+Review saved.,Отзыв сохранён.
+Could not load reviews.,Не удалось загрузить отзывы.
+Unknown author,Автор неизвестен
+Invalid review position.,Не удалось определить следующую страницу отзывов.
+"Your rating and feedback are visible to you, the article author, the category owner and the Administrator.","Вашу оценку и отзыв видите вы, автор статьи, владелец рубрики и администратор."

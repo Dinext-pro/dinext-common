@@ -46,11 +46,17 @@ def page(icon, role, widgets):
 
 
 def provider():
+	from dinext_common.portal import staff_records
 	from dinext_common.portal.employee_events import widget_types
 
 	year = field("year", "Year", "Int")
 	items = field("items", "Number of Records", "Int")
 	calendar = field("calendar_view", "Saved Calendar", "Link", options="Calendar View")
+	team_plan = (
+		shortcut("team-plan", "URL", staff_records.path("leave", view="new"), "Add Leave Plan", 8)
+		if staff_records.enabled()
+		else shortcut("team-plan", "DocType", "Staff Leave Plan", "Add Leave Plan", 8, "New")
+	)
 	return {
 		"types": {
 			**widget_types(),
@@ -114,7 +120,7 @@ def provider():
 					tile("team-profile", "portal_profile", 0, 0, 12, 2),
 					shortcut("team-approvals-link", "URL", "/app/my-approvals", "My Approvals", 0),
 					action("team-calendar", "calendar", "Team Calendar", 4),
-					shortcut("team-plan", "DocType", "Staff Leave Plan", "Add Leave Plan", 8, "New"),
+					team_plan,
 					tile("team-leave", "portal_team_leave", 0, 4, 8, 16, title="Team Leave"),
 					tile("team-approvals", "portal_approvals", 8, 4, 4, 8, title="Awaiting Decision"),
 					tile("team-goals", "portal_goals", 8, 12, 4, 8, title="Team Goals"),
