@@ -27,6 +27,7 @@ WORKSPACES_INITIALIZED = "dinext_attendance_workspaces_initialized"
 def ensure_default_workspaces():
 	"""Complete the standard selection as dashboards become available."""
 	state = frappe.db.get_default(WORKSPACES_INITIALIZED)
+	print("[DEBUG-attendance] initialize", frappe.flags.in_install, frappe.flags.in_migrate, state, flush=True)
 	if str(state) == "1":
 		return
 
@@ -40,6 +41,7 @@ def ensure_default_workspaces():
 		"Workspace", filters={"name": ("in", DEFAULT_WORKSPACES), "public": 1, "is_hidden": 0},
 		pluck="name",
 	))
+	print("[DEBUG-attendance] lookup", sorted(available), selected, flush=True)
 	if not available:
 		return
 	defaults = [workspace for workspace in DEFAULT_WORKSPACES if workspace in available]

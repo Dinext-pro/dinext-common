@@ -1,3 +1,4 @@
+from traceback import extract_stack
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import frappe
@@ -25,6 +26,7 @@ class DeskAttendanceSettings(Document):
 				frappe.throw(_("Select a public workspace."))
 
 	def on_update(self):
+		print("[DEBUG-attendance] on_update", self.flags.seeding_tracked_workspaces, [row.workspace for row in self.workspaces], [frame.name for frame in extract_stack(limit=16)], flush=True)
 		if not self.flags.seeding_tracked_workspaces:
 			frappe.db.set_default(WORKSPACES_INITIALIZED, 1)
 		# The next Desk boot must use the updated set of tracked workspaces.

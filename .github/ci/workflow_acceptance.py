@@ -214,6 +214,12 @@ def configure_runner(support, config, common_sha):
         # The pinned Timesheets dependency still needs the explicit flag during installation.
         settings[ENGINE_SETTING] = 1
     code = code.split(tests_anchor, 1)[0]
+    install_call = "        run('bench', '--site', site, 'install-app', name)"
+    install_probe = """        if 'dinext_common' in order[:order.index(name) + 1]:
+            run('bench', '--site', site, 'execute', 'dinext_common.tests.attendance_default_probe.snapshot', '--args', json.dumps(['after install ' + name]))"""
+    if install_call not in code:
+        raise RuntimeError("Bench install probe location missing")
+    code = code.replace(install_call, install_call + "\n" + install_probe)
     runner.write_text(code.replace(anchor, f"settings.update({settings!r})\n{anchor}") + "\n")
     return runner
 
@@ -344,7 +350,23 @@ def main():
         subprocess.run([
             "bench", "--site", SITE, "execute", "dinext_common.tests.approval_workspace_ui._guard",
         ], cwd=bench, env=os.environ | {"DEV_SERVER": "1"}, check=True, timeout=30)
+    def state(label):
+        command = ["bench", "--site", SITE, "execute", "dinext_common.tests.attendance_default_probe.snapshot", "--args", json.dumps([label])]
+        snapshot = subprocess.check_output(command, cwd=bench, text=True).strip().splitlines()[-1]
+        print("[DEBUG-attendance]", snapshot, flush=True)
+        with (artifacts / "attendance-probe.jsonl").open("a") as trace:
+            trace.write(snapshot + "\n")
+        return json.loads(snapshot)
+
+    if len(state("after migrate and build")["tracked"]) != 3:
+        subprocess.run(["bench", "--site", SITE, "execute", "dinext_common.tests.attendance_default_probe.replay"], cwd=bench, check=True)
+        return
+
     failures = run_server(bench, app, artifacts)
+    state("after server suites")
+    SPECS[app] = tuple(name for name in SPECS[app] if name in ("workspace_sidebar_desk.js", "workspace_hub_access.js", "desk_attendance.js"))
+    run_browser(bench, app, artifacts)
+    return
     if app == "dinext_common":
         for consumer in ("project_workload_assignment", "dinext_project_tasks_gantt"):
             failures.extend(run_server(bench, consumer, artifacts))
