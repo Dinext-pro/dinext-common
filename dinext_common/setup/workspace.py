@@ -98,12 +98,20 @@ def _is_approval_control_block(block):
 
 
 def filter_workspace_navigation(pages):
-	"""Project the approval control section only for monitorable workflows."""
-	pages = omit_replaced_workspaces(pages)
+	"""Filter Desk workspace navigation and permission-sensitive content."""
+	from dinext_common.dinext_dashboard.providers.access import HubAccess, HubTarget
 	from dinext_common.infosec.workspace import WORKSPACE, can_open_workspace
 
+	pages = omit_replaced_workspaces(pages)
 	if any(_workspace_page_field(page, "name") == WORKSPACE for page in pages) and not can_open_workspace():
 		pages = [page for page in pages if _workspace_page_field(page, "name") != WORKSPACE]
+
+	access = HubAccess()
+	pages = [
+		page
+		for page in pages
+		if access.allows_target(HubTarget("Workspace", _workspace_page_field(page, "name")))
+	]
 	if not any(_workspace_page_field(page, "name") == MY_APPROVALS_WORKSPACE for page in pages):
 		return pages
 	if _can_see_approval_control():
