@@ -87,6 +87,15 @@ export class View {
 		this.rows = result.widgets;
 		this.root = element("div", "dinext-workspace-hub");
 		this.root.dataset.settingsName = editor.name;
+		if (!editing && result.mobile_navigation_columns && host.classList.contains("dinext-dashboard")) {
+			const viewport = window.matchMedia("(max-width: 600px)");
+			this.compactNavigation = viewport.matches;
+			const reflow = () => {
+				if (!editor.editing && !host.hasAttribute("aria-busy")) editor.render();
+			};
+			viewport.addEventListener("change", reflow);
+			this.disposers.push(() => viewport.removeEventListener("change", reflow));
+		}
 		host.append(this.root);
 		const top = this.rows.filter((row) => !row.parent);
 		if (top.length) this.renderGroup(this.root, top);
@@ -110,6 +119,7 @@ export class View {
 	// In automatic mode sections use the original fluid card and list layout.
 	renderGroup(host, rows, section) {
 		if (!rows.length) return;
+		if (!section && this.compactNavigation && this.renderCompactNavigation(host, rows)) return;
 		// Workspace columns wrap in document order and grow with their contents.
 		// Switch to fixed cells only for editing or an explicitly positioned layout.
 		if (
@@ -180,11 +190,49 @@ export class View {
 		if (personal.childElementCount) host.append(personal);
 	}
 
-	grid(host, rows, section) {
+	renderCompactNavigation(host, rows) {
+		const positions = this.gridPositions(rows, 12);
+		const ordered = [...positions.values()].sort((a, b) => a.y - b.y || a.x - b.x);
+		const leading = ordered.filter(({ y }) => y === ordered[0].y);
+		const byId = new Map(rows.map((row) => [row.id, row]));
+		if (leading.length < 2 || leading.some(({ id }) => byId.get(id).kind !== "navigation"))
+			return false;
+
+		const shortcuts = element("div", "dinext-workspace-hub__cards dx-mobile-shortcuts");
+		shortcuts.style.setProperty(
+			"--dinext-hub-card-columns",
+			Math.min(this.result.mobile_navigation_columns, leading.length)
+		);
+		host.append(shortcuts);
+		for (const { id } of leading) this.draw(shortcuts, byId.get(id));
+
+		let y = 0;
+		const remaining = ordered.slice(leading.length).map(({ id, h }) => {
+			const row = { ...byId.get(id), x: 0, y, w: 1, h };
+			y += h;
+			return row;
+		});
+		if (remaining.length) this.grid(host, remaining, null, 1);
+		return true;
+	}
+
+	gridPositions(rows, columns) {
+		return pack(
+			rows.map((row) => {
+				if (row.h || row.kind !== "section") return row;
+				const children = this.rows.filter((r) => r.parent === row.id);
+				const inner = pack(children, row.columns || 12);
+				const height = Math.max(0, ...[...inner.values()].map((item) => item.y + item.h));
+				return { ...row, h: height + (this.editing ? 5 : 2) };
+			}),
+			columns
+		);
+	}
+
+	grid(host, rows, section, columns = section?.columns || 12) {
 		const movable = this.editing && !this.restrictions.lock_layout;
 		const container = element("div", "grid-stack dx-grid");
 		host.append(container);
-		const columns = section?.columns || 12;
 		const grid = GridStack.init(
 			{
 				column: columns,
@@ -204,16 +252,7 @@ export class View {
 			container
 		);
 		this.disposers.push(() => grid.destroy(false));
-		const positions = pack(
-			rows.map((row) => {
-				if (row.h || row.kind !== "section") return row;
-				const children = this.rows.filter((r) => r.parent === row.id);
-				const inner = pack(children, row.columns || 12);
-				const height = Math.max(0, ...[...inner.values()].map((item) => item.y + item.h));
-				return { ...row, h: height + (this.editing ? 5 : 2) };
-			}),
-			columns
-		);
+		const positions = this.gridPositions(rows, columns);
 		grid.batchUpdate();
 		for (const row of rows) {
 			const outer = element("div", "grid-stack-item");
