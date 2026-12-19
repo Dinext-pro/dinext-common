@@ -15,6 +15,8 @@ const widgetMenuRecord = widgetMenuTitle + " Record";
 const previewRecord = title + " Preview Card";
 const appearanceTitle = title + " Widget Appearance";
 const appearanceBlock = appearanceTitle + " HTML";
+const heightTitle = title + " Content Height";
+const heightBlock = heightTitle + " HTML";
 const path = "/app/private/" + title.toLowerCase().replaceAll(" ", "-");
 const menu = (label) => {
 	cy.get("#page-Workspaces .dx-dashboard-menu:visible")
@@ -72,6 +74,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			recordsTitle,
 			widgetMenuTitle,
 			appearanceTitle,
+			heightTitle,
 		]) {
 			cy.call(
 				"frappe.desk.doctype.workspace.workspace.delete_page",
@@ -89,11 +92,9 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 				cy.call("frappe.client.delete", { doctype, name }, { failOnStatusCode: false });
 			}
 		}
-		cy.call(
-			"frappe.client.delete",
-			{ doctype: "Custom HTML Block", name: appearanceBlock },
-			{ failOnStatusCode: false }
-		);
+		for (const name of [appearanceBlock, heightBlock]) {
+			cy.call("frappe.client.delete", { doctype: "Custom HTML Block", name }, { failOnStatusCode: false });
+		}
 		cy.call("frappe.desk.doctype.workspace.workspace.delete_page", {
 			page: JSON.stringify({ name, public: 0, title }),
 		});
@@ -123,17 +124,119 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			cy.get(".modal.show").within(() => {
 				cy.get("[data-fieldname=title] input").type(label);
 				cy.get("[data-fieldname=columns] input").clear().type("3");
+				cy.get("input[data-fieldname=auto_height]").should("be.checked");
+				cy.get("[data-fieldname=h] input").should("not.be.visible");
 				cy.contains("button.btn-primary", "Add Section").click();
 			});
 			cy.get(".modal.show").should("not.exist");
 			cy.contains(".dinext-dashboard section", label)
-				.find('button[aria-label="Add Widget"]')
+				.closest(".grid-stack-item")
+				.find('.dx-controls button[aria-label="Add Widget"]')
 				.should("be.visible");
 			cy.contains(".dx-toolbar button", "Save").click();
 			cy.get(".dx-toolbar").should("not.exist");
 			cy.reload();
 			cy.contains(".dinext-dashboard h3", label).should("be.visible");
 		}
+	});
+
+	it("fits dynamic content and uses the same grid for viewing and editing", () => {
+		cy.viewport(1440, 900);
+		cy.call("frappe.client.insert", {
+			doc: {
+				doctype: "Custom HTML Block",
+				__newname: heightBlock,
+				html: '<div data-height-content style="height:36px">Dynamic content</div>',
+			},
+		});
+		cy.call(api + "create_dashboard", { title: heightTitle, public: 1 });
+		const getLayout = (shared = 1) => cy.call(api + "get_dashboard", { workspace: heightTitle, shared }).its("body.message");
+		getLayout().then(({ revision }) => cy.call(api + "save_layout", {
+			workspace: heightTitle, shared: 1, revision,
+			patch: {
+				"user-fit-section": { kind: "section", title: "Dynamic section", x: 8, y: 2, w: 4, columns: 1, h: 6, auto_height: true },
+				"user-fit-content": { kind: "custom_block", target: heightBlock, parent: "user-fit-section", x: 0, y: 0, w: 1, h: 5, auto_height: true },
+				"user-next": { kind: "header", title: "Next widget", x: 8, y: 9, w: 4, h: 3 },
+				"user-default-height": { kind: "section", title: "Fixed section", x: 0, y: 13, w: 3, auto_height: false },
+				"user-fixed-child": { kind: "header", title: "Fixed section content", parent: "user-default-height", h: 2 },
+				"user-short": {
+					kind: "navigation", title: "Short link", target_type: "URL", target: "https://example.test",
+					density: "compact", x: 0, y: 2, w: 3, h: 2,
+				},
+			},
+		}));
+		cy.openDesk("/app/" + heightTitle.toLowerCase().replaceAll(" ", "-"));
+		const tile = (id) => `.dinext-dashboard .grid-stack-item[gs-id="user-${id}"]`;
+		const scrollport = (id) => `${tile(id)} > .grid-stack-item-content`;
+		const content = () => cy.get(`${tile("fit-content")} .widget-body > *`).shadow().find("[data-height-content]");
+		const resize = (height) => content().then(([$content]) => {
+			$content.ownerDocument.defaultView.requestAnimationFrame(() => ($content.style.height = `${height}px`));
+		});
+		const position = ($tile) => {
+			const { x, y, w, h } = $tile[0].gridstackNode;
+			return { x, y, w, h };
+		};
+		const fits = (id) => cy.get(scrollport(id)).should(([$el]) => {
+			expect($el.scrollHeight, `${id} fits its scrollport`).to.be.at.most($el.clientHeight + 1);
+		});
+		const activeTheme = (theme) => {
+			cy.window().then((win) => win.frappe.ui.set_theme(theme));
+			cy.get("html").should("have.attr", "data-theme", theme);
+		};
+		let baseline;
+		activeTheme("light");
+		content().should("be.visible");
+		fits("fit-content");
+		cy.get(tile("fit-section")).should(($tile) => {
+			expect(position($tile)).to.include({ x: 8, y: 2, w: 4 });
+			expect(position($tile).h).to.be.lessThan(6);
+		}).then(($tile) => { baseline = position($tile); });
+		cy.get(tile("next")).should(($tile) => expect(position($tile).y).to.eq(9));
+		cy.get(tile("default-height")).should(($tile) => expect(position($tile).h).to.eq(8));
+		fits("short");
+		menu("Customize for Me");
+		cy.get(`${tile("fit-section")} > .dx-controls [aria-label="Edit"]`).should("be.visible");
+		cy.get(tile("fit-section")).should(($tile) => expect(position($tile)).to.deep.eq(baseline));
+		cy.get(tile("next")).should(($tile) => expect(position($tile).y).to.eq(9));
+		fits("short");
+		cy.get(`${tile("fit-content")} > .dx-controls [aria-label="Edit"]`).click();
+		cy.window().its("frappe.ui.open_dialogs").should("have.length", 1);
+		cy.get(".modal.show input[data-fieldname=auto_height]").should("be.checked");
+		cy.get(".modal.show .btn-modal-close").click();
+		cy.get(".modal:visible").should("not.exist");
+		activeTheme("dark");
+		resize(390);
+		fits("fit-content");
+		fits("fit-section");
+		cy.get(tile("next")).should(($tile) => expect(position($tile).y).to.be.greaterThan(9));
+		resize(36);
+		cy.get(tile("fit-section")).should(($tile) => expect(position($tile)).to.deep.eq(baseline));
+		cy.get(tile("next")).should(($tile) => expect(position($tile).y).to.eq(9));
+		getLayout(0).its("widgets").should((widgets) => {
+			expect(widgets.find(({ id }) => id === "user-fit-section")).to.include({ x: 8, y: 2, h: 6, auto_height: true });
+			expect(widgets.find(({ id }) => id === "user-next")).to.include({ x: 8, y: 9, h: 3 });
+		});
+		cy.get(`${tile("fit-section")} > .dx-controls [aria-label="Edit"]`).click();
+		cy.window().its("frappe.ui.open_dialogs").should("have.length", 1);
+		cy.get(".modal.show input[data-fieldname=auto_height]").should("be.checked").uncheck();
+		cy.get(".modal.show [data-fieldname=h] input").should("be.visible").and("have.value", "6");
+		cy.contains(".modal.show button.btn-primary", "Apply").click();
+		cy.get(tile("fit-section")).should(($tile) => expect(position($tile).h).to.eq(6));
+		resize(390);
+		fits("fit-content");
+		cy.get(scrollport("fit-section")).should(([$el]) => expect($el.scrollHeight).to.be.greaterThan($el.clientHeight));
+		cy.get(tile("next")).should(($tile) => expect(position($tile).y).to.eq(9));
+		cy.contains(".dx-toolbar button", "Save").click();
+		cy.get(".dx-toolbar").should("not.exist");
+		getLayout(0).its("widgets").should((widgets) => {
+			expect(widgets.find(({ id }) => id === "user-fit-section")).to.include({ h: 6, auto_height: false });
+			expect(widgets.find(({ id }) => id === "user-fit-content")).to.include({ h: 5, auto_height: true });
+		});
+		cy.viewport(390, 844);
+		activeTheme("light");
+		resize(390);
+		fits("fit-content");
+		cy.get(scrollport("fit-section")).should(([$el]) => expect($el.scrollHeight).to.be.greaterThan($el.clientHeight));
 	});
 
 	it("omits layout types from the catalog and keeps an existing native spacer", () => {
@@ -660,7 +763,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		}
 	});
 
-	it("loads a Number Card in the widget catalog preview", () => {
+	it("loads a Number Card preview in both themes at desktop and phone widths", () => {
 		cy.call("frappe.client.insert", {
 			doc: {
 				doctype: "Number Card",
@@ -679,8 +782,15 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			.find('[aria-label="Preview"]')
 			.click({ scrollBehavior: false });
 		const preview = '.modal.show [data-fieldname="preview"] [data-kind="number_card"]';
-		cy.get(`${preview} .number`).should("be.visible");
-		cy.get(`${preview} .dx-widget-heading`).should("contain.text", previewRecord);
+		for (const width of [1440, 390]) {
+			cy.viewport(width, width === 390 ? 844 : 900);
+			for (const theme of ["light", "dark"]) {
+				cy.window().then((win) => win.frappe.ui.set_theme(theme));
+				cy.get("html").should("have.attr", "data-theme", theme);
+				cy.get(`${preview} .number`).should("be.visible");
+				cy.get(`${preview} .dx-widget-heading`).should("contain.text", previewRecord);
+			}
+		}
 		cy.get('.modal.show:has([data-fieldname="preview"]) .btn-modal-close')
 			.click({ scrollBehavior: false });
 		cy.get(".modal.show:has(.dx-catalog) .btn-modal-close").click({ scrollBehavior: false });

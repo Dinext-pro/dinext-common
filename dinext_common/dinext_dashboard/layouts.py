@@ -38,7 +38,7 @@ CHOICES = {
 	"density": ("", "compact", "normal", "spacious"),
 	"border": ("", "none", "line", "accent"),
 }
-PLACING = {"w", "h", "x", "y", "parent", "removed"}
+PLACING = {"w", "h", "x", "y", "parent", "removed", "auto_height"}
 KEY = re.compile(r"[A-Za-z0-9_.:-]{1,140}")
 RESERVED = {"__proto__", "constructor", "prototype"}
 
@@ -58,7 +58,7 @@ def validate_sources(rows):
 def validate(values):
 	require(isinstance(values, dict) and len(json.dumps(values)) <= 32000)
 	for key, value in values.items():
-		require(key in TEXT or key in NUMBERS or key in CHOICES or key in SOURCE_FIELDS or key == "removed")
+		require(key in TEXT or key in NUMBERS or key in CHOICES or key in SOURCE_FIELDS or key in PLACING)
 		if value is None:
 			continue
 		if key == "roles":

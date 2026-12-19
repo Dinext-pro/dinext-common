@@ -119,6 +119,12 @@ def seed():
 
 
 @whitelist_for_tests(methods=["POST"])
+def grant_workspace_manager(tag: str):
+	frappe.only_for("System Manager")
+	frappe.get_doc("User", _names(tag).other).add_roles("Workspace Manager")
+
+
+@whitelist_for_tests(methods=["POST"])
 def revoke(tag: str):
 	fixture = _names(tag)
 	if frappe.session.user != fixture.reader:

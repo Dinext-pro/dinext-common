@@ -1,6 +1,7 @@
 """Site-local controls on personal changes to a shared dashboard."""
 
 import frappe
+from frappe.desk.doctype.workspace.workspace import is_workspace_manager
 
 from . import layouts
 from .permissions import require
@@ -12,7 +13,7 @@ PLACEMENT = (layouts.PLACING - {"removed"}) | {"columns"}
 def can_configure(page):
 	return bool(
 		page.public
-		and "System Manager" in frappe.get_roles()
+		and (is_workspace_manager() or "System Manager" in frappe.get_roles())
 		and frappe.has_permission("Workspace", "write", doc=page.name)
 	)
 

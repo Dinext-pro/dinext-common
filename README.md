@@ -272,6 +272,15 @@ fixed-height widget. Hover over a shortened title to read it in full. The chart 
 accessible in a compact tile. To clear an appearance setting, choose its blank option in
 **Appearance** and save the widget.
 
+Turn on **Fit Height to Content** in the layout settings to grow and shrink a widget as
+its content changes. New sections fit their contents by default. A fixed-height section
+scrolls when a child exceeds the space available. Positioned widgets use the same grid
+in the editor and in view mode at the same window width.
+
+Workspace Managers and System Managers with write access to an active shared Workspace
+can independently restrict layout changes, widget additions, and widget removal in
+**Dashboard Restrictions**.
+
 System Managers can use **Export Dashboard** and **Import Dashboard** to transfer saved layouts
 and selected dependencies in JSON. Preview checks access and lists missing or differing dependencies.
 Existing records retain their local settings. Workspace management permissions still apply.

@@ -95,20 +95,29 @@ context("Dinext Hub destination access", () => {
 		cy.contains(history, value.workspace).should("not.exist");
 	});
 
-	it("lets only System Managers restrict personal changes and keeps content editable", () => {
+	it("lets Workspace and System Managers restrict personal changes and keeps content editable", () => {
+		cy.viewport(1440, 900);
 		const api = "dinext_common.dinext_dashboard.api.set_dashboard_restrictions";
 		const fields = ["lock_layout", "lock_add", "lock_remove"];
-		const openRestrictions = () => {
-			cy.login();
+		const openRestrictions = (user) => {
+			cy.login(user, user ? fixture.password : undefined);
 			cy.openDesk("/app/dinext");
 			cy.window().then((win) => win.frappe.set_route("Form", "Workspace", fixture.catalog));
 			cy.contains(".page-head:visible button", "Dashboard Restrictions").click();
 		};
 		const customize = () => {
-			cy.get(".dx-dashboard-menu:visible").click({ scrollBehavior: false });
-			cy.contains(".dropdown-item:visible", "Customize for Me").click({ scrollBehavior: false });
+			cy.get("#page-Workspaces .dx-dashboard-menu:visible, #page-Workspaces .menu-btn-group button:visible")
+				.then(($buttons) => cy.wrap($buttons.filter(".dx-dashboard-menu")[0] || $buttons[0]))
+				.click({ scrollBehavior: false });
+			cy.window().then((win) =>
+				cy.contains("#page-Workspaces .dropdown-item:visible", win.__("Customize for Me"))
+					.click({ scrollBehavior: false })
+			);
 		};
-		openRestrictions();
+		cy.login();
+		cy.openDesk("/app/dinext");
+		cy.call(fixtures + ".grant_workspace_manager", { tag: fixture.tag });
+		openRestrictions(fixture.other);
 		cy.intercept("POST", "**/" + api).as("restrictions");
 		cy.get('.modal.show input[data-fieldname="lock_layout"]').should("not.be.checked").check();
 		cy.contains(".modal.show .btn-primary", "Save").click();
@@ -145,7 +154,7 @@ context("Dinext Hub destination access", () => {
 			.find('[aria-label="Edit"]')
 			.click({ scrollBehavior: "center" });
 		cy.get(".modal.show [data-fieldname=title] input").clear().type("My help");
-		for (const field of ["parent", "x", "y", "w", "h"]) {
+		for (const field of ["parent", "x", "y", "w", "h", "auto_height"]) {
 			cy.get(`.modal.show [data-fieldname="${field}"]`).should("not.exist");
 		}
 		cy.contains(".modal.show .btn-primary", "Apply").click();

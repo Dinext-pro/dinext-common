@@ -143,7 +143,7 @@ describe("My Company in Desk", () => {
 		});
 
 		function checkGrid() {
-			cy.get(`${group} > a`).should(($links) => {
+			cy.get(`${group} .dx-compact-tile > a`).should(($links) => {
 				expect([...$links].map((link) => link.textContent.trim())).to.deep.eq(names);
 				const boxes = [...$links].map((link) => {
 					expect(link.getAttribute("href")).to.equal(chart);
@@ -175,7 +175,7 @@ describe("My Company in Desk", () => {
 				range.selectNodeContents(title);
 				expect(range.getClientRects().length).to.be.greaterThan(1);
 			});
-			cy.get(`${group} > a`).last().focus().should("have.focus").click();
+			cy.get(`${group} .dx-compact-tile > a`).last().focus().should("have.focus").click();
 			cy.location("pathname").should("eq", chart);
 		});
 
@@ -191,6 +191,24 @@ describe("My Company in Desk", () => {
 				expect($links).to.have.length(4);
 				expect(new Set([...$links].map((link) => link.getBoundingClientRect().top)).size).to.equal(1);
 			});
+		});
+
+		it("The personal editor keeps the mobile shortcut grid", () => {
+			cy.viewport(1440, 900);
+			open("restricted");
+			cy.get("#page-Workspaces .dx-dashboard-menu:visible").click();
+			cy.window().then((win) =>
+				cy.contains("#page-Workspaces .dropdown-item:visible", win.__("Customize for Me")).click()
+			);
+			cy.get(".dx-toolbar").should("be.visible");
+			cy.viewport(390, 844);
+			checkGrid();
+			cy.window().then((win) => {
+				cy.get(`${group} .dx-controls button[aria-label="${win.__("Edit")}"]`).should("have.length", 4);
+				cy.contains(".dx-toolbar button", win.__("Cancel")).click();
+			});
+			cy.get(".dx-toolbar").should("not.exist");
+			checkGrid();
 		});
 
 		it("A reader scrolls through the mobile workspace", () => {
