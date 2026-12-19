@@ -23,7 +23,7 @@ describe("Corporate News in Desk", () => {
 	}
 
 	function openDesk(path) {
-		cy.visit(path);
+		cy.visit(path, { retryOnStatusCodeFailure: true });
 		cy.window().its("frappe.csrf_token").should("be.a", "string").and("not.eq", "None");
 		cy.window().its("frappe.session.user").should("not.eq", "Guest");
 		cy.window().then((win) => {
