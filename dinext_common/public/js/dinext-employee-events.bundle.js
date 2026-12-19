@@ -1,3 +1,5 @@
+import { employeeLabel } from "./portal/employee-avatar";
+
 const dashboard = dinext_common.dashboard;
 
 function mountList(body, row, render, emptyText, renderFooter) {
@@ -65,7 +67,7 @@ function mountOccasions(body, row) {
 		(li, item) => {
 			li.classList.add("d-flex", "justify-content-between", "flex-wrap");
 			const date = dates.format(Date.UTC(2000, item.month - 1, item.day));
-			li.append(document.createTextNode(item.name), muted(date));
+			li.append(employeeLabel(item.name, item.photo), muted(date));
 		},
 		__("No employee events in this period")
 	);
@@ -77,13 +79,10 @@ function mountColleagues(body, row) {
 		body,
 		row,
 		(li, item) => {
-			li.append(
-				action(item.name, () =>
-					frappe.set_route("dinext-org-chart", {
-						filters: { employee: [item.key] },
-					})
-				)
+			const open = action(item.name, () =>
+				frappe.set_route("dinext-org-chart", { filters: { employee: [item.key] } })
 			);
+			li.append(employeeLabel(item.name, item.photo, open));
 			const details = [item.title, item.department].filter(Boolean).join(" · ");
 			if (details) {
 				const line = muted(details);
