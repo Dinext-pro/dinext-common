@@ -764,24 +764,27 @@ class TestCorporateNews(FrappeTestCase):
 		self.assertEqual(article.category_owner, "Administrator")
 		self.assertTrue(article.cover_image.startswith("/private/files/"))
 		self.assertIn("https://dinext.ru/documentation", article.article)
+		self.assertFalse(frappe.db.exists("DefaultValue", {"parent": "__default", "defkey": welcome_article.SETUP_REVISION_KEY}))
 
 	def test_welcome_article_install_submits_once_before_the_editorial_workflow(self):
 		name = f"welcome-{self.token}"
 		meta_class = type(frappe.get_meta(NEWS))
 		get_workflow = meta_class.get_workflow
+		install_time = self.stamp + timedelta(hours=10)
 		with (
 			patch.object(welcome_article, "RECORD_NAME", name),
 			patch.object(welcome_article, "CATEGORY_TITLE", f"Getting started {self.token}"),
 			patch.object(meta_class, "get_workflow", lambda meta: None if meta.name == NEWS else get_workflow(meta)),
+			patch.object(welcome_article, "now_datetime", return_value=install_time),
+			patch.object(frappe, "is_setup_complete", return_value=False),
 			patch.dict(frappe.flags, in_install="dinext_common"),
 		):
 			welcome_article.install()
 			article = frappe.get_doc(NEWS, name)
 			welcome_article.install()
 
-		self.assertTrue(article.has_permission("read", user=self.reader))
-		self.assertFalse(article.has_permission("read", user="Guest"))
-		self.assertTrue(news.is_published(article))
+		self.assertTrue(news.is_published(article, now=install_time))
+		self.assertFalse(news.is_published(article, now=self.stamp))
 		self.assertFalse(article.company)
 		self.assertEqual(article.modified, frappe.db.get_value(NEWS, name, "modified"))
 		self.assertEqual(frappe.db.count("File", {
@@ -789,6 +792,25 @@ class TestCorporateNews(FrappeTestCase):
 			"is_private": 1,
 		}), 1)
 		self.assertFalse(frappe.db.exists("Workflow Task", {"reference_doctype": NEWS, "reference_name": name}))
+
+		get_single = frappe.get_single
+		settings = frappe._dict(time_zone="America/New_York", language="ru")
+		with (
+			patch.object(welcome_article, "RECORD_NAME", name),
+			patch.object(welcome_article, "get_datetime_in_timezone", return_value=self.stamp) as site_clock,
+			patch.object(frappe, "get_single", side_effect=lambda doctype: settings if doctype == "System Settings" else get_single(doctype)),
+		):
+			welcome_article.complete_setup()
+			article.reload()
+			welcome_article.complete_setup()
+
+		site_clock.assert_called_once_with("America/New_York")
+		self.assertTrue(news.is_published(article, now=self.stamp))
+		self.assertTrue(article.has_permission("read", user=self.reader))
+		self.assertFalse(article.has_permission("read", user="Guest"))
+		self.assertEqual(article.headline, "Первые шаги в Dinext")
+		self.assertEqual(article.modified, frappe.db.get_value(NEWS, name, "modified"))
+		self.assertFalse(frappe.db.exists("DefaultValue", {"parent": "__default", "defkey": welcome_article.SETUP_REVISION_KEY}))
 
 	def test_syncing_doctype_metadata_does_not_load_announcement_settings(self):
 		with (
