@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import frappe
 
-from dinext_common.portal.staff_migration import _retarget_dashboard
+from dinext_common.portal.staff_migration import _retarget_dashboard, _reviewed_recipient_sources
 from dinext_common.portal import staff_records as staff
 
 
@@ -101,3 +101,7 @@ class TestStandardStaffRecords(TestCase):
 		self.assertEqual(row["target"], "/app/staff-records/leave/new")
 		self.assertEqual(row["target_type"], "URL")
 		self.assertEqual(frappe.parse_json(schedule["options"]), {"plan_source": "Event", "year": 2027})
+
+	def test_manual_historical_shares_do_not_erase_a_reviewed_sync_policy(self):
+		self.assertEqual(_reviewed_recipient_sources([], ["manager", "employee"]), ["employee", "manager"])
+		self.assertEqual(_reviewed_recipient_sources([["approver"]], None), ["approver"])

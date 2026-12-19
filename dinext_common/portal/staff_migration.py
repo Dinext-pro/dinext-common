@@ -153,7 +153,14 @@ def preview():
 	entries = _snapshot()
 	result = _summary(entries)
 	result["leave_recipient_models"] = _recipient_models(entries)
+	result["leave_sync_fingerprint"] = _sync_fingerprint()
 	return result
+
+
+def _sync_fingerprint():
+	scripts = frappe.get_all("Server Script", filters={"name": ["in", list(SYNC_SCRIPTS)], "disabled": 0},
+							 fields=["name", "doctype_event", "script"], order_by="name")
+	return _digest(scripts) if scripts else None
 
 
 def _recipient_models(entries):
@@ -172,6 +179,15 @@ def _recipient_models(entries):
 		expected = {row.user for row in shares}
 		candidates = [choice for choice in candidates if staff.leave_recipients(app, choice) == expected]
 	return [list(choice) for choice in candidates]
+
+
+def _reviewed_recipient_sources(models, supplied):
+	if supplied is None:
+		_require(len(models) == 1, "Identify the recipient fields in the active leave sync scripts")
+		supplied = models[0]
+	_require(isinstance(supplied, (list, tuple)) and all(key in staff.LEAVE_RECIPIENT_FIELDS for key in supplied),
+			 "Unsupported field in the leave sync recipient policy")
+	return [field for field in staff.LEAVE_RECIPIENT_FIELDS if field in supplied]
 
 
 def install_fields():
@@ -396,7 +412,7 @@ def _retarget_dashboard(definition):
 			_retarget_dashboard(value)
 
 
-def cutover(snapshot: str, leave_recipient_sources=None):
+def cutover(snapshot: str, leave_recipient_sources=None, verified_leave_sync_fingerprint=None):
 	"""Transfer and verify while Bank is closed to writes. Does not retire sources."""
 	_admin()
 	with frappe.cache.lock("dinext_standard_staff_cutover", timeout=1800):
@@ -410,16 +426,13 @@ def cutover(snapshot: str, leave_recipient_sources=None):
 		for _, target, _ in staff.SOURCES.values():
 			_require(staff._installed(target), f"Install the standard metadata for {target} first")
 		config = _settings()
-		config["leave_sync"] = bool(frappe.db.count("Server Script", {
-			"name": ["in", list(SYNC_SCRIPTS)], "disabled": 0,
-		}))
+		fingerprint = _sync_fingerprint()
+		config["leave_sync"] = bool(fingerprint)
 		if config["leave_sync"]:
-			models = _recipient_models(entries)
-			if leave_recipient_sources is None and len(models) == 1:
-				leave_recipient_sources = models[0]
-			_require(leave_recipient_sources in models,
-					 "The leave share policy must match the active scripts and the recorded recipients")
-			config["leave_recipient_sources"] = leave_recipient_sources
+			_require(fingerprint == verified_leave_sync_fingerprint, "Verify the current legacy leave sync scripts")
+			config["leave_recipient_sources"] = _reviewed_recipient_sources(
+				_recipient_models(entries), leave_recipient_sources
+			)
 		permissions = _rights_before(entries)
 		for entry in entries:
 			_migrate_entry(entry)
