@@ -2,14 +2,14 @@
   "headline": "Getting started with Dinext",
   "subtitle": "Find your work, open the right record and know where to look for help",
   "body": [
-    "<p>Start in the workspace your team uses. Workspaces are in the sidebar, and the search field at the top opens lists, records and reports. The bell shows notifications about activity related to your work. <a href=\"/app\">Open Desk</a>.</p>",
+    "<p>Start in the workspace your team uses. Workspaces are in the sidebar, and the search field at the top opens lists, records and reports. The bell shows notifications about activity related to your work.</p>",
     "<h2>Find a page or record</h2>",
     "<p>Click the search field at the top of Desk or press Ctrl + G. Enter the name of a section or part of a record title. Choose a suggestion to open the page or run a broader search across records. The screenshot shows how to find the ToDo list.</p>",
     "<p><img src=\"/assets/dinext_common/images/onboarding/desk-search.png\" alt=\"Desk search suggestions for ToDo\"></p>",
     "<h2>Where to do your work</h2>",
     "<ul><li><strong>Projects and tasks.</strong> Open a task assigned to you, check its due date and agree on the next step. Update the status and record decisions in the task comments as you go.</li><li><strong>Requests and approvals.</strong> If you have access, submit a request through its form. Open My Approvals to review documents waiting for your decision.</li><li><strong>Documents and news.</strong> Find published material through search or the news feed. Add comments and attachments to records where your role allows it.</li><li><strong>Reports.</strong> Open the relevant report, set the date range and filter the results for your team or project.</li></ul>",
     "<p>The menu reflects the modules installed on your site and the permissions assigned to you. Ask your site administrator about access if a section you need is missing.</p>",
-    "<h2>Documentation</h2>",
-    "<ul><li><a href=\"https://dinext.ru/documentation\">Dinext user documentation in Russian</a></li><li><a href=\"https://docs.frappe.io/framework/user/en/desk\">Frappe Desk, lists and forms</a></li><li><a href=\"https://docs.frappe.io/erpnext/awesomebar-global-search\">ERPNext command bar and global search</a></li></ul>"
+    "<h2>Where to find instructions</h2>",
+    "<ul><li><a href=\"https://docs.dinext.ru/\">Dinext documentation</a></li><li><a href=\"https://docs.dinext.ru/docs\">Getting started guide (in Russian)</a></li></ul>"
   ]
 }

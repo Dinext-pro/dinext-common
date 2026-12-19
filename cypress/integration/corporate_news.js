@@ -470,8 +470,12 @@ describe("Corporate News in Desk", () => {
 		});
 		image(`${readerMode} .dinext-news-cover`);
 		image(`${articleBody} img[src$="/onboarding/desk-search.png"]`);
-		cy.get(`${articleBody} a[href="https://dinext.ru/documentation"]`).should("be.visible");
-		cy.get(`${articleBody} a[href="https://docs.frappe.io/erpnext/awesomebar-global-search"]`).should("be.visible");
+		cy.get(`${articleBody} a[href]`).should(($links) => {
+			expect(Array.from($links, (link) => link.href)).to.deep.equal([
+				"https://docs.dinext.ru/",
+				"https://docs.dinext.ru/docs",
+			]);
+		}).each(($link) => cy.wrap($link).should("be.visible"));
 		cy.viewport(390, 844);
 		image(`${readerMode} .dinext-news-cover`);
 		image(`${articleBody} img[src$="/onboarding/desk-search.png"]`);

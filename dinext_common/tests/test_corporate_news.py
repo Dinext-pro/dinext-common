@@ -763,7 +763,7 @@ class TestCorporateNews(FrappeTestCase):
 		self.assertEqual(article.topic, welcome_article.RECORD_NAME)
 		self.assertEqual(article.category_owner, "Administrator")
 		self.assertTrue(article.cover_image.startswith("/private/files/"))
-		self.assertIn("https://dinext.ru/documentation", article.article)
+		self.assertIn('href="https://docs.dinext.ru/"', article.article)
 		self.assertFalse(frappe.db.exists("DefaultValue", {"parent": "__default", "defkey": welcome_article.SETUP_REVISION_KEY}))
 
 	def test_welcome_article_install_submits_once_before_the_editorial_workflow(self):
@@ -809,6 +809,7 @@ class TestCorporateNews(FrappeTestCase):
 		self.assertTrue(article.has_permission("read", user=self.reader))
 		self.assertFalse(article.has_permission("read", user="Guest"))
 		self.assertEqual(article.headline, "Первые шаги в Dinext")
+		self.assertIn('href="https://docs.dinext.ru/docs"', article.article)
 		self.assertEqual(article.modified, frappe.db.get_value(NEWS, name, "modified"))
 		self.assertFalse(frappe.db.exists("DefaultValue", {"parent": "__default", "defkey": welcome_article.SETUP_REVISION_KEY}))
 
