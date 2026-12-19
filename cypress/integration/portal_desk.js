@@ -202,7 +202,7 @@ describe("Corporate Portal settings", () => {
 	it("describes the available settings and shows each cabinet once", () => {
 		cy.login();
 		cy.openDesk("/app/corporate-portal");
-		cy.get(root).find('a[href*="dinext-organization-chart-settings"]').should("be.visible");
+		cy.get(root).find('a[href*="dinext-organization-chart-settings"]').scrollIntoView().should("be.visible");
 		cy.get(root).find('a[href*="global-search-settings"]').should("exist");
 		cy.get(root).find('a[href*="fuzzy-search-settings"]').should("exist");
 		const cabinets = root + ' [data-dinext-section="Cabinets"]';
