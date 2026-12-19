@@ -87,17 +87,10 @@ export class View {
 		this.rows = result.widgets;
 		this.root = element("div", "dinext-workspace-hub");
 		this.root.dataset.settingsName = editor.name;
-		if (!editing && result.mobile_navigation_columns && host.classList.contains("dinext-dashboard")) {
-			const viewport = window.matchMedia("(max-width: 600px)");
-			this.compactNavigation = viewport.matches;
-			const reflow = () => {
-				if (!editor.editing && !host.hasAttribute("aria-busy")) editor.render();
-			};
-			viewport.addEventListener("change", reflow);
-			this.disposers.push(() => viewport.removeEventListener("change", reflow));
-		}
-		host.append(this.root);
 		const top = this.rows.filter((row) => !row.parent);
+		if (!editing && result.mobile_navigation_columns && host.classList.contains("dinext-dashboard"))
+			this.watchCompactNavigation(top);
+		host.append(this.root);
 		if (top.length) this.renderGroup(this.root, top);
 		else this.root.append(element("p", "text-muted", __("No available directions.")));
 		if (!editing && host.classList.contains("dinext-dashboard")) {
@@ -119,7 +112,7 @@ export class View {
 	// In automatic mode sections use the original fluid card and list layout.
 	renderGroup(host, rows, section) {
 		if (!rows.length) return;
-		if (!section && this.compactNavigation && this.renderCompactNavigation(host, rows)) return;
+		if (!section && this.compactNavigation) return this.renderCompactNavigation(host);
 		// Workspace columns wrap in document order and grow with their contents.
 		// Switch to fixed cells only for editing or an explicitly positioned layout.
 		if (
@@ -190,14 +183,26 @@ export class View {
 		if (personal.childElementCount) host.append(personal);
 	}
 
-	renderCompactNavigation(host, rows) {
+	watchCompactNavigation(rows) {
+		if (rows.length < 2) return;
 		const positions = this.gridPositions(rows, 12);
 		const ordered = [...positions.values()].sort((a, b) => a.y - b.y || a.x - b.x);
 		const leading = ordered.filter(({ y }) => y === ordered[0].y);
 		const byId = new Map(rows.map((row) => [row.id, row]));
-		if (leading.length < 2 || leading.some(({ id }) => byId.get(id).kind !== "navigation"))
-			return false;
+		if (leading.length < 2 || leading.some(({ id }) => byId.get(id).kind !== "navigation")) return;
 
+		const viewport = window.matchMedia("(max-width: 600px)");
+		if (viewport.matches) this.compactNavigation = { byId, leading, ordered };
+		const { editor, host } = this;
+		const reflow = () => {
+			if (!editor.editing && !host.hasAttribute("aria-busy")) editor.render();
+		};
+		viewport.addEventListener("change", reflow);
+		this.disposers.push(() => viewport.removeEventListener("change", reflow));
+	}
+
+	renderCompactNavigation(host) {
+		const { byId, leading, ordered } = this.compactNavigation;
 		const shortcuts = element("div", "dinext-workspace-hub__cards dx-mobile-shortcuts");
 		shortcuts.style.setProperty(
 			"--dinext-hub-card-columns",
@@ -213,7 +218,6 @@ export class View {
 			return row;
 		});
 		if (remaining.length) this.grid(host, remaining, null, 1);
-		return true;
 	}
 
 	gridPositions(rows, columns) {
