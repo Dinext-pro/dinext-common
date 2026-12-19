@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 import frappe
 from frappe import _
-from frappe.permissions import get_allowed_docs_for_doctype, get_user_permissions
+from frappe.permissions import get_allowed_docs_for_doctype, get_user_permissions, has_final_permission
 from frappe.utils import cint, getdate, strip_html
 
 KIND = "custom_staff_record_kind"
@@ -490,7 +490,48 @@ def _directory_employee(work_email):
 	return matches[0] if len(matches) == 1 else None
 
 
-@frappe.whitelist()
+def _certificate_for_file(file):
+	if (not file.is_private or file.attached_to_doctype != "Document" or not file.attached_to_name
+			or not _installed("Document")):
+		return None
+	if frappe.db.get_value("Document", file.attached_to_name, KIND) == "certificate":
+		return frappe.get_doc("Document", file.attached_to_name)
+
+
+def certificate_file_permission(doc, ptype=None, user=None, **kwargs):
+	if ptype not in ("read", "select") or not (certificate := _certificate_for_file(doc)):
+		return None
+	user = user or frappe.session.user
+	if user == "Guest":
+		return False
+	if user in ("Administrator", doc.owner) or allowed("certificate", "read", doc=certificate, user=user):
+		return None
+	if not frappe.share.get_shared("File", user, rights=["read"], filters=[["share_name", "=", doc.name]], limit=1):
+		return False
+
+
+def route_certificate_file():
+	request = frappe.request
+	if not request or request.method not in ("GET", "HEAD") or not request.path.startswith("/private/files/"):
+		return
+	if not enabled() or frappe.session.user == "Guest":
+		return
+	filters = {"file_url": request.path, "attached_to_doctype": "Document", "is_private": 1}
+	if file_id := frappe.form_dict.get("fid"):
+		if not isinstance(file_id, str):
+			return
+		filters["name"] = file_id
+	for name in frappe.get_all("File", filters=filters, pluck="name"):
+		file = frappe.get_doc("File", name)
+		certificate = _certificate_for_file(file)
+		if (certificate and data_of(certificate).get("certificate_file") == file.file_url
+				and allowed("certificate", "read", doc=certificate)
+				and has_final_permission("File", "read", file, user=frappe.session.user)):
+			frappe.local.form_dict = frappe._dict(cmd=API + "download_certificate", name=certificate.name)
+			return
+
+
+@frappe.whitelist(methods=["GET", "HEAD", "POST", "PUT", "DELETE"])
 def download_certificate(name: str):
 	doc = record("certificate", name)
 	_require("certificate", "read", doc=doc)
@@ -501,9 +542,18 @@ def download_certificate(name: str):
 	if not file:
 		raise frappe.PermissionError
 	file = frappe.get_doc("File", file)
+	if not has_final_permission("File", "read", file, user=frappe.session.user):
+		raise frappe.PermissionError
 	frappe.local.response.filename = file.file_name
 	frappe.local.response.filecontent = file.get_content()
 	frappe.local.response.type = "download"
+	frappe.local.audit_private_response = True
+	if frappe.request and frappe.request.path == file.file_url:
+		frappe.local.response.display_content_as = "inline"
+		if getattr(frappe.local, "http_request", None):
+			from frappe.core.doctype.access_log.access_log import make_access_log
+
+			make_access_log(doctype="File", document=file.name, file_type=file.get_extension())
 
 
 @frappe.whitelist(methods=["POST"])

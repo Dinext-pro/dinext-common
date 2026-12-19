@@ -753,6 +753,7 @@ for _event in ("on_update", "after_delete", "on_cancel", "after_rename"):
 
 _staff_records = "dinext_common.portal.staff_records."
 extend_bootinfo.append(_staff_records + "add_to_boot")
+auth_hooks.append(_staff_records + "route_certificate_file")
 app_include_js.append("/assets/dinext_common/js/staff_record_routes.js")
 _staff_search = _staff_records + "portal_search"
 portal_search_providers = [_staff_search]
@@ -776,6 +777,11 @@ for _doctype, _handler in (("DocShare", "guard_share"), ("File", "guard_file")):
 			*([_handler_before] if isinstance(_handler_before, str) else _handler_before),
 			_staff_records + _handler,
 		]
+_file_permission = final_has_permission.get("File", [])
+final_has_permission["File"] = [
+	*([_file_permission] if isinstance(_file_permission, str) else _file_permission),
+	_staff_records + "certificate_file_permission",
+]
 _leave_events = doc_events.setdefault("Leave Application", {})
 for _event in ("on_submit", "before_cancel"):
 	_handler_before = _leave_events.get(_event, [])

@@ -51,6 +51,37 @@ class TestStandardStaffRecords(TestCase):
 		self.assertFalse(staff.allowed("certificate", "export", doc=doc,
 									   user="fixture-recipient", config=self.config))
 
+	def test_native_certificate_file_access_keeps_file_owners_and_explicit_file_shares(self):
+		file = frappe._dict(name="fixture-pdf", owner="fixture-owner")
+		certificate = self.row()
+		with (patch.object(staff, "_certificate_for_file", return_value=certificate),
+			  patch.object(staff, "allowed", return_value=False),
+			  patch.object(frappe.share, "get_shared", return_value=[]) as shares):
+			self.assertIsNone(staff.certificate_file_permission(file, "read", "fixture-owner"))
+			self.assertFalse(staff.certificate_file_permission(file, "read", "fixture-other"))
+			self.assertFalse(staff.certificate_file_permission(file, "read", "Guest"))
+			shares.return_value = [file.name]
+			self.assertIsNone(staff.certificate_file_permission(file, "read", "fixture-recipient"))
+
+	def test_legacy_private_file_route_uses_the_existing_download_for_permitted_readers(self):
+		file = frappe._dict(name="fixture-pdf", file_url="/private/files/fixture.pdf")
+		certificate = self.row(certificate_file=file.file_url)
+		fake = Mock(
+			request=frappe._dict(method="GET", path=file.file_url), session=frappe._dict(user="fixture-reader"),
+			form_dict=frappe._dict(fid=file.name), _dict=frappe._dict, parse_json=frappe.parse_json,
+			get_all=Mock(return_value=[file.name]), get_doc=Mock(return_value=file),
+		)
+		with (patch.object(staff, "frappe", fake), patch.object(staff, "enabled", return_value=True),
+			  patch.object(staff, "_certificate_for_file", return_value=certificate),
+			  patch.object(staff, "has_final_permission", return_value=True),
+			  patch.object(staff, "allowed", return_value=False) as allowed):
+			staff.route_certificate_file()
+			self.assertEqual(fake.form_dict, {"fid": file.name})
+			allowed.return_value = True
+			staff.route_certificate_file()
+		self.assertEqual(fake.local.form_dict, {"cmd": staff.API + "download_certificate", "name": certificate.name})
+		self.assertEqual(fake.get_all.call_args.kwargs["filters"]["name"], file.name)
+
 	@patch.object(frappe, "get_system_settings", return_value=False)
 	@patch.object(frappe.share, "get_shared", return_value=[])
 	@patch.object(frappe, "get_roles", return_value=["Fixture HR"])
