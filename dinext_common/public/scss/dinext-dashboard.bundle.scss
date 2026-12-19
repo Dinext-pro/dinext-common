@@ -87,6 +87,57 @@
 	min-height: 220px;
 }
 
+@media (max-width: 600px) {
+	body[data-route="Workspaces/My Company"] #page-Workspaces .page-head .title-text {
+		max-width: none;
+	}
+
+	.dinext-dashboard:not(:has(> .dx-toolbar)) {
+		&:has(> .dinext-workspace-hub[data-settings-name="My Company"]) {
+			padding: var(--padding-sm) 0 var(--padding-lg);
+		}
+
+		> .dinext-workspace-hub[data-settings-name="My Company"] .dx-grid.grid-stack-static {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--margin-md);
+			margin-inline: 0;
+			// GridStack writes cell and container dimensions inline.
+			height: auto !important;
+			min-height: 0 !important;
+
+			> .grid-stack-item {
+				position: static;
+				width: auto !important;
+				height: auto !important;
+				min-width: 0;
+				order: calc(var(--gs-columns, 1) * var(--gs-y, 0) + var(--gs-x, 0));
+
+				&:not(:has(> .grid-stack-item-content > .dx-body > *)) {
+					display: none;
+				}
+
+				> .grid-stack-item-content {
+					position: static;
+					overflow: visible;
+				}
+			}
+
+			:is(.link-item.ellipsis, .link-content.ellipsis, .dx-widget-heading-title, .dx-widget-heading-title > .ellipsis) {
+				white-space: normal;
+				overflow-wrap: anywhere;
+			}
+
+			.grid-stack-item-content > .dx-body > .dx-widget {
+				> .dx-widget-heading,
+				> :is(.widget, .dinext-workspace-hub__card-body) > .dx-widget-heading {
+					position: static;
+				}
+			}
+		}
+	}
+}
+
 .dx-toolbar,
 .dx-controls,
 .dx-actions {
