@@ -192,6 +192,56 @@ describe("My Company in Desk", () => {
 				expect(new Set([...$links].map((link) => link.getBoundingClientRect().top)).size).to.equal(1);
 			});
 		});
+
+		it("A reader scrolls through the mobile workspace", () => {
+			const last = "user-my-company-final-link";
+			cy.viewport(1440, 900);
+			open("restricted");
+			getDashboard().then(({ revision }) =>
+				cy.call(api + "save_layout", {
+					workspace: workspaceName,
+					revision,
+					patch: {
+						"company-news": { h: 2 },
+						[last]: {
+							kind: "navigation",
+							title: "Ресурсы компании",
+							target_type: "URL",
+							target: chart,
+							x: 0,
+							y: 40,
+							w: 12,
+							h: 16,
+							density: "compact",
+						},
+					},
+				})
+			);
+			cy.viewport(320, 750);
+			cy.reload();
+			cy.contains(defaultWidget("company-news") + " button", "Все новости").should(($footer) => {
+				const footer = $footer[0];
+				const cell = footer.closest(".grid-stack-item-content");
+				expect(footer.getBoundingClientRect().bottom).to.be.at.most(cell.getBoundingClientRect().bottom);
+				expect(cell.scrollHeight).to.be.at.most(cell.clientHeight + 1);
+			});
+			cy.get(`${dashboard} .dinext-workspace-hub > .dx-grid`).should(($grid) => {
+				const grid = $grid[0];
+				const cells = [...grid.children]
+					.filter((tile) => tile.getClientRects().length)
+					.map((tile) => tile.getBoundingClientRect())
+					.sort((a, b) => a.top - b.top);
+				expect(cells.length).to.be.at.least(3);
+				for (let index = 1; index < cells.length; index++) {
+					expect(cells[index].top - cells[index - 1].bottom).to.be.within(0, 24);
+				}
+				expect(grid.ownerDocument.documentElement.scrollWidth).to.be.at.most(321);
+			});
+			cy.get(defaultWidget(last)).should(($link) => {
+				expect($link[0].getBoundingClientRect().height).to.be.at.most(88);
+			}).scrollIntoView().should("be.visible").click();
+			cy.location("pathname").should("eq", chart);
+		});
 	});
 
 	it("A manager configures resource shortcuts", () => {
