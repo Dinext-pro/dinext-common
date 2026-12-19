@@ -61,7 +61,7 @@ PERMISSIONS = (
 	"select", "read", "create", "write", "delete", "submit", "cancel", "amend",
 	"email", "export", "import", "report", "print", "share",
 )
-LEAVE_RECIPIENT_FIELDS = ("employee", "manager", "approver", "owner")
+LEAVE_POLICY_FIELDS = ("company", "leave_type", "user_suffix", "reader_role", "levels", "title_suffix", "color")
 _writer = ContextVar("staff_portal_write", default=False)
 
 
@@ -555,15 +555,36 @@ def leave_periods(employees, first, last, *, configured=None):
 	return rows
 
 
-def leave_recipients(application, sources):
-	employee, manager = frappe.db.get_value("Employee", application.employee, ["user_id", "reports_to"])
-	values = {
-		"employee": employee,
-		"manager": frappe.db.get_value("Employee", manager, "user_id") if manager else None,
-		"approver": application.leave_approver,
-		"owner": application.owner,
-	}
-	return {values[key] for key in sources if values.get(key)}
+def _leave_employee(application, policy):
+	if application.company != policy["company"] or application.leave_type != policy["leave_type"]:
+		return None
+	person = frappe.db.get_value(
+		"Employee", application.employee,
+		["company", "employee_name", "department", "user_id", "reports_to"], as_dict=True,
+	)
+	if person and person.company == application.company and (person.user_id or "").endswith(policy["user_suffix"]):
+		return person
+	return None
+
+
+def _leave_owner_and_readers(application, person, policy):
+	manager = frappe.db.get_value("Employee", person.reports_to, "user_id") if person.reports_to else None
+	readers = {person.user_id}
+	parent = person.reports_to
+	visited = set()
+	for _level in range(policy["levels"]):
+		if not parent or parent in visited:
+			break
+		visited.add(parent)
+		lead = frappe.db.get_value("Employee", parent, ["company", "user_id", "reports_to", "status"], as_dict=True)
+		if not lead or lead.company != application.company or lead.status != "Active":
+			break
+		if lead.user_id and frappe.db.exists("Has Role", {
+			"parenttype": "User", "parent": lead.user_id, "role": policy["reader_role"],
+		}):
+			readers.add(lead.user_id)
+		parent = lead.reports_to
+	return manager or application.leave_approver, readers
 
 
 def sync_leave_application(application, method=None):
@@ -571,37 +592,44 @@ def sync_leave_application(application, method=None):
 	if not config.get("enabled") or not config.get("leave_sync"):
 		return
 	kind = "leave"
-	rows = [
-		row for row in records(kind) if data_of(row).get("source_leave") == application.name
+	plan_rows = [(row, data_of(row)) for row in records(kind)]
+	active = [
+		(row, values) for row, values in plan_rows
+		if values.get("source_leave") == application.name and cint(values.get("docstatus")) == 1
 	]
-	if len(rows) > 1:
-		frappe.throw(_("More than one calendar period references this leave application."))
-	period = frappe.get_doc("Event", rows[0].name) if rows else None
 	if method == "before_cancel":
-		if period:
-			values = data_of(period)
+		# Release the native Event backlink as part of the same cancel operation.
+		for row, values in active:
 			values["docstatus"] = 2
-			persist(kind, values, period)
+			persist(kind, values, frappe.get_doc("Event", row.name))
 		return
-	if application.status != "Approved":
+	if active or application.docstatus != 1 or application.status != "Approved":
 		return
-	values = data_of(period) if period else {
-		"plan_title": application.employee_name or application.employee,
-		"amended_from": None,
-	}
-	values.update(
-		employee=application.employee, company=application.company, department=application.department,
-		from_date=application.from_date, to_date=application.to_date, plan_status="Согласован",
-		source_leave=application.name, color=application.color, docstatus=1,
+	policy = config["leave_policy"]
+	person = _leave_employee(application, policy)
+	if not person:
+		return
+	title = " · ".join((person.employee_name, getdate(application.from_date).strftime("%d.%m.%Y"),
+						policy["title_suffix"]))
+	if any(values.get("plan_title") == title for _, values in plan_rows):
+		title += " · " + application.name
+	owner, readers = _leave_owner_and_readers(application, person, policy)
+	target = persist(
+		kind, dict(
+			plan_title=title, employee=application.employee, company=person.company,
+			department=person.department, from_date=application.from_date, to_date=application.to_date,
+			plan_status="Согласован", source_leave=application.name, color=policy["color"],
+			docstatus=1, amended_from=None,
+		), owner=owner,
 	)
-	target = persist(kind, values, period, owner=application.owner)
-	if period:
-		return
-	users = leave_recipients(application, config["leave_recipient_sources"])
 	with writing():
-		for user in sorted(users):
-			frappe.share.add_docshare("Event", target.name, user,
-									 flags={"ignore_share_permission": True}, notify=0)
+		for user in sorted(readers - {target.owner}):
+			share = frappe.get_doc({
+				"doctype": "DocShare", "share_doctype": "Event", "share_name": target.name,
+				"user": user, "read": 1, "write": 0, "share": 0,
+			})
+			share.flags.ignore_share_permission = True
+			share.insert(ignore_permissions=True)
 
 
 def portal_search(query, *, source=None, date_from=None, date_to=None, limit=20):

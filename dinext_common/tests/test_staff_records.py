@@ -1,10 +1,11 @@
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import frappe
 
-from dinext_common.portal.staff_migration import _retarget_dashboard, _reviewed_recipient_sources
 from dinext_common.portal import staff_records as staff
+from dinext_common.portal import staff_migration
+from dinext_common.portal.staff_migration import _retarget_dashboard
 
 
 class TestStandardStaffRecords(TestCase):
@@ -102,6 +103,63 @@ class TestStandardStaffRecords(TestCase):
 		self.assertEqual(row["target_type"], "URL")
 		self.assertEqual(frappe.parse_json(schedule["options"]), {"plan_source": "Event", "year": 2027})
 
-	def test_manual_historical_shares_do_not_erase_a_reviewed_sync_policy(self):
-		self.assertEqual(_reviewed_recipient_sources([], ["manager", "employee"]), ["employee", "manager"])
-		self.assertEqual(_reviewed_recipient_sources([["approver"]], None), ["approver"])
+	def leave_policy(self):
+		return {
+			"company": "Synthetic Company", "leave_type": "Synthetic Annual Leave",
+			"user_suffix": "@fixture.invalid", "reader_role": "Fixture Lead",
+			"levels": 12, "title_suffix": "Approved", "color": "#123456",
+		}
+
+	def test_reviewed_leave_policy_requires_live_role_and_scope_records(self):
+		policy = self.leave_policy()
+		exists = Mock(return_value=True)
+		with patch.object(staff_migration, "frappe", Mock(db=Mock(exists=exists))):
+			self.assertEqual(staff_migration._reviewed_leave_policy(policy), policy)
+		self.assertEqual(exists.call_count, 3)
+
+	def test_only_configured_employee_accounts_feed_the_calendar(self):
+		policy = self.leave_policy()
+		app = frappe._dict(company=policy["company"], leave_type=policy["leave_type"], employee="E1")
+		person = frappe._dict(company=policy["company"], user_id="employee@fixture.invalid")
+		fake = Mock(db=Mock(get_value=Mock(return_value=person)))
+		with patch.object(staff, "frappe", fake):
+			self.assertEqual(staff._leave_employee(app, policy), person)
+			with patch.dict(person, user_id="employee@different.invalid"):
+				self.assertIsNone(staff._leave_employee(app, policy))
+			with patch.dict(app, leave_type="Different type"):
+				self.assertIsNone(staff._leave_employee(app, policy))
+
+	def test_new_period_keeps_the_owner_and_shares_only_with_eligible_chain(self):
+		policy = self.leave_policy()
+		app = frappe._dict(
+			name="L1", company=policy["company"], leave_type=policy["leave_type"], employee="E1",
+			docstatus=1, status="Approved", from_date="2027-02-15", to_date="2027-02-16",
+			leave_approver="different-approver",
+		)
+		employee = frappe._dict(company=policy["company"], employee_name="Synthetic", department="Dept",
+								user_id="employee@fixture.invalid", reports_to="E2")
+		chain = {
+			"E1": employee,
+			"E2": frappe._dict(company=app.company, user_id="manager", reports_to="E3", status="Active"),
+			"E3": frappe._dict(company=app.company, user_id="no-role", reports_to="E4", status="Active"),
+			"E4": frappe._dict(company=app.company, user_id="upper-manager", reports_to="E5", status="Active"),
+			"E5": frappe._dict(company="Other Company", user_id="outside", reports_to=None, status="Active"),
+		}
+		database = Mock()
+		database.get_value.side_effect = lambda doctype, key, fields, **kwargs: (
+			chain[key] if kwargs.get("as_dict") else chain[key].get(fields)
+		)
+		database.exists.side_effect = lambda doctype, filters: filters["parent"] in {"manager", "upper-manager", "outside"}
+		fake = Mock(db=database)
+		with (patch.object(staff, "frappe", fake),
+			  patch.object(staff, "settings", return_value={"enabled": True, "leave_sync": True, "leave_policy": policy}),
+			  patch.object(staff, "records", return_value=[]),
+			  patch.object(staff, "persist", return_value=frappe._dict(name="EV1", owner="manager")) as persist):
+			staff.sync_leave_application(app, "on_submit")
+		self.assertEqual(persist.call_args.kwargs["owner"], "manager")
+		self.assertEqual(persist.call_args.args[1]["department"], "Dept")
+		self.assertEqual(persist.call_args.args[1]["plan_title"], "Synthetic · 15.02.2027 · Approved")
+		self.assertEqual(
+			{call.args[0]["user"] for call in fake.get_doc.call_args_list},
+			{"employee@fixture.invalid", "upper-manager"},
+		)

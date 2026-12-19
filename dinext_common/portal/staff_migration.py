@@ -7,7 +7,6 @@ ordinary bench migrate do not enable them on an existing site.
 import hashlib
 import json
 from collections import Counter
-from itertools import combinations
 from urllib.parse import parse_qs, urlsplit
 
 import frappe
@@ -152,7 +151,6 @@ def preview():
 	_admin()
 	entries = _snapshot()
 	result = _summary(entries)
-	result["leave_recipient_models"] = _recipient_models(entries)
 	result["leave_sync_fingerprint"] = _sync_fingerprint()
 	return result
 
@@ -163,31 +161,17 @@ def _sync_fingerprint():
 	return _digest(scripts) if scripts else None
 
 
-def _recipient_models(entries):
-	"""Find configurations that match every existing linked period's read shares."""
-	fields = staff.LEAVE_RECIPIENT_FIELDS
-	candidates = [choice for size in range(len(fields) + 1) for choice in combinations(fields, size)]
-	for entry in entries:
-		if entry["kind"] != "leave" or entry["row"].docstatus != 1 or not entry["row"].source_leave:
-			continue
-		app = frappe.get_doc("Leave Application", entry["row"].source_leave)
-		shares = frappe.get_all("DocShare", filters={
-			"share_doctype": entry["source"], "share_name": entry["row"].name, "read": 1,
-		}, fields=["user", "everyone"])
-		if any(row.everyone for row in shares):
-			return []
-		expected = {row.user for row in shares}
-		candidates = [choice for choice in candidates if staff.leave_recipients(app, choice) == expected]
-	return [list(choice) for choice in candidates]
-
-
-def _reviewed_recipient_sources(models, supplied):
-	if supplied is None:
-		_require(len(models) == 1, "Identify the recipient fields in the active leave sync scripts")
-		supplied = models[0]
-	_require(isinstance(supplied, (list, tuple)) and all(key in staff.LEAVE_RECIPIENT_FIELDS for key in supplied),
-			 "Unsupported field in the leave sync recipient policy")
-	return [field for field in staff.LEAVE_RECIPIENT_FIELDS if field in supplied]
+def _reviewed_leave_policy(values):
+	_require(isinstance(values, dict) and set(values) == set(staff.LEAVE_POLICY_FIELDS),
+			 "Provide the company, leave type, account scope, manager role and settings of the verified script")
+	for field in staff.LEAVE_POLICY_FIELDS:
+		if field != "levels":
+			_require(isinstance(values[field], str) and bool(values[field].strip()),
+					 "The reviewed leave policy requires nonempty settings")
+	_require(type(values["levels"]) is int and values["levels"] >= 0, "Invalid management depth")
+	for field, doctype in (("company", "Company"), ("leave_type", "Leave Type"), ("reader_role", "Role")):
+		_require(frappe.db.exists(doctype, values[field]), "The leave policy references a missing configuration")
+	return values
 
 
 def install_fields():
@@ -412,7 +396,7 @@ def _retarget_dashboard(definition):
 			_retarget_dashboard(value)
 
 
-def cutover(snapshot: str, leave_recipient_sources=None, verified_leave_sync_fingerprint=None):
+def cutover(snapshot: str, leave_policy=None, verified_leave_sync_fingerprint=None):
 	"""Transfer and verify while Bank is closed to writes. Does not retire sources."""
 	_admin()
 	with frappe.cache.lock("dinext_standard_staff_cutover", timeout=1800):
@@ -430,9 +414,7 @@ def cutover(snapshot: str, leave_recipient_sources=None, verified_leave_sync_fin
 		config["leave_sync"] = bool(fingerprint)
 		if config["leave_sync"]:
 			_require(fingerprint == verified_leave_sync_fingerprint, "Verify the current legacy leave sync scripts")
-			config["leave_recipient_sources"] = _reviewed_recipient_sources(
-				_recipient_models(entries), leave_recipient_sources
-			)
+			config["leave_policy"] = _reviewed_leave_policy(leave_policy)
 		permissions = _rights_before(entries)
 		for entry in entries:
 			_migrate_entry(entry)
