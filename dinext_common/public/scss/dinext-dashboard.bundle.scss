@@ -63,6 +63,107 @@
 	min-height: 220px;
 }
 
+.dinext-workspace-hub[data-settings-name="Corporate Portal"] {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 1rem;
+
+	> .dinext-workspace-hub__section {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		margin-bottom: 0;
+		> .dinext-workspace-hub__cards {
+			flex: 1;
+		}
+	}
+	> .dx-grid,
+	> [data-dinext-section="Analytics"],
+	> [data-dinext-section="Cabinets"],
+	> .dinext-workspace-hub__pages,
+	> p {
+		grid-column: 1 / -1;
+	}
+	.dinext-workspace-hub__card-description {
+		font-size: var(--text-sm);
+	}
+	> [data-dinext-section="Analytics"] > .dx-grid .dx-body {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+
+		> .dx-content,
+		> .dinext-workspace-hub__card {
+			flex: 1;
+		}
+		> .dinext-workspace-hub__card {
+			padding-block: 0.625rem;
+		}
+		> .dx-content[data-kind="portal_attendance_chart"] {
+			display: flex;
+			flex-direction: column;
+
+			.portal-report-plot {
+				flex: 1;
+				height: auto;
+			}
+		}
+	}
+	.dx-content[data-kind="number_card"] {
+		background: var(--card-bg);
+		border: 1px solid var(--border-color);
+		border-radius: var(--border-radius-lg);
+		> .widget {
+			height: auto;
+			margin-bottom: 0;
+			padding-bottom: 0;
+			border: 0;
+		}
+		> p {
+			margin: 0;
+			padding: var(--padding-xs) var(--padding-md) var(--padding-sm);
+		}
+	}
+}
+
+@media (max-width: 1000px) {
+	.dinext-workspace-hub[data-settings-name="Corporate Portal"] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.dx-content[data-kind="portal_attendance_chart"] {
+	padding: var(--padding-md);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-lg);
+	background: var(--card-bg);
+
+	.portal-report-title {
+		margin: 0;
+		font-size: var(--text-lg);
+	}
+	.portal-report-plot {
+		height: 12rem;
+		min-height: 8rem;
+		min-width: 0;
+	}
+	.portal-report-empty {
+		display: grid;
+		place-items: center;
+		text-align: center;
+	}
+	.portal-report-link {
+		display: inline-block;
+		margin-bottom: var(--margin-xs);
+		font-weight: 500;
+		text-decoration: underline;
+		text-underline-offset: 0.15em;
+	}
+	> p {
+		margin: 0;
+	}
+}
+
 .dx-toolbar,
 .dx-controls,
 .dx-actions {

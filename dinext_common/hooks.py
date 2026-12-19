@@ -466,7 +466,10 @@ get_changelog_feed = "dinext_common.changelog_feed.get_feed"
 # Overriding Methods
 # ------------------------------
 #
+dinext_settings_workspace_children = ["Corporate Portal"]
+
 dinext_dashboard_providers = [
+	"dinext_common.portal.settings_workspace.provider",
 	"dinext_common.dinext_dashboard.registry.standard_pages",
 	"dinext_common.portal.cabinets.registry.provider",
 	"dinext_common.portal.editorial.provider",

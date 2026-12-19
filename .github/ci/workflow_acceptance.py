@@ -95,6 +95,7 @@ SERVER_TESTS = {
         "test_fuzzy_search": (),
         "test_portal_cabinets": (),
         "test_portal_global_search": (),
+        "test_portal_settings_workspace": (),
         "test_corporate_news": (),
         "test_my_company": (),
         "test_infosec_privacy_core": (),
