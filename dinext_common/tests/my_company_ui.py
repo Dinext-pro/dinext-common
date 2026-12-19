@@ -264,7 +264,7 @@ def cleanup(run):
 		if doctype == "Role":
 			continue
 		if doctype == "File":
-			frappe.delete_doc_if_exists(doctype, name, ignore_permissions=True)
+			frappe.delete_doc(doctype, name, ignore_permissions=True)
 			continue
 		if doctype == news.ARTICLE and frappe.db.exists(doctype, name):
 			delete_for_document(frappe.get_doc(doctype, name))
