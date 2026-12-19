@@ -391,12 +391,17 @@ def get_content_fingerprint(doc: object, workflow: object) -> ContentFingerprint
 		),
 		None,
 	)
+	doctype = str(_value(doc, "doctype") or "")
+	excluded = _fingerprint_exclusions(doctype, workflow)
+	extra = domain_handler(doctype, "fingerprint_exclusions") if doctype else None
+	if extra:
+		excluded.update(extra(doc))
 	return fingerprint_document(
 		doc,
 		list(_value(_value(doc, "meta"), "fields", []) or []),
 		workflow_state_field=state_field,
 		workflow_update_field=update_field,
-		excluded_fields=_fingerprint_exclusions(str(_value(doc, "doctype") or ""), workflow),
+		excluded_fields=excluded,
 	)
 
 
