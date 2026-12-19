@@ -67,7 +67,9 @@ def file_query(user=None, doctype=None):
 		)
 		temporary = file.attached_to_name.like(TEMPORARY + "%") & (file.owner == news._value(user))
 		ordinary |= file.attached_to_name.isin(accessible) | temporary
-	return ordinary.get_sql(quote_char="`", with_namespace=True)
+	# Standard query hooks concatenate their conditions with AND.
+	condition = ordinary.get_sql(quote_char="`", with_namespace=True)
+	return f"({condition})"
 
 
 def validate_file(doc, method=None):

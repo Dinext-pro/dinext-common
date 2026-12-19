@@ -244,7 +244,10 @@ class TestCorporateNews(FrappeTestCase):
 
 		topic = self._category()
 		temporary = f"new-corporate-news-{self.token}"
-		with workflow_source_user(self.author):
+		with (
+			workflow_source_user(self.author),
+			patch.object(frappe.local, "response", frappe._dict(docs=[]), create=True),
+		):
 			cover = self._cover(temporary)
 			savedocs(
 				frappe.as_json(
