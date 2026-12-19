@@ -204,6 +204,7 @@ after_sync = [
 	"dinext_common.infosec.integration.provision",
 	"dinext_common.portal.company_workspace.prepare_workspace",
 	"dinext_common.dinext_dashboard.migration.install",
+	"dinext_common.portal.attendance.ensure_default_workspaces",
 	"dinext_common.workflow_approval.metadata.ensure_workflow_candidate_fields",
 	"dinext_common.workflow_approval.migration.retire_legacy_script_apis",
 	"dinext_common.workflow_approval.email_preferences.migrate_preferences",
@@ -244,6 +245,7 @@ after_migrate = [
 	"dinext_common.portal.news_setup.ensure_defaults",
 	"dinext_common.portal.company_workspace.prepare_workspace",
 	"dinext_common.dinext_dashboard.migration.install",
+	"dinext_common.portal.attendance.ensure_default_workspaces",
 ]
 
 # Uninstallation

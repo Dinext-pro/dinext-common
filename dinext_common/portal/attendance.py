@@ -13,10 +13,35 @@ from frappe.utils import get_system_timezone, getdate
 
 from dinext_common.dinext_dashboard.permissions import allowed_page, visible_pages
 from dinext_common.infosec.identity import document_reference
+from dinext_common.portal.cabinets.registry import CABINET, TEAM
+from dinext_common.portal.company_workspace import WORKSPACE as COMPANY
 
 SETTINGS = "Desk Attendance Settings"
 VISIT = "Desk Workspace Visit"
 REPORTS = ("Desk Attendance", "Workspace Popularity")
+DEFAULT_WORKSPACES = (COMPANY, TEAM, CABINET)
+WORKSPACES_INITIALIZED = "dinext_attendance_workspaces_initialized"
+
+
+def ensure_default_workspaces():
+	"""Seed the tracked workspaces once, after dashboard provisioning."""
+	if frappe.db.get_default(WORKSPACES_INITIALIZED):
+		return
+
+	config = frappe.get_single(SETTINGS)
+	if not config.workspaces:
+		available = set(frappe.get_all(
+			"Workspace", filters={"name": ("in", DEFAULT_WORKSPACES), "public": 1, "is_hidden": 0},
+			pluck="name",
+		))
+		if not available:
+			return
+		for workspace in DEFAULT_WORKSPACES:
+			if workspace in available:
+				config.append("workspaces", {"workspace": workspace})
+		config.save(ignore_permissions=True)
+
+	frappe.db.set_default(WORKSPACES_INITIALIZED, 1)
 
 
 def is_standard_report(report):
