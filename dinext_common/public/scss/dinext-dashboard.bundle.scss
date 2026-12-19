@@ -98,6 +98,10 @@
 }
 .dx-grid {
 	margin: 0 -6px;
+	.dx-grid {
+		// The parent section heading must paint above the nested sticky headings.
+		isolation: isolate;
+	}
 	.grid-stack-item-content:has(> .dx-body > .dx-controls) {
 		border: 1px dashed var(--gray-400);
 		border-radius: var(--border-radius-md);

@@ -375,13 +375,14 @@ export class View {
 		const { kind, data, title, icon, description } = row;
 		if (kind === "spacer") return;
 		const glyph = make_icon(icon);
+		let heading, head;
 		if (kind === "header" || kind === "paragraph") {
 			const text = element(kind === "header" ? "h4" : "p", "");
 			if (row.ref && !row.text && title === strip_html(data.text))
 				text.innerHTML = data.text; // sanitized by the native adapter
 			else text.textContent = row.text || title;
 			body.append(text);
-			if (kind === "header") mountWidgetHeading(text, glyph);
+			if (kind === "header") heading = text;
 			else if (glyph) {
 				glyph.setAttribute("aria-hidden", "true");
 				glyph.classList.add("mr-2");
@@ -396,17 +397,12 @@ export class View {
 			if (!body.isConnected) return instance?.destroy?.();
 			await instance?.refresh?.(data);
 			if (!body.isConnected) return instance?.destroy?.();
-			const heading = body.querySelector(
+			heading = body.querySelector(
 				":scope > :is([data-dashboard-title], h2, h3, h4), " +
 					":scope > .widget > :is([data-dashboard-title], .widget-title), " +
 					":scope > .widget > .widget-head .widget-title"
 			);
-			if (heading) mountWidgetHeading(heading, glyph, heading.closest(".widget-head"));
-			else if (glyph) {
-				const heading = element("h4", "widget-title", title);
-				body.prepend(heading);
-				mountWidgetHeading(heading, glyph);
-			}
+			head = heading?.closest(".widget-head");
 			const observer = new ResizeObserver(() =>
 				instance?.resize?.(body.getBoundingClientRect())
 			);
@@ -438,6 +434,22 @@ export class View {
 					label: frappe.utils.escape_html(link.label),
 				}));
 			const instance = frappe.widget.make_widget(options);
+			if (kind === "chart") {
+				// Let CSS shorten the label while Desk keeps the full title in its tooltip.
+				if (instance.set_chart_title) instance.set_chart_title = () => instance.set_title();
+				const setActions = instance.set_chart_actions?.bind(instance);
+				if (setActions && body.closest(".grid-stack-item-content")) {
+					const toggle = () => instance.chart_actions?.find('[data-toggle="dropdown"]');
+					const disposeMenu = () => toggle()?.dropdown("dispose");
+					instance.set_chart_actions = (actions) => {
+						disposeMenu();
+						setActions(actions);
+						// A compact tile can clip a menu attached to the scrolling header.
+						toggle()?.dropdown({ boundary: "viewport", popperConfig: { positionFixed: true } });
+					};
+					disposers.push(disposeMenu);
+				}
+			}
 			// The stock links widget builds routes only for DocType, Page and Report.
 			if (kind === "card") {
 				data.links.forEach((link, index) => {
@@ -447,8 +459,11 @@ export class View {
 			}
 			disposers.push(() => instance?.dashboard_chart?.destroy?.());
 			await waitForWidget(instance, kind, disposers);
-			if (instance.title_field?.[0])
-				mountWidgetHeading(instance.title_field[0], glyph, instance.head?.[0]);
+			const label = instance.title_field?.[0];
+			if (label?.textContent.trim()) {
+				heading = label;
+				head = instance.head?.[0];
+			}
 			if (kind === "number_card") {
 				const { background_color, color } = instance.card_doc || {};
 				if (background_color && CSS.supports("color", background_color))
@@ -457,6 +472,11 @@ export class View {
 					body.style.setProperty("--dx-number-color", color);
 			}
 		}
+		if (!heading && glyph && kind !== "paragraph") {
+			heading = element("h4", "widget-title", title);
+			body.prepend(heading);
+		}
+		if (heading) mountWidgetHeading(heading, glyph, head);
 		if (description) body.append(element("p", "text-muted small", description));
 	}
 }

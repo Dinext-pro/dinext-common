@@ -13,6 +13,7 @@ const recordName = recordsTitle + " & Counts";
 const widgetMenuTitle = title + " Widget Menu";
 const widgetMenuRecord = widgetMenuTitle + " Record";
 const appearanceTitle = title + " Widget Appearance";
+const appearanceBlock = appearanceTitle + " HTML";
 const path = "/app/private/" + title.toLowerCase().replaceAll(" ", "-");
 const menu = (label) => {
 	cy.get("#page-Workspaces .dx-dashboard-menu:visible")
@@ -89,6 +90,11 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 				cy.call("frappe.client.delete", { doctype, name }, { failOnStatusCode: false });
 			}
 		}
+		cy.call(
+			"frappe.client.delete",
+			{ doctype: "Custom HTML Block", name: appearanceBlock },
+			{ failOnStatusCode: false }
+		);
 		cy.call("frappe.desk.doctype.workspace.workspace.delete_page", {
 			page: JSON.stringify({ name, public: 0, title }),
 		});
@@ -363,20 +369,32 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		cy.get(source).should("contain", "User").and("contain", "No filters");
 		cy.get(replacement).should("not.exist");
 		cy.get(".modal.show .btn-modal-close").click();
-		cy.get(".modal.show").should("not.exist");
-		cy.contains(".dx-toolbar button", "Cancel").click();
+		cy.get(".modal:visible").should("not.exist");
+		cy.contains(".dx-toolbar button", "Cancel").click({ scrollBehavior: false });
+		cy.get(".dx-toolbar").should("not.exist");
 	});
 
 	it("keeps a widget heading visible and adapts its surface to the active theme", () => {
 		const workspace = appearanceTitle;
 		const heading = "A long link card title with the full text available from its label";
 		const widget = '.dinext-dashboard [data-widget-id="user-scrolling-links"]';
+		const html = '.dinext-dashboard [data-widget-id="user-appearance-html"]';
+		cy.call("frappe.client.insert", {
+			doc: {
+				doctype: "Custom HTML Block",
+				__newname: appearanceBlock,
+				html: "<p>Synthetic HTML block</p>",
+			},
+		});
 		cy.call(api + "create_dashboard", { title: workspace, public: 1 });
 		cy.call(api + "get_dashboard", { workspace, shared: 1 }).its("body.message.revision").then((revision) =>
 			cy.call(api + "save_layout", {
 				workspace, shared: 1, revision,
 				patch: {
 					"user-section": { kind: "section", title: "Independent section", columns: 12, h: 9 },
+					"user-appearance-html": {
+						kind: "custom_block", target: appearanceBlock, parent: "user-section", x: 4, y: 7, w: 6, h: 4,
+					},
 					"user-scrolling-links": {
 						kind: "card", title: heading, icon: "organization", w: 4, h: 5,
 						parent: "user-section",
@@ -388,6 +406,8 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		);
 		cy.openDesk("/app/" + workspace.toLowerCase().replaceAll(" ", "-"));
 		cy.get(`${widget} .link-item`).should("have.length", 12);
+		cy.get(`${html} .widget-body`).shadow().should("contain.text", "Synthetic HTML block");
+		cy.get(`${html} .dx-widget-heading`).should("not.exist");
 		let lightSurface;
 		for (const theme of ["light", "dark"]) {
 			cy.window().then((win) => win.frappe.ui.set_theme(theme));
@@ -421,6 +441,16 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 				expect(win.getComputedStyle(head).backgroundColor).to.eq(surface);
 				if (theme === "light") lightSurface = surface;
 				else expect(surface).not.to.eq(lightSurface);
+				const sectionHead = section.querySelector(":scope > .dx-widget-heading");
+				sectionScrollport.scrollTop = Math.ceil(y - sectionHead.getBoundingClientRect().top);
+				const sectionBounds = sectionHead.getBoundingClientRect();
+				const childBounds = head.getBoundingClientRect();
+				expect(childBounds.top).to.be.closeTo(sectionBounds.top, 2);
+				const inBothHeadings = $widget.ownerDocument.elementFromPoint(
+					childBounds.left + 10, sectionBounds.top + 6
+				);
+				expect(sectionHead.contains(inBothHeadings)).to.eq(true);
+				sectionScrollport.scrollTop = 0;
 			});
 		}
 		cy.viewport(390, 844);
@@ -502,6 +532,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 	it("runs native widget actions from the full menu row in both Workspace engines", () => {
 		const route = "/app/" + widgetMenuTitle.toLowerCase().replaceAll(" ", "-");
 		const record = widgetMenuRecord;
+		const chartTitle = "A dashboard chart with a long label that remains available in its original form";
 		for (const doc of [
 			{
 				doctype: "Number Card", label: record, type: "Document Type", function: "Count",
@@ -555,10 +586,11 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 				cy.call(api + "set_enabled", { workspace: widgetMenuTitle, enabled: 1 });
 				cy.call(api + "get_dashboard", { workspace: widgetMenuTitle, shared: 1 })
 					.its("body.message").then(({ revision, widgets }) => {
-						const id = widgets.find((row) => row.kind === "number_card").id;
+						const number = widgets.find((row) => row.kind === "number_card").id;
+						const chart = widgets.find((row) => row.kind === "chart").id;
 						cy.call(api + "save_layout", {
 							workspace: widgetMenuTitle, shared: 1, revision,
-							patch: { [id]: { icon: "organization" } },
+							patch: { [number]: { icon: "organization" }, [chart]: { title: chartTitle, h: 3 } },
 						});
 					});
 				cy.reload();
@@ -604,7 +636,23 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			cy.wait(`@${refresh}`).its("response.statusCode").should("eq", 200);
 			if (enabled) cy.get(`${card} .widget-head .dx-widget-heading-icon`).should("be.visible");
 			cy.location("pathname").should("eq", route);
-			action(`${root} .dashboard-widget-box .chart-actions`, "action-edit").click("right", {
+			if (enabled) {
+				cy.get(`${root} .dashboard-widget-box .widget-title > .ellipsis`)
+					.should("have.text", chartTitle)
+					.and("have.attr", "title", chartTitle);
+			}
+			const chartMenu = `${root} .dashboard-widget-box .chart-actions`;
+			const editChart = action(chartMenu, "action-edit");
+			if (enabled) {
+				cy.get(`${chartMenu} .dropdown-menu.show .dropdown-item`).should(($items) => {
+					for (const item of $items) {
+						const { left, top, width, height } = item.getBoundingClientRect();
+						const hit = item.ownerDocument.elementFromPoint(left + width / 2, top + height / 2);
+						expect(item.contains(hit), item.textContent).to.eq(true);
+					}
+				});
+			}
+			editChart.click("right", {
 				scrollBehavior: false,
 			});
 			checkForm("Dashboard Chart", "dashboard-chart");
