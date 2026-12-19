@@ -1,0 +1,9 @@
+{
+ "doctype": "Page",
+ "page_name": "staff-records",
+ "name": "staff-records",
+ "module": "Dinext Portal",
+ "title": "Staff Portal Records",
+ "standard": "Yes",
+ "roles": [{"role": "Desk User"}]
+}

@@ -750,3 +750,37 @@ for _event in ("on_update", "after_delete", "on_cancel", "after_rename"):
         *_handlers,
         "dinext_common.portal.announcements.on_source_change",
     ]
+
+_staff_records = "dinext_common.portal.staff_records."
+extend_bootinfo.append(_staff_records + "add_to_boot")
+app_include_js.append("/assets/dinext_common/js/staff_record_routes.js")
+_staff_search = _staff_records + "portal_search"
+portal_search_providers = [_staff_search]
+portal_search_provider_info = [{
+	"method": _staff_search,
+	"label": "Staff directory and portal materials",
+	"application": "dinext_common",
+	"mode": "Full Text",
+}]
+for _doctype in ("Contact", "Document", "Event"):
+	permission_query_conditions[_doctype] = _staff_records + _doctype.lower() + "_query_condition"
+	has_permission[_doctype] = _staff_records + "document_permission"
+	_events = doc_events.setdefault(_doctype, {})
+	for _event in ("validate", "on_trash"):
+		_events[_event] = _staff_records + "guard_storage"
+for _doctype, _handler in (("DocShare", "guard_share"), ("File", "guard_file")):
+	_events = doc_events.setdefault(_doctype, {})
+	for _event in ("validate", "on_trash"):
+		_handler_before = _events.get(_event, [])
+		_events[_event] = [
+			*([_handler_before] if isinstance(_handler_before, str) else _handler_before),
+			_staff_records + _handler,
+		]
+_leave_events = doc_events.setdefault("Leave Application", {})
+for _event in ("on_submit", "before_cancel"):
+	_handler_before = _leave_events.get(_event, [])
+	_leave_events[_event] = [
+		*([_handler_before] if isinstance(_handler_before, str) else _handler_before),
+		_staff_records + "sync_leave_application",
+	]
+override_whitelisted_methods["frappe.desk.doctype.event.event.get_events"] = _staff_records + "calendar_events"
