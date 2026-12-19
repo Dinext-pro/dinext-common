@@ -34,6 +34,7 @@ Domain applications (`dinext_*`) consume its API and assets and provide their ow
 - [Installation](#-installation)
 - [Usage](#-usage)
   - [Organization chart in Dinext Portal](#organization-chart-in-dinext-portal)
+  - [My Company](#my-company)
 - [Technologies](#-technologies)
 - [Configuration](#-configuration)
 - [Requirements](#-requirements)
@@ -216,6 +217,14 @@ Open **My Cabinet** or **My Team** from the Desk sidebar. The Dinext Portal Work
 
 Workspace roles control who can open each cabinet. Team charts and goals follow the active employees reporting to the viewer and their Frappe permissions. To configure a period, leave type, calendar or service catalog, edit the widget in the dashboard editor. The team chart uses the Common ECharts bundle. The requests widget uses the installed Helpdesk app.
 
+### My Company
+
+Open **My Company** in the Desk sidebar for company news, the organization chart and employee events. The feed shows up to five current publications, with pinned articles first. **All News** opens Corporate News.
+
+1. A Workspace Manager can edit the shared dashboard. Add **Navigation Card** widgets beside **Organization Chart** for your document library, calendar and support channels. Select or enter a destination that readers can access. Edit the news widget to choose a category, set the number of articles or hide **All News**.
+2. A System Manager can enable birthdays, work anniversaries or new colleagues in **Portal Employee Event Settings**. Choose the audience roles and period separately for each. Birthdays require an active consent policy and each employee's consent.
+3. To display **New Colleagues**, add it from the widget catalog after enabling it. The **Upcoming Events** widget is available to users with read access to `Event`. Select an Event category in the widget editor. The widget shows the next three public occurrences within 30 days by default. Links appear when the viewer can open `Event` in Desk. Use the same category when configuring a separate calendar shortcut.
+
 ### Workspace sidebar hover-expand
 
 The feature is **enabled** by default. Disable it through the site's `site_config.json`:
@@ -338,6 +347,49 @@ the audit journal export and archive.
 
 [Information Security setup and integration guide](docs/information-security.md)
 
+### News and Articles
+
+Open **News and Articles** in Desk to manage your own publications as an author,
+review your categories as a category owner or see all material as Administrator.
+Readers use the **Published Articles** widget on any dashboard. Select a category
+and item count in its settings. Changing this widget never changes the sidebar.
+Pinned items come first, followed by the most recent available publications.
+
+A System Manager maintains **Publication Kind** and **Corporate News Category**.
+A fresh installation with empty catalogs adds these entries once.
+
+| Catalog | Starting entries |
+| --- | --- |
+| News categories | Company and Strategy, People and Culture, Policies and Processes, Benefits and Support, Learning and Development, Workplace and Services, Company Events |
+| Publication kinds | News, Article, Announcement, Instruction |
+
+Starter categories are disabled. Select a user in **Category Owner** and enable
+the category when it is ready. The default workflow assigns reviews to that
+user. Edit the displayed name to rename an entry while retaining its links.
+Desk displays the starter labels in the viewer's language. Add local names and
+translations with the standard catalog and **Translation** records. Disabling
+an entry removes it from new selections and preserves saved publication links.
+Upgrades preserve both catalogs. The publication kind is optional.
+In **Publication Settings**, select the active workflow's draft, revision and
+review states and the expiry warning interval (seven days by default).
+Dashboard layout changes survive upgrades.
+
+**Editorial Plan** shows deadlines, scheduled, current and withdrawn items.
+Select a period and group releases by day, week, month, category or kind.
+**Publication Analytics** counts eligible comments, ratings and confirmed
+Desk openings for the selected period. **Popular Articles** ranks by openings
+when collection is enabled and by visible comments otherwise.
+**Categories Without Publications** checks overlap with actual publication
+intervals. Only category owners and Administrator can check coverage.
+Incomplete history is flagged. Approval history, duration, deadline and
+delivery links follow their own permissions.
+
+**Record article openings** is off by default. Review data collection and
+retention before enabling it. A visible article visit records the signed-in
+user and article in View Log. Cached returns count again. Background loads
+and comment refreshes do not. View Log retention limits the history available.
+Missing collection data does not mean zero readers.
+
 ### Corporate News in Desk
 
 The **Dinext Portal** module includes Corporate News, categories, publication
@@ -351,17 +403,18 @@ above the comments and rating actions on the original Desk route. The native men
 and workflow actions follow the user's permissions on the article. Sites with
 Frappe Comment Xt also show threaded replies, mentions and comment visibility.
 
-1. Assign **Corporate News Author**, **Corporate News Category Owner** and
-   **Corporate News Reader** to the people who need them. In Role Permission
-   Manager, you can grant the article, category and rating permissions to roles
-   already used on your site.
-2. Create **Corporate News Category** records and select an enabled Desk user
-   with the owner role for each. In the default **Corporate News Approval**
-   Workflow, the author can save a draft and send it to that category's owner.
-   Administrator can send their own drafts through the same workflow. The owner
-   can return an article with a reason, approve and submit it, or cancel a
-   submitted article to withdraw it.
-3. Choose **Publish From**, an optional **Publish Until**, and **Rating
+1. Assign **Corporate News Author** and **Corporate News Reader** to the people
+   who need them. Set reader access for your audience roles in Role Permission
+   Manager. The automatic **Desk User** grant supports scoped editorial access.
+2. In **Corporate News Category**, assign the owner in **Category Owner**.
+   The stock workflow routes approvals to the assigned Desk user. Administrator
+   can send their own drafts through the same workflow. The owner can return
+   an article with a reason, approve and submit it, or cancel a submitted
+   article to withdraw it. If the owner changes during review, the workflow
+   opens a task for the new approver and records the previous task as cancelled.
+3. Leave **Company** blank for an article available to eligible readers across
+   companies. Choose a company to limit it to readers with permission for that
+   company. Set **Publish From**, an optional **Publish Until**, and **Rating
    Visibility** in the draft. A submitted article becomes available when its
    period starts. The end time is exclusive. Leave it empty for a permanent
    article. Updates preserve custom workflows and search settings.

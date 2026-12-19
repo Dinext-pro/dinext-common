@@ -69,6 +69,11 @@ def _clean_docinfo(name):
 
 @frappe.whitelist()
 def getdoc(doctype, name):
+	if doctype == "Report":
+		from dinext_common.portal import news_reports
+
+		if name in news_reports.REPORTS and not frappe.has_permission("Report", "read", doc=name):
+			return news_reports.report_metadata(name)
 	if doctype != news.ARTICLE:
 		from dinext_common.infosec.report_access import get_report_document
 
@@ -78,7 +83,10 @@ def getdoc(doctype, name):
 			if name in attendance.REPORTS and not frappe.has_permission("Report", "read", doc=name):
 				return attendance.report_metadata(name)
 		return get_report_document(doctype, name)
+	from dinext_common.portal.publication_catalog import translate_response_kind_titles
+
 	result = load.getdoc(doctype, name)
+	translate_response_kind_titles()
 	_clean_docinfo(name)
 	return result
 

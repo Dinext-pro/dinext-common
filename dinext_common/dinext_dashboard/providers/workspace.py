@@ -80,6 +80,7 @@ def native_widgets(page, access, snapshot=None, *, metadata=False):
 			"title": label or _(NATIVE[kind]),
 			"w": min(12, max(1, frappe.utils.cint(config.get("col")) or WIDTH.get(kind, 12))),
 			"data": dict(value),
+			**({"_record_name": name} if kind == "onboarding" else {}),
 		}
 
 

@@ -11,10 +11,15 @@ class CorporateNews(Document):
 	def insert(self, *args, **kwargs):
 		from dinext_common.workflow_approval.api import _round_error_response
 
+		# An empty company is an explicit audience and takes precedence over user defaults.
+		self.company = self.get("company") or ""
 		with _round_error_response():
 			return super().insert(*args, **kwargs)
 
 	def onload(self):
+		self.set_onload(
+			"record_openings", bool(frappe.db.get_single_value("Publication Settings", "record_openings"))
+		)
 		self.set_onload(
 			"corporate_news_can_rate",
 			news.is_published(self)
@@ -32,11 +37,17 @@ class CorporateNews(Document):
 		):
 			frappe.throw(_("The publication end must be later than its start."))
 		before = self.get_doc_before_save()
+		if self.topic and (not before or before.topic != self.topic):
+			if frappe.db.get_value(news.CATEGORY, self.topic, "disabled"):
+				frappe.throw(_("Select an active news category."))
+		if self.publication_kind and (not before or before.publication_kind != self.publication_kind):
+			if frappe.db.get_value("Publication Kind", self.publication_kind, "disabled"):
+				frappe.throw(_("Select an active publication kind."))
 		if before and before.workflow_state == PENDING:
 			fields = (
 				"headline",
-				"company",
 				"topic",
+				"publication_kind",
 				"priority",
 				"published_on",
 				"publish_until",
@@ -47,9 +58,10 @@ class CorporateNews(Document):
 				"search_terms",
 				"rating_visibility",
 			)
-			if any(self.get(field) != before.get(field) for field in fields):
+			company_changed = (self.get("company") or "") != (before.get("company") or "")
+			if company_changed or any(self.get(field) != before.get(field) for field in fields):
 				frappe.throw(_("Return the news for revision before changing it."))
-		if self.workflow_state == PENDING and not news.is_eligible_owner(self.category_owner):
+		if self.workflow_state == PENDING and not self.category_owner:
 			frappe.throw(
 				_("Select an active news category with an available owner before requesting approval.")
 			)
@@ -59,7 +71,7 @@ class CorporateNews(Document):
 
 		owner = news.category_owner(self.topic, active_only=True, for_update=True)
 		user = frappe.session.user
-		if user != owner or not news.is_eligible_owner(owner):
+		if user != owner:
 			frappe.throw(_("Only the current category owner can approve this news."), frappe.PermissionError)
 		if not (
 			is_authorized_finalization(self, user=user)
@@ -69,9 +81,7 @@ class CorporateNews(Document):
 
 	def before_cancel(self):
 		user = frappe.session.user
-		if user != "Administrator" and (
-			news.category_owner(self.topic, for_update=True) != user or not news.is_eligible_owner(user)
-		):
+		if user != "Administrator" and news.category_owner(self.topic, for_update=True) != user:
 			frappe.throw(_("Only the current category owner can withdraw this news."), frappe.PermissionError)
 		if self.get(STATE_FIELD) == APPROVED:
 			self.set(STATE_FIELD, CANCELLED)
@@ -86,5 +96,5 @@ def request_guard(doc, method=None):
 	"""Give an author a useful error when an unavailable owner blocks a review."""
 	if doc.get(STATE_FIELD) not in {None, "", DRAFT, REVISION}:
 		return
-	if not news.is_eligible_owner(news.category_owner(doc.topic, active_only=True)):
+	if not news.category_owner(doc.topic, active_only=True):
 		frappe.throw(_("Select an active news category with an available owner before requesting approval."))

@@ -1355,6 +1355,7 @@ Reset Dashboard,Сбросить раскладку
 Reset this layout to its defaults?,Вернуть исходную раскладку этой страницы?
 Reset Widget,Сбросить настройки виджета
 Add Widget,Добавить виджет
+Add Section,Добавить раздел
 Widget Catalog,Каталог виджетов
 Save to Catalog,Сохранить в каталог
 Unable to load the dashboard.,Не удалось загрузить дашборд.
@@ -1395,6 +1396,10 @@ All categories,Все категории
 Linked preset,Связанный вариант
 Saved to catalog,Сохранено в каталог
 Change Source,Изменить источник
+Current Source,Текущий источник
+Filter settings unavailable,Настройки фильтров недоступны
+No filters,Без фильтров
+Source record unavailable,Запись источника недоступна
 Keep the original source unless you select a new one.,Без выбора нового источника используется исходный.
 "One link per line. Use DocType|Task|Tasks, Report|Name or Page|Name.","По одной ссылке на строку. Формат — DocType|Task|Задачи, Report|Название или Page|Название."
 Invalid Workspace content,Некорректное содержимое рабочего места
@@ -1445,6 +1450,39 @@ Dashboard migration incomplete for {0},Перенос дашборда {0} не 
 "Limit the catalog to these roles, for example Workspace Manager.","Доступ к каталогу только для выбранных ролей, например Workspace Manager.",""
 My Cabinet,Мой кабинет
 My Team,Моя команда
+My Company,Моя компания
+Company News,Новости компании
+Colleague Events,События коллег
+All News,Все новости
+Show All News Link,Показывать ссылку на все новости
+New Colleagues,Новые коллеги
+Show New Colleagues,Показывать новых коллег
+Look back from today. Choose between 1 and 366 days.,Выберите от 1 до 366 дней до сегодняшнего дня включительно.
+No new colleagues in this period,В этом периоде нет новых коллег
+Upcoming Events,Ближайшие события
+Event Category,Категория события
+Only public events in this category are shown.,Показываются общедоступные события выбранной категории.
+No upcoming events in this period,В этом периоде нет ближайших событий
+Open Calendar,Открыть календарь
+Leave Company blank to publish for eligible readers across companies.,Оставьте поле «Компания» пустым для публикации среди читателей с правами доступа из всех компаний.
+Portal Employee Event Settings,Настройки событий сотрудников
+Birthdays,Дни рождения
+Work Anniversaries,Годовщины работы
+Show Birthdays,Показывать дни рождения
+Show Work Anniversaries,Показывать годовщины работы
+Audience Roles,Роли зрителей
+Days to Show,Дней для показа
+Birthday Consent Policy,Политика согласия на публикацию дня рождения
+Only active employees in the permitted directory are considered.,Отображаются только действующие сотрудники из доступного справочника.
+Select the roles allowed to see these events. An empty audience hides the widget.,Выберите роли для просмотра событий. Без выбранных ролей виджет скрыт.
+Include today. Choose between 1 and 366 days.,Выберите от 1 до 366 дней с учётом сегодняшнего дня.
+Use a separate published policy for sharing birthdays. Employees can revoke consent in My Personal Data.,Укажите отдельную опубликованную политику. Сотрудники могут отозвать согласие на странице «Мои персональные данные».
+Choose a period from 1 to 366 days.,Выберите период от 1 до 366 дней.
+Select at least one audience role for each enabled event.,Для каждого включённого события выберите хотя бы одну роль зрителя.
+Enable privacy controls before publishing birthdays.,Перед публикацией дней рождения включите управление согласиями.
+Select a published birthday consent policy.,Выберите опубликованную политику согласия на публикацию дня рождения.
+No employee events in this period,В этом периоде нет событий сотрудников
+Selecting a new birthday policy requires access to published consent policies.,Для выбора новой политики требуется доступ к опубликованным политикам согласия.
 Employee Profile,Профиль сотрудника
 Cabinet Shortcut,Действие в кабинете
 Quarterly Earnings,Доход по кварталам
@@ -1526,3 +1564,95 @@ Q3,III квартал
 Q4,IV квартал
 Planned,План
 Remaining Leave,Остаток отпуска
+Type a reply,Введите ответ
+Type a comment,Введите комментарий
+Add a reply...,Добавьте ответ…
+Edit your reply...,Измените ответ…
+Add Comment,Добавить комментарий
+Reply,Ответить
+Create Publication,Создать публикацию
+News and Articles,Новости и статьи
+Publication Kind,Вид публикации
+Kind Name,Название вида
+News,Новость,Publication Kind
+Article,Статья,Publication Kind
+Publication Settings,Настройки публикаций
+Expiry Warning (days),Предупреждать об окончании за (дней)
+Draft State,Состояние черновика
+Review State,Состояние согласования
+Revision State,Состояние доработки
+Record article openings,Регистрировать открытия статей
+Recording Since,Начало регистрации
+Store the signed-in reader and the publication in View Log on visible Desk visits.,При открытии статьи в Desk записывать пользователя и публикацию в журнал просмотров.
+Select an active publication kind.,Выберите действующий вид публикации.
+Select different workflow states for the editorial queues.,Выберите разные состояния маршрута для редакционных очередей.
+Published Articles,Опубликованные материалы
+Publication Count,Количество публикаций
+Publication Calendar,Календарь публикаций
+News Categories,Рубрики новостей
+My Publications,Мои публикации
+Editorial Queue,Редакционная очередь
+Editorial Links,Ссылки редакции
+Publication Trend,Динамика публикаций
+Reader Activity,Активность читателей
+Editorial Plan,Редакционный план
+Publication Analytics,Аналитика публикаций
+Categories Without Publications,Рубрики без публикаций
+Popular Articles,Популярные публикации
+Publications,Публикации
+Approvals,Согласования
+Analytics,Аналитика
+Settings,Настройки
+Drafts,Черновики
+For Revision,На доработке
+In Review,На согласовании
+Scheduled,Запланировано
+Expiring Soon,Истекает срок
+Published,Опубликовано
+Withdrawn,Снято с публикации
+Expired,Срок истёк
+Upcoming,Предстоящие события
+Show All,Показать все
+No matching publications,Подходящих публикаций нет
+No confirmed releases in this period,За этот период нет подтверждённых публикаций
+Ends {0},До {0}
+Pinned,Закреплено
+No publications,Нет публикаций
+Insufficient history,Недостаточно данных
+Last Publication,Последняя публикация
+Days Without Content,Дней без публикаций
+Openings,Открытия
+Unique Readers,Уникальные читатели
+Comments,Комментарии
+Ratings,Оценки
+Average Rating (1-5),Средняя оценка (1–5)
+Rank By,Упорядочить по
+Unspecified,Не указано
+Opening data is unavailable for this period.,Нет данных об открытиях за выбранный период.
+Opening data is available only since {0}.,Данные об открытиях доступны только с {0}.
+The end date must not precede the start date.,Дата окончания не может предшествовать дате начала.
+Select a period that has already started.,"Выберите период, который уже начался."
+Add a comment...,Добавьте комментарий…
+Type a reply...,Введите ответ…
+Type a comment...,Введите комментарий…
+Comment Visibility:,Видимость комментария
+Replying to {0},Ответ для {0}
+Add a reply,Добавьте ответ
+Number of Records,Количество записей
+Author,Автор
+Company,Организация
+Days,Дни
+Day,День
+Week,Неделя
+Month,Месяц
+Category Owner is required for an enabled category.,Для включённой рубрики укажите владельца.
+Company and Strategy,Компания и стратегия
+People and Culture,Команда и культура
+Policies and Processes,Правила и процессы
+Benefits and Support,Льготы и поддержка
+Learning and Development,Обучение и развитие
+Workplace and Services,Рабочая среда и сервисы
+Company Events,События
+Announcement,Объявление,Publication Kind
+Instruction,Инструкция,Publication Kind
+Select an active news category.,Выберите включённую рубрику новостей.

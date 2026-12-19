@@ -1,0 +1,40 @@
+{
+ "doctype": "Report",
+ "name": "Categories Without Publications",
+ "report_name": "Categories Without Publications",
+ "ref_doctype": "Corporate News",
+ "is_standard": "Yes",
+ "module": "Dinext Portal",
+ "report_type": "Script Report",
+ "disabled": 0,
+ "prepared_report": 0,
+ "disable_prepared_report_automation": 1,
+ "add_total_row": 0,
+ "roles": [
+  {
+   "role": "Desk User"
+  }
+ ],
+ "filters": [
+  {
+   "fieldname": "from_date",
+   "label": "From Date",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "to_date",
+   "label": "To Date",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "topic",
+   "label": "News Category",
+   "fieldtype": "Link",
+   "options": "Corporate News Category"
+  }
+ ],
+ "creation": "2026-12-18 01:30:00.000000",
+ "modified": "2026-12-18 01:30:00.000000",
+ "owner": "Administrator",
+ "modified_by": "Administrator"
+}

@@ -1,0 +1,78 @@
+{
+ "actions": [],
+ "creation": "2026-12-18 01:22:40.714367",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "warning_days",
+  "draft_state",
+  "review_state",
+  "revision_state",
+  "record_openings",
+  "recording_since"
+ ],
+ "fields": [
+  {
+   "default": "7",
+   "fieldname": "warning_days",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Expiry Warning (days)",
+   "non_negative": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "draft_state",
+   "fieldtype": "Link",
+   "label": "Draft State",
+   "options": "Workflow State"
+  },
+  {
+   "fieldname": "review_state",
+   "fieldtype": "Link",
+   "label": "Review State",
+   "options": "Workflow State"
+  },
+  {
+   "fieldname": "revision_state",
+   "fieldtype": "Link",
+   "label": "Revision State",
+   "options": "Workflow State"
+  },
+  {
+   "default": "0",
+   "description": "Store the signed-in reader and the publication in View Log on visible Desk visits.",
+   "fieldname": "record_openings",
+   "fieldtype": "Check",
+   "label": "Record article openings"
+  },
+  {
+   "fieldname": "recording_since",
+   "fieldtype": "Datetime",
+   "label": "Recording Since",
+   "read_only": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-18 01:59:30.958381",
+ "modified_by": "Administrator",
+ "module": "Dinext Portal",
+ "name": "Publication Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

@@ -3,7 +3,6 @@ from dinext_common.dinext_common.doctype.workflow_deadline_delivery.workflow_dea
 )
 from dinext_common.workflow_approval.request_receipts import DEFAULT_RETENTION_DAYS as _receipt_retention_days
 
-
 app_name = "dinext_common"
 app_title = "Dinext Common"
 app_publisher = "Dinext"
@@ -102,7 +101,7 @@ add_to_apps_screen = [
 
 # include js, css files in header of desk.html
 app_include_css = [
-    "/assets/dinext_common/css/common.css?v=67f60831d1",
+    "/assets/dinext_common/css/common.css?v=e014284c29",
     "/assets/dinext_common/css/workspace_sidebar_hover.css?v=45c0527a",
     "/assets/dinext_common/css/dinext-tour.css",
     "/assets/dinext_common/css/workflow_approval.css?v=20261128-1",
@@ -197,12 +196,13 @@ doctype_list_js = {
 # Installation
 # ------------
 
-# before_install = "dinext_common.install.before_install"
+before_install = "dinext_common.install.before_install"
 after_install = "dinext_common.install.after_install"
 after_sync = [
 	"dinext_common.infosec.privacy_export.install_request_fields",
 	"dinext_common.infosec.privacy_access.install_file_field",
 	"dinext_common.infosec.integration.provision",
+	"dinext_common.portal.company_workspace.prepare_workspace",
 	"dinext_common.dinext_dashboard.migration.install",
 	"dinext_common.workflow_approval.metadata.ensure_workflow_candidate_fields",
 	"dinext_common.workflow_approval.migration.retire_legacy_script_apis",
@@ -242,6 +242,7 @@ after_migrate = [
 	"dinext_common.infosec.privacy_access.install_file_field",
 	"dinext_common.infosec.integration.provision",
 	"dinext_common.portal.news_setup.ensure_defaults",
+	"dinext_common.portal.company_workspace.prepare_workspace",
 	"dinext_common.dinext_dashboard.migration.install",
 ]
 
@@ -468,8 +469,13 @@ get_changelog_feed = "dinext_common.changelog_feed.get_feed"
 dinext_dashboard_providers = [
 	"dinext_common.dinext_dashboard.registry.standard_pages",
 	"dinext_common.portal.cabinets.registry.provider",
+	"dinext_common.portal.editorial.provider",
+	"dinext_common.portal.company_workspace.provider",
 ]
-dinext_dashboard_target_access = ["dinext_common.infosec.workspace.dashboard_target_access"]
+dinext_dashboard_target_access = [
+	"dinext_common.infosec.workspace.dashboard_target_access",
+	"dinext_common.portal.news_reports.report_access",
+]
 
 override_whitelisted_methods = {
 	"frappe.utils.print_format.report_to_pdf": "dinext_common.infosec.output_events.report_to_pdf",
@@ -698,8 +704,13 @@ for _doctype, _document_handler, _list_handler in (
 	permission_query_conditions[_doctype] = _query_handler
 	final_permission_query_conditions[_doctype] = _query_handler
 
+final_has_permission["Workspace"] = "dinext_common.portal.editorial.workspace_permission"
+
 override_doctype_class["Comment"] = "dinext_common.portal.news_discussion.NewsDiscussionComment"
 override_whitelisted_methods.update({
+	"frappe.desk.search.get_link_title": "dinext_common.portal.publication_catalog.get_link_title",
+	"frappe.desk.desktop.get_workspace_sidebar_items": "dinext_common.portal.editorial.get_workspace_sidebar_items",
+	"frappe.desk.desktop.get_desktop_page": "dinext_common.portal.editorial.get_desktop_page",
 	"frappe.desk.form.load.getdoc": "dinext_common.portal.news_discussion.getdoc",
 	"frappe.desk.form.load.get_docinfo": "dinext_common.portal.news_discussion.get_docinfo",
 	"frappe_comment_xt.overrides.whitelist.comment.get_all_replies":
@@ -712,6 +723,8 @@ for _doctype, _event, _handler in (
 	_events = doc_events.setdefault(_doctype, {})
 	_handlers = _events.get(_event, [])
 	_events[_event] = [*([_handlers] if isinstance(_handlers, str) else _handlers), _handler]
+
+standard_queries = {"Publication Kind": "dinext_common.portal.publication_catalog.search_kinds"}
 
 awesomebar_search = ["dinext_common.portal.search.awesomebar"]
 override_whitelisted_methods["frappe.utils.global_search.search"] = "dinext_common.portal.desk_search.search_global"

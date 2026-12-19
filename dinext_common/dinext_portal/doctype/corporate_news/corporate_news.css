@@ -140,3 +140,72 @@ body:has(.page-container.dinext-news-reader:not([style*="display: none"])) #navb
 	flex: 0 1 16rem;
 	min-width: 0;
 }
+
+/* Comment Xt supplies a 600px reply width on phones. Keep the thread in the reading column. */
+.dinext-news-reader .form-footer :is(.timeline-content, .timeline-message-box, .reply-wrapper,
+	.comment-visibility-input, .comment-select-group, .comment-input-container .frappe-control) {
+	min-width: 0;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+
+.dinext-news-reader .form-footer :is(.comment-btn-container, .comment-select-group, .reply-actions) {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .5rem;
+}
+
+.dinext-news-reader .form-footer .comment-select-group .select-input {
+	flex: 1 1 9rem;
+	min-width: 0;
+	max-width: 16rem;
+}
+
+.dinext-news-reader .form-footer .comment-btn-container .comment-visibility-input {
+	flex: 1 1 13rem;
+}
+
+.dinext-news-reader .form-footer :is(.comment-select-group > span, .reply-actions button) {
+	white-space: normal;
+}
+
+.dinext-news-reader :is(.form-footer, [data-fieldname="article"]) :is(a, pre) {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	max-width: 100%;
+}
+
+.dinext-news-reader [data-fieldname="article"] :is(video, iframe, .file-attachment) {
+	max-width: 100%;
+}
+
+@media (max-width: 767px) {
+	.dinext-news-reader .form-footer .timeline-items {
+		overflow: visible;
+	}
+
+	.dinext-news-reader .form-footer .new-timeline .threaded-reply-container {
+		display: block;
+		overflow: visible;
+		margin-inline: 0 !important;
+		padding-inline: 1rem 0;
+		border-inline-start: 1px solid var(--border-color);
+	}
+
+	.dinext-news-reader .form-footer .threaded-reply-container :is(.vertical-line, .timeline-badge) {
+		display: none;
+	}
+
+	.dinext-news-reader .form-footer :is(.reply-container, .comment-btn-container) {
+		margin-inline: 0;
+		padding-inline: 0;
+	}
+
+	.dinext-news-reader .form-footer .comment-select-group > span {
+		flex-basis: 100%;
+	}
+
+	.dinext-news-reader .form-footer .timeline-item.frappe-card .ql-editor.read-mode {
+		padding-inline: .5rem;
+	}
+}

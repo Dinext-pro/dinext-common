@@ -10,6 +10,7 @@ from frappe.tests.utils import FrappeTestCase
 
 from dinext_common.dinext_dashboard import api, layouts, migration
 from dinext_common.dinext_dashboard.providers.snapshot import TABLES
+from dinext_common.dinext_dashboard.providers.source_settings import describe_source
 from dinext_common.dinext_dashboard.providers.widgets import filters
 from dinext_common.dinext_dashboard.registry import BUILTINS, Registry, provision
 from dinext_common.tests.workspace_hub_access_ui import revoke, seed
@@ -475,10 +476,15 @@ class TestDashboard(FrappeTestCase):
 		remaining = api.get_catalog("Dinext", include_records=0)
 		self.assertEqual(initial["records"] + remaining, rows)
 		self.assertTrue(any(item["definition"].get("source") == doc.name for item in rows))
-		self.assertEqual(api.preview_widget("Dinext", definition)["data"]["number_card_name"], card.name)
+		preview = api.preview_widget("Dinext", definition)
+		self.assertEqual(preview["data"]["number_card_name"], card.name)
+		self.assertNotIn("source_settings", preview)
+		preview = api.preview_widget("Dinext", definition, include_source_settings=1)
+		self.assertEqual(preview["source_settings"]["record"], {"doctype": "Number Card", "name": card.name})
 		frappe.db.set_value("Number Card", card.name, "owner", "Guest")
 		self.assertNotIn(definition, [row["definition"] for row in api.get_catalog("Dinext")])
-		self.assertRaises(frappe.PermissionError, api.preview_widget, "Dinext", definition)
+		with self.assertRaises(frappe.PermissionError):
+			api.preview_widget("Dinext", definition, include_source_settings=1)
 
 	def test_all_native_types_survive_conversion_and_source_changes(self):
 		number = frappe.get_doc(
@@ -579,10 +585,11 @@ class TestDashboard(FrappeTestCase):
 			page.content = "[]"
 			page.save()
 			frappe.db.set_value("Number Card", number.name, {"owner": "Guest", "is_public": 0})
-			restricted = api.get_dashboard(page.name)["widgets"]
+			restricted = api.get_dashboard(page.name, include_source_settings=1)["widgets"]
 			self.assertNotIn("number_card", [item["kind"] for item in restricted])
 			frappe.db.set_value("Number Card", number.name, {"owner": "Administrator", "is_public": 1})
-			rows = api.get_dashboard(page.name)["widgets"]
+			self.assertFalse(any("source_settings" in row for row in api.get_dashboard(page.name)["widgets"]))
+			rows = api.get_dashboard(page.name, include_source_settings=1)["widgets"]
 		self.assertEqual([w["kind"] for w in rows], types)
 		self.assertEqual(rows[0]["accent"], "blue")
 		self.assertEqual(rows[0]["data"]["text"], "<b>Title</b>")
@@ -594,6 +601,15 @@ class TestDashboard(FrappeTestCase):
 		self.assertEqual(rows[7]["data"]["chart_name"], chart.name)
 		self.assertEqual(rows[8]["data"]["custom_block_name"], custom.name)
 		self.assertEqual(rows[9]["data"]["items"][0]["name"], step.name)
+		self.assertEqual(rows[0]["source_settings"], {"text": "Title"})
+		self.assertEqual(rows[1]["source_settings"], {"text": "Body"})
+		field_label = frappe.get_meta("User").get_translated_label("enabled")
+		user_source = {"target_type": "DocType", "target": "User", "filters": [[field_label, "=", 1]]}
+		self.assertEqual(rows[2]["source_settings"], {**user_source, "view": "List"})
+		self.assertEqual(rows[3]["source_settings"]["links"][0]["target"], "User")
+		self.assertEqual(rows[4]["source_settings"], user_source)
+		for row, doc in zip(rows[6:], (number, chart, custom, onboarding), strict=True):
+			self.assertEqual(row["source_settings"]["record"], {"doctype": doc.doctype, "name": doc.name})
 
 		# Whether onboarding is visible today must not affect the saved configuration.
 		with patch.object(frappe.get_cached_doc("System Settings"), "enable_onboarding", 0):
@@ -613,6 +629,53 @@ class TestDashboard(FrappeTestCase):
 			self.assertEqual(copied[0]["accent"], "blue")
 			self.assertEqual(copied[2]["data"]["stats_filter"], query)
 			self.assertEqual(copied[4]["data"]["quick_list_filter"], query)
+
+	def test_current_source_follows_preset_updates_and_personal_overrides(self):
+		api.create_dashboard(self.tag, public=1)
+		definition = {"kind": "shortcut", "target_type": "DocType", "target": "User", "view": "List"}
+		preset = api.save_preset(self.tag, self.tag, definition, public=1)
+		shared = api.get_dashboard(self.tag, shared=1)
+		api.save_layout(self.tag, shared["revision"], {"user-shortcut": {"preset": preset}}, shared=1)
+		page = api.get_dashboard(self.tag, include_source_settings=1)
+		self.assertEqual(widget(page, "user-shortcut")["source_settings"]["target"], "User")
+		api.save_layout(self.tag, page["revision"], {"user-shortcut": {"accent": "green"}})
+		api.save_preset(
+			self.tag,
+			self.tag,
+			{**definition, "target": "Workspace", "filters": '[["public", "=", 1]]'},
+			public=1,
+			preset=preset,
+			revision=str(frappe.db.get_value(layouts.PRESET, preset, "modified")),
+		)
+		page = api.get_dashboard(self.tag, include_source_settings=1)
+		row = widget(page, "user-shortcut")
+		label = frappe.get_meta("Workspace").get_translated_label("public")
+		self.assertEqual(row["source_settings"]["target"], "Workspace")
+		self.assertEqual(row["source_settings"]["filters"], [[label, "=", 1]])
+		personal = layouts.get_layout(self.tag, frappe.session.user)
+		self.assertEqual(layouts.changes(personal), {"user-shortcut": {"accent": "green"}})
+		draft = api.get_dashboard(
+			self.tag, patch={"user-shortcut": {"target": "ToDo", "filters": "[]"}}, include_source_settings=1
+		)
+		self.assertEqual(widget(draft, "user-shortcut")["source_settings"]["target"], "ToDo")
+		self.assertEqual(widget(draft, "user-shortcut")["source_settings"]["filters"], [])
+
+	def test_current_source_requires_permission_to_open_its_record(self):
+		card = frappe.get_doc(
+			doctype="Number Card",
+			label=self.tag,
+			type="Document Type",
+			document_type="User",
+			function="Count",
+		).insert(ignore_permissions=True)
+		row = {"kind": "number_card", "target": card.name}
+		with patch.object(frappe, "has_permission", return_value=False) as has_permission:
+			self.assertEqual(describe_source(row, {}), {"target_type": "Number Card"})
+			has_permission.assert_called_once_with(
+				"Number Card", "read", doc=frappe.get_cached_doc(card.doctype, card.name)
+			)
+		frappe.delete_doc(card.doctype, card.name)
+		self.assertEqual(describe_source(row, {}), {"target_type": "Number Card"})
 
 	def test_existing_opt_in_is_upgraded_once_with_both_layers(self):
 		doc = frappe.get_doc(
