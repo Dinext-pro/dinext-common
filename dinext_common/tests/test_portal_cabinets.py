@@ -84,7 +84,7 @@ class TestPortalCabinets(FrappeTestCase):
 			common, name="Plan-02", from_date=date(2026, 12, 13), to_date=date(2026, 12, 17)
 		)
 		plan = frappe._dict(
-			name="Staff Leave Plan",
+			name="Example Leave Plan",
 			get_field=lambda key: frappe._dict(
 				fieldtype="Link",
 				options="Leave Application",
@@ -98,7 +98,9 @@ class TestPortalCabinets(FrappeTestCase):
 				side_effect=[[approved], [mirror, planned]],
 			),
 		):
-			rows = data.leave_rows({"E-001": employee}, date(2026, 12, 1), date(2026, 12, 31))
+			rows = data.leave_rows(
+				{"E-001": employee}, date(2026, 12, 1), date(2026, 12, 31), configured_plan=plan.name,
+			)
 		self.assertEqual([row["label"] for row in rows], [employee.employee_name])
 		self.assertEqual([period["kind"] for period in rows[0]["periods"]], ["approved", "planned"])
 		self.assertEqual(rows[0]["periods"][0]["route"], ["Form", "Leave Application", "Leave-01"])
@@ -106,6 +108,22 @@ class TestPortalCabinets(FrappeTestCase):
 			data.timeline_window({"range": "weeks", "start": "2026-12-06"}),
 			("weeks", date(2026, 11, 30), date(2026, 12, 27)),
 		)
+
+	def test_optional_site_sources_require_explicit_settings(self):
+		with (
+			patch.object(widgets, "actor", return_value=frappe._dict(name="E-Own")),
+			patch.object(widgets.HubAccess, "card_route", return_value="/app/site-catalog") as route,
+			patch.object(frappe.db, "exists", return_value=False) as exists,
+		):
+			self.assertIsNone(data.plan_type())
+			exists.assert_not_called()
+			self.assertEqual(widgets.portal_action(CABINET, {"action": "catalog"}), {"link": None})
+			route.assert_not_called()
+			self.assertEqual(
+				widgets.portal_action(CABINET, {"action": "catalog", "catalog_workspace": "Site Catalog"})["link"]["url"],
+				"/app/site-catalog",
+			)
+			route.assert_called_once_with("Workspace", "Site Catalog")
 
 	def test_goal_adapter_binds_the_installed_owner_link(self):
 		members = {"E-001": frappe._dict(user_id="employee@example.invalid", employee_name="Елена Морозова")}

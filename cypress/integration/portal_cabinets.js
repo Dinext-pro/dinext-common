@@ -30,6 +30,7 @@ describe("Dinext Portal cabinets", () => {
 		as("lead", "/app/моя-команда");
 		cy.get(widget("team-profile")).should("contain.text", "Антон Волков");
 		cy.get(widget("team-feedback")).should("be.visible");
+		cy.get('[data-widget-id="team-plan"]').should("not.exist");
 	});
 
 	it("loads only personal earnings and Helpdesk records", () => {

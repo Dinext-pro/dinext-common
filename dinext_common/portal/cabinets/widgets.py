@@ -51,11 +51,8 @@ def portal_action(workspace, options):
 		case "payroll":
 			link = list_link("Salary Slips", "Salary Slip", {"employee": employee.name, "docstatus": 1})
 		case "catalog":
-			names = (options.get("catalog_workspace"), "Service Catalog", _("Service Catalog", lang="ru"))
-			access = HubAccess()
-			target = next(
-				(url for name in names if name and (url := access.card_route("Workspace", name))), None
-			)
+			name = options.get("catalog_workspace")
+			target = HubAccess().card_route("Workspace", name) if name else None
 			link = url_link("Service Catalog", target) if target else None
 		case "calendar":
 			members = team(employee)
@@ -171,7 +168,6 @@ def training(workspace, options):
 		"links": [
 			list_link("Training Schedule", "Training Event", {"event_status": "Scheduled"}),
 			list_link("Completed Training", "Training Event", {"event_status": "Completed"}),
-			list_link("Training Certificates", "Staff Training Certificate", {"employee": employee.name}),
 		],
 	}
 
@@ -179,7 +175,7 @@ def training(workspace, options):
 def helpdesk_tickets(workspace, options):
 	if not actor():
 		return {"unavailable": "profile"}
-	if not frappe.db.exists("DocType", "HD Ticket"):
+	if "helpdesk" not in frappe.get_installed_apps() or not frappe.db.exists("DocType", "HD Ticket"):
 		return {"unavailable": "helpdesk"}
 	rows = data.read(
 		"HD Ticket",
