@@ -82,7 +82,9 @@ describe("Corporate News in Desk", () => {
 			cy.get(`${slider} svg[data-rating="${stars}"]`).click("right");
 		}
 		cy.get(slider).should("have.attr", "aria-valuenow", String(stars));
-		cy.get(`${reviewDialog} [data-fieldname="feedback"] textarea`).clear().type(text);
+		const field = `${reviewDialog} [data-fieldname="feedback"] textarea:visible`;
+		cy.get(field).should("be.enabled").type(`{selectall}${text}`, { delay: 0 });
+		cy.get(field).should("have.value", text);
 		cy.contains(`${reviewDialog} .modal-footer .btn-primary`, "Save").click();
 		return cy.wait(`@${alias}`).then(({ response }) => {
 			expect(response.statusCode, response.body?.exception || "Rating saved").to.eq(200);
@@ -648,9 +650,9 @@ describe("Corporate News in Desk", () => {
 		cy.get(`${reviewDialog} [role="slider"]`).focus().trigger("keydown", {
 			key: "End", eventConstructor: "KeyboardEvent",
 		});
-		const field = `${reviewDialog} [data-fieldname="feedback"] textarea`;
+		const field = `${reviewDialog} [data-fieldname="feedback"] textarea:visible`;
 		const text = "Проверка времени регистрации завершена.";
-		cy.get(field).clear().type(text);
+		cy.get(field).should("be.enabled").type(`{selectall}${text}`, { delay: 0 });
 		cy.intercept("POST", /\/api\/method\/frappe\.client\.(insert|set_value)$/, {
 			statusCode: 403,
 			body: { exc_type: "PermissionError" },

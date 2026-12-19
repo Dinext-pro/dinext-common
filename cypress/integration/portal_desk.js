@@ -111,8 +111,10 @@ describe("Portal search and live Desk announcements", () => {
 			const reports = win.frappe.search.utils.get_reports("Portal Search");
 			expect(reports.some(item => item.route?.includes("Portal Search"))).to.equal(false);
 		});
-		cy.get(".search-dialog:visible .search-input").clear().type("договорами");
-		cy.wait("@globalSearch");
+		// A paste replaces the term in a single input event.
+		cy.get(".search-dialog:visible .search-input").should("be.enabled")
+			.invoke("val", "договорами").trigger("input");
+		cy.wait("@globalSearch").its("response.statusCode").should("eq", 200);
 		cy.contains(".search-dialog:visible .result-section-link", fixture.staff).should("be.visible");
 		cy.get(".search-dialog:visible").should("not.contain", fixture.private);
 	});
