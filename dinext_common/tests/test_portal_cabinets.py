@@ -153,3 +153,45 @@ class TestPortalCabinets(FrappeTestCase):
 			),
 		):
 			self.assertEqual(widgets.helpdesk_tickets(CABINET, {}), {"unavailable": "helpdesk"})
+
+
+class TestOptionalCatalog(FrappeTestCase):
+	def test_only_configured_catalog_links_remain(self):
+		from dinext_common.portal.cabinets.retain_catalog_links import KEY, retained
+
+		self.assertNotIn(KEY, [item["id"] for item in provider()["pages"][CABINET]["widgets"]])
+		for value in (None, {}, {"removed": True}, {"disabled": True}, {"preset": "custom"}):
+			self.assertIsNone(retained(value))
+		custom = retained({"x": 1, "title": "Support", "options": '{"action":"catalog","catalog_workspace":"Help"}'})
+		self.assertEqual(custom["kind"], "portal_action")
+		self.assertEqual(custom["x"], 1)
+		self.assertIn("Help", custom["options"])
+		self.assertEqual(retained(custom), custom)
+
+	def test_personal_overrides_inherit_the_preserved_shared_link(self):
+		import json
+
+		from dinext_common.portal.cabinets import retain_catalog_links as patcher
+
+		def row(scope, delta):
+			return frappe._dict(
+				name=scope, scope_user=scope,
+				definition=json.dumps({"widgets": {patcher.KEY: delta}, "version": 2}),
+			)
+
+		shared = row("*", {"title": "Requests"})
+		personal = row("reader", {"x": 0})
+		with (
+			patch.object(patcher.layouts, "get_layout", return_value=shared) as base,
+			patch.object(frappe, "get_all", return_value=[personal, shared]) as layouts,
+			patch.object(frappe.db, "set_value") as write,
+		):
+			patcher.execute()
+			self.assertEqual(write.call_count, 1)
+			self.assertEqual(write.call_args.args[1], "*")
+			self.assertEqual(json.loads(write.call_args.args[3])["widgets"][patcher.KEY]["title"], "Requests")
+			base.return_value = None
+			layouts.return_value = [personal]
+			patcher.execute()
+			self.assertEqual(write.call_args.args[1], "reader")
+			self.assertEqual(json.loads(write.call_args.args[3])["widgets"][patcher.KEY]["x"], 0)
