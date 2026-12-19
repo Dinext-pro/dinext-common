@@ -41,6 +41,9 @@ describe("My Company in Desk", () => {
 			.then(async (dialog) => {
 				await dialog.set_value("h", 8);
 				if (category) {
+					const options = Array.from(dialog.get_field("provider_category").$input[0].options);
+					expect(options[0].value).to.eq("");
+					expect(options.map((option) => option.label)).not.to.include("[object Object]");
 					await dialog.set_value("provider_category", category);
 					expect(dialog.get_value("provider_category")).to.eq(category);
 				}
@@ -95,6 +98,100 @@ describe("My Company in Desk", () => {
 			}
 		});
 		cy.location("pathname").should("eq", article(fixture.shared_article));
+	});
+
+	describe("My Company mobile shortcuts", () => {
+		const api = "dinext_common.dinext_dashboard.api.";
+		const workspaceName = "My Company";
+		const group = `${dashboard} .dx-mobile-shortcuts`;
+		const names = ["Оргструктура", "Документы и правила", "Календарь", "Куда обратиться"];
+		const shortcuts = ["documents", "calendar", "support"].map((key) => `user-my-company-${key}`);
+		const selector = ["company-org-chart", ...shortcuts].map(defaultWidget).join(", ");
+
+		function getDashboard() {
+			return cy.call(api + "get_dashboard", { workspace: workspaceName }).its("body.message");
+		}
+
+		before(() => {
+			cy.viewport(1440, 900);
+			open("restricted");
+			getDashboard().then(({ revision }) => {
+				const patch = {};
+				shortcuts.forEach((id, index) => {
+					patch[id] = {
+						kind: "navigation",
+						title: names[index + 1],
+						target_type: "URL",
+						target: chart,
+						icon: "file",
+						density: "compact",
+						x: (index + 1) * 3,
+						y: 0,
+						w: 3,
+						h: 2,
+					};
+				});
+				return cy.call(api + "save_layout", { workspace: workspaceName, revision, patch });
+			});
+		});
+
+		after(() => {
+			open("restricted");
+			getDashboard().then(({ revision }) =>
+				cy.call(api + "save_layout", { workspace: workspaceName, revision, patch: {}, reset: 1 })
+			);
+		});
+
+		function checkGrid() {
+			cy.get(`${group} > a`).should(($links) => {
+				expect([...$links].map((link) => link.textContent.trim())).to.deep.eq(names);
+				const boxes = [...$links].map((link) => {
+					expect(link.getAttribute("href")).to.equal(chart);
+					const title = link.querySelector(".dinext-workspace-hub__card-title");
+					const label = title.querySelector(".dx-widget-heading-title") || title;
+					expect(label.scrollWidth).to.be.at.most(label.clientWidth + 1);
+					expect(label.scrollHeight).to.be.at.most(label.clientHeight + 1);
+					return link.getBoundingClientRect();
+				});
+				expect(boxes[0].top).to.equal(boxes[1].top);
+				expect(boxes[2].top).to.equal(boxes[3].top);
+				expect(boxes[1].left).to.be.greaterThan(boxes[0].left);
+				expect(boxes[2].top).to.be.greaterThan(boxes[0].bottom);
+				expect(Math.min(...boxes.map(({ height }) => height))).to.be.at.least(44);
+				const news = Cypress.$(defaultWidget("company-news"))[0].getBoundingClientRect();
+				expect(news.top).to.be.greaterThan(boxes[3].bottom);
+			});
+		}
+
+		it("A reader uses the leading shortcuts on a phone", () => {
+			cy.viewport(390, 844);
+			open("restricted");
+			checkGrid();
+			cy.viewport(320, 750);
+			checkGrid();
+			cy.contains(`${group} .dinext-workspace-hub__card-title`, names[1]).should(($title) => {
+				const title = $title[0].querySelector(".dx-widget-heading-title") || $title[0];
+				const range = title.ownerDocument.createRange();
+				range.selectNodeContents(title);
+				expect(range.getClientRects().length).to.be.greaterThan(1);
+			});
+			cy.get(`${group} > a`).last().focus().should("have.focus").click();
+			cy.location("pathname").should("eq", chart);
+		});
+
+		it("The viewport changes size while My Company is open", () => {
+			cy.viewport(1440, 900);
+			open("restricted");
+			cy.get(group).should("not.exist");
+			cy.viewport(390, 844);
+			checkGrid();
+			cy.viewport(1440, 900);
+			cy.get(group).should("not.exist");
+			cy.get(selector).should(($links) => {
+				expect($links).to.have.length(4);
+				expect(new Set([...$links].map((link) => link.getBoundingClientRect().top)).size).to.equal(1);
+			});
+		});
 	});
 
 	it("A manager configures resource shortcuts", () => {

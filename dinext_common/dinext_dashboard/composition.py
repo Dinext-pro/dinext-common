@@ -306,6 +306,7 @@ class Dashboard:
 
 	def describe(self, patch, reset=False):
 		layer, widgets = self.apply(patch, reset)
+		page_settings = self.registry.pages.get(self.page.name, {})
 		return {
 			"widgets": list(widgets.values()),
 			"revision": self.revision,
@@ -314,7 +315,8 @@ class Dashboard:
 			"manage": self.manage,
 			"can_restrict": restrictions.can_configure(self.page),
 			"managed": self.managed,
-			"landmarks": self.registry.pages.get(self.page.name, {}).get("landmarks", {}),
+			"landmarks": page_settings.get("landmarks", {}),
+			"mobile_navigation_columns": page_settings.get("mobile_navigation_columns"),
 			"changed": bool(layer),
 			"public": self.page.public,
 			"types": self.types(),

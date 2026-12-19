@@ -35,6 +35,7 @@ Domain applications (`dinext_*`) consume its API and assets and provide their ow
 - [Usage](#-usage)
   - [Organization chart in Dinext Portal](#organization-chart-in-dinext-portal)
   - [My Company](#my-company)
+  - [Dinext Dashboard](#dinext-dashboard)
 - [Technologies](#-technologies)
 - [Configuration](#-configuration)
 - [Requirements](#-requirements)
@@ -261,6 +262,16 @@ On other Workspaces the owner of a private page or a Workspace Manager for a pub
 choose **Enable Dashboard** to copy the blocks and their settings once. Desk retains the original
 Workspace and controls access. Data and permissions stay current. Use **Edit Shared Dashboard**
 for defaults and **New Dashboard** to create a personal page or copy the current one.
+
+Use **Preview** in the Widget Catalog to see a widget before adding it. The dashboard, editor
+and preview follow the active Desk theme without a reload. A Number Card uses its selected
+dashboard background or adapts the background of its source card to the active theme.
+
+The widget title and icon share one line and stay visible when you scroll within a
+fixed-height widget. Hover over a shortened title to read it in full. The chart menu remains
+accessible in a compact tile. To clear an appearance setting, choose its blank option in
+**Appearance** and save the widget.
+
 System Managers can use **Export Dashboard** and **Import Dashboard** to transfer saved layouts
 and selected dependencies in JSON. Preview checks access and lists missing or differing dependencies.
 Existing records retain their local settings. Workspace management permissions still apply.
