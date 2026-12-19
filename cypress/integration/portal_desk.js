@@ -195,14 +195,105 @@ describe("Portal search and live Desk announcements", () => {
 });
 
 describe("Corporate Portal settings", () => {
-	it("opens the child settings dashboard and resolves installed configuration forms", () => {
+	const root = '#page-Workspaces .dinext-workspace-hub[data-settings-name="Corporate Portal"]';
+	const chartKind = "portal_attendance_chart";
+	const reports = ["Desk Attendance", "Workspace Popularity"];
+
+	it("describes the available settings and shows each cabinet once", () => {
 		cy.login();
 		cy.openDesk("/app/corporate-portal");
-		const root = "#page-Workspaces .dinext-dashboard";
 		cy.get(root).find('a[href*="dinext-organization-chart-settings"]').should("be.visible");
 		cy.get(root).find('a[href*="global-search-settings"]').should("exist");
 		cy.get(root).find('a[href*="fuzzy-search-settings"]').should("exist");
+		cy.get(root).find('a[href="/app/my-cabinet"]').should("have.length", 1);
+		cy.get(root).find('a[href="/app/my-team"]').should("have.length", 1);
+		cy.get(root).find('[data-widget-id="portal-cabinet-editors"]').should("not.exist");
+		cy.get(root).find(".dinext-workspace-hub__card").each(($card) => {
+			expect($card.find(".dinext-workspace-hub__card-description").text().trim()).not.to.be.empty;
+		});
+		cy.get(root).then(($root) => {
+			if (!$root.find('[data-kind="number_card"]').length) return;
+			cy.get(root).find('[data-kind="number_card"]').should(($metrics) => {
+				for (const metric of $metrics) {
+					const description = metric.querySelector(":scope > p");
+					expect(description?.textContent.trim()).not.to.be.empty;
+					expect(description.getBoundingClientRect().bottom).to.be.lte(metric.getBoundingClientRect().bottom);
+				}
+			});
+		});
 		cy.viewport(390, 844);
-		cy.get(root).should("be.visible");
+		cy.window().should((win) => {
+			expect(win.document.documentElement.scrollWidth).to.be.at.most(win.innerWidth);
+		});
+	});
+
+	it("draws both charts and puts each report link below its plot", () => {
+		let installedReports = false;
+		cy.intercept("**/api/method/dinext_common.dinext_dashboard.api.get_dashboard", (request) => {
+			const workspace = typeof request.body === "string"
+				? new URLSearchParams(request.body).get("workspace") : request.body?.workspace;
+			if (workspace !== "Corporate Portal") return;
+			request.continue(({ body: { message } }) => {
+				installedReports = message.widgets.some((row) => row.kind === chartKind);
+				if (installedReports) return;
+				// Desk Attendance ships independently. Verify the chart renderer on the Portal-only CI site too.
+				const parent = "section-fixture-analytics";
+				message.types[chartKind] = { asset: "dinext-portal-attendance-charts.bundle.js" };
+				message.widgets.unshift({
+					id: parent, kind: "section", title: "Analytics", columns: 12, w: 12, data: { section: "Analytics" },
+				}, ...reports.map((title, index) => ({
+					id: `report-fixture-${index}`, kind: chartKind, title, parent, w: 6, h: 10,
+					description: "Activity over the last seven days.",
+					data: {
+						chart: {
+							type: index ? "bar" : "line",
+							data: { labels: ["Monday", "Tuesday"], datasets: [{ name: "Visitors", values: [3, 4] }] },
+						},
+						report_route: "/app/query-report/" + title.toLowerCase().replaceAll(" ", "-"),
+					},
+				})));
+			});
+		});
+		cy.login();
+		cy.openDesk("/app/corporate-portal");
+		cy.window().then((win) => win.frappe.ui.set_theme("light"));
+		cy.get(`${root} [data-kind="${chartKind}"]`).should("have.length", 2).each(($widget) => {
+			cy.wrap($widget).should(($ready) => {
+				const plot = $ready.find(".portal-report-plot")[0];
+				const link = $ready.find(".portal-report-link")[0];
+				expect(plot).to.exist;
+				expect(link).to.exist;
+				expect($ready.find("p.small").text().trim()).not.to.be.empty;
+				expect(link.pathname).to.include("/app/query-report/");
+				expect(link.getBoundingClientRect().top).to.be.gte(plot.getBoundingClientRect().bottom - 1);
+			});
+		});
+		const plot = `${root} [data-kind="${chartKind}"] .portal-report-plot:has(canvas)`;
+		cy.get(plot).first().then(($plot) => {
+			cy.window().then((win) => {
+				const chart = win.echarts.getInstanceByDom($plot[0]);
+				win.frappe.ui.set_theme("dark");
+				cy.wrap(chart).should("exist");
+				cy.window().should((current) => {
+					expect(current.echarts.getInstanceByDom($plot[0])).not.to.eq(chart);
+				});
+			});
+		});
+		cy.viewport(390, 844);
+		cy.window().should((win) => {
+			expect(win.document.documentElement.scrollWidth).to.be.at.most(win.innerWidth);
+		});
+		cy.get(`${root} [data-kind="${chartKind}"]`).should(($cards) => {
+			expect($cards[1].getBoundingClientRect().top).to.be.gte($cards[0].getBoundingClientRect().bottom);
+		});
+		cy.then(() => {
+			if (!installedReports) return;
+			for (const name of reports) {
+				cy.openDesk("/app/corporate-portal");
+				const id = "portal-chart-" + name.toLowerCase().replaceAll(" ", "_");
+				cy.get(`${root} [data-widget-id="${id}"] .portal-report-link`).click({ scrollBehavior: "center" });
+				cy.window().its("frappe.query_report.report_name").should("eq", name);
+			}
+		});
 	});
 });

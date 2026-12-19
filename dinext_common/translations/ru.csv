@@ -1206,12 +1206,28 @@ Zoom Out,Уменьшить масштаб,Organization Chart
 Dinext Organization Chart Settings,Настройки оргсхемы Dinext
 Corporate Portal,Корп. портал
 Cabinets,Кабинеты
-Shared Cabinet Layouts,Общие раскладки кабинетов
 Employees,Сотрудники
 Search,Поиск
 Global Search Settings,Настройки глобального поиска
 Analytics,Аналитика
 Reports,Отчёты
+"Manage cabinets, the employee directory, search and Desk analytics.","Управление кабинетами, справочником сотрудников, поиском и аналитикой Desk."
+"Your requests, approvals, earnings and training.","Ваши обращения, согласования, доход и обучение."
+"Team leave, requests and goals.","Отпуска, заявки и цели команды."
+"Configure the directory sources, visible fields and employee access.","Настройте источники справочника, видимые поля и доступ сотрудников."
+Browse teams and find employees in the organization directory.,Просматривайте команды и находите сотрудников в оргструктуре.
+"Choose tracked workspaces, the time zone and retention period.","Выберите рабочие места, часовой пояс и срок хранения посещений."
+Choose which document types appear in Desk search.,Выберите типы документов для поиска в Desk.
+Configure language profiles and providers for fuzzy matching.,Настройте языковые профили и провайдеры нечёткого поиска.
+Shows whether visit collection is active for the selected workspaces.,Показывает состояние сбора посещений для выбранных рабочих мест.
+Unique users who visited a tracked workspace today.,Уникальные пользователи в отслеживаемых рабочих местах за сегодня.
+Unique users who visited a tracked workspace in the last seven days.,Уникальные пользователи в отслеживаемых рабочих местах за семь дней.
+Daily unique visitors in tracked workspaces over the last seven days.,Уникальные посетители рабочих мест по дням за последние семь дней.
+Visits and unique visitors by workspace over the last seven days.,Посещения и уникальные посетители по рабочим местам за последние семь дней.
+Desk report chart,График отчёта Desk
+Open report,Открыть отчёт
+Open report {0},Открыть отчёт «{0}»
+No workspace visits in this period.,За этот период посещений рабочих мест нет.
 Organization Chart Settings,Настройки оргсхемы
 Directory Document Type,Тип документа справочника
 Leave empty to use the standard Employee access.,Оставьте поле пустым для использования штатных прав на карточки сотрудников.
