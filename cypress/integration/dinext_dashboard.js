@@ -512,6 +512,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			cy.get(`.grid-stack-item[gs-id="${id}"] .dx-controls [aria-label="Edit"]`).click();
 			const dialog = ".modal.show";
 			const href = `/app/${slug}/${encodeURIComponent(recordName)}`;
+			cy.window().its("frappe.ui.open_dialogs").should("have.length", 1);
 			cy.get(`${dialog} [data-fieldname=change_source]`).should("not.exist");
 			cy.contains(`${dialog} .dx-source-settings a`, recordName).should(($link) => {
 				expect($link).to.have.attr("href", href);
@@ -523,7 +524,8 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 				.its("body.docs.0.name")
 				.should("eq", recordName);
 			cy.location("pathname").should("eq", route);
-			cy.get(`${dialog} .btn-modal-close`).click();
+			cy.get(`${dialog} .btn-modal-close`).click({ scrollBehavior: false });
+			cy.get(".modal:visible").should("not.exist");
 		}
 		cy.contains(".dx-toolbar button", "Cancel").click();
 	});
