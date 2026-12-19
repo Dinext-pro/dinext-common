@@ -1,31 +1,91 @@
 """Only permitted names and calendar components leave this module."""
 
+import json
 from datetime import timedelta
 
 import frappe
 from frappe import _
-from frappe.utils import cint, getdate
+from frappe.utils import getdate
 
+from dinext_common.dinext_dashboard.permissions import require
 from dinext_common.infosec import privacy_consent
 from dinext_common.portal.organization_chart import Organization, organization_records
 
-SETTINGS = "Portal Employee Event Settings"
 ASSET = "dinext-employee-events.bundle.js"
+DEFAULT_DAYS = 30
+KINDS = {
+	"portal_birthdays": ("birthday", "birthdays"),
+	"portal_anniversaries": ("anniversary", "anniversaries"),
+	"portal_new_colleagues": ("new_colleague", "new_colleagues"),
+}
 
 
 def widget_types():
-	return {
-		"portal_birthdays": {
-			"label": _("Birthdays"), "load": __name__ + ".birthdays", "asset": ASSET,
-		},
-		"portal_anniversaries": {
-			"label": _("Work Anniversaries"), "load": __name__ + ".anniversaries", "asset": ASSET,
-		},
-		"portal_new_colleagues": {
-			"label": _("New Colleagues"), "load": __name__ + ".new_colleagues", "asset": ASSET,
-			"category": _("My Company"), "app": "dinext_common",
-		},
+	labels = {
+		"portal_birthdays": _("Birthdays"),
+		"portal_anniversaries": _("Work Anniversaries"),
+		"portal_new_colleagues": _("New Colleagues"),
 	}
+	return {
+		kind: {
+			"label": labels[kind],
+			"load": f"{__name__}.{loader}",
+			"asset": ASSET,
+			"category": _("My Company"),
+			"app": "dinext_common",
+			"configure_role": "System Manager",
+			"validate_settings": f"{__name__}.validate_settings",
+			"fields": [
+				{"fieldname": "days", "fieldtype": "Int", "label": _("Days to Show"), "default": DEFAULT_DAYS},
+				*([{
+					"fieldname": "policy",
+					"fieldtype": "Link",
+					"options": privacy_consent.POLICY,
+					"label": _("Birthday Consent Policy"),
+					"filters": {"active_version": ["is", "set"]},
+				}] if kind == "portal_birthdays" else []),
+			],
+		}
+		for kind, (_prefix, loader) in KINDS.items()
+	}
+
+
+def valid_period(days):
+	return type(days) is int and 1 <= days <= 366
+
+
+def published_policy(policy):
+	return bool(policy and frappe.db.get_value(privacy_consent.POLICY, policy, "active_version"))
+
+
+def validate_settings(previous, config, change):
+	birthday = config["kind"] == "portal_birthdays"
+	old = json.loads(previous["options"])
+	try:
+		options = json.loads(change.get("options") or "{}")
+	except (ValueError, TypeError):
+		frappe.throw(_("Invalid options in employee event settings."))
+	require(isinstance(options, dict) and options.keys() <= ({"days", "policy"} if birthday else {"days"}))
+	options = {"days": DEFAULT_DAYS, **old, **options}
+	if not valid_period(options["days"]):
+		frappe.throw(_("Choose a period from 1 to 366 days."))
+	if not config["disabled"] and not config["roles"]:
+		frappe.throw(_("Select at least one audience role for each enabled event."))
+	if birthday:
+		policy = options.get("policy")
+		if policy is not None and not isinstance(policy, str):
+			frappe.throw(_("Select a published birthday consent policy."))
+		changed = policy != old.get("policy")
+		if policy and changed and not frappe.has_permission(privacy_consent.POLICY, "select", doc=policy):
+			frappe.throw(
+				_("Selecting a new birthday policy requires access to published consent policies."),
+				frappe.PermissionError,
+			)
+		if not config["disabled"] and not privacy_consent.resources_enabled():
+			frappe.throw(_("Enable privacy controls before publishing birthdays."))
+		if (not config["disabled"] or (changed and policy)) and not published_policy(policy):
+			frappe.throw(_("Select a published birthday consent policy."))
+	return json.dumps(options, ensure_ascii=False)
 
 
 def next_occurrence(start, today):
@@ -56,25 +116,20 @@ def consented(user, policy):
 		return False
 
 
-def event_settings(kind):
+def period(options):
 	if frappe.session.user == "Guest" or not frappe.db.exists("DocType", "Employee"):
 		return None
-	settings = frappe.get_single(SETTINGS)
-	roles = {row.role for row in settings.get(f"{kind}_roles") or []}
-	if not settings.get(f"{kind}_enabled") or not roles.intersection(frappe.get_roles()):
-		return None
-	days = cint(settings.get(f"{kind}_days"))
-	if 1 <= days <= 366:
-		return settings, days
+	days = options.get("days")
+	return days if valid_period(days) else None
 
 
-def events(kind, today):
-	configured = event_settings(kind)
-	if configured is None:
+def events(kind, today, options):
+	days = period(options)
+	if days is None:
 		return None
-	settings, days = configured
 	birthday = kind == "birthday"
-	if birthday and (not settings.birthday_policy or not privacy_consent.resources_enabled()):
+	policy = options.get("policy")
+	if birthday and (not privacy_consent.resources_enabled() or not published_policy(policy)):
 		return None
 	end = today + timedelta(days=days)
 	# The chart has already checked the configured directory, document and organization rights.
@@ -90,7 +145,7 @@ def events(kind, today):
 			if not row.get(date_field):
 				continue
 			event = next_occurrence(getdate(row[date_field]), today)
-			if event and event < end and (not birthday or consented(row.user_id, settings.birthday_policy)):
+			if event and event < end and (not birthday or consented(row.user_id, policy)):
 				matches.append((event, people[row.name]))
 	return {"items": [
 		{"name": name, "day": event.day, "month": event.month}
@@ -99,18 +154,17 @@ def events(kind, today):
 
 
 def birthdays(workspace, options):
-	return events("birthday", getdate())
+	return events("birthday", getdate(), options)
 
 
 def anniversaries(workspace, options):
-	return events("anniversary", getdate())
+	return events("anniversary", getdate(), options)
 
 
 def new_colleagues(workspace, options):
-	configured = event_settings("new_colleague")
-	if configured is None:
+	days = period(options)
+	if days is None:
 		return None
-	_, days = configured
 	org = Organization()
 	if not org.people:
 		return {"items": []}

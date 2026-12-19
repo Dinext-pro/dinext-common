@@ -92,6 +92,7 @@ SERVER_TESTS = {
         "test_portal_language": (),
         "test_organization_chart": (),
         "test_portal_events": (),
+        "test_employee_event_widget_settings": (),
         "test_fuzzy_search": (),
         "test_portal_cabinets": (),
         "test_portal_global_search": (),

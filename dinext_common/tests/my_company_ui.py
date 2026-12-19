@@ -11,21 +11,10 @@ from frappe.model import table_fields
 from frappe.utils import add_years, getdate, now_datetime
 from frappe.utils.global_search import delete_for_document
 
-from dinext_common.dinext_dashboard import layouts
-from dinext_common.portal import announcements, company_workspace, employee_events, news
+from dinext_common.dinext_dashboard import layouts, shared_settings
+from dinext_common.portal import announcements, company_workspace, news
 from dinext_common.tests import organization_chart_ui
 from dinext_common.tests.corporate_news_ui import SETTING_FIELDS, _allow_articles_in_search, _sync_search
-
-EVENT_FIELDS = (
-	"birthday_enabled",
-	"anniversary_enabled",
-	"anniversary_roles",
-	"anniversary_days",
-	"new_colleague_enabled",
-	"new_colleague_roles",
-	"new_colleague_days",
-)
-
 
 def snapshot_path(run):
 	if not isinstance(run, str) or not re.fullmatch(r"[a-z0-9]{9}", run):
@@ -98,12 +87,10 @@ def seed():
 	data = organization_chart_ui.seed()
 	run = data["run"]
 	created = []
-	settings = frappe.get_single(employee_events.SETTINGS)
 	alert = frappe.get_single(announcements.SETTINGS)
 	current_layout = layouts.get_layout(company_workspace.WORKSPACE, layouts.PUBLIC)
 	stage = snapshot_path(run)
 	backup = {
-		"events": settings_snapshot(settings, EVENT_FIELDS),
 		"alerts": settings_snapshot(alert, SETTING_FIELDS),
 		"layout": current_layout.definition if current_layout else None,
 		"layout_enabled": current_layout.enabled if current_layout else None,
@@ -134,6 +121,14 @@ def seed():
 					"Set DINEXT_MY_COMPANY_TEST_EVENT_ROLE to an existing test role that can read Event"
 				)
 		frappe.get_doc("User", data["viewer"]).add_roles("Workspace Manager", news.AUTHOR)
+		editor = frappe.get_doc(
+			doctype="User", email=f"event-editor-{run}@example.invalid", first_name="Event Editor",
+			user_type="System User", language="en", send_welcome_email=0, new_password=data["password"],
+			roles=[{"role": name} for name in ("Workspace Manager", "System Manager", role)],
+		).insert(ignore_permissions=True)
+		created.append(("User", editor.name))
+		data["event_editor"] = editor.name
+		data["event_role"] = role
 
 		today = getdate()
 		for key, date in {
@@ -143,19 +138,13 @@ def seed():
 			"hidden": today - timedelta(days=1),
 		}.items():
 			frappe.db.set_value("Employee", data[key], "date_of_joining", date)
-		settings.update(
-			{
-				"birthday_enabled": 0,
-				"anniversary_enabled": 1,
-				"anniversary_roles": [{"role": role}],
-				"anniversary_days": 30,
-				"new_colleague_enabled": 1,
-				"new_colleague_roles": [{"role": role}],
-				"new_colleague_days": 30,
-			}
-		).save()
-		if current_layout:
-			layouts.write(company_workspace.WORKSPACE, layouts.PUBLIC, {})
+		layouts.write(
+			company_workspace.WORKSPACE, layouts.PUBLIC,
+			{"company-anniversaries": {shared_settings.KEY: {
+				"kind": "portal_anniversaries", "options": '{"days": 30}',
+				"roles": [role], "disabled": False,
+			}}},
+		)
 
 		topic = add(news.CATEGORY, f"Company News {run}", category_title=f"Company News {run}")
 		data["topic"] = topic
@@ -227,7 +216,10 @@ def hide_anniversaries(run):
 	organization_chart_ui.check_site()
 	if not snapshot_path(run).is_file():
 		raise frappe.PermissionError
-	frappe.db.set_single_value(employee_events.SETTINGS, "anniversary_enabled", 0)
+	doc = layouts.get_layout(company_workspace.WORKSPACE, layouts.PUBLIC)
+	rows = layouts.changes(doc)
+	rows["company-anniversaries"][shared_settings.KEY]["disabled"] = True
+	layouts.write(company_workspace.WORKSPACE, layouts.PUBLIC, rows)
 	frappe.db.commit()
 	return True
 
@@ -241,7 +233,6 @@ def cleanup(run):
 			raise RuntimeError(f"The cleanup snapshot for My Company fixture {run} is missing")
 		return True
 	backup = json.loads(stage.read_text(encoding="utf-8"))
-	restore_settings(frappe.get_single(employee_events.SETTINGS), backup["events"])
 	restore_settings(frappe.get_single(announcements.SETTINGS), backup["alerts"])
 	announcements.invalidate()
 	current_layout = layouts.get_layout(company_workspace.WORKSPACE, layouts.PUBLIC)

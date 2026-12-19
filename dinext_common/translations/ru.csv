@@ -1479,6 +1479,9 @@ Include today. Choose between 1 and 366 days.,Выберите от 1 до 366 �
 Use a separate published policy for sharing birthdays. Employees can revoke consent in My Personal Data.,Укажите отдельную опубликованную политику. Сотрудники могут отозвать согласие на странице «Мои персональные данные».
 Choose a period from 1 to 366 days.,Выберите период от 1 до 366 дней.
 Select at least one audience role for each enabled event.,Для каждого включённого события выберите хотя бы одну роль зрителя.
+Previous Audience,Прежняя аудитория
+The viewer must also have one of these roles. Changing Roles replaces this restriction.,Зрителю нужна также одна из этих ролей. Изменение поля «Роли» заменяет это ограничение.
+Invalid options in employee event settings.,Некорректные параметры виджета событий сотрудников.
 Enable privacy controls before publishing birthdays.,Перед публикацией дней рождения включите управление согласиями.
 Select a published birthday consent policy.,Выберите опубликованную политику согласия на публикацию дня рождения.
 No employee events in this period,В этом периоде нет событий сотрудников
