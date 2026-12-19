@@ -46,11 +46,14 @@ def page(icon, role, widgets):
 
 
 def provider():
+	from dinext_common.portal.employee_events import widget_types
+
 	year = field("year", "Year", "Int")
 	items = field("items", "Number of Records", "Int")
 	calendar = field("calendar_view", "Saved Calendar", "Link", options="Calendar View")
 	return {
 		"types": {
+			**widget_types(),
 			"portal_profile": widget_type("Employee Profile", "personal_profile"),
 			"portal_action": widget_type(
 				"Cabinet Shortcut",

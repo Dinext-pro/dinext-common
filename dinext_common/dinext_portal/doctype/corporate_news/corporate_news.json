@@ -5,12 +5,13 @@
   "engine": "InnoDB",
   "custom": 0,
   "creation": "2026-12-16 00:00:00.000000",
-  "modified": "2026-12-16 00:00:00.000000",
+  "modified": "2026-12-18 01:30:00.000000",
   "modified_by": "Administrator",
   "owner": "Administrator",
   "field_order": [
     "headline",
     "company",
+    "publication_kind",
     "topic",
     "category_owner",
     "priority",
@@ -40,7 +41,15 @@
       "label": "Company",
       "fieldtype": "Link",
       "options": "Company",
-      "reqd": 1,
+      "description": "Leave Company blank to publish for eligible readers across companies.",
+      "ignore_user_permissions": 1,
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "publication_kind",
+      "label": "Publication Kind",
+      "fieldtype": "Link",
+      "options": "Publication Kind",
       "in_standard_filter": 1
     },
     {
@@ -153,12 +162,14 @@
   "permissions": [
     {
       "role": "Corporate News Author",
+      "report": 1,
       "read": 1,
       "create": 1,
       "write": 1
     },
     {
       "role": "Corporate News Category Owner",
+      "report": 1,
       "read": 1,
       "write": 1,
       "submit": 1,
@@ -167,6 +178,14 @@
     {
       "role": "Corporate News Reader",
       "read": 1
+    },
+    {
+      "role": "Desk User",
+      "report": 1,
+      "read": 1,
+      "write": 1,
+      "submit": 1,
+      "cancel": 1
     }
   ],
   "sort_field": "published_on",

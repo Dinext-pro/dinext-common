@@ -9,11 +9,12 @@ from tempfile import NamedTemporaryFile
 
 import frappe
 from frappe.contacts.doctype.contact.contact import get_contact_name
+from frappe.desk.doctype.form_tour.form_tour import get_onboarding_ui_tours
 from frappe.sessions import clear_sessions
 from frappe.utils import add_to_date, global_search, now_datetime
 
 from dinext_common.portal import announcements, delivery
-from dinext_common.portal.news import ARTICLE, AUTHOR, CATEGORY, CATEGORY_OWNER, RATING, READER
+from dinext_common.portal.news import ARTICLE, AUTHOR, CATEGORY, RATING, READER
 from dinext_common.portal.news_setup import REQUEST
 from dinext_common.tests.ui_test_helpers import _delete_tasks_for
 from dinext_common.workflow_approval.api import apply_workflow
@@ -94,6 +95,10 @@ def _create_user(email, password, first_name, roles, company, language="en"):
 			first_name=first_name,
 			language=language,
 			user_type="System User",
+			# The workspace tour otherwise takes focus from the Desk search suggestions.
+			onboarding_status=frappe.as_json(
+				{name: {"is_complete": True} for name, _ in get_onboarding_ui_tours()}
+			),
 			send_welcome_email=0,
 			roles=[{"role": role} for role in roles],
 		)
@@ -143,12 +148,17 @@ def _withdraw(fixture, name):
 		raise AssertionError("The category owner did not cancel the article")
 
 
-def _select_for_search(fixture):
+def _allow_articles_in_search():
 	config = frappe.get_single("Global Search Settings")
 	if not any(row.document_type == ARTICLE for row in config.allowed_in_global_search):
 		row = config.append("allowed_in_global_search", {"document_type": ARTICLE})
 		config.save()
-		fixture["search_row"] = row.name
+		return row.name
+
+
+def _select_for_search(fixture):
+	if row := _allow_articles_in_search():
+		fixture["search_row"] = row
 		_remember(fixture)
 
 
@@ -220,7 +230,7 @@ def seed():
 		"tag": tag,
 		"users": {
 			role: f"news-{tag}-{role}@example.invalid"
-			for role in ("author", "owner", "reader", "other", "ru")
+			for role in ("author", "owner", "reader", "other", "ru", "catalog-en", "catalog-ru")
 		},
 		"audience_role": f"Закрытая рассылка {tag}",
 		"category": None,
@@ -241,6 +251,10 @@ def seed():
 	return {
 		"users": fixture["users"],
 		"articles": fixture["articles"],
+		"category": fixture["category"],
+		"disabled_category": fixture["disabled_category"],
+		"kind": fixture["kind"],
+		"labels": fixture["labels"],
 		"transitions": fixture["transitions"],
 		"password": password,
 	}
@@ -251,30 +265,59 @@ def _seed(fixture, company, password):
 	_new("Role", role_name=fixture["audience_role"], desk_access=1)
 	for key, label, roles in (
 		("author", "Ксения Воронцова", [AUTHOR, READER]),
-		("owner", "Мария Филатова", [CATEGORY_OWNER, READER]),
+		("owner", "Мария Филатова", [READER]),
 		("reader", "Анна Савина", [READER, fixture["audience_role"]]),
-		("other", "Михаил Серов", [CATEGORY_OWNER, READER]),
+		("other", "Михаил Серов", [READER]),
 		("ru", "Павел Поляков", [READER]),
+		("catalog-en", "Elena Sidorova", ["System Manager"]),
+		("catalog-ru", "Валерия Орлова", ["System Manager"]),
 	):
-		_create_user(fixture["users"][key], password, label, roles, company, "ru" if key == "ru" else "en")
+		language = "ru" if key in {"ru", "catalog-ru"} else "en"
+		_create_user(fixture["users"][key], password, label, roles, company, language)
+	fixture["labels"] = {
+		"category_en": f"Office services {tag}",
+		"category_ru": f"Офисные сервисы {tag}",
+		"kind_en": f"Office instruction {tag}",
+		"kind_ru": f"Рабочая инструкция {tag}",
+	}
 	fixture["category"] = _new(
 		CATEGORY,
-		category_title=f"Внутреннее обслуживание {tag}",
+		category_title=fixture["labels"]["category_en"],
 		category_owner=fixture["users"]["owner"],
 	).name
+	fixture["disabled_category"] = _new(
+		CATEGORY,
+		category_title=f"Работа филиалов {tag}",
+		disabled=1,
+	).name
+	fixture["kind"] = _new("Publication Kind", kind_name=fixture["labels"]["kind_en"]).name
+	fixture["catalog_translations"] = []
 	_remember(fixture)
+	for source, translated, context in (
+		(fixture["labels"]["category_en"], fixture["labels"]["category_ru"], ""),
+		(fixture["labels"]["kind_en"], fixture["labels"]["kind_ru"], "Publication Kind"),
+	):
+		translation = _new(
+			"Translation", language="ru", source_text=source, translated_text=translated, context=context
+		)
+		fixture["catalog_translations"].append(translation.name)
+		_remember(fixture)
 	with _user_session(fixture["users"]["author"]):
 		for key, headline in (
 			("approval", "Новый порядок оформления пропусков"),
 			("revision", "Обновлены заявки на обслуживание оборудования"),
 			("public", "Бронирование переговорных комнат"),
-			("private", "Размещение заявок на ремонт переговорных"),
+			(
+				"private",
+				"Порядок подачи заявок на ремонт и техническое обслуживание переговорных комнат и прилагаемого оборудования в рабочие дни",
+			),
 			("urgent", "Изменение графика обслуживания"),
 		):
 			doc = _new(
 				ARTICLE,
 				company=company,
 				topic=fixture["category"],
+				publication_kind=fixture["kind"] if key in {"public", "private"} else None,
 				headline=f"{headline} {tag}",
 				article=ARTICLE_CONTENT,
 				published_on=add_to_date(now_datetime(), minutes=-2),
@@ -284,6 +327,21 @@ def _seed(fixture, company, password):
 			)
 			fixture["articles"][key] = {"name": doc.name, "headline": doc.headline}
 			_remember(fixture)
+			if key == "private":
+				from frappe.utils.file_manager import save_file
+
+				file = save_file(
+					f"schedule-{tag}.txt",
+					f"График обслуживания {tag}".encode(),
+					ARTICLE,
+					doc.name,
+					is_private=1,
+				)
+				doc.article += (
+					f'<p><a href="{file.file_url}">'
+					"График_регламентного_обслуживания_оборудования_переговорных_комнат_центрального_офиса.txt</a></p>"
+				)
+				doc.save()
 	_select_for_search(fixture)
 	_configure_alert(fixture)
 	frappe.db.commit()
@@ -366,7 +424,13 @@ def cleanup():
 			frappe.db.delete(doctype, fields)
 		frappe.delete_doc_if_exists(ARTICLE, name, force=True)
 	frappe.db.delete("Workflow Request Receipt", {"initiator": ["in", list(fixture["users"].values())]})
-	for doctype, name in (("Notification", fixture["notification"]), (CATEGORY, fixture["category"])):
+	for doctype, name in (
+		("Notification", fixture["notification"]),
+		(CATEGORY, fixture["category"]),
+		(CATEGORY, fixture.get("disabled_category")),
+		("Publication Kind", fixture.get("kind")),
+		*(("Translation", name) for name in fixture.get("catalog_translations", [])),
+	):
 		if name:
 			frappe.delete_doc_if_exists(doctype, name, force=True)
 	for email in fixture["users"].values():

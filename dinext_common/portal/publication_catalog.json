@@ -1,0 +1,17 @@
+{
+  "Corporate News Category": [
+    "Company and Strategy",
+    "People and Culture",
+    "Policies and Processes",
+    "Benefits and Support",
+    "Learning and Development",
+    "Workplace and Services",
+    "Company Events"
+  ],
+  "Publication Kind": [
+    "News",
+    "Article",
+    "Announcement",
+    "Instruction"
+  ]
+}

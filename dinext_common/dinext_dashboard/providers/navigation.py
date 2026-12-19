@@ -220,6 +220,7 @@ def navigation_widgets(page, registry, access, layout, *, edit=False):
 				description=_(row.get("description") or ""),
 				icon=row.get("icon"),
 				data={"route": route, "edit_layout": row.get("edit_layout") and page.name},
+				_source_target={"target_type": row["target_type"], "target": row["target"]},
 				_identity=stable(configured_rows.get(row["parent"], {}).get("title", row["parent"]), route),
 			)
 		elif kind == "create":

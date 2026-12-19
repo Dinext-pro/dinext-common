@@ -36,8 +36,15 @@ def import_dashboard(workspace, package, revision, title=None, replace=0, confir
 
 
 @frappe.whitelist()
-def get_dashboard(workspace, shared=0, recent_routes=None, patch=None, reset=0, include_records=0):
-	context = Dashboard(workspace, shared=cint(shared), recent=recent_routes)
+def get_dashboard(
+	workspace, shared=0, recent_routes=None, patch=None, reset=0, include_records=0, include_source_settings=0
+):
+	context = Dashboard(
+		workspace,
+		shared=cint(shared),
+		recent=recent_routes,
+		include_source_settings=cint(include_source_settings),
+	)
 	result = context.describe(frappe.parse_json(patch) if patch else {}, cint(reset))
 	if cint(include_records) and not context.restrictions.lock_add:
 		result["records"] = list(context.records.entries())
@@ -156,8 +163,13 @@ def create_dashboard(title, source=None, public=0, icon=None):
 
 
 @frappe.whitelist()
-def preview_widget(workspace, definition, shared=0, recent_routes=None):
-	context = Dashboard(workspace, shared=cint(shared), recent=recent_routes)
+def preview_widget(workspace, definition, shared=0, recent_routes=None, include_source_settings=0):
+	context = Dashboard(
+		workspace,
+		shared=cint(shared),
+		recent=recent_routes,
+		include_source_settings=cint(include_source_settings),
+	)
 	config = frappe.parse_json(definition)
 	layouts.validate(config)
 	row = context.safe(config)
