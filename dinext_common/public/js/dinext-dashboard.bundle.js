@@ -66,11 +66,15 @@ class Dashboard {
 			window.history.replaceState(history.state, "", url);
 			return this.open(true, true);
 		}
+		this.render();
+	}
+
+	render() {
 		this.view?.destroy();
 		this.host.replaceChildren();
 		if (this.editing) this.toolbar();
 		else if (!this.menu) this.setupMenu();
-		this.view = new View(this, this.host, result, this.editing);
+		this.view = new View(this, this.host, this.result, this.editing);
 	}
 
 	setupMenu() {

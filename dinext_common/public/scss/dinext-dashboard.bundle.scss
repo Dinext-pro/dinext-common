@@ -1,6 +1,30 @@
 @import "../../../node_modules/gridstack/dist/gridstack";
 @import "dashboard_navigation";
 
+.dinext-workspace-hub__cards.dx-mobile-shortcuts {
+	grid-template-columns: repeat(var(--dinext-hub-card-columns), minmax(0, 1fr));
+	gap: var(--margin-xs);
+	margin-bottom: var(--margin-md);
+
+	> .dinext-workspace-hub__card {
+		align-items: center;
+		column-gap: var(--margin-xs);
+		min-height: 44px;
+		min-width: 0;
+		padding: var(--padding-xs) var(--padding-sm);
+		overflow-wrap: anywhere;
+	}
+
+	.dinext-workspace-hub__card-title {
+		column-gap: var(--margin-xs);
+		white-space: normal;
+
+		> .dx-widget-heading-title {
+			white-space: inherit;
+		}
+	}
+}
+
 .dx-role-select.multiselect-list {
 	width: 100%;
 	> .dropdown-menu {
