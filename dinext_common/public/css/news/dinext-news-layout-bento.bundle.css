@@ -1,0 +1,28 @@
+.dx-news-list[data-layout="bento"] {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.dx-news-list[data-layout="bento"][data-columns="2"] {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dx-news-list[data-layout="bento"][data-columns="3"] {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dx-news-list[data-layout="bento"][data-columns="2"] >
+:is(:nth-child(5n + 1), :nth-child(5n + 2):last-child, :nth-child(5n + 4):last-child),
+.dx-news-list[data-layout="bento"][data-columns="3"] >
+:is(:nth-child(5n + 1):last-child, :nth-child(5n + 4):last-child) {
+	grid-column: 1 / -1;
+}
+
+.dx-news-list[data-layout="bento"][data-columns="3"] >
+:is(:nth-child(5n + 1):not(:last-child), :nth-child(5n + 5)) {
+	grid-column: span 2;
+}
+
+.dx-news-list[data-layout="bento"][data-columns="3"] > :nth-child(5n + 1):nth-last-child(n + 3) {
+	grid-row: span 2;
+}

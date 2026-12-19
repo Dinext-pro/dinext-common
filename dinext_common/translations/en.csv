@@ -2,3 +2,18 @@
 Статья,Article,Publication Kind
 Объявление,Announcement,Publication Kind
 Инструкция,Instruction,Publication Kind
+Subtitle,Subtitle
+Cover Image,Cover Image
+The cover is shared with readers who can open this article.,The cover is shared with readers who can open this article.
+Show Cover Image,Show Cover Image
+Show Subtitle,Show Subtitle
+Publication Layout,Publication Layout
+Card Size,Card Size
+Equal Cards,Equal Cards
+Masonry,Masonry
+Bento Grid,Bento Grid
+Editorial Grid,Editorial Grid
+A publication cover must remain a private attachment.,A publication cover must remain a private attachment.
+A publication cover must remain attached to its article.,A publication cover must remain attached to its article.
+Attach a valid image as the publication cover.,Attach a valid image as the publication cover.
+Attach a private cover image to this article.,Attach a private cover image to this article.

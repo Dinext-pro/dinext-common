@@ -1,13 +1,17 @@
 from contextlib import contextmanager
 from datetime import timedelta
 from functools import cached_property
+from io import BytesIO
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 import frappe
 from frappe import client
+from frappe.core.doctype.file.utils import find_file_by_url
 from frappe.permissions import add_permission
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import cint, global_search, now_datetime
+from PIL import Image
 
 from dinext_common.portal import announcements, delivery, desk_search, native_search, news, search_settings
 from dinext_common.workflow_approval import api, engine
@@ -132,6 +136,23 @@ class TestCorporateNews(FrappeTestCase):
 		self._act(article, author or self.author, REQUEST)
 		self._act(article, owner or self.category_owner, APPROVE)
 
+	def _cover(self, article, *, filename=None, private=1, content=None):
+		if content is None:
+			image = BytesIO()
+			Image.new("RGB", (32, 24), color="#6b7884").save(image, format="PNG")
+			content = image.getvalue()
+		return frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": filename or f"cover-{self.token}.png",
+				"attached_to_doctype": NEWS,
+				"attached_to_name": article,
+				"attached_to_field": "cover_image",
+				"is_private": private,
+				"content": content,
+			}
+		).insert(ignore_permissions=True)
+
 	@contextmanager
 	def _at(self, moment):
 		with (
@@ -164,6 +185,245 @@ class TestCorporateNews(FrappeTestCase):
 		self._restrict_company(self.reader, self._company("separate"))
 		with workflow_source_user(self.reader):
 			self.assertFalse(published_articles("Dinext", {"category": topic})["items"])
+
+	def test_publication_widget_reads_display_options_for_each_instance(self):
+		from dinext_common.portal.editorial import published_articles
+
+		topic = self._category()
+		article = self._article(topic=topic, subtitle="Service hours and customer appointments")
+		self._approve(article)
+		with workflow_source_user(self.reader):
+			list_view = published_articles("Dinext", {"category": topic, "display_mode": "retired"})
+			self.assertEqual(list_view["display_mode"], "list")
+			self.assertEqual(list_view["card_size"], "M")
+			self.assertNotIn("subtitle", list_view["items"][0])
+			self.assertNotIn("cover_url", list_view["items"][0])
+
+			cards = published_articles(
+				"Dinext", {"category": topic, "display_mode": "bento", "card_size": "S", "show_subtitle": 1}
+			)
+			self.assertEqual((cards["display_mode"], cards["card_size"]), ("bento", "S"))
+			self.assertEqual(cards["items"][0]["subtitle"], "Service hours and customer appointments")
+			self.assertNotIn("cover_url", cards["items"][0])
+
+	def test_publication_pages_preserve_scope_order_and_limits(self):
+		from dinext_common.portal import editorial
+
+		topic = self._category()
+		pinned = self._article(topic=topic, pinned=1, published_on=self.stamp - timedelta(days=2))
+		older = self._article(topic=topic, published_on=self.stamp - timedelta(days=1))
+		current = [self._article(topic=topic) for _ in range(2)]
+		other = self._article()
+		expired = self._article(topic=topic, publish_until=self.stamp)
+		for name in (pinned, older, other, expired, *current):
+			self._approve(name)
+		with (
+			workflow_source_user(self.reader),
+			self._at(self.stamp),
+			patch.object(editorial, "NEWS_PAGE_SIZE", 2),
+		):
+			ranked = [pinned, *sorted(current, reverse=True), older]
+			widget = editorial.published_articles("Dinext", {"category": topic})
+			self.assertEqual([row.name for row in widget["items"]], ranked[:2])
+			next_page = editorial.get_published_articles_page(**widget["pagination"])
+			self.assertEqual([row.name for row in next_page["items"]], ranked[2:])
+			self.assertIsNone(next_page["next_cursor"])
+			pinned_page = editorial.get_published_articles_page(
+				[1, str(self.stamp - timedelta(days=2)), pinned], topic
+			)
+			self.assertEqual([row.name for row in pinned_page["items"]], ranked[1:3])
+			limited = editorial.published_articles("Dinext", {"category": topic, "items": 3})
+			self.assertEqual([row.name for row in limited["items"]], ranked[:3])
+			self.assertIsNone(limited["pagination"])
+			with self.assertRaises(frappe.ValidationError):
+				editorial.get_published_articles_page([0, "invalid-date", "record"], topic)
+		self._restrict_company(self.reader, self._company("unrelated"))
+		with workflow_source_user(self.reader):
+			page = editorial.get_published_articles_page(**widget["pagination"])
+			self.assertFalse(page["items"])
+
+	def test_widget_rating_summary_respects_feedback_visibility(self):
+		from dinext_common.portal import editorial
+
+		topic = self._category()
+		public = self._article(topic=topic, rating_visibility="Public", background_color="#293B53")
+		private = self._article(topic=topic, rating_visibility="Private", pinned=1)
+		for name in (public, private):
+			self._approve(name)
+			self._rating(name, self.reader, score=1)
+			self._rating(name, self.another_reader, score=0.6)
+		with patch.object(editorial, "NEWS_PAGE_SIZE", 1):
+			for user, count, average in ((self.reader, 1, 5.0), (self.category_owner, 2, 4.0)):
+				with workflow_source_user(user):
+					options = {"category": topic}
+					widget = editorial.published_articles("Dinext", options)
+					self.assertNotIn("ratings", widget["items"][0])
+					widget = editorial.published_articles("Dinext", options | {"show_ratings": 1})
+					self.assertEqual(widget["items"][0].name, private)
+					self.assertEqual(widget["items"][0].ratings, {"count": count, "average": average})
+					page = editorial.get_published_articles_page(**widget["pagination"])
+					self.assertEqual(page["items"][0].name, public)
+					self.assertEqual(page["items"][0].ratings, {"count": 2, "average": 4.0})
+					self.assertEqual(page["items"][0].background_color, "#293B53")
+		with self.assertRaises(frappe.ValidationError):
+			self._article(topic=topic, background_color="url(https://example.invalid)")
+
+	def test_article_feedback_summary_and_reviews_follow_rating_permissions(self):
+		from dinext_common.portal.news_ratings import get_article_feedback
+
+		end = self.stamp + timedelta(hours=1)
+		article = self._article(publish_until=end)
+		self._approve(article)
+		own = self._rating(article, self.reader, score=0.9, feedback="Удобный график")
+		private = self._rating(article, self.another_reader, score=0.7, feedback="Личное уточнение")
+		with workflow_source_user(self.reader):
+			page = get_article_feedback(article)
+			self.assertEqual(page["summary"], {"count": 1, "average": 4.5})
+			self.assertEqual([item["name"] for item in page["items"]], [own])
+			self.assertEqual(page["items"][0]["feedback"], "Удобный график")
+			self.assertNotIn("owner", page["items"][0])
+			self.assertEqual(page["current"]["name"], own)
+			self.assertTrue(page["can_rate"])
+
+			client.set_value(RATING, own, {"score": 1, "feedback": "График уточнили"})
+			self.assertEqual(get_article_feedback(article)["summary"], {"count": 1, "average": 5.0})
+		with workflow_source_user(self.category_owner):
+			page = get_article_feedback(article)
+			self.assertEqual(page["summary"], {"count": 2, "average": 4.25})
+			self.assertEqual({item["name"] for item in page["items"]}, {own, private})
+			self.assertIsNone(page["current"])
+		with self._at(end):
+			with workflow_source_user(self.category_owner):
+				self.assertFalse(get_article_feedback(article)["can_rate"])
+			with workflow_source_user(self.reader), self.assertRaises(frappe.PermissionError):
+				get_article_feedback(article)
+			with workflow_source_user(self.reader), self.assertRaises(frappe.PermissionError):
+				client.set_value(RATING, own, {"score": 0.5, "feedback": "Поздняя оценка"})
+		self.assertEqual(frappe.db.get_value(RATING, own, "feedback"), "График уточнили")
+
+	def test_article_feedback_pages_keep_the_full_summary_and_order(self):
+		from dinext_common.portal import news_ratings
+
+		article = self._article(rating_visibility="Public")
+		self._approve(article)
+		names = [
+			self._rating(article, user, score=score)
+			for user, score in (
+				(self.reader, 1),
+				(self.another_reader, 0.8),
+				(self._user("third-evaluator", READER), 0.6),
+			)
+		]
+		for name in names:
+			frappe.db.set_value(RATING, name, "creation", self.stamp, update_modified=False)
+
+		with workflow_source_user(self.reader), patch.object(news_ratings, "PAGE_SIZE", 2):
+			expected = sorted(names, reverse=True)
+			page = news_ratings.get_article_feedback(article)
+			self.assertEqual([row["name"] for row in page["items"]], expected[:2])
+			self.assertEqual(page["summary"], {"count": 3, "average": 4.0})
+			more = news_ratings.get_article_feedback(article, page["next_cursor"])
+			self.assertEqual([row["name"] for row in more["items"]], expected[2:])
+			self.assertIsNone(more["next_cursor"])
+			with self.assertRaises(frappe.ValidationError):
+				news_ratings.get_article_feedback(article, ["incomplete"])
+
+	def test_cover_download_and_widget_follow_the_publication_window_and_company(self):
+		from dinext_common.portal.editorial import published_articles
+
+		topic = self._category()
+		start = self.stamp + timedelta(hours=1)
+		end = start + timedelta(hours=1)
+		name = self._article(topic=topic, published_on=start, publish_until=end)
+		with workflow_source_user(self.author):
+			cover = self._cover(name)
+			doc = frappe.get_doc(NEWS, name)
+			doc.cover_image = cover.file_url
+			doc.save()
+		self._approve(name)
+		self._restrict_company(self.another_reader, self._company("another"))
+		options = {"category": topic, "show_image": 1}
+		with workflow_source_user(self.reader), self._at(self.stamp):
+			self.assertIsNone(find_file_by_url(cover.file_url, cover.name))
+			self.assertFalse(published_articles("Dinext", options)["items"])
+		with workflow_source_user(self.reader), self._at(start):
+			row = published_articles("Dinext", options)["items"][0]
+			self.assertNotIn("subtitle", row)
+			self.assertNotIn("cover_image", row)
+			self.assertEqual(parse_qs(urlsplit(row.cover_url).query), {"fid": [cover.name]})
+			self.assertEqual(find_file_by_url(cover.file_url, cover.name).name, cover.name)
+			doc = frappe.get_doc(NEWS, name)
+			doc.run_method("onload")
+			self.assertEqual(doc.get_onload().cover_url, row.cover_url)
+		with workflow_source_user(self.another_reader), self._at(start):
+			self.assertIsNone(find_file_by_url(cover.file_url, cover.name))
+			self.assertFalse(published_articles("Dinext", options)["items"])
+		with workflow_source_user(self.reader), self._at(end):
+			self.assertIsNone(find_file_by_url(cover.file_url, cover.name))
+
+	def test_temporary_cover_is_bound_to_the_saved_article_and_protected_during_review(self):
+		from frappe.desk.form.save import savedocs
+
+		topic = self._category()
+		temporary = f"new-corporate-news-{self.token}"
+		with (
+			workflow_source_user(self.author),
+			patch.object(frappe.local, "response", frappe._dict(docs=[]), create=True),
+		):
+			cover = self._cover(temporary)
+			savedocs(
+				frappe.as_json(
+					{
+						"doctype": NEWS,
+						"__islocal": 1,
+						"name": temporary,
+						"topic": topic,
+						"headline": "Procedure for visitor passes",
+						"article": "<p>Reception now prepares visitor passes at the main desk.</p>",
+						"subtitle": "Building access",
+						"cover_image": cover.file_url,
+						"published_on": self.stamp,
+					}
+				),
+				"Save",
+			)
+			name = frappe.db.get_value("File", cover.name, "attached_to_name")
+			self.assertNotEqual(name, temporary)
+			with self.assertRaises(frappe.ValidationError):
+				self._article(topic=topic, cover_image=cover.file_url)
+		self._act(name, self.author, REQUEST)
+		with workflow_source_user(self.author):
+			doc = frappe.get_doc(NEWS, name)
+			doc.subtitle = "Revised building access"
+			with self.assertRaises(frappe.ValidationError):
+				doc.save()
+		self._act(name, self.category_owner, APPROVE)
+		self.assertEqual(frappe.db.get_value(NEWS, name, "subtitle"), "Building access")
+		self.assertFalse(frappe.copy_doc(frappe.get_doc(NEWS, name), ignore_no_copy=False).cover_image)
+		with workflow_source_user(self.author), self.assertRaises(frappe.PermissionError):
+			frappe.delete_doc("File", cover.name)
+
+	def test_only_a_private_image_can_be_attached_as_a_cover(self):
+		article = self._article()
+		with workflow_source_user(self.author):
+			with self.assertRaises(frappe.ValidationError):
+				self._cover(article, private=0)
+			with self.assertRaises(frappe.ValidationError):
+				self._cover(article, filename=f"notes-{self.token}.txt", content=b"Appointment notes")
+
+	def test_existing_approval_task_survives_the_new_optional_fields(self):
+		article = self._article()
+		meta = frappe.get_meta(NEWS)
+		previous_fields = [df for df in meta.fields if df.fieldname not in {"subtitle", "cover_image"}]
+		with patch.object(meta, "fields", previous_fields):
+			self._act(article, self.author, REQUEST)
+		task = frappe.db.get_value(
+			"Workflow Task", {"reference_doctype": NEWS, "reference_name": article, "status": "Working"}
+		)
+		self.assertTrue(task)
+		self._act(article, self.category_owner, APPROVE)
+		self.assertEqual(frappe.db.get_value(NEWS, article, "docstatus"), 1)
+		self.assertEqual(frappe.db.get_value("Workflow Task", task, "status"), "Completed")
 
 	def test_record_visits_only_when_enabled_and_visible(self):
 		from dinext_common.portal import news_reports as reports
