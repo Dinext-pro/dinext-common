@@ -266,7 +266,7 @@ def team_goals(workspace, options):
 	return {
 		"items": items,
 		"links": [
-			list_link("All Goals", "Goal", filters) if filters else None,
+			list_link("All Goals", data.goal_doctype(), filters) if filters else None,
 			list_link("Appraisals", "Appraisal", {"employee": ["in", list(members)]}) if members else None,
 		],
 	}

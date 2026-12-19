@@ -66,11 +66,15 @@ class Dashboard {
 			window.history.replaceState(history.state, "", url);
 			return this.open(true, true);
 		}
+		this.render();
+	}
+
+	render() {
 		this.view?.destroy();
 		this.host.replaceChildren();
 		if (this.editing) this.toolbar();
 		else if (!this.menu) this.setupMenu();
-		this.view = new View(this, this.host, result, this.editing);
+		this.view = new View(this, this.host, this.result, this.editing);
 	}
 
 	setupMenu() {
@@ -244,18 +248,21 @@ class Dashboard {
 
 	async preview(definition) {
 		const row = await this.resolve(definition);
+		let view;
 		const dialog = transientDialog({
 			title: __("Preview"),
 			fields: [{ fieldname: "preview", fieldtype: "HTML" }],
+			on_page_show: () => {
+				view = new View(
+					this,
+					dialog.get_field("preview").$wrapper[0],
+					{ ...this.result, widgets: [{ ...row, parent: "", w: 12, id: newId() }] },
+					false
+				);
+			},
+			onhide: () => view?.destroy(),
 		});
 		dialog.show();
-		const view = new View(
-			this,
-			dialog.get_field("preview").$wrapper[0],
-			{ ...this.result, widgets: [{ ...row, parent: "", w: 12, id: newId() }] },
-			false
-		);
-		dialog.onhide = () => view.destroy();
 	}
 
 	async add(entry, parent, dialog) {

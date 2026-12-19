@@ -92,9 +92,11 @@
 	color: currentColor;
 }
 .dinext-workspace-hub__card-body {
+	flex: 1;
 	min-width: 0;
 }
 .dinext-workspace-hub__card-title {
+	gap: 0.75rem;
 	font-weight: 600;
 	text-decoration: none;
 }
@@ -106,6 +108,9 @@
 	color: var(--text-muted);
 	font-size: var(--text-tiny, 11px);
 	text-decoration: none;
+}
+.dinext-workspace-hub__card-title:has(> .dinext-workspace-hub__card-icon) + .dinext-workspace-hub__card-description {
+	padding-inline-start: 2.25rem;
 }
 .dinext-workspace-hub__personal {
 	margin-top: 0.75rem;
