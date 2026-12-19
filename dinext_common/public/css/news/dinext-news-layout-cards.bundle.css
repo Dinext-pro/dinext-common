@@ -1,0 +1,11 @@
+.dx-news-list[data-layout="cards"] {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--news-card-width)), 1fr));
+	grid-auto-rows: 1fr;
+}
+
+@container (width < 400px) {
+	.dx-news-list[data-layout="cards"] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
