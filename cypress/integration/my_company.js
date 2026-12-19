@@ -203,6 +203,16 @@ describe("My Company in Desk", () => {
 			cy.get(".dx-toolbar").should("be.visible");
 			cy.viewport(390, 844);
 			checkGrid();
+			cy.get(`${group} .dx-compact-tile > .dx-controls`).should(($bars) => {
+				expect($bars).to.have.length(4);
+				for (const bar of $bars) {
+					const tile = bar.parentElement.getBoundingClientRect();
+					const label = bar.querySelector(".dx-controls-title").getBoundingClientRect();
+					const button = bar.querySelector("button").getBoundingClientRect();
+					expect(bar.getBoundingClientRect().top).to.be.closeTo(tile.top, 1);
+					expect((label.top + label.bottom) / 2).to.be.closeTo((button.top + button.bottom) / 2, 1);
+				}
+			});
 			cy.window().then((win) => {
 				cy.get(`${group} .dx-controls button[aria-label="${win.__("Edit")}"]`).should("have.length", 4);
 				cy.contains(".dx-toolbar button", win.__("Cancel")).click();

@@ -566,7 +566,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		});
 	});
 
-	it("shows native form links for configured cards and charts in the shared editor", () => {
+	it("keeps Desk and dashboard actions in the title row of configured cards and charts", () => {
 		const workspace = recordsTitle;
 		const route = "/app/" + workspace.toLowerCase().replaceAll(" ", "-");
 		const docs = [
@@ -608,11 +608,22 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		cy.viewport(390, 900);
 		cy.window().then((win) => win.frappe.ui.set_theme("dark"));
 		cy.get("html").should("have.attr", "data-theme", "dark");
-		for (const [id, slug, doctype] of [
-			["user-card", "number-card", "Number Card"],
-			["user-chart", "dashboard-chart", "Dashboard Chart"],
+		for (const [id, slug, doctype, actions] of [
+			["user-card", "number-card", "Number Card", "card-actions"],
+			["user-chart", "dashboard-chart", "Dashboard Chart", "chart-actions"],
 		]) {
-			cy.get(`.grid-stack-item[gs-id="${id}"] .dx-controls [aria-label="Edit"]`).click();
+			const head = `.grid-stack-item[gs-id="${id}"] .widget-head`;
+			const nativeMenu = `${head} .${actions} > [data-toggle="dropdown"]`;
+			cy.get(`${head} .dx-controls [aria-label="Duplicate"]`).should("be.visible");
+			cy.get(nativeMenu).click();
+			cy.get(`${head} .${actions} .dropdown-menu`).should("have.class", "show");
+			cy.get(nativeMenu).click();
+			cy.get(`${head} .dx-controls [aria-label="Edit"]`).should(([$edit]) => {
+				const button = $edit.getBoundingClientRect();
+				const label = $edit.closest(".dx-widget-heading-line").querySelector(".widget-title");
+				const { top, bottom } = label.getBoundingClientRect();
+				expect((button.top + button.bottom) / 2).to.be.closeTo((top + bottom) / 2, 1);
+			}).click();
 			const dialog = ".modal.show";
 			const href = `/app/${slug}/${encodeURIComponent(recordName)}`;
 			cy.window().its("frappe.ui.open_dialogs").should("have.length", 1);

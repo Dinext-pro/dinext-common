@@ -172,9 +172,9 @@
 .dx-controls {
 	position: absolute;
 	inset-inline: var(--gs-item-margin-left, 0);
-	inset-block-end: var(--gs-item-margin-bottom, 0);
+	inset-block-start: var(--gs-item-margin-top, 0);
 	z-index: 3;
-	border-radius: 0 0 var(--border-radius-md) var(--border-radius-md);
+	border-radius: var(--border-radius-md) var(--border-radius-md) 0 0;
 	background: var(--control-bg);
 	font-size: var(--text-sm);
 	padding: 4px;
@@ -183,9 +183,21 @@
 	gap: 0;
 	&.dx-section-controls {
 		inset-inline-start: auto;
-		inset-block-start: var(--gs-item-margin-top, 0);
-		inset-block-end: auto;
 		border-radius: var(--border-radius-md);
+		padding-block: 0;
+	}
+	&.dx-controls-in-heading {
+		inset: auto;
+		inset-inline-end: 0;
+		inset-block-start: 50%;
+		transform: translateY(-50%);
+		background: var(--dx-surface);
+		padding: 0;
+		flex-wrap: nowrap;
+	}
+	.dx-controls-icon {
+		flex: none;
+		margin-inline-end: var(--margin-xs);
 	}
 	button {
 		pointer-events: auto;
@@ -196,15 +208,22 @@
 	}
 	.ellipsis {
 		flex: 1;
+		min-width: 0;
 	}
 }
+
+.dx-compact-tile:has(> .dx-controls) > .dinext-workspace-hub__card .dinext-workspace-hub__card-title,
+.dx-tile-editing > .grid-stack-item-content > .dx-body > .dinext-workspace-hub__card .dinext-workspace-hub__card-title {
+	opacity: 0;
+}
+
 .dx-grid {
 	margin: 0 -6px;
 	.dx-grid {
 		// The parent section heading must paint above the nested sticky headings.
 		isolation: isolate;
 	}
-	.grid-stack-item:has(> .dx-controls) > .grid-stack-item-content {
+	.grid-stack-item.dx-tile-editing > .grid-stack-item-content {
 		outline: 1px dashed var(--gray-400);
 		outline-offset: -1px;
 		border-radius: var(--border-radius-md);
@@ -242,6 +261,11 @@
 	justify-content: var(--dx-heading-alignment);
 	gap: var(--margin-sm);
 	min-width: 0;
+
+	// Keep the title's measured height when the editor actions sit beside it.
+	&:has(> .dx-controls-in-heading) {
+		position: relative;
+	}
 
 	// The chart's native date range control can temporarily hide its title.
 	&:has(> .widget-title[style*="display: none"]) > .dx-widget-heading-icon {

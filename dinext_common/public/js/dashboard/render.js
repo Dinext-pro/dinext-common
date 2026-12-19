@@ -286,6 +286,7 @@ export class View {
 			const body = element("div", "dx-body");
 			outer.classList.toggle("dx-fit-height", contentHeight);
 			outer.classList.toggle("dx-fit-mobile-height", fitsContent(definition, true));
+			outer.classList.toggle("dx-tile-editing", this.editing);
 			if (this.editing) outer.append(this.controls(row, movable));
 			outer.append(content);
 			content.append(body);
@@ -423,11 +424,17 @@ export class View {
 		const { lock_layout, lock_add, lock_remove } = this.restrictions;
 		const fixedSection = lock_layout && section;
 		if (movable) controls.append(this.moveButton(row));
+		const icon = !section && make_icon(row.icon);
+		if (icon) {
+			icon.classList.add("dx-controls-icon");
+			icon.setAttribute("aria-hidden", "true");
+			controls.append(icon);
+		}
 		controls.append(
 			element(
 				"span",
-				section ? "sr-only" : "ellipsis mr-auto",
-				row.disabled ? __("Disabled") + " · " + row.title : row.title
+				section ? "dx-controls-title sr-only" : "dx-controls-title ellipsis mr-auto",
+				row.disabled ? __("Disabled") + " · " + __(row.title) : __(row.title)
 			),
 			button("Edit", () => this.editor.edit(row), "es-line-edit")
 		);
@@ -620,7 +627,18 @@ export class View {
 			heading = element("h4", "widget-title", title);
 			body.prepend(heading);
 		}
-		if (heading) mountWidgetHeading(heading, glyph, head);
+		if (heading) {
+			mountWidgetHeading(heading, glyph, head);
+			if (head && this.editing) {
+				const controls = body.closest(".grid-stack-item")?.querySelector(":scope > .dx-controls");
+				if (controls) {
+					controls.classList.add("dx-controls-in-heading");
+					controls.querySelector(".dx-controls-icon")?.remove();
+					if (!row.disabled) controls.querySelector(".dx-controls-title").classList.add("sr-only");
+					heading.parentElement.append(controls);
+				}
+			}
+		}
 		if (description) body.append(element("p", "text-muted small", description));
 	}
 }
