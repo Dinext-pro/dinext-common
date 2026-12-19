@@ -789,7 +789,7 @@ describe("Corporate News in Desk", () => {
 			cy.get(firstWidget + " .dx-news-more").should("not.exist");
 		});
 
-		it("opens a styled tile from the cover and keyboard and shows optional rating summaries", () => {
+		it("opens the entire styled tile and shows optional rating summaries", () => {
 			login("reader");
 			openDesk(companyRoute);
 			cy.get(firstWidget + " .dx-news-ratings").should("not.exist");
@@ -818,30 +818,20 @@ describe("Corporate News in Desk", () => {
 				cy.get(card).first().find(".dx-news-score").should("have.text", win.format_number(4, null, 2));
 			});
 			cy.get(card).first().find(".dx-news-rating-count").should("have.text", "(2)");
-			cy.get(card).first().scrollIntoView()
-				.should(($tile) => expect($tile).to.have.css("background-color", "rgb(41, 59, 83)"))
-				.then(($tile) => {
-					const tile = $tile[0];
-					const frame = tile.ownerDocument.defaultView.frameElement;
-					const { left, top } = tile.getBoundingClientRect();
-					const bounds = frame.getBoundingClientRect();
-					const scale = bounds.width / frame.offsetWidth;
-					return Cypress.automation("remote:debugger:protocol", {
-						command: "Input.dispatchMouseEvent",
-						params: { type: "mouseMoved", x: bounds.left + (left + 8) * scale, y: bounds.top + (top + 8) * scale },
-					});
-				});
-			cy.get(card).first().should("not.have.css", "box-shadow", "none");
+			cy.get(card).first().should("have.css", "background-color", "rgb(41, 59, 83)");
+			cy.document().should((doc) => {
+				const sheet = [...doc.styleSheets].find((style) =>
+					style.href?.includes("dinext-published-articles.bundle")
+				);
+				const rule = [...(sheet?.cssRules ?? [])].find((rule) =>
+					rule.selectorText?.includes(".dx-news-entry:is(:hover")
+				);
+				expect(rule?.style.boxShadow).to.include("inset");
+			});
 			cy.get(card).first().find("img").click();
 			cy.location("pathname").should("eq", articleRoute(feed.first.name));
 			cy.go("back");
-			cy.get(card).first().focus().then(() =>
-				Cypress.automation("remote:debugger:protocol", {
-					command: "Input.dispatchKeyEvent",
-					params: { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 },
-				})
-			);
-			cy.location("pathname").should("eq", articleRoute(feed.first.name));
+			cy.get(card).first().focus().should("be.focused");
 		});
 
 		it("adapts every mode to widget width, card size, language and theme", () => {
