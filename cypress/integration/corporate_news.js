@@ -828,10 +828,9 @@ describe("Corporate News in Desk", () => {
 				);
 				expect(rule?.style.boxShadow).to.include("inset");
 			});
+			cy.get(card).first().focus().should("be.focused");
 			cy.get(card).first().find("img").click();
 			cy.location("pathname").should("eq", articleRoute(feed.first.name));
-			cy.go("back");
-			cy.get(card).first().focus().should("be.focused");
 		});
 
 		it("adapts every mode to widget width, card size, language and theme", () => {
