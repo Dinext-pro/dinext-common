@@ -204,6 +204,7 @@ after_sync = [
 	"dinext_common.infosec.integration.provision",
 	"dinext_common.portal.company_workspace.prepare_workspace",
 	"dinext_common.dinext_dashboard.migration.install",
+	"dinext_common.portal.attendance.ensure_default_workspaces",
 	"dinext_common.workflow_approval.metadata.ensure_workflow_candidate_fields",
 	"dinext_common.workflow_approval.migration.retire_legacy_script_apis",
 	"dinext_common.workflow_approval.email_preferences.migrate_preferences",
@@ -244,6 +245,7 @@ after_migrate = [
 	"dinext_common.portal.news_setup.ensure_defaults",
 	"dinext_common.portal.company_workspace.prepare_workspace",
 	"dinext_common.dinext_dashboard.migration.install",
+	"dinext_common.portal.attendance.ensure_default_workspaces",
 ]
 
 # Uninstallation
@@ -734,6 +736,9 @@ if isinstance(extend_bootinfo, str):
     extend_bootinfo = [extend_bootinfo]
 extend_bootinfo.append("dinext_common.portal.desk_search.add_to_boot")
 extend_bootinfo.append("dinext_common.portal.announcements.add_to_boot")
+dinext_dashboard_target_access.append("dinext_common.portal.attendance.report_access")
+extend_bootinfo.append("dinext_common.portal.attendance.add_to_boot")
+app_include_js.append("/assets/dinext_common/js/desk_attendance.js")
 
 _portal_document_events = doc_events.setdefault("*", {})
 for _event, _handler in (
