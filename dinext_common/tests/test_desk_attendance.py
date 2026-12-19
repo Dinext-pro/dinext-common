@@ -3,12 +3,38 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import frappe
+from frappe.installer import init_singles
 from frappe.tests.utils import FrappeTestCase
 
 from dinext_common.portal import attendance as stats
 
 
 class TestDeskAttendance(FrappeTestCase):
+	def test_installer_single_save_does_not_complete_initialization(self):
+		get_all = frappe.get_all
+
+		def only_attendance_single(doctype, *args, **kwargs):
+			if doctype == "DocType" and kwargs.get("filters") == {"issingle": True}:
+				return [stats.SETTINGS]
+			return get_all(doctype, *args, **kwargs)
+
+		savepoint = "attendance_installer_single"
+		frappe.db.savepoint(savepoint)
+		try:
+			frappe.db.delete("Desk Attendance Workspace", {"parent": stats.SETTINGS})
+			frappe.db.delete("Singles", {"doctype": stats.SETTINGS})
+			with (
+				patch.dict(frappe.flags, {"in_install": "dinext_common"}),
+				patch.object(frappe, "get_all", side_effect=only_attendance_single),
+				patch.object(frappe.db, "set_default") as finalize,
+			):
+				init_singles()
+			finalize.assert_not_called()
+			self.assertFalse(frappe.get_single(stats.SETTINGS).time_zone)
+		finally:
+			frappe.db.rollback(save_point=savepoint)
+			frappe.clear_document_cache(stats.SETTINGS)
+
 	def test_defaults_are_completed_after_workspace_provisioning(self):
 		config = frappe.new_doc(stats.SETTINGS, enabled=0, workspaces=[])
 		frappe.get_meta("Desk Attendance Workspace")
@@ -39,8 +65,23 @@ class TestDeskAttendance(FrappeTestCase):
 			stats.ensure_default_workspaces()
 			self.assertEqual(save.call_count, 2)
 
-	def test_manually_clearing_workspaces_finishes_initialization(self):
+	def test_defaults_recover_an_unvalidated_installer_placeholder(self):
 		config = frappe.new_doc(stats.SETTINGS, enabled=0, workspaces=[])
+		with (
+			patch.object(stats.frappe.db, "get_default", return_value="1"),
+			patch.object(stats.frappe.db, "set_default") as finalize,
+			patch.object(stats.frappe, "get_single", return_value=config),
+			patch.object(stats.frappe, "get_all", return_value=stats.DEFAULT_WORKSPACES),
+			patch.object(config, "save") as save,
+		):
+			stats.ensure_default_workspaces()
+		self.assertEqual([row.workspace for row in config.workspaces], list(stats.DEFAULT_WORKSPACES))
+		self.assertFalse(config.enabled)
+		save.assert_called_once_with(ignore_permissions=True)
+		finalize.assert_called_once_with(stats.WORKSPACES_INITIALIZED, 1)
+
+	def test_manually_clearing_workspaces_finishes_initialization(self):
+		config = frappe.new_doc(stats.SETTINGS, enabled=0, time_zone="UTC", workspaces=[])
 		with (
 			patch.object(stats.frappe.db, "get_default", return_value="pending") as marker,
 			patch.object(stats.frappe.db, "set_default") as initialize,

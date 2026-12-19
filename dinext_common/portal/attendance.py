@@ -27,11 +27,11 @@ WORKSPACES_INITIALIZED = "dinext_attendance_workspaces_initialized"
 def ensure_default_workspaces():
 	"""Complete the standard selection as dashboards become available."""
 	state = frappe.db.get_default(WORKSPACES_INITIALIZED)
-	if str(state) == "1":
-		return
-
 	config = frappe.get_single(SETTINGS)
 	selected = [row.workspace for row in config.workspaces]
+	# An older installer could mark an unvalidated, empty Single as configured.
+	if str(state) == "1" and (config.time_zone or config.enabled or selected):
+		return
 	if selected and state != "pending":
 		frappe.db.set_default(WORKSPACES_INITIALIZED, 1)
 		return

@@ -25,7 +25,8 @@ class DeskAttendanceSettings(Document):
 				frappe.throw(_("Select a public workspace."))
 
 	def on_update(self):
-		if not self.flags.seeding_tracked_workspaces:
+		installer_placeholder = frappe.flags.in_install and self.flags.ignore_validate
+		if not self.flags.seeding_tracked_workspaces and not installer_placeholder:
 			frappe.db.set_default(WORKSPACES_INITIALIZED, 1)
 		# The next Desk boot must use the updated set of tracked workspaces.
 		frappe.cache.delete_key("bootinfo")
