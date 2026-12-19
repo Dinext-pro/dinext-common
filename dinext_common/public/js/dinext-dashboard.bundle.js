@@ -248,18 +248,21 @@ class Dashboard {
 
 	async preview(definition) {
 		const row = await this.resolve(definition);
+		let view;
 		const dialog = transientDialog({
 			title: __("Preview"),
 			fields: [{ fieldname: "preview", fieldtype: "HTML" }],
+			on_page_show: () => {
+				view = new View(
+					this,
+					dialog.get_field("preview").$wrapper[0],
+					{ ...this.result, widgets: [{ ...row, parent: "", w: 12, id: newId() }] },
+					false
+				);
+			},
+			onhide: () => view?.destroy(),
 		});
 		dialog.show();
-		const view = new View(
-			this,
-			dialog.get_field("preview").$wrapper[0],
-			{ ...this.result, widgets: [{ ...row, parent: "", w: 12, id: newId() }] },
-			false
-		);
-		dialog.onhide = () => view.destroy();
 	}
 
 	async add(entry, parent, dialog) {

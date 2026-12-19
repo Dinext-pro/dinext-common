@@ -347,6 +347,13 @@ export function configure(
 	);
 	for (const df of fields) {
 		if (df.fieldname && initial[df.fieldname] != null) df.default = initial[df.fieldname];
+		if (df.fieldtype === "Select" && Array.isArray(df.options)) {
+			df.options = df.options.map((option) => {
+				if (option?.value !== "" || option.label) return option;
+				// Desk can stringify an option whose label and value are both empty.
+				return option.disabled || option.selected ? { ...option, label: __("Select") } : "";
+			});
+		}
 	}
 	dialog = transientDialog({
 		title: __(type.label),
@@ -409,6 +416,8 @@ export function configure(
 					if (row.target) Object.assign(values, { target: null, filters: null });
 				}
 			}
+			// Dialog omits empty fields. Persist an explicit reset to the theme default.
+			for (const key of Object.keys(appearance)) values[key] ??= "";
 			const diff = delta({ ...initial, target: row.target }, values);
 			if (values.target && values.target_type && !row.target_type)
 				diff.target_type = values.target_type;
