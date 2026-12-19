@@ -930,7 +930,12 @@ def after_source_rename(doc: Any, method: str | None, old: str, new: str, merge:
 	"""Native Dynamic Links follow a rename; rekey the source-instance hashes too."""
 	if not is_ready() or doc.doctype in SERVICE_DOCTYPES or merge:
 		return
-	old_key = source_key(frappe._dict(doctype=doc.doctype, name=old, creation=doc.creation))
+	rekey_source(doc, doc.doctype, old)
+
+
+def rekey_source(doc: Any, old_doctype: str, old: str) -> None:
+	"""Move the persisted context after a document or its DocType changes identity."""
+	old_key = source_key(frappe._dict(doctype=old_doctype, name=old, creation=doc.creation))
 	if not frappe.db.exists(CONTEXT, old_key):
 		return
 	new_key = source_key(doc)

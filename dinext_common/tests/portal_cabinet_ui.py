@@ -23,7 +23,7 @@ FIXTURE_DOCTYPES = (
 	"User Permission",
 	"Company",
 )
-READABLE = ("Employee", "Salary Slip", "Leave Type", "Leave Application", "Goal", "HD Ticket")
+READABLE = ("Employee", "Salary Slip", "Leave Type", "Leave Application", "Dinext Goal", "HD Ticket")
 
 
 def guard():

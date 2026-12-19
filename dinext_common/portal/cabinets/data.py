@@ -165,10 +165,15 @@ def period(row, kind, doctype):
 	}
 
 
+def goal_doctype():
+	return "Dinext Goal" if frappe.db.exists("DocType", "Dinext Goal") else "Goal"
+
+
 def goal_summary(members, limit):
-	if not members or not frappe.db.exists("DocType", "Goal"):
+	doctype = goal_doctype()
+	if not members or not frappe.db.exists("DocType", doctype):
 		return [], None
-	meta = frappe.get_meta("Goal")
+	meta = frappe.get_meta(doctype)
 	owner = meta.get_field("goal_owner")
 	employee = meta.get_field("employee")
 	if owner and owner.fieldtype == "Link" and owner.options == "User":
@@ -182,7 +187,7 @@ def goal_summary(members, limit):
 	if not values or not meta.has_field(label) or not meta.has_field("progress"):
 		return [], None
 	filters = {key: ["in", list(values)]}
-	rows = read("Goal", ["name", key, label, "progress"], filters, order_by="modified desc", limit=limit)
+	rows = read(doctype, ["name", key, label, "progress"], filters, order_by="modified desc", limit=limit)
 	goals = [(row, values.get(row.get(key))) for row in rows]
 	photos = employee_photos(tuple(sorted({employee for _, employee in goals if employee})))
 	items = [
@@ -191,7 +196,7 @@ def goal_summary(members, limit):
 			"employee": members[employee].employee_name if employee else None,
 			"photo": photos.get(employee),
 			"progress": min(100, max(0, flt(row.progress))),
-			"route": ["Form", "Goal", row.name],
+			"route": ["Form", doctype, row.name],
 		}
 		for row, employee in goals
 	]
