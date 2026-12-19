@@ -406,7 +406,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		);
 		cy.openDesk("/app/" + workspace.toLowerCase().replaceAll(" ", "-"));
 		cy.get(`${widget} .link-item`).should("have.length", 12);
-		cy.get(`${html} .widget-body`).shadow().should("contain.text", "Synthetic HTML block");
+		cy.get(`${html} .widget-body > *`).shadow().find("p").should("have.text", "Synthetic HTML block");
 		cy.get(`${html} .dx-widget-heading`).should("not.exist");
 		let lightSurface;
 		for (const theme of ["light", "dark"]) {
