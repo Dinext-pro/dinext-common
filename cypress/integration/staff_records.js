@@ -43,6 +43,9 @@ describe("Staff portal on standard records", () => {
 		cy.contains("Синтетический период").should("be.visible");
 		cy.contains("2027-02-15 — 2027-02-15").should("be.visible");
 		cy.contains("button", "Календарь").should("be.visible");
-		cy.contains("button", "Гант").should("be.visible");
+		cy.contains("button", "Календарь").click();
+		cy.get(".fc-view").should("be.visible");
+		cy.contains("button", "Гант").click();
+		cy.get(".gantt-container").should("be.visible");
 	});
 });

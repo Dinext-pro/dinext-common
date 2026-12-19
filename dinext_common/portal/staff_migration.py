@@ -358,9 +358,42 @@ def _portal_references():
 			"reference_doctype": "Event", "subject_field": "subject",
 			"start_date_field": "starts_on", "end_date_field": "ends_on", "all_day": 1,
 		})
+	if frappe.db.exists("DocType", "Dinext Dashboard Layout"):
+		for row in frappe.get_all("Dinext Dashboard Layout", fields=["name", "definition"]):
+			definition = frappe.parse_json(row.definition)
+			before = _digest(definition)
+			_retarget_dashboard(definition)
+			if _digest(definition) != before:
+				frappe.db.set_value("Dinext Dashboard Layout", row.name, "definition", frappe.as_json(definition))
 	for name in SYNC_SCRIPTS:
 		if frappe.db.exists("Server Script", name):
 			frappe.db.set_value("Server Script", name, "disabled", 1)
+
+
+def _retarget_dashboard(definition):
+	if isinstance(definition, list):
+		for row in definition:
+			_retarget_dashboard(row)
+	elif isinstance(definition, dict):
+		for kind, (source, _, __) in staff.SOURCES.items():
+			if definition.get("target_type") == "DocType" and definition.get("target") == source:
+				view = str(definition.get("view") or "").lower()
+				destination = view if view in ("new", "calendar", "gantt") else None
+				definition.update(target_type="URL", target=staff.path(kind, view=destination))
+				definition.pop("view", None)
+		if definition.get("plan_source") == "Staff Leave Plan":
+			definition["plan_source"] = "Event"
+		if isinstance(definition.get("options"), str) and definition["options"].lstrip().startswith("{"):
+			try:
+				options = frappe.parse_json(definition["options"])
+			except ValueError:
+				options = {}
+			before = _digest(options)
+			_retarget_dashboard(options)
+			if _digest(options) != before:
+				definition["options"] = frappe.as_json(options)
+		for value in definition.values():
+			_retarget_dashboard(value)
 
 
 def cutover(snapshot: str, leave_recipient_sources=None):

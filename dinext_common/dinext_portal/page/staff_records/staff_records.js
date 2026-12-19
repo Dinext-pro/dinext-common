@@ -134,38 +134,64 @@
 		}
 	}
 
-	async function chart(widget, view, rows) {
+	async function chart(widget, view, rows, refresh) {
 		const data = rows.filter((row) => row.docstatus !== 2 && row.from_date && row.to_date);
 		if (!data.length) return;
 		const main = widget.main;
+		const byId = new Map(data.map(row => [row.name, row]));
+		const changeDates = (name, from_date, to_date, revert) => {
+			if (!byId.get(name)?.can_edit_dates) {
+				revert();
+				return;
+			}
+			request("save_record", { kind: "leave", name, values: JSON.stringify({ from_date, to_date }) })
+				.then(refresh, revert);
+		};
 		if (view === "calendar") {
 			await frappe.require([
 				"assets/frappe/js/lib/fullcalendar/fullcalendar.min.css",
 				"assets/frappe/js/lib/fullcalendar/fullcalendar.min.js",
 				"assets/frappe/js/lib/fullcalendar/locale-all.js",
 			]);
+			const moved = (event, _delta, revert) => {
+				const start = event.start.format("YYYY-MM-DD");
+				const end = event.end?.clone().subtract(1, "day").format("YYYY-MM-DD") || start;
+				changeDates(event.id, start, end, revert);
+			};
 			$("<div>").appendTo(main).fullCalendar({
 				locale: frappe.boot.lang || "ru",
 				defaultDate: data[0].from_date,
-				editable: false,
+				editable: true,
 				events: data.map((row) => ({
-					title: row.plan_title, allDay: true, start: row.from_date,
+					id: row.name, title: row.plan_title, allDay: true, start: row.from_date,
+					editable: Boolean(row.can_edit_dates),
 					end: frappe.datetime.add_days(row.to_date, 1), color: row.color,
 				})),
+				eventDrop: moved,
+				eventResize: moved,
 				eventClick: (event) => {
-					const original = data.find((row) => row.plan_title === event.title);
-					if (original) frappe.set_route(...route("leave", original.name));
+					frappe.set_route(...route("leave", event.id));
 				},
 			});
 		} else if (view === "gantt") {
-			await frappe.require("list.bundle.js");
-			if (!window.Gantt) return;
+			await frappe.require([
+				"assets/frappe/node_modules/frappe-gantt/dist/frappe-gantt.css",
+				"assets/frappe/node_modules/frappe-gantt/dist/frappe-gantt.min.js",
+			]);
 			const node = $("<div>").addClass("gantt-modern").appendTo(main);
 			new Gantt(node[0], data.map((row) => ({
 				id: row.name, name: frappe.utils.escape_html(row.plan_title),
 				start: row.from_date, end: row.to_date, progress: row.plan_status === "Согласован" ? 100 : 0,
-			})), { view_mode: "Month", readonly: true, read_only: true,
-				on_click: (task) => frappe.set_route(...route("leave", task.id)) });
+			})), {
+				view_mode: "Month",
+				on_click: (task) => frappe.set_route(...route("leave", task.id)),
+				on_date_change: (task, start, end) => changeDates(task.id,
+					moment(start).format("YYYY-MM-DD"), moment(end).format("YYYY-MM-DD"), refresh),
+			});
+			node[0].addEventListener("mousedown", (event) => {
+				const task = event.target.closest(".bar-wrapper");
+				if (task && !byId.get(task.dataset.id)?.can_edit_dates) event.stopPropagation();
+			}, true);
 		}
 	}
 
@@ -214,7 +240,7 @@
 				});
 			}
 		}
-		if (isChart) await chart(widget, item.toLowerCase(), result.records);
+		if (isChart) await chart(widget, item.toLowerCase(), result.records, refresh);
 		const search = $("<input>").attr({ type: "search", placeholder: "Поиск", "aria-label": "Поиск" })
 			.addClass("form-control").appendTo(widget.main);
 		const list = $("<ul>").addClass("list-unstyled").appendTo(widget.main);

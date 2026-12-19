@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import frappe
 
+from dinext_common.portal.staff_migration import _retarget_dashboard
 from dinext_common.portal import staff_records as staff
 
 
@@ -89,3 +90,14 @@ class TestStandardStaffRecords(TestCase):
 	def test_ordinary_documents_are_outside_the_portal_policy(self):
 		doc = frappe._dict(doctype="Event", name="ordinary-example")
 		self.assertIsNone(staff.document_permission(doc, "write", "fixture-owner"))
+
+	def test_dashboard_saved_routes_and_sources_are_retargeted(self):
+		definition = {"widgets": [
+			{"id": "team-plan", "target_type": "DocType", "target": "Staff Leave Plan", "view": "New"},
+			{"id": "schedule", "options": '{"plan_source":"Staff Leave Plan","year":2027}'},
+		]}
+		_retarget_dashboard(definition)
+		row, schedule = definition["widgets"]
+		self.assertEqual(row["target"], "/app/staff-records/leave/new")
+		self.assertEqual(row["target_type"], "URL")
+		self.assertEqual(frappe.parse_json(schedule["options"]), {"plan_source": "Event", "year": 2027})

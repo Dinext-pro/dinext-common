@@ -330,6 +330,7 @@ def visible_data(kind, doc, *, include_actions=False, config=None):
 	user = frappe.session.user
 	if kind == "leave":
 		values["docstatus"] = cint(stored.get("docstatus"))
+		values["can_edit_dates"] = not values["docstatus"] and allowed("leave", "write", doc=doc, config=config)
 		if values["source_leave"] and not frappe.has_permission(
 			"Leave Application", "read", doc=values["source_leave"], user=user
 		):
