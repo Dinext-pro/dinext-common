@@ -154,6 +154,8 @@ def allowed(kind, action, *, doc=None, values=None, user=None, config=None, shar
 	roles = set(frappe.get_roles(user))
 	owner = doc.get("owner") if doc is not None else None
 	data = values if values is not None else (data_of(doc) if doc is not None else {})
+	if kind == "resource":
+		owner = data.get("legacy_audit", {}).get("owner", owner)
 	if action == "write" and kind == "leave" and cint(data.get("docstatus")):
 		return False
 	right = "read" if action == "select" else action
@@ -206,7 +208,8 @@ def contact_query_condition(user=None, doctype=None):
 
 
 def document_query_condition(user=None, doctype=None):
-	return query_condition(user, "Document")
+	if _installed("Document"):
+		return f"coalesce(`tabDocument`.`{KIND}`, '') != 'certificate'"
 
 
 def event_query_condition(user=None, doctype=None):
@@ -240,10 +243,10 @@ def guard_share(doc, method=None):
 	if _writer.get():
 		return
 	doctype = doc.share_doctype
-	if doctype in ("Contact", "Document", "Event") and _installed(doctype) and frappe.db.get_value(
-		doctype, doc.share_name, KIND
-	):
-		raise frappe.PermissionError
+	if doctype in ("Contact", "Document", "Event") and _installed(doctype):
+		kind = frappe.db.get_value(doctype, doc.share_name, KIND)
+		if kind and kind != "resource":
+			raise frappe.PermissionError
 
 
 def guard_file(doc, method=None):

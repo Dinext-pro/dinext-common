@@ -70,6 +70,8 @@ def _lookup_resource(values):
 
 def _data(kind, row, *, validate=True):
 	values = {field: row.get(field) for field in staff.SOURCES[kind][2]}
+	if kind == "resource":
+		values["legacy_audit"] = {key: row.get(key) for key in ("owner", "creation", "modified", "modified_by")}
 	if kind == "leave":
 		values["docstatus"] = cint(row.docstatus)
 		if validate and row.source_leave:

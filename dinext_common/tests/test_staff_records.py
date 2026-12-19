@@ -92,6 +92,19 @@ class TestStandardStaffRecords(TestCase):
 		doc = frappe._dict(doctype="Event", name="ordinary-example")
 		self.assertIsNone(staff.document_permission(doc, "write", "fixture-owner"))
 
+	@patch.object(staff, "_installed", return_value=True)
+	def test_document_listing_excludes_certificates_and_keeps_portal_resources(self, _installed):
+		self.assertIn("!= 'certificate'", staff.document_query_condition())
+
+	@patch.object(frappe, "get_roles", return_value=["Fixture Staff"])
+	def test_resource_ownership_is_independent_of_the_dms_document_owner(self, _roles):
+		self.config["roles"]["resource"] = [{"role": "Fixture Staff", "read": 1, "if_owner": 1}]
+		document = self.row(owner="dms-owner", legacy_audit={"owner": "legacy-resource-owner"})
+		self.assertTrue(staff.allowed("resource", "read", doc=document,
+									  user="legacy-resource-owner", config=self.config))
+		self.assertFalse(staff.allowed("resource", "read", doc=document,
+									   user="dms-owner", config=self.config))
+
 	def test_dashboard_saved_routes_and_sources_are_retargeted(self):
 		definition = {"widgets": [
 			{"id": "team-plan", "target_type": "DocType", "target": "Staff Leave Plan", "view": "New"},
