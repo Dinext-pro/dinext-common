@@ -198,6 +198,7 @@ doctype_list_js = {
 
 before_install = "dinext_common.install.before_install"
 after_install = "dinext_common.install.after_install"
+setup_wizard_complete = "dinext_common.portal.welcome_article.complete_setup"
 after_sync = [
 	"dinext_common.infosec.privacy_export.install_request_fields",
 	"dinext_common.infosec.privacy_access.install_file_field",
