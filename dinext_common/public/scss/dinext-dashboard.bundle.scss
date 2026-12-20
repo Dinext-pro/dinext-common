@@ -379,6 +379,21 @@
 			display: flow-root;
 		}
 	}
+	.dx-fit-height > :is(.ui-resizable-e, .ui-resizable-w) {
+		top: auto;
+		bottom: var(--gs-item-margin-bottom);
+		width: 20px;
+		height: 20px;
+		cursor: ew-resize;
+
+		&::before {
+			content: "";
+			position: absolute;
+			inset: 5px 7px;
+			border-inline: 2px solid var(--text-muted);
+			pointer-events: none;
+		}
+	}
 	.dinext-workspace-hub__section {
 		margin-bottom: 0;
 	}

@@ -116,6 +116,13 @@ context("Dinext Hub destination access", () => {
 		};
 		cy.login();
 		cy.openDesk("/app/dinext");
+		cy.call(hubApi, { workspace: fixture.catalog, shared: 1 }).its("body.message").then(({ revision, widgets }) => {
+			const widget = widgets.find((row) => row.title === "External help");
+			cy.call("dinext_common.dinext_dashboard.api.save_layout", {
+				workspace: fixture.catalog, shared: 1, revision,
+				patch: { [widget.id]: { auto_height: true } },
+			});
+		});
 		cy.call(fixtures + ".grant_workspace_manager", { tag: fixture.tag });
 		openRestrictions(fixture.other);
 		cy.intercept("POST", "**/" + api).as("restrictions");
@@ -146,6 +153,7 @@ context("Dinext Hub destination access", () => {
 			.should("eq", 403);
 		customize();
 		cy.get(".dx-controls").should("exist");
+		cy.contains(card, "External help").closest(".grid-stack-item").should("have.class", "dx-fit-height");
 		cy.get(".dinext-dashboard .dx-move, .dinext-dashboard .ui-resizable-handle").should("not.exist");
 		cy.get('.dx-controls [aria-label="Duplicate"], .dx-controls [aria-label="Remove"]').should("not.exist");
 		cy.contains(".dinext-dashboard button", "Add Widget").should("not.exist");
