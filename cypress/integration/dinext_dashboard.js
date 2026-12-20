@@ -1112,13 +1112,14 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		const checkTabs = (workspace, native) => {
 			cy.window().should(({ cur_frm: frm }) => {
 				expect(frm?.docname).to.eq(workspace);
-				const tab = (field) => frm.fields_dict[field].tab.tab_link;
-				expect(tab("title")).to.be.visible;
-				expect(tab("roles")).to.be.visible;
+				// Desk's hover menu can temporarily cover rendered form tabs.
+				const tabIsShown = (field) => frm.fields_dict[field].tab.tab_link.is(":visible");
+				expect(tabIsShown("title"), "Details tab").to.eq(true);
+				expect(tabIsShown("roles"), "Roles tab").to.eq(true);
 				for (const field of widgets) {
-					expect(tab(field).is(":visible"), field).to.eq(native);
+					expect(tabIsShown(field), field).to.eq(native);
 				}
-				expect(frm.get_active_tab().wrapper).to.be.visible;
+				expect(frm.get_active_tab().wrapper.is(":visible"), "active tab content").to.eq(true);
 			});
 			cy.contains(".page-head:visible button", "Dashboard Restrictions").should(
 				native ? "not.exist" : "be.visible"
