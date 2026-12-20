@@ -7,7 +7,9 @@ describe("My personal data in Desk and on the website", () => {
 	const webForm = "frappe.website.doctype.web_form.web_form.accept";
 	const requestMethod = "dinext_common.infosec.privacy_export.request_export";
 	const downloadMethod = "dinext_common.infosec.privacy_export.download";
+	const domain = new URL(Cypress.config("baseUrl")).hostname;
 	let fixture;
+	let deskVisit = 0;
 
 	before(() => {
 		cy.task("infosecPrivacySeed", null, { timeout: 180000 }).then((value) => {
@@ -19,16 +21,33 @@ describe("My personal data in Desk and on the website", () => {
 	beforeEach(() => {
 		// The toolbar also loads calendar events for these minimal-role consent accounts.
 		cy.intercept("**/api/method/frappe.desk.doctype.event.event.get_events*", { body: { message: [] } });
+		cy.intercept({ method: "GET", pathname: summary, query: { reminder_only: "true" } }).as("deskNotice");
 	});
 
 	function login(role) {
-		cy.clearCookies();
+		cy.clearCookies({ domain });
 		cy.request({
 			url: "/api/method/login",
 			method: "POST",
 			body: { usr: fixture.users[role], pwd: fixture.password },
 			log: false,
 		}).its("status", { log: false }).should("eq", 200);
+	}
+
+	function visitDesk(route = desk, notice = true) {
+		if (notice) {
+			cy.getCookie("dinext_consent_notice", { domain, log: false }).should("have.property", "value", "desk");
+		}
+		// Each sign-in should load its own Desk document and boot information.
+		cy.visit(route, { qs: { privacy_visit: ++deskVisit } });
+		cy.window().its("frappe.boot.dinext_privacy_consent_notice").should("eq", notice);
+		if (notice) {
+			cy.wait("@deskNotice").then(({ response }) => {
+				expect(response.statusCode).to.equal(200);
+				expect(response.headers["cache-control"]).to.include("no-store");
+				expect(response.body.message.consents).not.to.be.empty;
+			});
+		}
 	}
 
 	function policy(index) {
@@ -48,10 +67,8 @@ describe("My personal data in Desk and on the website", () => {
 
 	it("opens one consent notice over the requested Desk route at sign-in", () => {
 		login("desk");
-		cy.intercept("GET", `${summary}*`).as("deskNotice");
-		cy.visit(desk);
+		visitDesk();
 		cy.location("pathname").should("eq", desk);
-		cy.wait("@deskNotice").its("response.headers.cache-control").should("include", "no-store");
 		cy.get(policy(0)).contains("Synthetic terms").should("be.visible");
 		cy.get(policy(1)).contains("Synthetic terms").should("be.visible");
 		closeConsents();
@@ -60,7 +77,7 @@ describe("My personal data in Desk and on the website", () => {
 		cy.get(dialog).should("not.exist");
 
 		login("desk");
-		cy.visit(desk);
+		visitDesk();
 		cy.get(policy(0)).should("be.visible");
 		closeConsents();
 	});
@@ -68,7 +85,7 @@ describe("My personal data in Desk and on the website", () => {
 	it("mutes one current version for one account and shows the subsequent publication", () => {
 		login("desk");
 		cy.intercept("POST", reminder).as("setReminder");
-		cy.visit(desk);
+		visitDesk();
 		cy.get(policy(0)).contains("label", "Don't remind me again").click();
 		cy.wait("@setReminder").its("response.body.message.reminder_suppressed").should("eq", true);
 		cy.get(policy(0)).should("not.exist");
@@ -76,13 +93,13 @@ describe("My personal data in Desk and on the website", () => {
 		cy.request({ url: fixture.profiles[0].path, failOnStatusCode: false }).its("status").should("eq", 403);
 
 		login("desk_peer");
-		cy.visit(desk);
+		visitDesk();
 		cy.get(policy(0)).contains("label", "Больше не напоминать").should("be.visible");
 		cy.get(policy(0)).find("input[type=checkbox]").should("not.be.checked");
 		cy.get(policy(1)).should("not.exist");
 
 		login("desk");
-		cy.visit(desk);
+		visitDesk();
 		cy.get(policy(1)).should("be.visible");
 		cy.get(policy(0)).should("not.exist");
 		closeConsents();
@@ -97,7 +114,7 @@ describe("My personal data in Desk and on the website", () => {
 		cy.task("infosecPrivacyReviseConsent", fixture.profiles[0].policy);
 
 		login("desk");
-		cy.visit(desk);
+		visitDesk();
 		cy.get(policy(0)).contains("Revised terms").should("be.visible");
 		cy.get(policy(0)).find("input[type=checkbox]").should("not.be.checked");
 		closeConsents();
@@ -107,8 +124,7 @@ describe("My personal data in Desk and on the website", () => {
 		login("desk");
 		cy.request({ url: summary, qs: { reminder_only: true } })
 			.its("body.message.privacy_controls").should("eq", true);
-		cy.visit(desk);
-		cy.window().its("frappe.boot.dinext_privacy_consent_notice").should("eq", false);
+		visitDesk(desk, false);
 		cy.window().its("frappe.boot.navbar_settings.settings_dropdown").should((items) => {
 			expect(items.filter((item) => item.route === page)).to.have.length(1);
 		});
@@ -126,7 +142,7 @@ describe("My personal data in Desk and on the website", () => {
 	it("records decisions from the dialog and shows the exact terms in history", () => {
 		login("desk");
 		cy.intercept("GET", "/api/method/dinext_common.infosec.personal_data.get_consent_history*").as("consentHistory");
-		cy.visit(page);
+		visitDesk(page);
 		cy.get(dialog).should("be.visible");
 		closeConsents();
 		cy.wait("@consentHistory").its("response.headers.cache-control").should("include", "no-store");
@@ -154,7 +170,7 @@ describe("My personal data in Desk and on the website", () => {
 
 	it("creates and downloads only the current subject's managed data inside Desk", () => {
 		login("desk");
-		cy.visit(page);
+		visitDesk(page);
 		cy.get(dialog).should("be.visible");
 		closeConsents();
 		cy.contains(".nav-link", "Personal Data Downloads").click();
