@@ -9,10 +9,11 @@ const api = dinext_common.dashboard;
 const newId = () => "user-" + frappe.utils.get_random(16);
 
 class Dashboard {
-	constructor(workspace, host, add) {
+	constructor(workspace, host, add, setSidebarEditing = () => {}) {
 		this.name = workspace._page.name;
 		this.host = host;
 		this.addMenu = add;
+		this.setSidebarEditing = setSidebarEditing;
 		this.open();
 	}
 
@@ -21,6 +22,7 @@ class Dashboard {
 	}
 
 	async open(editing = false, shared = false) {
+		if (!editing) this.setSidebarEditing(false);
 		this.editing = editing;
 		this.shared = shared;
 		this.patch = {};
@@ -47,6 +49,7 @@ class Dashboard {
 		} catch (error) {
 			if (this.token !== token) return;
 			if (this.view && !initial) throw error;
+			this.setSidebarEditing(false);
 			this.view?.destroy();
 			this.host.replaceChildren(button("Retry", () => this.refresh(initial)));
 			return;
@@ -76,6 +79,7 @@ class Dashboard {
 		if (this.editing) this.toolbar();
 		else if (!this.menu) this.setupMenu();
 		this.view = new View(this, this.host, this.result, this.editing);
+		this.setSidebarEditing(this.editing);
 	}
 
 	setupMenu() {
@@ -337,6 +341,7 @@ class Dashboard {
 
 	destroy() {
 		this.token = null;
+		this.setSidebarEditing(false);
 		this.view?.destroy();
 		this.host.remove();
 	}
