@@ -823,10 +823,10 @@ describe("Corporate News in Desk", () => {
 		it("saves cover and subtitle preferences independently per widget", () => {
 			login("reader");
 			openDesk(companyRoute);
+			changeWidgets({ "company-news": { options: definition({ display_mode: "list" }) } });
+			openDesk(companyRoute);
 			cy.get(list).should("have.attr", "data-layout", "list");
 			cy.get(firstWidget).find(".dx-news-subtitle, .dx-news-image").should("not.exist");
-			changeWidgets({ "company-news": { options: definition({}) } });
-			openDesk(companyRoute);
 			editWidget();
 			cy.get(dialog + " [data-fieldname=provider_card_size]").should("not.be.visible");
 			cy.window().its("cur_dialog").then(async (form) => {
