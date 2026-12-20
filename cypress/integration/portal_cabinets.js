@@ -38,7 +38,17 @@ describe("Dinext Portal cabinets", () => {
 		cy.get('[data-widget-id="team-plan"]').should("not.exist");
 	});
 
-	it("shows the approval queue and the default four-week range without changing personal settings", () => {
+	it("places absence approvals on the team dashboard by default", () => {
+		as("employee", "/app/my-cabinet");
+		cy.get(widget("cabinet-profile")).should("be.visible");
+		cy.get(widget("cabinet-approvals")).should("not.exist");
+
+		as("lead", "/app/my-team");
+		cy.get(widget("team-approvals")).find("h3").should("have.text", "Согласование отсутствий");
+		cy.get(widget("team-approvals")).should("contain.text", "Елена Морозова");
+	});
+
+	it("shows team status and the default four-week range without changing personal settings", () => {
 		as("lead", "/app/my-team");
 		cy.get(widget("team-approvals")).should("contain.text", "Елена Морозова");
 		cy.get(widget("team-today")).should("contain.text", "В команде");

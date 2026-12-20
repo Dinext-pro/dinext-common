@@ -100,7 +100,9 @@ def provider():
 				field("plan_source", "Leave Plan DocType", "Link", options="DocType"),
 				calendar,
 			),
-			"portal_approvals": insight("Awaiting Decision", "decisions", items),
+			"portal_approvals": insight(
+				"Awaiting Decision", "decisions", items, field("leave_only", "Only Leave Applications", "Check")
+			),
 			"portal_energy": insight(
 				"Energy Points", "energy", field("weeks", "Weeks to Show", "Int", default=8)
 			),
@@ -124,8 +126,7 @@ def provider():
 					),
 					action("cabinet-payroll", "payroll", "Salary Slips", 9),
 					tile("cabinet-energy", "portal_energy", 5, 4, 3, 8, title="Energy Points"),
-					tile("cabinet-approvals", "portal_approvals", 5, 12, 3, 8, title="My Approvals"),
-					tile("cabinet-balance", "portal_balance", 8, 12, 4, 8, title="Remaining Leave"),
+					tile("cabinet-balance", "portal_balance", 5, 12, 7, 8, title="Remaining Leave"),
 					tile("cabinet-earnings", "portal_earnings", 0, 20, 5, 8, title="Quarterly Earnings"),
 					tile("cabinet-training", "portal_training", 5, 20, 3, 8, title="Upcoming Training"),
 					tile("cabinet-events", "portal_my_events", 0, 28, 4, 8, title="My Calendar"),
@@ -140,7 +141,16 @@ def provider():
 					tile("team-profile", "portal_profile", 0, 0, 6, 2),
 					shortcut("team-approvals-link", "URL", "/app/my-approvals", "My Approvals", 6),
 					action("team-calendar", "calendar", "Team Calendar", 9),
-					tile("team-approvals", "portal_approvals", 0, 4, 6, 10, title="Awaiting Decision"),
+					tile(
+						"team-approvals",
+						"portal_approvals",
+						0,
+						4,
+						6,
+						10,
+						title="Absence Approvals",
+						options=json.dumps({"leave_only": 1}),
+					),
 					tile("team-goals", "portal_goals", 6, 4, 6, 10, title="Team Goals"),
 					tile("team-today", "portal_team_today", 8, 14, 4, 10, title="Team Today"),
 					tile(

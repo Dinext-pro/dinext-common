@@ -45,6 +45,23 @@ class TestCabinetInsights(FrappeTestCase):
 		self.assertTrue(rows[0]["overdue"])
 		self.assertEqual(rows[0]["employee"], "EMP")
 
+	def test_absence_approvals_narrow_the_workflow_queue_and_keep_the_hrms_assignee(self):
+		with (
+			patch.object(insights, "actor", return_value=frappe._dict(name="EMP")),
+			patch(
+				"dinext_common.dinext_dashboard.providers.access.HubAccess.card_route",
+				return_value="/app/my-approvals",
+			),
+			patch.object(insights, "get_personal_queue", return_value=[]) as workflow,
+			patch.object(insights.data, "read", return_value=[]) as read,
+		):
+			insights.decisions(TEAM, {"leave_only": 1})
+			self.assertEqual(workflow.call_args.kwargs["filters"], {"reference_doctype": "Leave Application"})
+			self.assertEqual(read.call_args.args[0], "Leave Application")
+			self.assertEqual(read.call_args.args[2]["leave_approver"], frappe.session.user)
+			insights.decisions(TEAM, {})
+			self.assertIsNone(workflow.call_args.kwargs["filters"])
+
 	def test_team_events_intersect_directory_scope_before_loading_dates(self):
 		with (
 			patch.object(widgets, "actor", return_value=frappe._dict(name="viewer")),

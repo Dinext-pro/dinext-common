@@ -116,8 +116,10 @@ def decisions(workspace, options):
 	from dinext_common.dinext_dashboard.providers.access import HubAccess
 
 	queue = HubAccess().card_route("Workspace", "My Approvals")
+	filters = {"reference_doctype": "Leave Application"} if cint(options.get("leave_only")) else None
 	tasks = (
 		get_personal_queue(
+			filters=filters,
 			fields=[
 				"name",
 				"reference_doctype",
