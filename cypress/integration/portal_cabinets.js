@@ -151,4 +151,10 @@ describe("Dinext Portal cabinets", () => {
 		cy.contains(".dinext-dashboard", "Обратная связь команды").should("be.visible");
 		cy.get(widget("team-leave")).should("be.visible");
 	});
+
+	it("omits the stock catalog shortcut while retaining payroll", () => {
+		as("employee", "/app/my-cabinet");
+		cy.get(widget("cabinet-payroll")).should("be.visible");
+		cy.get(widget("cabinet-catalog")).should("not.exist");
+	});
 });
