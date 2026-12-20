@@ -187,12 +187,22 @@
 		padding-block: 0;
 	}
 	&.dx-controls-in-heading {
-		position: static;
-		flex: 0 1 auto;
-		justify-content: flex-end;
-		margin-inline-start: auto;
-		background: transparent;
+		inset: auto;
+		inset-inline-end: 0;
+		inset-block-start: 50%;
+		transform: translateY(-50%);
+		max-inline-size: 100%;
+		background: var(--dx-surface);
 		padding: 0;
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		scrollbar-width: none;
+		pointer-events: auto;
+
+		> .btn {
+			flex: none;
+			padding-inline: var(--padding-xs);
+		}
 	}
 	.dx-controls-icon {
 		flex: none;
@@ -262,7 +272,7 @@
 	min-width: 0;
 
 	&:has(> .dx-controls-in-heading) {
-		gap: var(--margin-xs);
+		position: relative;
 	}
 
 	// The chart's native date range control can temporarily hide its title.

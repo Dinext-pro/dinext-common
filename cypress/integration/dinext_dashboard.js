@@ -432,7 +432,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		for (const [field, choice] of Object.entries(appearance)) appearanceField(field).select(choice);
 		cy.contains(".modal.show button.btn-primary", "Apply").click();
 		cy.get(".modal.show").should("not.exist");
-		cy.contains(".dx-toolbar button", "Save").click();
+		cy.contains(".dx-toolbar button", "Save").should("be.visible").click({ scrollBehavior: false });
 		cy.get(".dx-toolbar").should("not.exist");
 		cy.call(api + "get_dashboard", { workspace, include_source_settings: 1 })
 			.its("body.message.widgets.0")
@@ -453,7 +453,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		for (const field of Object.keys(appearance)) appearanceField(field).select(0).should("have.value", "");
 		cy.contains(".modal.show button.btn-primary", "Apply").click();
 		cy.get(".modal.show").should("not.exist");
-		cy.contains(".dx-toolbar button", "Save").click();
+		cy.contains(".dx-toolbar button", "Save").should("be.visible").click({ scrollBehavior: false });
 		cy.get(".dx-toolbar").should("not.exist");
 		cy.call(api + "get_dashboard", { workspace }).its("body.message.widgets.0").should((row) => {
 			for (const field of Object.keys(appearance)) expect(row[field] || "", field).to.eq("");
