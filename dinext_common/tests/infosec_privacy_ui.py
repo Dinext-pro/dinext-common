@@ -8,7 +8,9 @@ from frappe import defaults
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils.background_jobs import get_job
 
+from dinext_common.infosec.personal_data import _reminder_owner
 from dinext_common.infosec.privacy_access import invalidate_resources
+from dinext_common.infosec.privacy_consent import subject_reference
 from dinext_common.infosec.privacy_export import REQUEST, generate
 from dinext_common.infosec.settings import SETTINGS
 
@@ -22,10 +24,10 @@ def _guard():
 		raise frappe.PermissionError("Privacy fixtures require the local test administrator.")
 
 
-def _user(email, password, roles, *, desk=True):
+def _user(email, password, roles, *, desk=True, language="en"):
 	return frappe.get_doc({
 		"doctype": "User", "email": email, "first_name": "Synthetic privacy",
-		"last_name": "Fixture", "enabled": 1, "send_welcome_email": 0, "language": "en",
+		"last_name": "Fixture", "enabled": 1, "send_welcome_email": 0, "language": language,
 		"user_type": "System User" if desk else "Website User", "new_password": password,
 		"roles": [{"role": role} for role in roles],
 	}).insert(ignore_permissions=True)
@@ -53,7 +55,7 @@ def seed():
 	customer_type = f"Privacy Fixture {tag}"
 	roles = [f"Privacy Audience {tag} {index}" for index in range(2)] + [f"Privacy Desk {tag}"]
 	users = {role: f"{tag}.{role}@privacy-test.invalid"
-		for role in ("subject", "desk", "other", "manager", "auditor", "exporter")}
+		for role in ("subject", "desk", "desk_peer", "other", "manager", "auditor", "exporter")}
 	settings = frappe.get_single(SETTINGS)
 	state = {
 		"users": users, "roles": roles, "doctype": customer_type, "tag": tag,
@@ -82,6 +84,7 @@ def _seed(state):
 	_user(users["exporter"], password, ["Information Security Auditor", "Information Security Audit Exporter"])
 	_user(users["subject"], password, roles[:2], desk=False)
 	_user(users["desk"], password, roles)
+	_user(users["desk_peer"], password, [roles[0], roles[2]], language="ru")
 	_user(users["other"], password, [], desk=False)
 	_insert("DocType", name=customer_type, module="Dinext Common", custom=1, autoname="hash", fields=[
 		{"fieldname": "subject_user", "label": "Subject", "fieldtype": "Link", "options": "User", "reqd": 1},
@@ -128,6 +131,24 @@ def set_features(controls, exports):
 	state = json.loads(defaults.get_global_default(STATE))
 	_settings({"enable_privacy_controls": int(controls), "enable_subject_exports": int(exports)}, state["users"]["manager"])
 	return True
+
+
+def revise_consent(policy):
+	_guard()
+	state = json.loads(defaults.get_global_default(STATE))
+	if policy not in {profile["policy"] for profile in state["profiles"]}:
+		raise frappe.PermissionError
+	frappe.set_user(state["users"]["manager"])
+	try:
+		current = frappe.db.get_value("Privacy Consent Policy", policy, "active_version")
+		previous = frappe.get_doc("Privacy Consent Version", current)
+		return _insert(
+			"Privacy Consent Version", policy=policy, purpose=previous.purpose,
+			terms=f"Revised terms\n{previous.terms}", audience=[{"role": row.role} for row in previous.audience],
+			resources=[{"resource": row.resource} for row in previous.resources],
+		).submit().name
+	finally:
+		frappe.set_user("Administrator")
 
 
 def generate_request(request_name):
@@ -226,11 +247,16 @@ def cleanup():
 	users = state["users"]
 	if frappe.db.exists("User", users["manager"]):
 		_settings(state["saved"], users["manager"])
+	for role in ("desk", "desk_peer"):
+		if (email := users.get(role)) and frappe.db.exists("User", email):
+			defaults.clear_default(parent=_reminder_owner(subject_reference(email)))
 	for profile in reversed(state["profiles"]):
 		frappe.db.delete("Privacy Consent Decision", {"policy": profile["policy"]})
-		frappe.db.delete("Privacy Consent Role", {"parent": profile["version"]})
-		frappe.db.delete("Privacy Consent Resource", {"parent": profile["version"]})
-		frappe.db.delete("Privacy Consent Version", {"name": profile["version"]})
+		versions = frappe.get_all("Privacy Consent Version", {"policy": profile["policy"]}, pluck="name")
+		if versions:
+			frappe.db.delete("Privacy Consent Role", {"parent": ["in", versions]})
+			frappe.db.delete("Privacy Consent Resource", {"parent": ["in", versions]})
+			frappe.db.delete("Privacy Consent Version", {"policy": profile["policy"]})
 		frappe.db.delete("Privacy Consent Policy", {"name": profile["policy"]})
 		frappe.db.delete("Privacy Resource", {"name": profile["resource"]})
 		frappe.db.delete("Personal Data Source Field", {"parent": profile["source"]})
