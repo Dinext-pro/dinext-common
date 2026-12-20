@@ -244,9 +244,9 @@ Use the Dashboard editor to change titles, descriptions, visibility, sources, pe
 
 ### My Company
 
-Open **My Company** in the Desk sidebar for company news, the organization chart and employee events. The feed shows up to five current publications, with pinned articles first. **All News** opens Corporate News.
+Open **My Company** in the Desk sidebar for company news, the organization chart and employee events. Pinned articles appear first. **Company News** uses **Bento Grid** with size **S**. Each card shows the cover and subtitle when available. **Fit Height to Content** lets the feed grow as you scroll. **All News** opens Corporate News.
 
-1. A Workspace Manager can edit the shared dashboard. Add **Navigation Card** widgets beside **Organization Chart** for your document library, calendar and support channels. Select or enter a destination that readers can access. Edit the news widget to choose a category, set the number of articles or hide **All News**.
+1. A Workspace Manager can edit the shared dashboard. Add **Navigation Card** widgets beside **Organization Chart** for your document library, calendar and support channels. Select or enter a destination that readers can access. In the news widget, leave **Number of Records** blank to load more articles as you scroll. Set a limit to show a fixed number. You can also select a category, change the layout or hide **All News**.
 2. Add **Birthdays**, **Work Anniversaries** or **New Colleagues** from the widget catalog. A System Manager with shared layout edit access can open each widget's settings to enable it, select audience roles and set **Days to Show** from 1 to 366. New instances start disabled with a 30-day period. For birthdays, select a published **Birthday Consent Policy**. A birthday appears when the employee has accepted that policy.
 3. The **Upcoming Events** widget is available to users with read access to `Event`. Select an Event category in the widget editor. The widget shows the next three public occurrences within 30 days by default. Links appear when the viewer can open `Event` in Desk. Use the same category for a separate calendar shortcut.
 

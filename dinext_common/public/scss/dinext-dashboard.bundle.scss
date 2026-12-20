@@ -552,8 +552,30 @@
 	}
 }
 
+@mixin portal-action {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	min-height: 40px;
+	height: auto;
+	padding: 5px var(--padding-sm);
+	border-radius: var(--border-radius-md);
+	background-color: var(--control-bg);
+	color: var(--text-color);
+	font-size: var(--text-base);
+	font-weight: var(--weight-medium);
+	text-align: center;
+	white-space: normal;
+
+	&:hover { background-color: var(--btn-default-hover-bg); }
+	&:focus-visible { outline: 2px solid var(--primary); }
+}
+
 // Standard rows grow with their content, including stacked cards and open details.
-.dinext-dashboard:has(> .dinext-workspace-hub > .dx-reading-rows) {
+.dinext-dashboard:has(> .dinext-workspace-hub > .dx-reading-rows),
+.dinext-dashboard:has(> .dx-compact-cards) {
 	padding-block-start: var(--padding-xs);
 }
 
@@ -590,25 +612,8 @@
 	}
 	.dx-content > .widget.shortcut-widget-box,
 	.portal-cabinet-action .btn {
-		display: flex;
-		flex: none;
-		align-items: center;
-		justify-content: center;
-		width: 100%;
-		min-height: 40px;
-		height: auto;
-		padding: 5px var(--padding-sm);
+		@include portal-action;
 		border: 1px solid var(--border-color);
-		border-radius: var(--border-radius-md);
-		background-color: var(--control-bg);
-		color: var(--text-color);
-		font-size: var(--text-base);
-		font-weight: var(--weight-medium);
-		text-align: center;
-		white-space: normal;
-
-		&:hover { background-color: var(--btn-default-hover-bg); }
-		&:focus-visible { outline: 2px solid var(--primary); }
 		.widget-head {
 			max-width: 100%;
 			background-color: transparent;
@@ -670,26 +675,34 @@
 	border-radius: 8px;
 }
 
-.widget.portal-cabinet-panel {
+@mixin portal-panel {
 	display: flex;
 	flex-direction: column;
-	min-height: 100%;
 	padding: var(--padding-sm) clamp(11px, 1vw, 14px);
 	margin-bottom: 0;
 	border: 1px solid var(--border-color);
 	border-radius: 12px;
 	background: var(--card-bg, var(--fg-color));
 	box-shadow: none;
+}
+
+@mixin portal-heading {
+	margin: 0;
+	color: var(--heading-color);
+	font-size: var(--text-lg);
+	font-weight: var(--weight-semibold, 600);
+	line-height: 1.35;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.widget.portal-cabinet-panel {
+	@include portal-panel;
+	min-height: 100%;
 
 	.widget-head .widget-label h3.widget-title,
 	> h3.widget-title {
-		margin: 0;
-		color: var(--heading-color);
-		font-size: var(--text-lg);
-		font-weight: var(--weight-semibold, 600);
-		line-height: 1.35;
-		white-space: normal;
-		overflow-wrap: anywhere;
+		@include portal-heading;
 	}
 	> .widget-head, > h3.widget-title {
 		margin-bottom: var(--margin-sm);
@@ -968,6 +981,80 @@
 		}
 		.widget-body > .dx-line:has(> .btn-link:first-child + .dx-meta) {
 			> .btn-link { text-wrap: balance; }
+		}
+	}
+}
+
+// Opt-in Dashboard styling. Explicit widget appearance still belongs to its wrapper.
+.dx-compact-cards {
+	.dinext-workspace-hub__card[data-density="compact"] {
+		@include portal-action;
+		min-height: 44px;
+		padding-block: 3px;
+		line-height: 1.25;
+		gap: var(--margin-xs);
+		text-decoration: none;
+
+		.dinext-workspace-hub__card-title {
+			font-weight: inherit;
+			justify-content: var(--dx-heading-alignment, center);
+			gap: var(--margin-xs);
+		}
+		.dx-widget-heading-title {
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
+		&:not([data-border]) { border: 1px solid var(--border-color); }
+		&:not([data-align]) { --dx-heading-alignment: center; }
+		&[data-background] { background-color: var(--dx-surface); }
+	}
+	.dinext-workspace-hub__section > h3 {
+		@include portal-heading;
+		margin-block: var(--padding-sm) var(--margin-sm);
+	}
+	.dx-content > :is(.dx-published-articles, .links-widget-box, section.widget) {
+		@include portal-panel;
+		background-color: var(--dx-surface);
+		.widget-head .widget-label .widget-title,
+		> h3.widget-title {
+			@include portal-heading;
+		}
+		> .widget-head, > h3.widget-title {
+			margin-bottom: var(--margin-sm);
+		}
+		.dx-widget-heading-title, .ellipsis {
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
+	}
+	.dx-content[data-border] > .widget { border: none; }
+	.dx-content[data-border="line"] { border-radius: 12px; }
+	.dx-content[data-density] > .widget { padding: 0; }
+	.dx-news-list[data-size="S"] {
+		gap: var(--margin-sm);
+		.dx-news-text { padding: var(--padding-sm); }
+		.dx-news-subtitle { font-size: var(--text-sm); }
+	}
+	.dx-published-articles .widget-body > .btn-link,
+	section.widget > div > .btn-link {
+		padding-inline: 0;
+		font-size: var(--text-sm);
+		font-weight: var(--weight-medium);
+	}
+	section.widget > ul.widget-body {
+		margin: 0;
+		> li + li { border-top: 1px solid var(--border-color); }
+		.portal-employee-label { min-width: 0; }
+	}
+	section.widget > div:has(> .btn-link) {
+		border-top: 1px solid var(--border-color);
+		padding-block-start: var(--padding-xs);
+	}
+	@media (max-width: 600px) {
+		.dx-grid, .dx-mobile-shortcuts { gap: var(--margin-sm); }
+		.dinext-workspace-hub__card[data-density="compact"] {
+			padding-inline: var(--padding-xs);
+			font-size: var(--text-sm);
 		}
 	}
 }

@@ -81,6 +81,8 @@ def page():
 		"workspace": {"module": "Dinext Portal", "icon": "organization", "roles": [{"role": "Desk User"}]},
 		"mobile_navigation_columns": 2,
 		"mobile_fit_content": True,
+		"fit_default_rows": True,
+		"compact_cards": True,
 		"widgets": [
 			tile(
 				"company-org-chart",
@@ -103,8 +105,16 @@ def page():
 				8,
 				12,
 				title="Company News",
-				border="accent",
-				options=json.dumps({"items": 5, "show_all": 1}),
+				auto_height=True,
+				options=json.dumps(
+					{
+						"show_all": 1,
+						"show_image": 1,
+						"show_subtitle": 1,
+						"display_mode": "bento",
+						"card_size": "S",
+					}
+				),
 			),
 			tile(OCCASIONS, "section", 8, 2, 4, None, title="Colleague Events", columns=1),
 			tile(
@@ -113,8 +123,9 @@ def page():
 				None,
 				None,
 				1,
-				7,
+				None,
 				title="Birthdays",
+				auto_height=True,
 				limit=5,
 				parent=OCCASIONS,
 			),
@@ -124,8 +135,9 @@ def page():
 				None,
 				None,
 				1,
-				7,
+				None,
 				title="Work Anniversaries",
+				auto_height=True,
 				limit=5,
 				parent=OCCASIONS,
 			),

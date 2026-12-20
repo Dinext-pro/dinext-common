@@ -12,10 +12,11 @@ from frappe.utils import add_years, getdate, now_datetime
 from frappe.utils.global_search import delete_for_document
 
 from dinext_common.dinext_dashboard import layouts, shared_settings
-from dinext_common.portal import announcements, company_workspace, news
+from dinext_common.portal import announcements, company_workspace, editorial, news
 from dinext_common.tests import organization_chart_ui
-from dinext_common.tests.portal_portrait_ui import attach_portrait
 from dinext_common.tests.corporate_news_ui import SETTING_FIELDS, _allow_articles_in_search, _sync_search
+from dinext_common.tests.portal_portrait_ui import attach_portrait
+
 
 def snapshot_path(run):
 	if not isinstance(run, str) or not re.fullmatch(r"[a-z0-9]{9}", run):
@@ -83,6 +84,45 @@ def grant_ci_calendar_access(add, role, run):
 	frappe.cache.delete_value("doctype_permission_map")
 
 
+def add_feed_pages(add, data, topic, stamp, created):
+	"""Use the normal private cover route and enough permitted rows to cross a page boundary."""
+	data["page_size"] = editorial.NEWS_PAGE_SIZE
+	for index in range(editorial.NEWS_PAGE_SIZE):
+		title = f"Company bulletin {data['run']} {index}"
+		add(
+			news.ARTICLE,
+			title,
+			headline=title,
+			subtitle=f"Bulletin details {index}",
+			topic=topic,
+			company=data["company"],
+			article="<p>Company update.</p>",
+			published_on=stamp - timedelta(minutes=index + 1),
+			pinned=1,
+			rating_visibility="Private",
+			priority="Normal",
+			owner=data["viewer"],
+		)
+		if index == 0:
+			data["covered_article"] = title
+			icon = Path(
+				frappe.get_app_path("dinext_common", "public", "images", "workflow-icons", "calendar.png")
+			)
+			cover = frappe.get_doc(
+				doctype="File",
+				file_name=f"calendar-{data['run']}.png",
+				attached_to_doctype=news.ARTICLE,
+				attached_to_name=title,
+				attached_to_field="cover_image",
+				content=icon.read_bytes(),
+				is_private=1,
+			).insert(ignore_permissions=True)
+			created.append(("File", cover.name))
+			frappe.db.set_value(news.ARTICLE, title, "cover_image", cover.file_url)
+		frappe.db.set_value(news.ARTICLE, title, {"docstatus": 1, "workflow_state": "News Approved"})
+		data["last_article"] = title
+
+
 def seed():
 	organization_chart_ui.check_site()
 	data = organization_chart_ui.seed()
@@ -125,8 +165,13 @@ def seed():
 				)
 		frappe.get_doc("User", data["viewer"]).add_roles("Workspace Manager", news.AUTHOR)
 		editor = frappe.get_doc(
-			doctype="User", email=f"event-editor-{run}@example.invalid", first_name="Event Editor",
-			user_type="System User", language="en", send_welcome_email=0, new_password=data["password"],
+			doctype="User",
+			email=f"event-editor-{run}@example.invalid",
+			first_name="Event Editor",
+			user_type="System User",
+			language="en",
+			send_welcome_email=0,
+			new_password=data["password"],
 			roles=[{"role": name} for name in ("Workspace Manager", "System Manager", role)],
 		).insert(ignore_permissions=True)
 		created.append(("User", editor.name))
@@ -142,11 +187,18 @@ def seed():
 		}.items():
 			frappe.db.set_value("Employee", data[key], "date_of_joining", date)
 		layouts.write(
-			company_workspace.WORKSPACE, layouts.PUBLIC,
-			{"company-anniversaries": {shared_settings.KEY: {
-				"kind": "portal_anniversaries", "options": '{"days": 30}',
-				"roles": [role], "disabled": False,
-			}}},
+			company_workspace.WORKSPACE,
+			layouts.PUBLIC,
+			{
+				"company-anniversaries": {
+					shared_settings.KEY: {
+						"kind": "portal_anniversaries",
+						"options": '{"days": 30}',
+						"roles": [role],
+						"disabled": False,
+					}
+				}
+			},
 		)
 
 		topic = add(news.CATEGORY, f"Company News {run}", category_title=f"Company News {run}")
@@ -174,6 +226,7 @@ def seed():
 			)
 			_sync_search(title)
 			data[key + "_article"] = title
+		add_feed_pages(add, data, topic, stamp, created)
 		alert.update({key: None for key in SETTING_FIELDS})
 		alert.update(
 			{

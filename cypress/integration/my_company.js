@@ -75,7 +75,16 @@ describe("My Company in Desk", () => {
 		cy.window().then((win) => win.frappe.ui.set_theme("light"));
 		cy.get("html").should("have.attr", "data-theme", "light");
 		cy.get(defaultWidget("company-news")).should("contain.text", "Новости компании");
-		cy.get(defaultWidget("company-news")).find("li").should("have.length.at.most", 5);
+		cy.get(defaultWidget("company-news")).find('.dx-news-list[data-layout="bento"][data-size="S"]')
+			.should("be.visible");
+		cy.get(defaultWidget("company-news")).closest(".grid-stack-item").should("have.class", "dx-fit-height");
+		cy.get(defaultWidget("company-news")).should(($news) => {
+			const title = $news.find("h3.widget-title")[0];
+			const other = Cypress.$(defaultWidget("company-anniversaries") + " h3")[0];
+			expect(getComputedStyle(title).fontSize).to.equal(getComputedStyle(other).fontSize);
+			expect(getComputedStyle(title.closest(".widget")).borderRadius)
+				.to.equal(getComputedStyle(other.closest(".widget")).borderRadius);
+		});
 		cy.contains(defaultWidget("company-org-chart"), "Оргструктура")
 			.should("have.attr", "href", chart)
 			.focus()
@@ -112,6 +121,64 @@ describe("My Company in Desk", () => {
 			}
 		});
 		cy.location("pathname").should("eq", article(fixture.shared_article));
+	});
+
+	it("A reader scrolls through company news", () => {
+		const news = defaultWidget("company-news");
+		cy.viewport(1440, 640);
+		cy.intercept("GET", "**/api/method/dinext_common.portal.editorial.get_published_articles_page*")
+			.as("nextArticles");
+		open("restricted");
+		cy.contains(news + " .dx-news-entry", fixture.covered_article).should("contain.text", "Bulletin details 0")
+			.find("img.dx-news-image").should(($image) => {
+				expect($image[0].naturalWidth).to.be.greaterThan(0);
+			});
+		cy.contains(news + " .dx-news-entry", fixture.shared_article).find("img").should("not.exist");
+		cy.get(news + " .dx-news-entry").should("have.length", fixture.page_size);
+		cy.get(".modal.show").should("not.exist");
+		// Let the dashboard measure the feed before scrolling the page.
+		cy.get(news).should(([$news]) => {
+			const cell = $news.closest(".grid-stack-item-content");
+			expect(cell.scrollHeight).to.be.at.most(cell.clientHeight + 1);
+		}).then(([$news]) => {
+			const before = $news.getBoundingClientRect().height;
+			$news.querySelector(".dx-news-more").scrollIntoView({ block: "center", behavior: "instant" });
+			cy.wait("@nextArticles", { requestTimeout: 10000 }).its("response.statusCode").should("eq", 200);
+			cy.contains(news + " .dx-news-entry", fixture.last_article).should("contain.text", "Bulletin details");
+			cy.get(news).should(($updated) => {
+				const links = [...$updated.find(".dx-news-entry")].map((node) => node.href);
+				expect(new Set(links).size).to.equal(links.length);
+				expect($updated.text()).not.to.contain(fixture.foreign_article);
+				expect($updated[0].getBoundingClientRect().height).to.be.greaterThan(before);
+				const cell = $updated[0].closest(".grid-stack-item-content");
+				expect(cell.scrollHeight).to.be.at.most(cell.clientHeight + 1);
+			});
+		});
+		cy.viewport(390, 800);
+		cy.get(news + " .dx-news-list").should("have.attr", "data-columns", "1");
+		cy.get(defaultWidget("company-anniversaries")).scrollIntoView().should("be.visible");
+		cy.contains(news + " button", "Все новости").click();
+		cy.location("pathname").should("include", "/app/corporate-news");
+	});
+
+	it("A reader customizes Company News", () => {
+		const api = "dinext_common.dinext_dashboard.api.";
+		const workspace = "My Company";
+		const news = defaultWidget("company-news");
+		const save = (patch, reset) => cy.call(api + "get_dashboard", { workspace })
+			.its("body.message.revision")
+			.then((revision) => cy.call(api + "save_layout", { workspace, revision, patch, reset }));
+		cy.viewport(1440, 900);
+		open("restricted");
+		save({ "company-news": { auto_height: false, h: 5, options: JSON.stringify({ items: 2 }) } }, 0);
+		cy.reload();
+		cy.get(news + ' .dx-news-list[data-layout="list"] li').should("have.length", 2);
+		cy.get(news).closest(".grid-stack-item").should("not.have.class", "dx-fit-height");
+		cy.get(news + " .dx-news-more").should("not.exist");
+		save({}, 1);
+		cy.reload();
+		cy.get(news + ' .dx-news-list[data-layout="bento"][data-size="S"]').should("exist");
+		cy.get(news).closest(".grid-stack-item").should("have.class", "dx-fit-height");
 	});
 
 	describe("My Company mobile shortcuts", () => {
@@ -341,9 +408,9 @@ describe("My Company in Desk", () => {
 		cy.get("#page-Workspaces .dx-dashboard-menu:visible").click();
 		cy.contains("#page-Workspaces .dropdown-item:visible", "Настроить для себя").click();
 		cy.get(".dx-toolbar:visible").should("exist");
-		cy.get(widget("portal_new_colleagues")).siblings(".dx-controls")
+		cy.get(widget("portal_new_colleagues")).closest(".grid-stack-item").find(".dx-controls")
 			.should("have.length", 2).find('button[title="Дублировать"]').should("not.exist");
-		cy.get(defaultWidget("company-news")).siblings(".dx-controls")
+		cy.get(defaultWidget("company-news")).closest(".grid-stack-item").find(".dx-controls")
 			.find('button[title="Дублировать"]').should("exist");
 		open("restricted");
 		cy.intercept("**/api/method/dinext_common.portal.organization_chart.get_chart*").as(

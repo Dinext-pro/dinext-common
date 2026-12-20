@@ -92,6 +92,7 @@ export class View {
 		this.byId = new Map(this.rows.map((row) => [row.id, row]));
 		this.root = element("div", "dinext-workspace-hub");
 		this.root.classList.toggle("dx-mobile-fit", Boolean(result.mobile_fit_content));
+		this.root.classList.toggle("dx-compact-cards", Boolean(result.compact_cards));
 		this.root.dataset.settingsName = editor.name;
 		const top = this.rows.filter((row) => !row.parent);
 		if ((result.mobile_navigation_columns || result.mobile_fit_content) && host.classList.contains("dinext-dashboard"))
@@ -140,6 +141,17 @@ export class View {
 		}
 		if (!section && this.compactNavigation) return this.renderCompactNavigation(host);
 		const implicit = (row) => row.x == null && row.y == null && !row.h && row.auto_height !== false;
+		// Auto-height children in one unpositioned column need no placeholder rows.
+		if (
+			!this.editing && this.result.compact_cards && section?.columns === 1 &&
+			rows.every((row) => implicit(row) && fitsContent(row))
+		) {
+			const column = element("div", "dinext-workspace-hub__cards");
+			column.style.setProperty("--dinext-hub-card-columns", 1);
+			host.append(column);
+			for (const row of rows) this.draw(column, row);
+			return;
+		}
 		// Workspace columns wrap in document order and grow with their contents.
 		// Switch to fixed cells only for editing or an explicitly positioned layout.
 		if (
@@ -317,16 +329,12 @@ export class View {
 		}
 		grid.batchUpdate(false);
 		if (contentTiles.size) {
-			// A placeholder can collide before its true height is known.
-			// Reflow from the configured coordinates once the content is measurable.
-			state.positions = new Map(rows.map((row) => {
-				const position = positions.get(row.id);
-				return [row.id, {
-					...position,
-					x: row.x == null ? position.x : Math.min(row.x, columns - position.w),
-					y: row.y ?? position.y,
-				}];
-			}));
+			// Reserve only the top cell of a growing widget. Reuse pack so a shared
+			// shortcut cannot reclaim a personal position when the feed changes height.
+			state.positions = pack(
+				rows.map((row) => contentTiles.has(row.id) ? { ...row, h: 1 } : row),
+				columns
+			);
 			const observe = new ResizeObserver(() => this.scheduleHeight(grid));
 			observe.observe(container);
 			for (const { body } of contentTiles.values()) observe.observe(body);
