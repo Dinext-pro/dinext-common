@@ -1,10 +1,14 @@
+import sys
 from datetime import date
-from unittest.mock import patch
+from types import ModuleType
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from dinext_common.dinext_dashboard.composition import overlay
+from dinext_common.dinext_dashboard.registry import Registry
 from dinext_common.portal.cabinets import data, widgets
 from dinext_common.portal.cabinets.migration import stock
 from dinext_common.portal.cabinets.registry import CABINET, TEAM, provider
@@ -19,6 +23,51 @@ class TestPortalCabinets(FrappeTestCase):
 			keys = [item["id"] for item in page["widgets"]]
 			self.assertEqual(len(keys), len(set(keys)))
 			self.assertTrue(page["workspace"]["roles"])
+
+	def test_standard_positions_only_move_available_cards_before_saved_overrides(self):
+		config = provider()
+		registry = Registry(patches=config["patches"])
+		for name in (CABINET, TEAM):
+			defaults = config["pages"][name]["widgets"]
+			stock = registry.apply(name, defaults)
+			self.assertEqual(set(stock), {widget["id"] for widget in defaults})
+			optional = [
+				{"id": op["id"], "title": "Provider title"}
+				for op in registry.patches
+				if op["page"] == name and op["id"] not in stock
+			]
+			placed = registry.apply(name, defaults + optional)
+			occupied = set()
+			for tile in placed.values():
+				self.assertLessEqual(tile["x"] + tile["w"], 12)
+				for x in range(tile["x"], tile["x"] + tile["w"]):
+					for y in range(tile["y"], tile["y"] + tile["h"]):
+						self.assertNotIn((x, y), occupied, tile["id"])
+						occupied.add((x, y))
+			key = optional[0]["id"]
+			shared = overlay(placed, {key: {"x": 2, "w": 4}})
+			personal = overlay(shared, {key: {"x": 3}})
+			self.assertEqual(
+				(personal[key]["x"], personal[key]["w"], personal[key]["title"]), (3, 4, "Provider title")
+			)
+
+	def test_profile_exposes_only_the_current_readable_employee(self):
+		employee = frappe._dict(
+			name="EMP-OWN",
+			employee_name="Елена Морозова",
+			designation="Специалист",
+			department=None,
+			company=None,
+		)
+		for allowed in (True, False):
+			with (
+				patch.object(widgets, "actor", return_value=employee),
+				patch.object(frappe, "has_permission", return_value=allowed) as permission,
+			):
+				profile = widgets.personal_profile(CABINET, {"employee": "EMP-OTHER"})
+			permission.assert_called_once_with("Employee", "read", doc="EMP-OWN")
+			self.assertEqual(profile["employee"], "EMP-OWN" if allowed else None)
+			self.assertEqual(profile["name"], employee.employee_name)
 
 	def test_earnings_are_bound_to_the_employee_year_and_currency(self):
 		employee = frappe._dict(name="E-Own")
@@ -84,7 +133,7 @@ class TestPortalCabinets(FrappeTestCase):
 			common, name="Plan-02", from_date=date(2026, 12, 13), to_date=date(2026, 12, 17)
 		)
 		plan = frappe._dict(
-			name="Staff Leave Plan",
+			name="Example Leave Plan",
 			get_field=lambda key: frappe._dict(
 				fieldtype="Link",
 				options="Leave Application",
@@ -92,20 +141,45 @@ class TestPortalCabinets(FrappeTestCase):
 		)
 		with (
 			patch.object(data, "plan_type", return_value=plan),
+			patch.object(data, "employee_photos", return_value={"E-001": "/files/portrait.png"}),
 			patch.object(
 				data,
 				"read",
 				side_effect=[[approved], [mirror, planned]],
 			),
 		):
-			rows = data.leave_rows({"E-001": employee}, date(2026, 12, 1), date(2026, 12, 31))
+			rows = data.leave_rows(
+				{"E-001": employee},
+				date(2026, 12, 1),
+				date(2026, 12, 31),
+				configured_plan=plan.name,
+			)
 		self.assertEqual([row["label"] for row in rows], [employee.employee_name])
+		self.assertEqual(rows[0]["photo"], "/files/portrait.png")
 		self.assertEqual([period["kind"] for period in rows[0]["periods"]], ["approved", "planned"])
 		self.assertEqual(rows[0]["periods"][0]["route"], ["Form", "Leave Application", "Leave-01"])
 		self.assertEqual(
 			data.timeline_window({"range": "weeks", "start": "2026-12-06"}),
 			("weeks", date(2026, 11, 30), date(2026, 12, 27)),
 		)
+
+	def test_optional_site_sources_require_explicit_settings(self):
+		with (
+			patch.object(widgets, "actor", return_value=frappe._dict(name="E-Own")),
+			patch.object(widgets.HubAccess, "card_route", return_value="/app/site-catalog") as route,
+			patch.object(frappe.db, "exists", return_value=False) as exists,
+		):
+			self.assertIsNone(data.plan_type())
+			exists.assert_not_called()
+			self.assertEqual(widgets.portal_action(CABINET, {"action": "catalog"}), {"link": None})
+			route.assert_not_called()
+			self.assertEqual(
+				widgets.portal_action(CABINET, {"action": "catalog", "catalog_workspace": "Site Catalog"})[
+					"link"
+				]["url"],
+				"/app/site-catalog",
+			)
+			route.assert_called_once_with("Workspace", "Site Catalog")
 
 	def test_goal_adapter_binds_the_installed_owner_link(self):
 		members = {"E-001": frappe._dict(user_id="employee@example.invalid", employee_name="Елена Морозова")}
@@ -119,6 +193,7 @@ class TestPortalCabinets(FrappeTestCase):
 			)
 			with (
 				patch.object(frappe.db, "exists", return_value=True),
+				patch.object(data, "employee_photos", return_value={"E-001": "/files/portrait.png"}),
 				patch.object(
 					frappe,
 					"get_meta",
@@ -136,6 +211,7 @@ class TestPortalCabinets(FrappeTestCase):
 			self.assertEqual(filters, {field: ["in", [value]]})
 			self.assertEqual(read.call_args.args[2], filters)
 			self.assertEqual(result[0]["progress"], 36)
+			self.assertEqual(result[0]["photo"], "/files/portrait.png")
 
 	def test_legacy_selection_preserves_customized_native_blocks(self):
 		old = {"id": "p-01", "type": "header", "data": {"text": "Отпуск"}}
@@ -153,3 +229,82 @@ class TestPortalCabinets(FrappeTestCase):
 			),
 		):
 			self.assertEqual(widgets.helpdesk_tickets(CABINET, {}), {"unavailable": "helpdesk"})
+
+	def test_ticket_colors_use_readable_status_metadata(self):
+		helpdesk_utils = ModuleType("helpdesk.utils")
+		helpdesk_utils.is_agent = Mock(return_value=False)
+		tickets = [
+			frappe._dict(name="1", subject="First", status="Custom", creation=None),
+			frappe._dict(name="2", subject="Second", status="Custom", creation=None),
+			frappe._dict(name="3", subject="Third", status="No color", creation=None),
+		]
+		with (
+			patch.object(widgets, "actor", return_value=frappe._dict(name="E-Own")),
+			patch.object(frappe, "get_installed_apps", return_value=["helpdesk"]),
+			patch.dict(sys.modules, {helpdesk_utils.__name__: helpdesk_utils}),
+			patch.object(frappe.db, "exists", return_value=True),
+			patch.object(widgets, "_", side_effect=lambda value, **kwargs: value),
+			patch.object(
+				data, "read", side_effect=[tickets, [frappe._dict(name="Custom", color="Teal")]]
+			) as read,
+		):
+			result = widgets.helpdesk_tickets(CABINET, {"items": 2})
+		helpdesk_utils.is_agent.assert_called_once_with()
+		self.assertEqual(read.call_args_list[0].args[2], {"raised_by": frappe.session.user})
+		read.assert_called_with(
+			"HD Ticket Status", ["name", "color"], {"name": ["in", ["Custom", "No color"]]}
+		)
+		self.assertEqual(
+			result["status_groups"],
+			[
+				{"label": "Custom", "count": 2, "color": "Teal"},
+				{"label": "No color", "count": 1, "color": None},
+			],
+		)
+		self.assertEqual(result["statuses"], {"Custom": 2, "No color": 1})
+		self.assertEqual([ticket["color"] for ticket in result["items"]], ["Teal", "Teal"])
+
+
+class TestOptionalCatalog(FrappeTestCase):
+	def test_only_configured_catalog_links_remain(self):
+		from dinext_common.portal.cabinets.retain_catalog_links import KEY, retained
+
+		self.assertNotIn(KEY, [item["id"] for item in provider()["pages"][CABINET]["widgets"]])
+		for value in (None, {}, {"removed": True}, {"disabled": True}, {"preset": "custom"}):
+			self.assertIsNone(retained(value))
+		custom = retained(
+			{"x": 1, "title": "Support", "options": '{"action":"catalog","catalog_workspace":"Help"}'}
+		)
+		self.assertEqual(custom["kind"], "portal_action")
+		self.assertEqual(custom["x"], 1)
+		self.assertIn("Help", custom["options"])
+		self.assertEqual(retained(custom), custom)
+
+	def test_personal_overrides_inherit_the_preserved_shared_link(self):
+		import json
+
+		from dinext_common.portal.cabinets import retain_catalog_links as patcher
+
+		def row(scope, delta):
+			return frappe._dict(
+				name=scope,
+				scope_user=scope,
+				definition=json.dumps({"widgets": {patcher.KEY: delta}, "version": 2}),
+			)
+
+		shared = row("*", {"title": "Requests"})
+		personal = row("reader", {"x": 0})
+		with (
+			patch.object(patcher.layouts, "get_layout", return_value=shared) as base,
+			patch.object(frappe, "get_all", return_value=[personal, shared]) as layouts,
+			patch.object(frappe.db, "set_value") as write,
+		):
+			patcher.execute()
+			self.assertEqual(write.call_count, 1)
+			self.assertEqual(write.call_args.args[1], "*")
+			self.assertEqual(json.loads(write.call_args.args[3])["widgets"][patcher.KEY]["title"], "Requests")
+			base.return_value = None
+			layouts.return_value = [personal]
+			patcher.execute()
+			self.assertEqual(write.call_args.args[1], "reader")
+			self.assertEqual(json.loads(write.call_args.args[3])["widgets"][patcher.KEY]["x"], 0)

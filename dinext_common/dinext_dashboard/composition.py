@@ -9,7 +9,7 @@ from frappe.desk.doctype.workspace.workspace import is_workspace_manager
 
 from dinext_common.permission_checks import quiet_permission_checks
 
-from . import layouts, restrictions
+from . import layouts, restrictions, shared_settings
 from .permissions import allowed_page, can_manage, require, visible_pages, with_roles
 from .providers.access import HubAccess
 from .providers.records import RECORD_TYPES, Records
@@ -146,7 +146,7 @@ class Dashboard:
 			)
 		return self.cache[name]
 
-	def resolve(self, row, *, editing=False):
+	def expanded(self, row):
 		"""Expand references first, applying the sparse local settings last."""
 		if row.get("removed"):
 			return
@@ -160,8 +160,25 @@ class Dashboard:
 			if not ref or (row.get("kind") and row["kind"] != ref["kind"]):
 				return
 			row = {**ref, **row}
-		kind = row.get("kind")
-		if not kind or (not editing and (row.get("disabled") or not with_roles(row.get("roles")))):
+		return row
+
+	def resolve(self, row, *, editing=False, preview=False):
+		original = row
+		row = self.expanded(row)
+		if not row or not (kind := row.get("kind")):
+			return
+		spec = self.registry.types.get(kind, {})
+		protected = bool(spec.get("configure_role"))
+		if protected:
+			config = shared_settings.saved(original, kind)
+			row = {**row, **{field: config[field] for field in shared_settings.FIELDS}}
+			if not (editing or preview) and (
+				not config["roles"] or not with_roles(config.get("legacy_roles"))
+			):
+				return
+		if not (editing or (protected and preview)) and (
+			row.get("disabled") or not with_roles(row.get("roles"))
+		):
 			return
 		if "list_sources" in row:
 			if kind not in ("assigned", "liked", "attention"):
@@ -170,15 +187,19 @@ class Dashboard:
 			if not inputs:
 				return
 			row = {**row, "list_sources": inputs}
-		data = row.get("data")
+		if protected:
+			data = {"items": []} if editing or preview or self.metadata_only else resolve_data(self, row)
+		else:
+			data = row.get("data")
 		if kind in RECORD_TYPES and data is not None:
 			target = data.get(kind + "_name")
 			if target and target not in self.records.get(kind):
 				return
-		if data is None or row.get("target") or row.get("links") or row.get("text"):
-			data = resolve_data(self, row)
-		elif kind in ("frequent", "recent") and row.get("limit") != 5:
-			data = resolve_data(self, row)
+		if not protected:
+			if data is None or row.get("target") or row.get("links") or row.get("text"):
+				data = resolve_data(self, row)
+			elif kind in ("frequent", "recent") and row.get("limit") != 5:
+				data = resolve_data(self, row)
 		if data is None:
 			return
 		if kind == "card" and row.get("links"):
@@ -195,7 +216,12 @@ class Dashboard:
 			"data": data,
 			"title": row.get("title") or self.title(row),
 		}
-		if self.include_source_settings and (row.get("ref") or row.get("preset") or kind in RECORD_TYPES):
+		if protected:
+			if shared_settings.can_configure(self, spec):
+				result.update(roles=row["roles"], disabled=row["disabled"], legacy_roles=config.get("legacy_roles"))
+			else:
+				result.pop("options", None)
+		if not protected and self.include_source_settings and (row.get("ref") or row.get("preset") or kind in RECORD_TYPES):
 			if settings := describe_source(row, data):
 				result["source_settings"] = settings
 		return result
@@ -208,10 +234,10 @@ class Dashboard:
 				return _(record.label or record.title or target)
 		return target or _(BUILTINS.get(kind, kind))
 
-	def safe(self, row, *, editing=False):
+	def safe(self, row, *, editing=False, preview=False):
 		with quiet_permission_checks():
 			try:
-				return self.resolve(row, editing=editing)
+				return self.resolve(row, editing=editing, preview=preview)
 			except (frappe.PermissionError, frappe.DoesNotExistError, frappe.ValidationError, ValueError):
 				return None
 
@@ -220,6 +246,7 @@ class Dashboard:
 		for key, config in overlay(self.defaults, layer).items():
 			row = self.safe(config, editing=self.shared)
 			if row:
+				protected = self.registry.types.get(row["kind"], {}).get("configure_role")
 				if (
 					self.restrictions.lock_layout
 					and key in layer
@@ -232,7 +259,7 @@ class Dashboard:
 							row[field] = shared[field]
 						else:
 							row.pop(field, None)
-				if self.shared:
+				if self.shared and not protected:
 					source = self.cache.get(config.get("source"), {}).get(config.get("ref"), {})
 					row["roles"] = config.get("roles", source.get("roles", []))
 					row["disabled"] = config.get("disabled", source.get("disabled", False))
@@ -242,6 +269,11 @@ class Dashboard:
 					config = {**config, "list_sources": row["list_sources"]}
 				if not self.shared:
 					config = {k: v for k, v in config.items() if k not in layouts.SHARED_FIELDS}
+				if protected:
+					config = {
+						**shared_settings.appearance(config),
+						**{field: row[field] for field in shared_settings.FIELDS if field in row},
+					}
 				if "links" in config:
 					config = {**config, "links": row["links"]}
 				rows[key] = {
@@ -284,6 +316,29 @@ class Dashboard:
 					filters(json.dumps(entry.get("filters", [])), entry["doctype"])
 		layer = layouts.merge({} if reset else self.layer, patch)
 		require(len(layer) <= 1000)
+		for key, change in patch.items():
+			if not change or change.get("removed") or key not in layer:
+				continue
+			fields = set(shared_settings.FIELDS).intersection(change)
+			if not fields and shared_settings.KEY not in layer[key]:
+				continue
+			config = overlay(self.defaults, {key: layer[key]})[key]
+			try:
+				with quiet_permission_checks():
+					row = self.expanded(config)
+			except (frappe.PermissionError, frappe.DoesNotExistError, frappe.ValidationError, ValueError):
+				continue  # The usual widget access check below rejects unavailable targets.
+			kind = (row or {}).get("kind")
+			spec = self.registry.types.get(kind, {})
+			if not spec.get("configure_role"):
+				layer[key].pop(shared_settings.KEY, None)
+				continue
+			if fields:
+				require(shared_settings.can_configure(self, spec))
+				previous = shared_settings.saved(config, kind)
+				layer[key][shared_settings.KEY] = shared_settings.update(spec, previous, change)
+				for field in shared_settings.FIELDS:
+					layer[key].pop(field, None)
 		after = self.widgets(layer)
 		restricted = any(self.restrictions.values())
 		if patch or (reset and restricted):
@@ -318,6 +373,14 @@ class Dashboard:
 			"landmarks": page_settings.get("landmarks", {}),
 			"mobile_navigation_columns": page_settings.get("mobile_navigation_columns"),
 			"mobile_fit_content": bool(page_settings.get("mobile_fit_content")),
+			"compact_cards": bool(page_settings.get("compact_cards")),
+			"fit_default_rows": bool(page_settings.get("fit_default_rows"))
+			and not any(
+				{"x", "y", "w", "h", "parent", "auto_height"}.intersection(change)
+				for changes in (layer, layouts.changes(self.shared_layouts.get(self.page.name)))
+				for change in changes.values()
+				if change
+			),
 			"changed": bool(layer),
 			"public": self.page.public,
 			"types": self.types(),
@@ -340,6 +403,11 @@ class Dashboard:
 				types[kind] = {
 					k: spec[k] for k in ("label", "asset", "fields", "app", "category") if k in spec
 				}
+				if spec.get("configure_role"):
+					allowed = shared_settings.can_configure(self, spec)
+					types[kind].update(shared_settings=True, can_configure=allowed)
+					if not allowed:
+						types[kind].pop("fields", None)
 		return types
 
 	def catalog(self, source=None, *, include_records=True):
@@ -423,7 +491,11 @@ class Dashboard:
 		for key, preset in self.presets.items():
 			if self.scope == layouts.PUBLIC and self.page.public and not preset.get("public"):
 				continue
-			row = self.safe(preset["definition"])
+			definition = preset["definition"]
+			protected = bool(self.registry.types.get(definition.get("kind"), {}).get("configure_role"))
+			if protected and not self.shared:
+				continue
+			row = self.safe(definition, preview=protected)
 			if row:
 				entries.append(
 					{

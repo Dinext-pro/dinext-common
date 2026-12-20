@@ -1208,6 +1208,32 @@ Collapse All,Свернуть все ветви,Organization Chart
 Zoom In,Увеличить масштаб,Organization Chart
 Zoom Out,Уменьшить масштаб,Organization Chart
 Dinext Organization Chart Settings,Настройки оргсхемы Dinext
+Corporate Portal,Корп. портал
+Cabinets,Кабинеты
+Employees,Сотрудники
+Search,Поиск
+Global Search Settings,Настройки глобального поиска
+Analytics,Аналитика
+Reports,Отчёты
+"Manage cabinets, the employee directory, search and Desk analytics.","Управление кабинетами, справочником сотрудников, поиском и аналитикой Desk."
+"Your requests, approvals, earnings and training.","Ваши обращения, согласования, доход и обучение."
+"Team leave, requests and goals.","Отпуска, заявки и цели команды."
+"Company news, colleague events and the organization chart.","Новости компании, события коллег и оргструктура."
+"Configure the directory sources, visible fields and employee access.","Настройте источники справочника, видимые поля и доступ сотрудников."
+Browse teams and find employees in the organization directory.,Просматривайте команды и находите сотрудников в оргструктуре.
+"Choose tracked workspaces and the statistics time zone.","Выберите рабочие пространства и часовой пояс статистики."
+Choose which document types appear in Desk search.,Выберите типы документов для поиска в Desk.
+Configure language profiles and providers for fuzzy matching.,Настройте языковые профили и провайдеры нечёткого поиска.
+Shows whether visit collection is active for the selected workspaces.,Показывает состояние сбора посещений для выбранных рабочих мест.
+Unique users who visited a tracked workspace today.,Уникальные пользователи в отслеживаемых рабочих местах за сегодня.
+Unique users who visited a tracked workspace in the last seven days.,Уникальные пользователи в отслеживаемых рабочих местах за семь дней.
+Daily unique visitors in tracked workspaces over the last seven days.,Уникальные посетители рабочих мест по дням за последние семь дней.
+Visits and unique visitors by workspace over the last seven days.,Посещения и уникальные посетители по рабочим местам за последние семь дней.
+Desk report chart,График отчёта Desk
+Open report,Открыть отчёт
+Open report {0},Открыть отчёт «{0}»
+No workspace visits in this period.,За этот период посещений рабочих мест нет.
+Open the report to view this chart.,Откройте отчёт для просмотра графика.
 Organization Chart Settings,Настройки оргсхемы
 Directory Document Type,Тип документа справочника
 Leave empty to use the standard Employee access.,Оставьте поле пустым для использования штатных прав на карточки сотрудников.
@@ -1484,6 +1510,9 @@ Include today. Choose between 1 and 366 days.,Выберите от 1 до 366 �
 Use a separate published policy for sharing birthdays. Employees can revoke consent in My Personal Data.,Укажите отдельную опубликованную политику. Сотрудники могут отозвать согласие на странице «Мои персональные данные».
 Choose a period from 1 to 366 days.,Выберите период от 1 до 366 дней.
 Select at least one audience role for each enabled event.,Для каждого включённого события выберите хотя бы одну роль зрителя.
+Previous Audience,Прежняя аудитория
+The viewer must also have one of these roles. Changing Roles replaces this restriction.,Зрителю нужна также одна из этих ролей. Изменение поля «Роли» заменяет это ограничение.
+Invalid options in employee event settings.,Некорректные параметры виджета событий сотрудников.
 Enable privacy controls before publishing birthdays.,Перед публикацией дней рождения включите управление согласиями.
 Select a published birthday consent policy.,Выберите опубликованную политику согласия на публикацию дня рождения.
 No employee events in this period,В этом периоде нет событий сотрудников
@@ -1503,6 +1532,12 @@ Service Catalog Workspace,Рабочее пространство каталог
 Saved Calendar,Сохранённый календарь
 Team Calendar,Календарь команды
 Request Leave,Взять отпуск
+New Leave Application,Новая заявка на отпуск
+Employee Appraisals,Оценки сотрудников
+Open,Открыто,Portal support ticket
+Replied,Получен ответ,Portal support ticket
+Resolved,Решено,Portal support ticket
+Closed,Закрыто,Portal support ticket
 Add Leave Plan,Добавить план
 Leave History,История отпусков
 Leave Calendar,График отпусков
@@ -1699,3 +1734,32 @@ Unknown author,Автор неизвестен
 Invalid review position.,Не удалось определить следующую страницу отзывов.
 "Your rating and feedback are visible to you, the article author, the category owner and the Administrator.","Вашу оценку и отзыв видите вы, автор статьи, владелец рубрики и администратор."
 Getting Started with Dinext,Первые шаги
+Corporate Portal,Корпоративный портал
+Team Directory,Состав команды
+Team Training,Обучение команды
+Energy Points,Баллы активности
+Weeks to Show,Количество недель
+My Achievements,Мои достижения
+Team Today,Команда сегодня
+Points History,История баллов
+{0} this month,{0} за месяц
+Weekly change · {0} weeks,Изменение по неделям за {0} нед.
+No points recorded yet,Пока нет операций с баллами
+Pending decisions · {0},На согласовании · {0}
+Overdue · {0},Просрочено · {0}
+No decisions pending,Нет документов на согласование
+Due {0},Срок до {0}
+Team size · {0},В команде · {0}
+On leave · {0},В отпуске · {0}
+{0} people on leave on {1},Одновременно в отпуске {1} — {0} чел.
+No approved leave in this period,В этом периоде нет согласованных отпусков
+Through {0},По {0} включительно
+Half day · {0},Полдня · {0}
+{0} · Participants from the team: {1},{0} · Из команды участвуют {1} чел.
+Next leave · {0} – {1},Ближайший отпуск · {0} – {1}
+My Calendar,Мой календарь
+Back {0},Вернётся {0}
+Training Event,Мероприятие по обучению
+Q{0},{0} кв.
+Absence Approvals,Согласование отсутствий
+Only Leave Applications,Только заявления на отпуск

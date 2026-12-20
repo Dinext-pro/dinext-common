@@ -32,10 +32,17 @@ describe("My Company in Desk", () => {
 		cy.get(".dx-toolbar:visible").should("exist");
 	}
 
-	function configure(kind, label, category) {
+	function openSettings(kind, label) {
 		cy.contains(".dx-toolbar button", "Add Widget").click();
+		cy.get(".modal.show .dx-catalog:visible").should("not.have.attr", "aria-busy");
 		cy.get(".modal.show [data-fieldname=search] input").type(label);
-		cy.contains(`.dx-card[data-kind="${kind}"]`, label).contains("Configure").click();
+		cy.contains(`.modal.show .dx-card[data-kind="${kind}"]`, label)
+			.contains("button", "Configure")
+			.click();
+	}
+
+	function configure(kind, label, { category, days, title } = {}) {
+		openSettings(kind, label);
 		cy.window().its("cur_dialog")
 			.should((dialog) => expect(dialog.has_field("h")).to.eq(true))
 			.then(async (dialog) => {
@@ -46,6 +53,13 @@ describe("My Company in Desk", () => {
 					expect(options.map((option) => option.label)).not.to.include("[object Object]");
 					await dialog.set_value("provider_category", category);
 					expect(dialog.get_value("provider_category")).to.eq(category);
+				}
+				if (days) {
+					expect(Boolean(dialog.get_value("disabled"))).to.eq(true);
+					expect(Number(dialog.get_value("provider_days"))).to.eq(30);
+					await dialog.set_values({
+						title, provider_days: days, disabled: 0, roles: [fixture.event_role],
+					});
 				}
 			});
 		cy.contains(".modal.show:has([data-fieldname=title]) button.btn-primary:visible", "Add Widget").click();
@@ -61,7 +75,16 @@ describe("My Company in Desk", () => {
 		cy.window().then((win) => win.frappe.ui.set_theme("light"));
 		cy.get("html").should("have.attr", "data-theme", "light");
 		cy.get(defaultWidget("company-news")).should("contain.text", "Новости компании");
-		cy.get(defaultWidget("company-news")).find("li").should("have.length.at.most", 5);
+		cy.get(defaultWidget("company-news")).find('.dx-news-list[data-layout="bento"][data-size="S"]')
+			.should("be.visible");
+		cy.get(defaultWidget("company-news")).closest(".grid-stack-item").should("have.class", "dx-fit-height");
+		cy.get(defaultWidget("company-news")).should(($news) => {
+			const title = $news.find("h3.widget-title")[0];
+			const other = Cypress.$(defaultWidget("company-anniversaries") + " h3")[0];
+			expect(getComputedStyle(title).fontSize).to.equal(getComputedStyle(other).fontSize);
+			expect(getComputedStyle(title.closest(".widget")).borderRadius)
+				.to.equal(getComputedStyle(other.closest(".widget")).borderRadius);
+		});
 		cy.contains(defaultWidget("company-org-chart"), "Оргструктура")
 			.should("have.attr", "href", chart)
 			.focus()
@@ -98,6 +121,64 @@ describe("My Company in Desk", () => {
 			}
 		});
 		cy.location("pathname").should("eq", article(fixture.shared_article));
+	});
+
+	it("A reader scrolls through company news", () => {
+		const news = defaultWidget("company-news");
+		cy.viewport(1440, 640);
+		cy.intercept("GET", "**/api/method/dinext_common.portal.editorial.get_published_articles_page*")
+			.as("nextArticles");
+		open("restricted");
+		cy.contains(news + " .dx-news-entry", fixture.covered_article).should("contain.text", "Bulletin details 0")
+			.find("img.dx-news-image").should(($image) => {
+				expect($image[0].naturalWidth).to.be.greaterThan(0);
+			});
+		cy.contains(news + " .dx-news-entry", fixture.shared_article).find("img").should("not.exist");
+		cy.get(news + " .dx-news-entry").should("have.length", fixture.page_size);
+		cy.get(".modal.show").should("not.exist");
+		// Let the dashboard measure the feed before scrolling the page.
+		cy.get(news).should(([$news]) => {
+			const cell = $news.closest(".grid-stack-item-content");
+			expect(cell.scrollHeight).to.be.at.most(cell.clientHeight + 1);
+		}).then(([$news]) => {
+			const before = $news.getBoundingClientRect().height;
+			$news.querySelector(".dx-news-more").scrollIntoView({ block: "center", behavior: "instant" });
+			cy.wait("@nextArticles", { requestTimeout: 10000 }).its("response.statusCode").should("eq", 200);
+			cy.contains(news + " .dx-news-entry", fixture.last_article).should("contain.text", "Bulletin details");
+			cy.get(news).should(($updated) => {
+				const links = [...$updated.find(".dx-news-entry")].map((node) => node.href);
+				expect(new Set(links).size).to.equal(links.length);
+				expect($updated.text()).not.to.contain(fixture.foreign_article);
+				expect($updated[0].getBoundingClientRect().height).to.be.greaterThan(before);
+				const cell = $updated[0].closest(".grid-stack-item-content");
+				expect(cell.scrollHeight).to.be.at.most(cell.clientHeight + 1);
+			});
+		});
+		cy.viewport(390, 800);
+		cy.get(news + " .dx-news-list").should("have.attr", "data-columns", "1");
+		cy.get(defaultWidget("company-anniversaries")).scrollIntoView().should("be.visible");
+		cy.contains(news + " button", "Все новости").click();
+		cy.location("pathname").should("include", "/app/corporate-news");
+	});
+
+	it("A reader customizes Company News", () => {
+		const api = "dinext_common.dinext_dashboard.api.";
+		const workspace = "My Company";
+		const news = defaultWidget("company-news");
+		const save = (patch, reset) => cy.call(api + "get_dashboard", { workspace })
+			.its("body.message.revision")
+			.then((revision) => cy.call(api + "save_layout", { workspace, revision, patch, reset }));
+		cy.viewport(1440, 900);
+		open("restricted");
+		save({ "company-news": { auto_height: false, h: 5, options: JSON.stringify({ items: 2 }) } }, 0);
+		cy.reload();
+		cy.get(news + ' .dx-news-list[data-layout="list"] li').should("have.length", 2);
+		cy.get(news).closest(".grid-stack-item").should("not.have.class", "dx-fit-height");
+		cy.get(news + " .dx-news-more").should("not.exist");
+		save({}, 1);
+		cy.reload();
+		cy.get(news + ' .dx-news-list[data-layout="bento"][data-size="S"]').should("exist");
+		cy.get(news).closest(".grid-stack-item").should("have.class", "dx-fit-height");
 	});
 
 	describe("My Company mobile shortcuts", () => {
@@ -301,7 +382,8 @@ describe("My Company in Desk", () => {
 
 	it("A reader sees permitted employee occasions", () => {
 		open("restricted");
-		cy.contains(defaultWidget("company-anniversaries"), "Олег Антонов").should("be.visible");
+		cy.contains(defaultWidget("company-anniversaries") + " .portal-employee-label", "Олег Антонов")
+			.find(".portal-employee-avatar img").should("be.visible");
 		cy.get(defaultWidget("company-birthdays")).should("not.exist");
 		cy.task("myCompanyHideAnniversaries", fixture.run);
 		cy.reload();
@@ -309,19 +391,33 @@ describe("My Company in Desk", () => {
 		cy.get(defaultWidget("company-anniversaries")).should("not.exist");
 	});
 
-	it("A manager adds New Colleagues", () => {
-		open();
+	it("A system manager configures independent New Colleagues widgets", () => {
+		open("event_editor");
 		editShared();
-		configure("portal_new_colleagues", "New Colleagues");
+		configure("portal_new_colleagues", "New Colleagues", { days: 30, title: "New team members" });
+		editShared();
+		configure("portal_new_colleagues", "New Colleagues", { days: 1, title: "Joined today" });
 		open("restricted");
-		cy.get(widget("portal_new_colleagues"))
-			.should("contain.text", "Новые коллеги")
-			.and("contain.text", "Алина Сафронова")
+		cy.contains(widget("portal_new_colleagues"), "New team members")
+			.should("contain.text", "Алина Сафронова")
 			.and("not.contain.text", "Вера Третьякова")
 			.and("not.contain.text", "Николай Павлов");
+		cy.contains(widget("portal_new_colleagues"), "Joined today")
+			.should("not.contain.text", "Алина Сафронова");
+		cy.screenshot("employee-event-periods", { capture: "viewport" });
+		cy.get("#page-Workspaces .dx-dashboard-menu:visible").click();
+		cy.contains("#page-Workspaces .dropdown-item:visible", "Настроить для себя").click();
+		cy.get(".dx-toolbar:visible").should("exist");
+		cy.get(widget("portal_new_colleagues")).closest(".grid-stack-item").find(".dx-controls")
+			.should("have.length", 2).find('button[title="Дублировать"]').should("not.exist");
+		cy.get(defaultWidget("company-news")).closest(".grid-stack-item").find(".dx-controls")
+			.find('button[title="Дублировать"]').should("exist");
+		open("restricted");
 		cy.intercept("**/api/method/dinext_common.portal.organization_chart.get_chart*").as(
 			"filteredChart"
 		);
+		cy.contains(widget("portal_new_colleagues") + " .portal-employee-label", "Алина Сафронова")
+			.find(".portal-employee-avatar img").should("be.visible");
 		cy.contains(widget("portal_new_colleagues") + " button", "Алина Сафронова").click();
 		cy.location("pathname").should("eq", chart);
 		cy.wait("@filteredChart")
@@ -332,16 +428,29 @@ describe("My Company in Desk", () => {
 			});
 	});
 
-	it("A manager adds Upcoming Events", () => {
-		open();
+	it("Birthday policy is a field of the widget settings", () => {
+		open("event_editor");
 		editShared();
-		configure("portal_upcoming_events", "Upcoming Events", fixture.event_category);
+		openSettings("portal_birthdays", "Birthdays");
+		cy.window().its("cur_dialog").should((dialog) => {
+			expect(dialog.has_field("provider_policy")).to.eq(true);
+			expect(dialog.get_field("provider_policy").df.options).to.eq("Privacy Consent Policy");
+			expect(Number(dialog.get_value("provider_days"))).to.eq(30);
+			expect(Boolean(dialog.get_value("disabled"))).to.eq(true);
+		});
+		cy.screenshot("birthday-widget-policy", { capture: "viewport" });
+	});
+
+	it("A manager adds Upcoming Events", () => {
+		open("event_editor");
+		editShared();
+		configure("portal_upcoming_events", "Upcoming Events", { category: fixture.event_category });
 		open("restricted");
 		cy.get(widget("portal_upcoming_events"))
 			.should("contain.text", "Ближайшие события")
 			.and("contain.text", fixture.public_event)
 			.and("not.contain.text", fixture.private_event);
-		cy.contains(widget("portal_upcoming_events") + " button", fixture.public_event).click();
+		cy.contains(widget("portal_upcoming_events") + " a", fixture.public_event).find("time").click();
 		cy.location("pathname").should(
 			"eq",
 			`/app/event/${encodeURIComponent(fixture.public_event)}`

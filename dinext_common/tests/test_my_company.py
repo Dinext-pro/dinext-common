@@ -7,6 +7,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from dinext_common.dinext_dashboard import layouts, registry
+from dinext_common.dinext_dashboard.composition import overlay
 from dinext_common.portal import company_workspace as company
 from dinext_common.portal import employee_events
 
@@ -32,6 +33,27 @@ class TestMyCompany(FrappeTestCase):
 		self.assertEqual(frappe.get_doc("Workspace", page.name).creation, page.creation)
 		self.assertEqual(layouts.changes(layouts.get_layout(page.name, layouts.PUBLIC)), shared)
 		self.assertEqual(layouts.changes(layouts.get_layout(page.name, frappe.session.user)), personal)
+
+	def test_company_news_uses_responsive_defaults_and_respects_saved_limits(self):
+		page = company.page()
+		widgets = {row["id"]: row for row in page["widgets"]}
+		feed = widgets["company-news"]
+		options = loads(feed["options"])
+		self.assertTrue(feed["auto_height"])
+		self.assertTrue(options["show_image"] and options["show_subtitle"] and options["show_all"])
+		self.assertEqual((options["display_mode"], options["card_size"]), ("bento", "S"))
+		self.assertNotIn("items", options)
+		self.assertNotIn("limit", feed)
+		for row in widgets.values():
+			if row.get("parent") == company.OCCASIONS:
+				self.assertTrue(row["auto_height"])
+		shared = overlay(widgets, {"company-news": {"options": '{"items":3,"display_mode":"list"}'}})
+		personal = overlay(shared, {"company-news": {"auto_height": False, "h": 6}})
+		saved = personal["company-news"]
+		self.assertEqual(loads(saved["options"]), {"items": 3, "display_mode": "list"})
+		self.assertFalse(saved["auto_height"])
+		self.assertEqual(saved["h"], 6)
+		self.assertTrue(shared["company-news"]["auto_height"])
 
 	def test_workspace_provisioning_leaves_an_occupied_route_alone(self):
 		self.assertTrue(frappe.db.exists("Workspace", company.WORKSPACE))
@@ -71,12 +93,12 @@ class TestMyCompany(FrappeTestCase):
 			structural_path=lambda _person: iter([("department", "D", "Operations")]),
 		)
 		with (
-			patch.object(employee_events, "event_settings", return_value=(None, 30)) as settings,
+			patch.object(employee_events, "period", return_value=30) as settings,
 			patch.object(employee_events, "Organization", return_value=org),
 			patch.object(employee_events, "getdate", return_value=today),
 		):
 			data = employee_events.new_colleagues(company.WORKSPACE, {})
-			settings.assert_called_once_with("new_colleague")
+			settings.assert_called_once_with({})
 			self.assertEqual(
 				data["items"],
 				[

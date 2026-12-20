@@ -33,9 +33,12 @@ Domain applications (`dinext_*`) consume its API and assets and provide their ow
 - [Features](#-features)
 - [Installation](#-installation)
 - [Usage](#-usage)
+  - [Corporate Portal](#corporate-portal)
   - [Organization chart in Dinext Portal](#organization-chart-in-dinext-portal)
   - [My Company](#my-company)
   - [Dinext Dashboard](#dinext-dashboard)
+  - [Portal data sources](#portal-data-sources)
+  - [Desk attendance](#desk-attendance)
 - [Technologies](#-technologies)
 - [Configuration](#-configuration)
 - [Requirements](#-requirements)
@@ -202,6 +205,12 @@ The application adds shared behavior to all Desk sessions:
 For the `Project` DocType, `sticky-datatable.js` provides a virtualized
 table with pinned rows, based on `frappe-datatable.min.js` and `hyperlist.js`.
 
+### Corporate Portal
+
+Open **Settings → Corporate Portal** as a System Manager or Workspace Manager. **Cabinets** links to **My Cabinet**, **My Team** and **My Company**. Employee directory, search and attendance cards appear according to the installed features and your permissions.
+
+Choose **Edit Shared Dashboard** from the workspace menu to arrange cards, add permitted links or widgets, set their roles or disable them. Open the corresponding cabinet to edit its own layout. The [Dashboard guide](docs/dashboard.md) covers shared layouts, personal copies and the widget catalog.
+
 ### Organization chart in Dinext Portal
 
 Open `/app/dinext-org-chart` in Desk. The chart shows ERPNext companies, branches and departments, with employee portraits, designations and reporting lines from `Employee.reports_to`.
@@ -216,15 +225,46 @@ System Managers can open **Dinext Organization Chart Settings** to use a readabl
 
 Open **My Cabinet** or **My Team** from the Desk sidebar. The Dinext Portal Workspaces provide separate widgets for personal payroll, leave, training and Helpdesk requests, and for team leave, approvals, goals and feedback.
 
-Workspace roles control who can open each cabinet. Team charts and goals follow the active employees reporting to the viewer and their Frappe permissions. To configure a period, leave type, calendar or service catalog, edit the widget in the dashboard editor. The team chart uses the Common ECharts bundle. The requests widget uses the installed Helpdesk app.
+In the default desktop layout, **My Cabinet** puts your main goal, tasks and available Energy Points first. **My Team** places **Team Today** beside absence approvals and 360° feedback. Both pages show utilization next to working hours when available. On a phone, the quick actions share a row and the cards stack below them.
+
+Workspace roles control who can open each cabinet. The team timeline shows approved HRMS leave for permitted reports. To include a site leave plan, select an optional **Leave Plan DocType** with an Employee link and From Date and To Date fields in the timeline widget. Use the widget editor to set periods, leave types or saved calendar views. To add a service catalog, choose its Workspace in a cabinet action widget or add a **Navigation Card**.
+
+**My Cabinet** shows leave balances and the next approved absence, quarterly earnings, training, calendar events and requests. When Energy Points are enabled, the balance comes from the Frappe profile. Monthly change, weekly activity and recent achievements use readable entries in `Energy Point Log`. Select any **My Calendar** row to open the event. Readers can view its details in a dialog if their Desk role lacks the Event form route. The widget respects Event permissions and recurrence rules. Set the category, period and record limit in the widget. **My Requests** uses the colors configured in `HD Ticket Status` for ticket rows and counts.
+
+In **My Team**, **Absence Approvals** combines pending leave decisions from Dinext Workflow and HRMS and counts each document once. Feedback has its own queue. **Team Today** shows team size, current absences and the busiest leave date. Each permitted team member appears once with a photo, available work details and approved leave. Return dates use the employee's holiday list when available. The record limit and leave window are configurable. The separate leave timeline starts at four weeks and switches to a year. Training and employee events use the viewer's team scope and existing permissions.
+
+Use the Dashboard editor to change titles, descriptions, visibility, sources, periods and layout. Standard rows expand to fit available widgets. Saved positions and sizes take precedence. The following apps contribute widgets through `dinext_dashboard_providers` when installed together with a compatible version of Dinext Common.
+
+| App | Widgets and source records |
+| --- | --- |
+| Dinext Goals | Personal goal, tree and team risks from `Dinext Goal` |
+| Dinext Timesheets | Working time and utilization from `Worker`, `Worker Utilization Table` and `User Timesheet`. Only approved timesheets contribute to actual utilization. |
+| Dinext Project Workload Assignment | Weekly capacity and forecast from Projects Workload Report |
+| Dinext Projects | Upcoming and overdue `Task` and `Issue` assignments from `ToDo` |
 
 ### My Company
 
-Open **My Company** in the Desk sidebar for company news, the organization chart and employee events. The feed shows up to five current publications, with pinned articles first. **All News** opens Corporate News.
+Open **My Company** in the Desk sidebar for company news, the organization chart and employee events. Pinned articles appear first. **Company News** uses **Bento Grid** with size **S**. Each card shows the cover and subtitle when available. **Fit Height to Content** lets the feed grow as you scroll. **All News** opens Corporate News.
 
-1. A Workspace Manager can edit the shared dashboard. Add **Navigation Card** widgets beside **Organization Chart** for your document library, calendar and support channels. Select or enter a destination that readers can access. Edit the news widget to choose a category, set the number of articles or hide **All News**.
-2. A System Manager can enable birthdays, work anniversaries or new colleagues in **Portal Employee Event Settings**. Choose the audience roles and period separately for each. Birthdays require an active consent policy and each employee's consent.
-3. To display **New Colleagues**, add it from the widget catalog after enabling it. The **Upcoming Events** widget is available to users with read access to `Event`. Select an Event category in the widget editor. The widget shows the next three public occurrences within 30 days by default. Links appear when the viewer can open `Event` in Desk. Use the same category when configuring a separate calendar shortcut.
+1. A Workspace Manager can edit the shared dashboard. Add **Navigation Card** widgets beside **Organization Chart** for your document library, calendar and support channels. Select or enter a destination that readers can access. In the news widget, leave **Number of Records** blank to load more articles as you scroll. Set a limit to show a fixed number. You can also select a category, change the layout or hide **All News**.
+2. Add **Birthdays**, **Work Anniversaries** or **New Colleagues** from the widget catalog. A System Manager with shared layout edit access can open each widget's settings to enable it, select audience roles and set **Days to Show** from 1 to 366. New instances start disabled with a 30-day period. For birthdays, select a published **Birthday Consent Policy**. A birthday appears when the employee has accepted that policy.
+3. The **Upcoming Events** widget is available to users with read access to `Event`. Select an Event category in the widget editor. The widget shows the next three public occurrences within 30 days by default. Links appear when the viewer can open `Event` in Desk. Use the same category for a separate calendar shortcut.
+
+### Portal data sources
+
+| Workspace | Standard personnel records | Other sources |
+| --- | --- | --- |
+| My Company | ERPNext `Employee` supplies the reporting hierarchy and dates for birthdays, work anniversaries and new colleagues. `Company`, `Branch`, `Department` and `Designation` supply organization labels. | Dinext `Corporate News` and `Corporate News Category` supply publications. Frappe `Event` supplies calendar events. Dinext consent records govern birthday publication. An optional staff directory linked to `Employee` supplies display fields and directory access. |
+| My Team | ERPNext `Employee` supplies the team hierarchy. HRMS uses `Leave Application` for approved leave and the decision queue, `Goal` and `Appraisal` for performance, and `Employee Performance Feedback` for the feedback queue. | A configured leave plan can supply planned absences. Frappe `Calendar View` supplies the selected saved calendar. **My Approvals** opens Dinext Workflow approvals. |
+| My Cabinet | ERPNext `Employee` supplies the profile. HRMS uses `Salary Slip`, `Leave Application`, `Leave Type`, `Leave Allocation` and `Leave Ledger Entry` for payroll and leave, and `Training Event` and `Training Event Employee` for training. | Frappe Helpdesk `HD Ticket` supplies requests when Helpdesk is installed. Optional service links point to the Workspace chosen in the widget. |
+
+On sites with the optional Staff Records integration enabled, planned absences and training certificates can also use `Event` and `Document` records linked to the standard employee.
+
+### Desk attendance
+
+1. As a System Manager, open **Desk Attendance Settings** from **Corporate Portal → Analytics**. **Tracked Workspaces** starts with the available public **My Company**, **My Team** and **My Cabinet** pages. Select any public Workspace you want to track.
+2. Set **Statistics Time Zone** before the first visit and turn on **Collect Workspace Visits**. Collection starts disabled.
+3. The **Desk Attendance** and **Workspace Popularity** reports open with a seven-day period and offer standard date filters. Their chart widgets include links to the reports. Set the chart's **Report** field to a permitted saved attendance report to use its saved filters. Use the standard **Dashboard Chart** widget for other chart sources.
 
 ### Workspace sidebar hover-expand
 

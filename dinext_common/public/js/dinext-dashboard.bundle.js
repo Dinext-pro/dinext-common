@@ -1,3 +1,4 @@
+import { insights } from "./dashboard/insights";
 import { View, button, element } from "./dashboard/render";
 import { collect_recent_routes } from "./dashboard/navigation";
 import { catalog, configure, create, presetDialog, transientDialog } from "./dashboard/dialogs";
@@ -195,16 +196,24 @@ class Dashboard {
 		return this.change({ [row.id]: null });
 	}
 
+	canAddKind(kind) {
+		return this.shared || !this.result.types[kind]?.shared_settings;
+	}
+
 	duplicate(row) {
 		const id = newId();
-		const copy = (item) =>
-			template(
-				{ ...item.settings, parent: item.parent, w: item.w, h: item.h, auto_height: item.auto_height },
-				!this.result.restrictions.lock_layout
-			);
+		const copy = (item) => {
+			const settings = { ...item.settings, parent: item.parent, w: item.w, h: item.h, auto_height: item.auto_height };
+			if (this.result.types[item.kind]?.shared_settings) {
+				delete settings.options;
+				delete settings.roles;
+				delete settings.disabled;
+			}
+			return template(settings, !this.result.restrictions.lock_layout);
+		};
 		const changes = { [id]: copy(row) };
 		for (const child of this.result.widgets.filter((item) => item.parent === row.id)) {
-			changes[newId()] = { ...copy(child), parent: id };
+			if (this.canAddKind(child.kind)) changes[newId()] = { ...copy(child), parent: id };
 		}
 		return this.change(changes);
 	}
@@ -291,6 +300,7 @@ class Dashboard {
 		delete config.preset;
 		delete config.roles;
 		delete config.disabled;
+		if (this.result.types[row.kind]?.shared_settings) delete config.options;
 		presetDialog(
 			this,
 			row,
@@ -303,7 +313,7 @@ class Dashboard {
 					preset: row.preset && preset ? row.preset : undefined,
 				});
 				this.entries = null;
-				if (!preset) {
+				if (!preset && !this.result.types[row.kind]?.shared_settings) {
 					// Link this instance and let all of its unmodified fields follow the new preset.
 					await this.change({
 						[row.id]: {
@@ -354,4 +364,4 @@ async function embed(root, workspace) {
 	new View({ name: workspace }, root, result, false);
 }
 
-Object.assign(api, { Dashboard, create, embed });
+Object.assign(api, { Dashboard, create, embed, insights });

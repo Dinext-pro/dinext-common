@@ -1,3 +1,5 @@
+import { employeeLabel } from "./portal/employee-avatar";
+
 const dashboard = dinext_common.dashboard;
 
 function mountList(body, row, render, emptyText, renderFooter) {
@@ -10,6 +12,10 @@ function mountList(body, row, render, emptyText, renderFooter) {
 	list.className = "list-unstyled widget-body";
 	panel.append(heading, list);
 	const footer = document.createElement("div");
+	if (row.kind === "portal_my_events") {
+		panel.classList.add("portal-cabinet-panel", "dx-insight");
+		footer.classList.add("portal-cabinet-links");
+	}
 	if (renderFooter) panel.append(footer);
 	body.append(panel);
 	return {
@@ -65,7 +71,7 @@ function mountOccasions(body, row) {
 		(li, item) => {
 			li.classList.add("d-flex", "justify-content-between", "flex-wrap");
 			const date = dates.format(Date.UTC(2000, item.month - 1, item.day));
-			li.append(document.createTextNode(item.name), muted(date));
+			li.append(employeeLabel(item.name, item.photo), muted(date));
 		},
 		__("No employee events in this period")
 	);
@@ -77,13 +83,10 @@ function mountColleagues(body, row) {
 		body,
 		row,
 		(li, item) => {
-			li.append(
-				action(item.name, () =>
-					frappe.set_route("dinext-org-chart", {
-						filters: { employee: [item.key] },
-					})
-				)
+			const open = action(item.name, () =>
+				frappe.set_route("dinext-org-chart", { filters: { employee: [item.key] } })
 			);
+			li.append(employeeLabel(item.name, item.photo, open));
 			const details = [item.title, item.department].filter(Boolean).join(" · ");
 			if (details) {
 				const line = muted(details);
@@ -95,6 +98,23 @@ function mountColleagues(body, row) {
 	);
 }
 
+async function openEventDetails(item, when) {
+	const event = await frappe.db.get_doc("Event", item.event).catch(() => null);
+	if (!event) return;
+	const details = document.createElement("div");
+	details.append(muted(when));
+	if (event.description) {
+		const description = document.createElement("p");
+		description.className = "mt-2 mb-0 text-break";
+		description.textContent = frappe.utils.html2text(event.description);
+		details.append(description);
+	}
+	frappe.msgprint({
+		title: frappe.utils.escape_html(event.subject || item.subject),
+		message: details.outerHTML,
+	});
+}
+
 function mountUpcoming(body, row) {
 	if (row.title === row.kind) row = { ...row, title: __("Upcoming Events") };
 	const canOpenEvent = frappe.model.can_read("Event");
@@ -102,17 +122,25 @@ function mountUpcoming(body, row) {
 		body,
 		row,
 		(li, item) => {
-			if (canOpenEvent) {
-				li.append(action(item.subject, () => frappe.set_route("Form", "Event", item.event)));
-			} else {
-				li.append(document.createTextNode(item.subject));
-			}
 			const value = item.all_day ? item.start.slice(0, 10) : item.start;
+			const when = frappe.datetime.str_to_user(value);
+			const target = canOpenEvent
+				? document.createElement("a")
+				: action(item.subject, () => openEventDetails(item, when));
+			if (canOpenEvent) {
+				target.className = "d-block py-2 text-break";
+				target.href = frappe.utils.get_form_link("Event", item.event);
+				target.textContent = item.subject;
+			} else {
+				target.className = "btn btn-link d-block w-100 px-0 py-2 text-left text-wrap text-break";
+			}
 			const time = document.createElement("time");
 			time.className = "d-block small text-muted";
 			time.dateTime = value.replace(" ", "T");
-			time.textContent = frappe.datetime.str_to_user(value);
-			li.append(time);
+			time.textContent = when;
+			target.append(time);
+			li.classList.remove("py-2");
+			li.append(target);
 		},
 		__("No upcoming events in this period"),
 		canOpenEvent && ((footer, data) => {
@@ -128,4 +156,5 @@ function mountUpcoming(body, row) {
 dashboard.register("portal_birthdays", { mount: mountOccasions });
 dashboard.register("portal_anniversaries", { mount: mountOccasions });
 dashboard.register("portal_new_colleagues", { mount: mountColleagues });
+dashboard.register("portal_my_events", { mount: mountUpcoming });
 dashboard.register("portal_upcoming_events", { mount: mountUpcoming });

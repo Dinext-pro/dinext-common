@@ -1,6 +1,6 @@
 import { bindTour } from "./tour";
 import { GridStack } from "gridstack";
-import { pack, delta, catalogExcludedKinds, fitsContent, mobileQuery } from "./layout.mjs";
+import { fitDefaultRows, pack, delta, catalogExcludedKinds, fitsContent, mobileQuery } from "./layout.mjs";
 import { make_icon, mountWidgetHeading, navigation, sectionAnchors, clear_tour_anchors } from "./navigation";
 
 const nav = ["navigation", "create", "recent", "frequent", "assigned", "liked", "attention"];
@@ -88,10 +88,11 @@ export class View {
 		this.loading = [];
 		this.grids = new Map();
 		this.pendingHeights = new Set();
-		this.rows = result.widgets;
+		this.rows = !editing && result.fit_default_rows ? fitDefaultRows(result.widgets) : result.widgets;
 		this.byId = new Map(this.rows.map((row) => [row.id, row]));
 		this.root = element("div", "dinext-workspace-hub");
 		this.root.classList.toggle("dx-mobile-fit", Boolean(result.mobile_fit_content));
+		this.root.classList.toggle("dx-compact-cards", Boolean(result.compact_cards));
 		this.root.dataset.settingsName = editor.name;
 		const top = this.rows.filter((row) => !row.parent);
 		if ((result.mobile_navigation_columns || result.mobile_fit_content) && host.classList.contains("dinext-dashboard"))
@@ -119,8 +120,38 @@ export class View {
 	// In automatic mode sections use the original fluid card and list layout.
 	renderGroup(host, rows, section) {
 		if (!rows.length) return;
+		// Unmodified provider rows follow the tallest visible card. Saved geometry uses GridStack.
+		if (!section && this.rows !== this.result.widgets) {
+			const grid = element("div", "dx-grid dx-reading-rows");
+			host.append(grid);
+			let cell;
+			for (const row of rows) {
+				if (!row.stacked) {
+					cell = element("div", "grid-stack-item dx-fit-mobile-height");
+					cell.style.setProperty("--dx-span", row.w);
+					grid.append(cell);
+				}
+				const content = element("div", "grid-stack-item-content");
+				const body = element("div", "dx-body");
+				cell.append(content);
+				content.append(body);
+				this.draw(body, row);
+			}
+			return;
+		}
 		if (!section && this.compactNavigation) return this.renderCompactNavigation(host);
 		const implicit = (row) => row.x == null && row.y == null && !row.h && row.auto_height !== false;
+		// Auto-height children in one unpositioned column need no placeholder rows.
+		if (
+			!this.editing && this.result.compact_cards && section?.columns === 1 &&
+			rows.every((row) => implicit(row) && fitsContent(row))
+		) {
+			const column = element("div", "dinext-workspace-hub__cards");
+			column.style.setProperty("--dinext-hub-card-columns", 1);
+			host.append(column);
+			for (const row of rows) this.draw(column, row);
+			return;
+		}
 		// Workspace columns wrap in document order and grow with their contents.
 		// Switch to fixed cells only for editing or an explicitly positioned layout.
 		if (
@@ -300,16 +331,12 @@ export class View {
 		}
 		grid.batchUpdate(false);
 		if (contentTiles.size) {
-			// A placeholder can collide before its true height is known.
-			// Reflow from the configured coordinates once the content is measurable.
-			state.positions = new Map(rows.map((row) => {
-				const position = positions.get(row.id);
-				return [row.id, {
-					...position,
-					x: row.x == null ? position.x : Math.min(row.x, columns - position.w),
-					y: row.y ?? position.y,
-				}];
-			}));
+			// Reserve only the top cell of a growing widget. Reuse pack so a shared
+			// shortcut cannot reclaim a personal position when the feed changes height.
+			state.positions = pack(
+				rows.map((row) => contentTiles.has(row.id) ? { ...row, h: 1 } : row),
+				columns
+			);
 			const observe = new ResizeObserver(() => this.scheduleHeight(grid));
 			observe.observe(container);
 			for (const { body } of contentTiles.values()) observe.observe(body);
@@ -433,6 +460,7 @@ export class View {
 			icon.setAttribute("aria-hidden", "true");
 			controls.append(icon);
 		}
+		const canAddKind = this.editor.canAddKind(row.kind);
 		controls.append(
 			element(
 				"span",
@@ -443,11 +471,11 @@ export class View {
 		);
 		if (section && !fixedSection && !lock_add)
 			controls.append(button("Add Widget", () => this.editor.catalog(row.id), "es-line-add"));
-		if (!lock_add && !fixedSection)
+		if (!lock_add && !fixedSection && canAddKind)
 			controls.append(
 				button("Duplicate", () => this.editor.duplicate(row), "es-line-duplicate")
 			);
-		if (!catalogExcludedKinds.has(row.kind))
+		if (canAddKind && !catalogExcludedKinds.has(row.kind))
 			controls.append(
 				button("Save to Catalog", () => this.editor.savePreset(row), "es-line-star")
 			);

@@ -6,7 +6,7 @@ import frappe
 from frappe.desk.doctype.workspace.workspace import is_workspace_manager, new_page
 from frappe.utils import cint
 
-from . import layouts, restrictions, transfer
+from . import layouts, restrictions, shared_settings, transfer
 from .composition import Dashboard
 from .permissions import allowed_page, can_manage, require, visible_pages
 from .providers.snapshot import capture
@@ -107,7 +107,10 @@ def save_preset(workspace, title, definition, public=0, roles=None, preset=None,
 	layouts.validate({"title": title})
 	require(title.strip() and not (set(definition) & (layouts.PLACING | {"preset"})))
 	context = Dashboard(workspace)
-	require(context.safe(definition))
+	row = context.safe(definition, preview=True)
+	require(row)
+	if context.registry.types.get(row["kind"], {}).get("configure_role"):
+		definition = shared_settings.appearance(definition)
 	if public and definition.get("source"):
 		require(context.pages[definition["source"]].public)
 	if preset:
@@ -141,6 +144,8 @@ def create_dashboard(title, source=None, public=0, icon=None):
 		# Copy visible configurations, keeping links to the authorised sources and variants.
 		for key, item in context.widgets(context.layer).items():
 			settings = item["settings"]
+			if context.registry.types.get(item["kind"], {}).get("configure_role"):
+				settings = shared_settings.appearance(settings)
 			if public and settings.get("preset"):
 				require(context.presets[settings["preset"]].get("public"))
 			rows[key] = settings
@@ -172,6 +177,6 @@ def preview_widget(workspace, definition, shared=0, recent_routes=None, include_
 	)
 	config = frappe.parse_json(definition)
 	layouts.validate(config)
-	row = context.safe(config)
+	row = context.safe(config, preview=True)
 	require(row)
 	return row

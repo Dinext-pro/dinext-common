@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pack, delta, fitsContent, stage, template } from "../dinext_common/public/js/dashboard/layout.mjs";
+import { pack, delta, fitsContent, stage, template, fitDefaultRows } from "../dinext_common/public/js/dashboard/layout.mjs";
 
 test("editing after reset retains only changes made since reset", () => {
 	const reset = stage({ accent: "blue" }, null);
@@ -120,4 +120,41 @@ test("a reusable template omits the live data and page position", () => {
 		}),
 		{ kind: "chart", target: "Summary" },
 	);
+});
+
+test("missing optional providers leave no empty cells or rows in the default viewer", () => {
+	const rows = [
+		{ id: "profile", x: 0, y: 0, w: 6, h: 2 },
+		{ id: "button", x: 9, y: 0, w: 3, h: 2 },
+		{ id: "leave", x: 8, y: 12, w: 4, h: 6 },
+	];
+	assert.deepEqual(fitDefaultRows(rows).map(({ x, y, w }) => [x, y, w]), [[0, 0, 8], [8, 0, 4], [0, 2, 12]]);
+	assert.equal(rows[2].w, 4);
+	const nested = [...rows, { parent: "profile" }];
+	assert.equal(fitDefaultRows(nested), nested);
+});
+
+test("short cards share a column next to a taller card in the default reader", () => {
+	const overview = { id: "overview", x: 0, y: 2, w: 7, h: 12 };
+	const queue = { id: "queue", x: 7, y: 2, w: 5, h: 8 };
+	const review = { id: "review", x: 7, y: 10, w: 5, h: 4 };
+	const chart = { id: "chart", x: 0, y: 14, w: 12, h: 10 };
+	const fit = (...tiles) => fitDefaultRows(tiles).map(({ id, w, stacked }) => [id, w, !!stacked]);
+	assert.deepEqual(fit(chart, review, queue, overview), [
+		["overview", 7, false], ["queue", 5, false], ["review", 5, true], ["chart", 12, false],
+	]);
+	assert.deepEqual(fit(overview, review), [["overview", 7, false], ["review", 5, false]]);
+	assert.deepEqual(fit(queue, review), [["queue", 12, false], ["review", 12, false]]);
+	assert.deepEqual(fit(overview, chart), [["overview", 12, false], ["chart", 12, false]]);
+	assert.equal(review.y, 10);
+	assert.equal(review.stacked, undefined);
+});
+
+test("irregular provider columns keep their original GridStack geometry", () => {
+	const rows = [
+		{ id: "left", x: 0, y: 0, w: 6, h: 8 },
+		{ id: "right", x: 6, y: 0, w: 6, h: 4 },
+		{ id: "narrow", x: 6, y: 4, w: 3, h: 4 },
+	];
+	assert.equal(fitDefaultRows(rows), rows);
 });

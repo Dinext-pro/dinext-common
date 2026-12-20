@@ -1,5 +1,6 @@
 """Assemble each Portal widget from authorized records and standard Desk routes."""
 
+from collections import Counter
 from datetime import date
 
 import frappe
@@ -36,7 +37,9 @@ def personal_profile(workspace, options):
 	return (
 		{
 			"name": employee.employee_name,
+			"employee": employee.name if frappe.has_permission("Employee", "read", doc=employee.name) else None,
 			"details": [employee.designation, employee.department, employee.company],
+			"photo": data.employee_photos((employee.name,)).get(employee.name) if employee.image else None,
 		}
 		if employee
 		else {"unavailable": "profile"}
@@ -51,11 +54,8 @@ def portal_action(workspace, options):
 		case "payroll":
 			link = list_link("Salary Slips", "Salary Slip", {"employee": employee.name, "docstatus": 1})
 		case "catalog":
-			names = (options.get("catalog_workspace"), "Service Catalog", _("Service Catalog", lang="ru"))
-			access = HubAccess()
-			target = next(
-				(url for name in names if name and (url := access.card_route("Workspace", name))), None
-			)
+			name = options.get("catalog_workspace")
+			target = HubAccess().card_route("Workspace", name) if name else None
 			link = url_link("Service Catalog", target) if target else None
 		case "calendar":
 			members = team(employee)
@@ -115,11 +115,29 @@ def leave_balance(workspace, options):
 	as_of = min(max(today, date(year, 1, 1)), date(year, 12, 31))
 	allocations = get_leave_details(employee.name, as_of)["leave_allocation"]
 	selected = options.get("leave_type")
+	leave = (
+		data.read(
+			"Leave Application",
+			["name", "from_date", "to_date"],
+			{
+				"employee": employee.name,
+				"status": "Approved",
+				"docstatus": 1,
+				"from_date": ["between", [max(today, date(year, 1, 1)), date(year, 12, 31)]],
+				**({"leave_type": selected} if selected else {}),
+			},
+			order_by="from_date asc",
+			limit=1,
+		)
+		if year >= today.year
+		else []
+	)
 	return {
 		"year": year,
 		"workspace": workspace,
+		"upcoming": leave[0] if leave else None,
 		"balances": [
-			{"label": _(name), "days": row["remaining_leaves"]}
+			{"label": _(name), "days": row.get("remaining_leaves")}
 			for name, row in sorted(allocations.items())
 			if not selected or name == selected
 		],
@@ -176,7 +194,7 @@ def training(workspace, options):
 			(
 				route("Training Certificates", staff_records.desk_route("certificate"), {"employee": employee.name})
 				if staff_records.enabled()
-				else list_link("Training Certificates", "Staff Training Certificate", {"employee": employee.name})
+				else None
 			),
 		],
 	}
@@ -185,24 +203,47 @@ def training(workspace, options):
 def helpdesk_tickets(workspace, options):
 	if not actor():
 		return {"unavailable": "profile"}
-	if not frappe.db.exists("DocType", "HD Ticket"):
+	if "helpdesk" not in frappe.get_installed_apps() or not frappe.db.exists("DocType", "HD Ticket"):
 		return {"unavailable": "helpdesk"}
 	rows = data.read(
 		"HD Ticket",
 		["name", "subject", "status", "creation"],
 		{"raised_by": frappe.session.user},
 		order_by="creation desc",
-		limit=data.item_limit(options, 3),
+		limit=0,
 	)
 	links = [url_link("All Requests", "/helpdesk/my-tickets")]
 	from helpdesk.utils import is_agent
 
 	if is_agent():
 		links.append(url_link("Service Queue", "/helpdesk/tickets"))
+	counts = Counter(row.status for row in rows)
+	colors = {}
+	if counts:
+		colors = {
+			row.name: row.color
+			for row in data.read("HD Ticket Status", ["name", "color"], {"name": ["in", list(counts)]})
+		}
+	groups = [
+		{"label": _(status), "count": count, "color": colors.get(status)}
+		for status, count in counts.items()
+	]
+	# Keep the count map available to Desk sessions with the previous bundle.
+	localized_counts = Counter()
+	for group in groups:
+		localized_counts[group["label"]] += group["count"]
 	return {
+		"statuses": dict(localized_counts),
+		"status_groups": groups,
 		"items": [
-			{"label": row.subject, "status": _(row.status), "creation": row.creation, "name": row.name}
-			for row in rows
+			{
+				"label": row.subject,
+				"status": _(row.status, context="Portal support ticket"),
+				"color": colors.get(row.status),
+				"creation": row.creation,
+				"name": row.name,
+			}
+			for row in rows[:data.item_limit(options, 3)]
 		],
 		"links": links,
 	}
@@ -241,31 +282,6 @@ def team_leave(workspace, options):
 	}
 
 
-def pending_approvals(workspace, options):
-	if not actor():
-		return {"unavailable": "profile"}
-	rows = data.read(
-		"Leave Application",
-		["name", "employee_name", "from_date", "to_date", "total_leave_days"],
-		{"leave_approver": frappe.session.user, "status": "Open", "docstatus": 0},
-		order_by="creation asc",
-		limit=data.item_limit(options, 5),
-	)
-	return {
-		"items": [
-			{
-				"label": row.employee_name,
-				"from_date": row.from_date,
-				"to_date": row.to_date,
-				"days": row.total_leave_days,
-				"route": ["Form", "Leave Application", row.name],
-			}
-			for row in rows
-		],
-		"links": [url_link("My Approvals", "/app/my-approvals")],
-	}
-
-
 def team_goals(workspace, options):
 	employee = actor()
 	if not employee:
@@ -276,7 +292,7 @@ def team_goals(workspace, options):
 		"items": items,
 		"links": [
 			list_link("All Goals", data.goal_doctype(), filters) if filters else None,
-			list_link("Appraisals", "Appraisal", {"employee": ["in", list(members)]}) if members else None,
+			list_link("Employee Appraisals", "Appraisal", {"employee": ["in", list(members)]}) if members else None,
 		],
 	}
 
@@ -291,3 +307,10 @@ def feedback(workspace, options):
 		"count": len(rows),
 		"links": [list_link("Open Feedback Queue", "Employee Performance Feedback", filters)],
 	}
+
+
+def pending_approvals(workspace, options):
+	"""Support workers that still hold the previous dashboard registry during an upgrade."""
+	from dinext_common.portal.cabinets.insights import decisions
+
+	return decisions(workspace, options)
