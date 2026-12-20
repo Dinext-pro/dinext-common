@@ -182,11 +182,7 @@ export function configure(
 		initial.roles = row.roles || [];
 		fields.push(
 			field("disabled", "Disabled", "Check"),
-			roleField({
-				description: type.shared_settings
-					? __("Select at least one audience role for each enabled event.")
-					: __("Leave empty to use the Workspace permissions."),
-			})
+			roleField({ description: __("Leave empty to use the Workspace permissions.") })
 		);
 	}
 	if (manageVisibility && row.legacy_roles?.length) {
