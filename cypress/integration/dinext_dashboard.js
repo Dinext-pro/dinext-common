@@ -234,7 +234,8 @@ describe("Workspace menu in the dashboard editor", () => {
 		cy.openDesk(fixture.catalog_path);
 		editDashboard("Edit Shared Dashboard", true);
 		toolbar("Cancel").should("be.visible");
-		cy.get("#page-Workspaces .sidebar-toggle-btn:visible").click();
+		cy.scrollTo("top", { ensureScrollable: false });
+		cy.get("#page-Workspaces .page-head .sidebar-toggle-btn:visible").click({ scrollBehavior: false });
 		cy.get(`.overlay-sidebar.opened ${controls(fixture.public[0])} .setting-btn`).scrollIntoView().should("be.visible");
 		cy.window().then((win) => win.frappe.set_route(fixture.native_path.slice("/app/".length)));
 		cy.location("pathname").should("eq", fixture.native_path);
