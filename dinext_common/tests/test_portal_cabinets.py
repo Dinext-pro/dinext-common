@@ -1,5 +1,7 @@
+import sys
 from datetime import date
-from unittest.mock import patch
+from types import ModuleType
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import frappe
@@ -229,8 +231,8 @@ class TestPortalCabinets(FrappeTestCase):
 			self.assertEqual(widgets.helpdesk_tickets(CABINET, {}), {"unavailable": "helpdesk"})
 
 	def test_ticket_colors_use_readable_status_metadata(self):
-		if "helpdesk" not in frappe.get_installed_apps():
-			self.skipTest("Helpdesk is optional")
+		helpdesk_utils = ModuleType("helpdesk.utils")
+		helpdesk_utils.is_agent = Mock(return_value=False)
 		tickets = [
 			frappe._dict(name="1", subject="First", status="Custom", creation=None),
 			frappe._dict(name="2", subject="Second", status="Custom", creation=None),
@@ -238,7 +240,8 @@ class TestPortalCabinets(FrappeTestCase):
 		]
 		with (
 			patch.object(widgets, "actor", return_value=frappe._dict(name="E-Own")),
-			patch("helpdesk.utils.is_agent", return_value=False),
+			patch.object(frappe, "get_installed_apps", return_value=["helpdesk"]),
+			patch.dict(sys.modules, {helpdesk_utils.__name__: helpdesk_utils}),
 			patch.object(frappe.db, "exists", return_value=True),
 			patch.object(widgets, "_", side_effect=lambda value, **kwargs: value),
 			patch.object(
@@ -246,6 +249,7 @@ class TestPortalCabinets(FrappeTestCase):
 			) as read,
 		):
 			result = widgets.helpdesk_tickets(CABINET, {"items": 2})
+		helpdesk_utils.is_agent.assert_called_once_with()
 		self.assertEqual(read.call_args_list[0].args[2], {"raised_by": frappe.session.user})
 		read.assert_called_with(
 			"HD Ticket Status", ["name", "color"], {"name": ["in", ["Custom", "No color"]]}
