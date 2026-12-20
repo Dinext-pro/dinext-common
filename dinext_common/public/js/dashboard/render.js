@@ -262,6 +262,7 @@ export class View {
 				margin: 6,
 				float: true,
 				animate: false,
+				rtl: getComputedStyle(container).direction === "rtl",
 				staticGrid: !movable,
 				handle: ".dx-move",
 				alwaysShowResizeHandle: movable,
