@@ -105,9 +105,10 @@ describe("My personal data in Desk and on the website", () => {
 
 	it("opens the complete consent dialog through the configured Desk menu", () => {
 		login("desk");
+		cy.request({ url: summary, qs: { reminder_only: true } })
+			.its("body.message.privacy_controls").should("eq", true);
 		cy.visit(desk);
-		cy.get(dialog).should("be.visible");
-		closeConsents();
+		cy.window().its("frappe.boot.dinext_privacy_consent_notice").should("eq", false);
 		cy.window().its("frappe.boot.navbar_settings.settings_dropdown").should((items) => {
 			expect(items.filter((item) => item.route === page)).to.have.length(1);
 		});
