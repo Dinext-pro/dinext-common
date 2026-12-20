@@ -141,8 +141,12 @@ describe("My personal data in Desk and on the website", () => {
 
 	it("records decisions from the dialog and shows the exact terms in history", () => {
 		login("desk");
+		cy.intercept({ pathname: "/api/method/frappe.desk.desk_page.getpage" }, (request) => {
+			request.on("response", (response) => response.setDelay(2000));
+		}).as("initialDeskPage");
 		cy.intercept("GET", "/api/method/dinext_common.infosec.personal_data.get_consent_history*").as("consentHistory");
 		visitDesk(page);
+		cy.wait("@initialDeskPage").its("response.statusCode").should("eq", 200);
 		cy.get(dialog).should("be.visible");
 		closeConsents();
 		cy.wait("@consentHistory").its("response.headers.cache-control").should("include", "no-store");

@@ -148,7 +148,8 @@ frappe.provide("dinext_common.privacy_consents");
 
 	dinext_common.privacy_consents.open = open;
 
-	$(document).one("app_ready", async () => {
+	// The Desk page container closes open dialogs during navigation.
+	$(document).one("page-change", async () => {
 		if (!frappe.boot.dinext_privacy_consent_notice) return;
 		try {
 			await open({ reminder_only: true });
