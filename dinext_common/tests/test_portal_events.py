@@ -34,16 +34,33 @@ class TestPortalEvents(FrappeTestCase):
 			self.assertEqual(json.loads(result), {"days": 45, "policy": "synthetic-policy"})
 			self.assertEqual(allowed.call_count, 1)
 
-	def test_enable_requires_audience_and_valid_period(self):
+	def test_enabled_widgets_accept_an_empty_audience(self):
+		for kind in events.KINDS:
+			with self.subTest(kind=kind):
+				options = {"days": 30}
+				if kind == "portal_birthdays":
+					options["policy"] = "synthetic-policy"
+				config = {"kind": kind, "disabled": False, "roles": []}
+				with (
+					patch.object(events, "published_policy", return_value=True),
+					patch.object(events.privacy_consent, "resources_enabled", return_value=True),
+				):
+					result = events.validate_settings({"options": json.dumps(options)}, config, {})
+				self.assertEqual(json.loads(result), options)
+
+	def test_enable_requires_a_valid_period(self):
 		config = {"kind": "portal_anniversaries", "disabled": False, "roles": []}
-		with self.assertRaises(frappe.ValidationError):
-			events.validate_settings({"options": "{}"}, config, {})
-		config["roles"] = ["Employee"]
 		for days in (0, 367, 2.5):
 			with self.assertRaises(frappe.ValidationError):
 				events.validate_settings(
 					{"options": "{}"}, config, {"options": json.dumps({"days": days})}
 				)
+
+	def test_enabling_birthdays_requires_a_published_policy(self):
+		config = {"kind": "portal_birthdays", "disabled": False, "roles": []}
+		with patch.object(events.privacy_consent, "resources_enabled", return_value=True):
+			with self.assertRaisesRegex(frappe.ValidationError, "Select a published birthday consent policy"):
+				events.validate_settings({"options": "{}"}, config, {})
 
 	def test_leap_day_window_and_first_anniversary(self):
 		leap = date(2000, 2, 29)

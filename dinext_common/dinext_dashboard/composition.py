@@ -172,9 +172,7 @@ class Dashboard:
 		if protected:
 			config = shared_settings.saved(original, kind)
 			row = {**row, **{field: config[field] for field in shared_settings.FIELDS}}
-			if not (editing or preview) and (
-				not config["roles"] or not with_roles(config.get("legacy_roles"))
-			):
+			if not (editing or preview) and not with_roles(config.get("legacy_roles")):
 				return
 		if not (editing or (protected and preview)) and (
 			row.get("disabled") or not with_roles(row.get("roles"))
