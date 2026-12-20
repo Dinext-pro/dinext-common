@@ -1,6 +1,20 @@
 @import "../../../node_modules/gridstack/dist/gridstack";
 @import "dashboard_navigation";
 
+.desk-sidebar.dx-editing-sidebar .sidebar-item-control > .dropdown-list {
+	transform: var(--dx-sidebar-menu-shift, none);
+}
+
+@media (max-width: 991.98px), (hover: none) {
+	.desk-sidebar.dx-editing-sidebar > .standard-sidebar-section.show-control .sidebar-item-control {
+		.drag-handle,
+		.setting-btn,
+		.unhide-workspace-btn {
+			display: inline-block;
+		}
+	}
+}
+
 .dinext-workspace-hub__cards.dx-mobile-shortcuts {
 	grid-template-columns: repeat(var(--dinext-hub-card-columns), minmax(0, 1fr));
 	gap: var(--margin-xs);
