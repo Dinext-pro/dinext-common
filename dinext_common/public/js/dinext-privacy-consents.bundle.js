@@ -40,6 +40,8 @@ frappe.provide("dinext_common.privacy_consents");
 		const dialog = new frappe.ui.Dialog({
 			title: __("Privacy consents"),
 			size: "large",
+			// Bootstrap ignores dismissal during the opening transition.
+			animate: false,
 			fields: [{ fieldtype: "HTML", fieldname: "policies" }],
 		});
 		const body = dialog.get_field("policies").$wrapper;
