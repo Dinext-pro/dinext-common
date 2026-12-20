@@ -44,7 +44,9 @@ An audited CSV, XLSX or JSON export can record `context.export`, which identifie
 
 #### For System Users in Desk
 
-Open the user menu and select **My Personal Data**. Under **Privacy consents**, review the published terms, select **Give consent** or **Withdraw consent**, and use **Consent History → View terms** to see the text that applied to a past decision. History keeps the policy, version, decision and date after a new version is published or the policy audience changes.
+After sign-in, Desk shows pending consents in a dialog over the current page. Select **Don't remind me again** for a policy to mute reminders for its current version. A new version can prompt you again. Access to protected data still requires consent.
+
+Open the user menu and select **My Personal Data → Privacy consents → Manage consents** to review every applicable policy, restore a reminder, give consent, or withdraw it. Use **Consent History → View terms** to see the text that applied to a past decision. History keeps the policy, version, decision and date after a new version is published or the policy audience changes.
 
 Under **Personal Data Downloads**, select **Request Data**, then **Refresh** to check the status. Select **Download JSON** once the request is **Ready**. A subject can request their data with no active consent. The source configuration and current permissions control which fields the file contains.
 
