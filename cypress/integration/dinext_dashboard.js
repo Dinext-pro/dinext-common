@@ -247,6 +247,20 @@ describe("Workspace menu in the dashboard editor", () => {
 		cy.get(section("Public")).should("have.class", "show-control");
 		cy.contains("#page-Workspaces button", "Discard").click();
 	});
+
+	it("renders with the cached Workspace bridge while fresh Desk loads the versioned bridge", () => {
+		open(fixture.reader);
+		cy.get('script[src*="/assets/dinext_common/js/dashboard_workspace.js?v="]').should("exist");
+		cy.get(".dinext-dashboard .grid-stack").should("exist");
+		cy.window().then((win) => {
+			const workspace = win.frappe.workspace;
+			const host = win.document.createElement("div");
+			host.dataset.cachedBridge = "";
+			workspace.body[0].append(host);
+			const legacy = new win.dinext_common.dashboard.Dashboard(workspace, host, () => {});
+			return cy.get("[data-cached-bridge] .grid-stack").should("exist").then(() => legacy.destroy());
+		});
+	});
 });
 
 describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {

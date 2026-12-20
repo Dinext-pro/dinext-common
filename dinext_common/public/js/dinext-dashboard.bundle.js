@@ -8,7 +8,7 @@ const api = dinext_common.dashboard;
 const newId = () => "user-" + frappe.utils.get_random(16);
 
 class Dashboard {
-	constructor(workspace, host, add, setSidebarEditing) {
+	constructor(workspace, host, add, setSidebarEditing = () => {}) {
 		this.name = workspace._page.name;
 		this.host = host;
 		this.addMenu = add;
