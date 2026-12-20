@@ -394,6 +394,21 @@
 			pointer-events: none;
 		}
 	}
+
+	// GridStack interprets east and west as physical pointer directions.
+	.dx-fit-height > .ui-resizable-e {
+		/*! rtl:ignore */
+		left: auto;
+		/*! rtl:ignore */
+		right: var(--gs-item-margin-right);
+	}
+	.dx-fit-height > .ui-resizable-w {
+		/*! rtl:ignore */
+		left: var(--gs-item-margin-left);
+		/*! rtl:ignore */
+		right: auto;
+	}
+
 	.dinext-workspace-hub__section {
 		margin-bottom: 0;
 	}
