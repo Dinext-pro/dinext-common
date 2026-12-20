@@ -194,7 +194,8 @@ export class View {
 		const byId = new Map(rows.map((row) => [row.id, row]));
 		const compact = this.result.mobile_navigation_columns && leading.length >= 2 &&
 			leading.every(({ id }) => byId.get(id).kind === "navigation");
-		if (!compact && !this.result.mobile_fit_content) return;
+		// The regular viewer responds through GridStack and CSS. Keep its links focused.
+		if (!compact && !(this.editing && this.result.mobile_fit_content)) return;
 		const viewport = window.matchMedia(mobileQuery);
 		if (compact && viewport.matches) this.compactNavigation = { byId, leading, ordered };
 		const { editor, host } = this;

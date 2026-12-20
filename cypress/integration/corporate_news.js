@@ -747,6 +747,7 @@ describe("Corporate News in Desk", () => {
 			cy.get("#page-Workspaces .dx-dashboard-menu:visible").click();
 			cy.window().then((win) => {
 				cy.contains("#page-Workspaces .dropdown-item:visible", win.__("Customize for Me")).click();
+				cy.get(firstWidget).closest(".dx-content").should("not.have.attr", "aria-busy");
 				cy.get(`.grid-stack-item[gs-id="company-news"] .dx-controls [aria-label="${win.__("Edit")}"]:visible`)
 					.click();
 			});

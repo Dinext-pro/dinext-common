@@ -226,6 +226,10 @@
 	opacity: 0;
 }
 
+.dx-tile-editing:has(> .grid-stack-item-content > .dx-body > .dx-content[aria-busy="true"]) > .dx-controls {
+	visibility: hidden;
+}
+
 .dx-grid {
 	margin: 0 -6px;
 	.dx-grid {
