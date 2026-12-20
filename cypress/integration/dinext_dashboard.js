@@ -1449,3 +1449,151 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			});
 	});
 });
+
+describe("Dashboard widget gestures", { scrollBehavior: "center" }, () => {
+	const workspace = title + " Widget Gestures";
+	const route = "/app/" + workspace.toLowerCase().replaceAll(" ", "-");
+	const top = "user-gesture-top";
+	const nested = "user-gesture-nested";
+	const fixed = "user-gesture-fixed";
+	const section = "user-gesture-section";
+	const modes = [["Edit Shared Dashboard", 1], ["Customize for Me", 0]];
+	const selector = (id) => `.dinext-dashboard .grid-stack-item[gs-id="${id}"]`;
+	const tile = (id) => cy.get(selector(id));
+	const layout = (shared) => cy.call(api + "get_dashboard", { workspace, shared }).its("body.message");
+	let created = false;
+
+	beforeEach(() => {
+		cy.viewport(1440, 900);
+		cy.login();
+		cy.openDesk("/app/dinext");
+		cy.call(api + "create_dashboard", { title: workspace, public: 1 }).then(() => { created = true; });
+		layout(1).then(({ revision }) => cy.call(api + "save_layout", {
+			workspace, revision, shared: 1,
+			patch: {
+				[top]: {
+					kind: "paragraph", title: "Wrapping widget", x: 0, y: 0, w: 8, h: 5, auto_height: true,
+					text: "Content wraps as the dashboard widget becomes narrower. ".repeat(16),
+				},
+				[section]: { kind: "section", title: "Gesture section", x: 0, y: 16, w: 12, columns: 12 },
+				[nested]: { kind: "header", title: "Nested widget", parent: section, x: 0, y: 0, w: 4, h: 4 },
+				[fixed]: { kind: "header", title: "Fixed widget", x: 9, y: 10, w: 3, h: 4 },
+			},
+		}));
+		cy.openDesk(route);
+	});
+
+	afterEach(() => {
+		if (!created) return;
+		cy.call("frappe.desk.doctype.workspace.workspace.delete_page", {
+			page: JSON.stringify({ name: workspace, title: workspace, public: 1 }),
+		}).then(() => { created = false; });
+	});
+
+	function openEditor(mode) {
+		menu(mode);
+		cy.get(".dx-toolbar strong").should("have.text", mode);
+	}
+
+	function saveAndReload() {
+		cy.contains(".dx-toolbar button", "Save").click();
+		cy.get(".dx-toolbar").should("not.exist");
+		cy.reload();
+		tile(top).should("exist");
+	}
+
+	function waitForHeight() {
+		cy.window().should(({ frappe }) => {
+			const view = frappe.workspace.dashboard.view;
+			expect(view.pendingHeights.size).to.eq(0);
+			expect(view.heightFrame ?? null).to.eq(null);
+		});
+	}
+
+	function resizeWidth(id, columns, vertical = 0) {
+		return cy.get(`${selector(id)} > .ui-resizable-e`).scrollIntoView().should("be.visible").then(([handle]) => {
+			const box = handle.getBoundingClientRect();
+			const hit = handle.ownerDocument.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+			expect(handle.contains(hit), "width handle receives pointer input").to.eq(true);
+			const node = handle.parentElement.gridstackNode;
+			const width = node.w + columns;
+			const height = node.h;
+			drag(handle, columns * node.grid.cellWidth(), vertical);
+			expect(node.w, "new width").to.eq(width);
+			expect(node.h, "height before recalculating from content").to.eq(height);
+			return { width, height };
+		});
+	}
+
+	it("moves widgets on the page and in a section without opening their settings", () => {
+		for (const [mode, shared] of modes) {
+			openEditor(mode);
+			waitForHeight();
+			cy.window().then((win) => cy.spy(win.frappe.workspace.dashboard, "edit").as("editWidget"));
+			const moved = new Map();
+			for (const [index, id] of [top, nested].entries()) {
+				cy.get(`${selector(id)} > .dx-controls .dx-move`).scrollIntoView().should("be.visible").then(([handle]) => {
+					const node = handle.closest(".grid-stack-item").gridstackNode;
+					const x = node.x;
+					drag(handle, node.grid.cellWidth(), 0);
+					expect(node.x, "position after dragging").to.eq(x + 1);
+					moved.set(id, x + 1);
+					// Cypress sends pointer events separately, so replay the click the browser can emit on release.
+					handle.click();
+				});
+				cy.get("@editWidget").its("callCount").should("eq", index);
+				cy.window().its("frappe.ui.open_dialogs").should("be.empty");
+				cy.get(`${selector(id)} > .dx-controls [aria-label="Edit"]`).click();
+				cy.get("@editWidget").its("callCount").should("eq", index + 1);
+				cy.window().its("frappe.ui.open_dialogs").should("have.length", 1);
+				cy.get(".modal.show [data-fieldname=x] input").should(($input) => {
+					expect(Number($input.val())).to.eq(moved.get(id));
+				});
+				cy.get(".modal.show .btn-modal-close").click();
+				cy.get(".modal.show, .modal-backdrop").should("not.exist");
+			}
+			saveAndReload();
+			layout(shared).its("widgets").should((widgets) => {
+				for (const [id, x] of moved) expect(widgets.find((row) => row.id === id).x).to.eq(x);
+			});
+		}
+	});
+
+	it("resizes content-height widgets horizontally and keeps the saved manual height", () => {
+		for (const [mode, shared] of modes) {
+			openEditor(mode);
+			waitForHeight();
+			let initialHeight, narrowHeight, finalWidth, sectionWidth;
+			cy.window().then((win) => win.frappe.ui.set_theme("light"));
+			cy.get("html").should("have.attr", "data-theme", "light");
+			resizeWidth(top, -3, 64).then(({ height }) => { initialHeight = height; });
+			tile(top).should(([item]) => {
+				expect(item.gridstackNode.h, "height of wrapped content").to.be.greaterThan(initialHeight);
+			}).then(([item]) => { narrowHeight = item.gridstackNode.h; });
+			cy.window().then((win) => win.frappe.ui.set_theme("dark"));
+			cy.get("html").should("have.attr", "data-theme", "dark");
+			resizeWidth(top, 2).then(({ width }) => { finalWidth = width; });
+			tile(top).should(([item]) => {
+				expect(item.gridstackNode.h, "height after widening").to.be.lessThan(narrowHeight);
+			});
+			resizeWidth(section, -1).then(({ width }) => { sectionWidth = width; });
+			saveAndReload();
+			layout(shared).its("widgets").should((widgets) => {
+				expect(widgets.find((row) => row.id === top)).to.include({ w: finalWidth, h: 5, auto_height: true });
+				expect(widgets.find((row) => row.id === section).w).to.eq(sectionWidth);
+			});
+		}
+	});
+
+	it("keeps manual height resizing for fixed-height widgets", () => {
+		openEditor("Edit Shared Dashboard");
+		cy.get(`${selector(fixed)} > .ui-resizable-se`).scrollIntoView().should("be.visible").then(([handle]) => {
+			const node = handle.parentElement.gridstackNode;
+			const height = node.h;
+			drag(handle, 0, 64);
+			expect(node.h, "manual height after resizing").to.eq(height + 2);
+		});
+		cy.contains(".dx-toolbar button", "Cancel").click();
+		cy.get(".dx-toolbar").should("not.exist");
+	});
+});

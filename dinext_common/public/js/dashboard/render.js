@@ -262,6 +262,7 @@ export class View {
 				margin: 6,
 				float: true,
 				animate: false,
+				rtl: getComputedStyle(container).direction === "rtl",
 				staticGrid: !movable,
 				handle: ".dx-move",
 				alwaysShowResizeHandle: movable,
@@ -288,11 +289,12 @@ export class View {
 			outer.classList.toggle("dx-fit-height", contentHeight);
 			outer.classList.toggle("dx-fit-mobile-height", fitsContent(definition, true));
 			outer.classList.toggle("dx-tile-editing", this.editing);
+			if (movable && contentHeight) outer.setAttribute("gs-resize-handles", grid.opts.rtl ? "w" : "e");
 			if (this.editing) outer.append(this.controls(row, movable));
 			outer.append(content);
 			content.append(body);
 			container.append(outer);
-			grid.makeWidget(outer, { ...positions.get(row.id), noResize: contentHeight });
+			grid.makeWidget(outer, { ...positions.get(row.id) });
 			this.draw(body, row);
 			if (contentHeight) contentTiles.set(row.id, { outer, content, body });
 		}
@@ -398,8 +400,8 @@ export class View {
 		}
 	}
 
-	moveButton(row) {
-		const move = button("Move", () => this.editor.edit(row), "es-line-drag");
+	moveButton() {
+		const move = button("Move", null, "es-line-drag");
 		move.classList.add("dx-move");
 		move.onkeydown = (event) => {
 			if (!event.key.startsWith("Arrow")) return;
@@ -424,7 +426,7 @@ export class View {
 		const controls = element("div", section ? "dx-controls dx-section-controls" : "dx-controls");
 		const { lock_layout, lock_add, lock_remove } = this.restrictions;
 		const fixedSection = lock_layout && section;
-		if (movable) controls.append(this.moveButton(row));
+		if (movable) controls.append(this.moveButton());
 		const icon = !section && make_icon(row.icon);
 		if (icon) {
 			icon.classList.add("dx-controls-icon");
