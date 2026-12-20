@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pack, delta, fitsContent, stage, template } from "../dinext_common/public/js/dashboard/layout.mjs";
+import { pack, delta, fitsContent, stage, template, fitDefaultRows } from "../dinext_common/public/js/dashboard/layout.mjs";
 
 test("editing after reset retains only changes made since reset", () => {
 	const reset = stage({ accent: "blue" }, null);
@@ -120,4 +120,16 @@ test("a reusable template omits the live data and page position", () => {
 		}),
 		{ kind: "chart", target: "Summary" },
 	);
+});
+
+test("missing optional providers leave no empty cells or rows in the default viewer", () => {
+	const rows = [
+		{ id: "profile", x: 0, y: 0, w: 6, h: 2 },
+		{ id: "button", x: 9, y: 0, w: 3, h: 2 },
+		{ id: "leave", x: 8, y: 12, w: 4, h: 6 },
+	];
+	assert.deepEqual(fitDefaultRows(rows).map(({ x, y, w }) => [x, y, w]), [[0, 0, 8], [8, 0, 4], [0, 2, 12]]);
+	assert.equal(rows[2].w, 4);
+	const nested = [...rows, { parent: "profile" }];
+	assert.equal(fitDefaultRows(nested), nested);
 });

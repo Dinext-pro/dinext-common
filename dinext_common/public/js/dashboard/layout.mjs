@@ -84,3 +84,28 @@ export function template(row, includePosition = false) {
 		? { ...config, w, h, parent }
 		: { ...config, w, h, parent, auto_height };
 }
+
+// A provider can reserve space for optional apps. Compact only the initial, unedited rows.
+export function fitDefaultRows(rows, columns = 12) {
+	if (rows.some((r) => r.parent || r.x == null || r.y == null || !r.w || !r.h)) return rows;
+	const groups = new Map();
+	for (const row of [...rows].sort((a, b) => a.y - b.y || a.x - b.x)) {
+		if (!groups.has(row.y)) groups.set(row.y, []);
+		groups.get(row.y).push(row);
+	}
+	const result = [];
+	let y = 0;
+	for (const group of groups.values()) {
+		const width = group.reduce((sum, row) => sum + row.w, 0);
+		if (width > columns) return rows;
+		let x = 0, weight = 0;
+		for (const row of group) {
+			weight += row.w;
+			const end = Math.round(weight * columns / width);
+			result.push({ ...row, x, y, w: end - x });
+			x = end;
+		}
+		y += Math.max(...group.map((row) => row.h));
+	}
+	return result;
+}

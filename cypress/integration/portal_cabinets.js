@@ -17,12 +17,6 @@ describe("Dinext Portal cabinets", () => {
 		return cy.call(api + "get_dashboard", { workspace }).its("body.message");
 	}
 
-	function timelineChart() {
-		return cy.window().then((win) => win.echarts.getInstanceByDom(
-			win.document.querySelector('[data-portal-chart="leave"]'),
-		));
-	}
-
 	it("opens both cabinets by their Desk routes with independent widgets", () => {
 		as("employee", "/app/мой-кабинет");
 		cy.get(widget("cabinet-profile")).should("contain.text", "Елена Морозова")
@@ -37,8 +31,21 @@ describe("Dinext Portal cabinets", () => {
 			.find(".portal-employee-avatar img").should("be.visible");
 		cy.contains(widget("team-approvals") + " .portal-employee-label", "Елена Морозова")
 			.find(".portal-employee-avatar img").should("be.visible");
-		cy.get(widget("team-feedback")).should("be.visible");
+		cy.get(widget("team-feedback")).should(($card) => {
+			$card[0].scrollIntoView({ block: "center", behavior: "instant" });
+			expect($card).to.be.visible;
+		});
 		cy.get('[data-widget-id="team-plan"]').should("not.exist");
+	});
+
+	it("shows the approval queue and the default four-week range without changing personal settings", () => {
+		as("lead", "/app/my-team");
+		cy.get(widget("team-approvals")).should("contain.text", "Елена Морозова");
+		cy.get(widget("team-today")).should("contain.text", "В команде");
+		cy.get(widget("team-directory")).find(".portal-employee-avatar").should("have.length", 2);
+		cy.get(widget("team-leave")).find('[data-portal-range="weeks"]').should("exist");
+		cy.get(widget("team-leave")).contains("button", "Год").click();
+		cy.get(widget("team-leave")).find('[data-portal-range="year"]').should("exist");
 	});
 
 	it("renders compact portal panels without horizontal overflow in both themes", () => {
@@ -58,6 +65,28 @@ describe("Dinext Portal cabinets", () => {
 				});
 			}
 		}
+	});
+
+	it("renders signed energy changes and a profile link without changing the site policy", () => {
+		as("employee", "/app/my-cabinet");
+		cy.get(widget("cabinet-profile")).should("exist");
+		cy.window().then(async (win) => {
+			const panel = win.document.createElement("div");
+			win.document.body.append(panel);
+			const view = win.dinext_common.dashboard.renderers.get("portal_energy").mount(panel, {
+				id: "test-energy", title: "Energy Points", options: "{}",
+			});
+			try {
+				await view.refresh({ balance: 87, month: -3, series: [90, -3],
+					link: { label: "Points History", parts: ["user-profile", fixture.employee] } });
+				expect(panel.textContent).to.include("87").and.to.include("-3").and.to.include("Points History");
+				expect(panel.querySelectorAll(".dx-spark span")).to.have.length(2);
+				expect(panel.querySelector(".dx-spark .debit")).to.exist;
+			} finally {
+				view.destroy();
+				panel.remove();
+			}
+		});
 	});
 
 	it("formats zero and fractional balances without HTML", () => {
@@ -117,8 +146,12 @@ describe("Dinext Portal cabinets", () => {
 			expect(portrait.backgroundColor.image?.src).to.equal(new URL(fixture.portrait, win.location.origin).href);
 			expect(labels.formatter(String(colleague.value[2]))).to.include("|НА}");
 		});
-		timelineChart().then((chart) => {
-			const { series, xAxis } = chart.getOption();
+		cy.get(widget("team-leave")).contains("button", "Год").click();
+		cy.get(widget("team-leave")).find('[data-portal-range="year"]').should("exist");
+		cy.get(widget("team-leave")).find('[data-portal-chart="leave"] canvas').should("exist");
+		cy.window().should((win) => {
+			const canvas = win.document.querySelector('[data-portal-chart="leave"]');
+			const { series, xAxis } = win.echarts.getInstanceByDom(canvas).getOption();
 			const format = xAxis[0].axisLabel.formatter;
 			for (const instant of [Date.UTC(2026, 11, 1), Date.UTC(2027, 0, 1)]) {
 				expect(format(instant)).to.equal(

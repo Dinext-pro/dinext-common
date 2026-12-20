@@ -123,7 +123,17 @@ def period(options):
 	return days if valid_period(days) else None
 
 
-def events(kind, today, options):
+def team_scope(workspace):
+	from dinext_common.portal.cabinets.registry import TEAM
+
+	if workspace == TEAM:
+		from dinext_common.portal.cabinets.widgets import actor, team
+
+		return set(team(actor()))
+	return None
+
+
+def events(kind, today, options, *, scope=None):
 	days = period(options)
 	if days is None:
 		return None
@@ -133,12 +143,17 @@ def events(kind, today, options):
 		return None
 	end = today + timedelta(days=days)
 	# The chart has already checked the configured directory, document and organization rights.
-	people = {person.employee: person for person in organization_records() if person.name}
+	people = {
+		person.employee: person
+		for person in organization_records()
+		if person.name and (scope is None or person.employee in scope)
+	}
 	matches = []
 	date_field = "date_of_birth" if birthday else "date_of_joining"
 	if people:
 		rows = frappe.get_all(
-			"Employee", filters={"status": "Active", "name": ["in", list(people)]},
+			"Employee",
+			filters={"status": "Active", "name": ["in", list(people)]},
 			fields=["name", date_field] + (["user_id"] if birthday else []),
 		)
 		for row in rows:
@@ -147,10 +162,12 @@ def events(kind, today, options):
 			event = next_occurrence(getdate(row[date_field]), today)
 			if event and event < end and (not birthday or consented(row.user_id, policy)):
 				matches.append((event, people[row.name]))
-	return {"items": [
-		{"name": person.name, "day": event.day, "month": event.month, **person_photo(person)}
-		for event, person in sorted(matches, key=lambda item: (item[0], item[1].name))
-	]}
+	return {
+		"items": [
+			{"name": person.name, "day": event.day, "month": event.month, **person_photo(person)}
+			for event, person in sorted(matches, key=lambda item: (item[0], item[1].name))
+		]
+	}
 
 
 def person_photo(person):
@@ -159,11 +176,11 @@ def person_photo(person):
 
 
 def birthdays(workspace, options):
-	return events("birthday", getdate(), options)
+	return events("birthday", getdate(), options, scope=team_scope(workspace))
 
 
 def anniversaries(workspace, options):
-	return events("anniversary", getdate(), options)
+	return events("anniversary", getdate(), options, scope=team_scope(workspace))
 
 
 def new_colleagues(workspace, options):
@@ -171,7 +188,8 @@ def new_colleagues(workspace, options):
 	if days is None:
 		return None
 	org = Organization()
-	if not org.people:
+	scope = team_scope(workspace)
+	if not org.people or scope == set():
 		return {"items": []}
 
 	today = getdate()
@@ -180,7 +198,7 @@ def new_colleagues(workspace, options):
 	names = frappe.get_all(
 		"Employee",
 		filters={
-			"name": ["in", list(org.by_employee)],
+			"name": ["in", list(org.by_employee if scope is None else scope.intersection(org.by_employee))],
 			"status": "Active",
 			"date_of_joining": ["between", [today - timedelta(days=days - 1), today]],
 		},

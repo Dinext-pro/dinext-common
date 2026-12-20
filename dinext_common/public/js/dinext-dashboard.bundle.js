@@ -1,3 +1,4 @@
+import { insights } from "./dashboard/insights";
 import { View, button, element } from "./dashboard/render";
 import { collect_recent_routes } from "./dashboard/navigation";
 import { catalog, configure, create, presetDialog, transientDialog } from "./dashboard/dialogs";
@@ -358,4 +359,4 @@ async function embed(root, workspace) {
 	new View({ name: workspace }, root, result, false);
 }
 
-Object.assign(api, { Dashboard, create, embed });
+Object.assign(api, { Dashboard, create, embed, insights });

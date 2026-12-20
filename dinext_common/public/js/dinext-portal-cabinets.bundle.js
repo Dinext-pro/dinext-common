@@ -1,22 +1,7 @@
-import { employeeAvatar, employeeLabel } from "./portal/employee-avatar";
+import { employeeLabel } from "./portal/employee-avatar";
 
-const dashboard = dinext_common.dashboard;
+const { empty, register, el: element, button, link, avatar, spark } = dinext_common.dashboard.insights;
 const day = 24 * 60 * 60 * 1000;
-
-function element(parent, tag, text = "", classes = "") {
-	const node = document.createElement(tag);
-	node.className = classes;
-	node.textContent = text;
-	parent.append(node);
-	return node;
-}
-
-function button(parent, label, onClick, classes = "btn btn-default btn-xs") {
-	const node = element(parent, "button", label, classes);
-	node.type = "button";
-	node.addEventListener("click", onClick);
-	return node;
-}
 
 function periodArrow(parent, direction, label, onClick) {
 	const arrow = button(parent, "", onClick, "btn btn-default btn-xs portal-period-arrow");
@@ -27,29 +12,11 @@ function periodArrow(parent, direction, label, onClick) {
 	return arrow;
 }
 
-function link(parent, item, classes = "btn btn-link btn-xs") {
-	if (item?.parts) {
-		return button(parent, item.label, () => {
-			if (Object.keys(item.filters || {}).length) frappe.route_options = { ...item.filters };
-			return frappe.set_route(item.parts);
-		}, classes);
-	}
-	if (/^\/(app|helpdesk)(\/|$)/.test(item?.url || "")) {
-		const anchor = element(parent, "a", item.label, classes);
-		anchor.href = item.url;
-		return anchor;
-	}
-}
-
 function links(parent, items) {
 	if (items?.some(Boolean)) {
 		const bar = element(parent, "div", "", "portal-cabinet-links");
 		for (const item of items) link(bar, item);
 	}
-}
-
-function empty(parent, message) {
-	element(parent, "p", message, "text-muted small my-2");
 }
 
 function formatDate(value) {
@@ -89,8 +56,8 @@ function payroll(parent, data) {
 		element(parent, "div", currency, "text-muted small");
 		return new frappe.Chart(element(parent, "div"), {
 			type: "bar",
-			height: 205,
-			colors: ["#7864da"],
+			height: 137,
+			colors: [getComputedStyle(parent).getPropertyValue("--dx-accent").trim()],
 			data: { labels: [__("Q1"), __("Q2"), __("Q3"), __("Q4")], datasets: [{ values: amounts }] },
 			tooltipOptions: { formatTooltipY: (value) => cash(value, currency) },
 		});
@@ -298,7 +265,10 @@ async function timeline(parent, data, change) {
 }
 
 const handlers = {
-	portal_profile(parent, data) {
+	portal_profile(container, data) {
+		container.classList.add("portal-employee-label");
+		avatar(container, data.name, data.photo);
+		const parent = element(container, "div", "", "portal-employee-profile-details");
 		const name = element(parent, "strong", data.employee ? "" : data.name);
 		if (data.employee) {
 			const anchor = element(name, "a", data.name);
@@ -318,6 +288,13 @@ const handlers = {
 			style: "unit", unit: "day", unitDisplay: "short", maximumFractionDigits: 2,
 		});
 		periodControls(parent, data.year, change);
+		if (data.upcoming) {
+			const leave = data.upcoming;
+			link(parent, {
+				label: __("Next leave · {0} – {1}", [formatDate(leave.from_date), formatDate(leave.to_date)]),
+				parts: ["Form", "Leave Application", leave.name],
+			});
+		}
 		list(parent, data.balances, __("No leave allocation in this year"), (row, item) => {
 			const value = item.days == null ? "—" : days.format(item.days);
 			element(row, "strong", value, "portal-cabinet-metric");
@@ -333,6 +310,11 @@ const handlers = {
 		links(parent, data.links);
 	},
 	portal_requests(parent, data) {
+		const counts = Object.entries(data.statuses || {});
+		if (counts.length) {
+			const group = element(parent, "div", "", "dx-entry flex-wrap");
+			for (const [status, count] of counts) element(group, "span", status + " · " + count, "indicator-pill gray");
+		}
 		list(parent, data.items, __("No requests yet"), (row, item) => {
 			link(row, { label: item.label, url: "/helpdesk/my-tickets/" + encodeURIComponent(item.name) });
 			element(row, "span", item.status, "indicator-pill gray ml-2");
@@ -340,12 +322,77 @@ const handlers = {
 		links(parent, data.links);
 	},
 	portal_team_leave: timeline,
+	portal_energy(parent, data) {
+		element(parent, "div", format_number(data.balance, null, 0), "dx-metric");
+		if (data.series) {
+			const signed = (data.month > 0 ? "+" : "") + format_number(data.month, null, 0);
+			element(parent, "span", __("{0} this month", [signed]), data.month < 0 ? "dx-negative" : "dx-meta");
+			spark(parent, data.series);
+			element(parent, "span", __("Weekly change · {0} weeks", [data.series.length]), "dx-meta");
+		}
+		links(parent, [data.link]);
+	},
+	portal_achievements(parent, data) {
+		list(parent, data.items, __("No points recorded yet"), (row, item) => {
+			const line = element(row, "div", "", "dx-line");
+			element(line, "span", item.label);
+			element(line, "strong", (item.points > 0 ? "+" : "") + item.points, item.points < 0 ? "dx-negative" : "dx-positive");
+			element(row, "div", formatDate(item.date), "dx-meta");
+		});
+		links(parent, [data.link]);
+	},
 	portal_approvals(parent, data) {
-		list(parent, data.items, __("No leave requests await a decision"), (row, item) => {
+		if (data.count) {
+			const totals = element(parent, "div", "", "dx-line");
+			element(totals, "strong", __("Pending decisions · {0}", [data.count]));
+			if (data.overdue) element(totals, "span", __("Overdue · {0}", [data.overdue]), "dx-negative");
+		}
+		list(parent, data.items, __("No decisions pending"), (row, item) => {
+			const line = element(row, "div", "", "dx-line");
+			const identity = item.from_date ? employeeLabel(item.label, item.photo, null) : line;
+			if (identity !== line) line.append(identity);
+			link(identity, { label: item.label, parts: item.route });
+			const dates = item.from_date ? formatDate(item.from_date) + " – " + formatDate(item.to_date) : item.kind;
+			element(line, "span", dates, "dx-meta");
+			if (item.due) element(row, "span", __("Due {0}", [frappe.datetime.str_to_user(item.due)]),
+				item.overdue ? "dx-negative" : "dx-meta");
+		});
+		links(parent, data.links);
+	},
+	portal_team_today(parent, data) {
+		const line = element(parent, "div", "", "dx-line");
+		element(line, "strong", __("Team size · {0}", [data.count]));
+		if (data.today != null) element(line, "span", __("On leave · {0}", [data.today]), "dx-meta");
+		if (data.peak) {
+			element(parent, "div", __("{0} people on leave on {1}", [data.peak.count, formatDate(data.peak.day)]), "dx-meta");
+		}
+		if (data.today == null) return;
+		list(parent, data.items, __("No approved leave in this period"), (row, item) => {
+			const line = element(row, "div", "", "dx-line");
 			const identity = employeeLabel(item.label, item.photo, null);
 			link(identity, { label: item.label, parts: item.route });
-			row.append(identity);
-			element(row, "div", formatDate(item.from_date) + " – " + formatDate(item.to_date), "text-muted small");
+			line.append(identity);
+			const when = item.from_date <= data.today_date
+				? (item.returns ? __("Back {0}", [formatDate(item.returns)]) : __("Through {0}", [formatDate(item.to_date)]))
+				: formatDate(item.from_date) + " – " + formatDate(item.to_date);
+			element(line, "span", item.half_day ? __("Half day · {0}", [when]) : when, "dx-meta");
+		});
+	},
+	portal_team_directory(parent, data) {
+		const grid = element(parent, "div", "", "dx-roster");
+		for (const item of data.items) {
+			const entry = element(grid, "div", "", "dx-entry");
+			avatar(entry, item.label, item.photo);
+			const text = element(entry, "div");
+			link(text, { label: item.label, parts: item.route });
+			if (item.detail) element(text, "div", item.detail, "dx-meta");
+		}
+		links(parent, data.links);
+	},
+	portal_team_training(parent, data) {
+		list(parent, data.items, __("No upcoming sessions"), (row, item) => {
+			link(row, { label: item.label, parts: item.route });
+			element(row, "div", __("{0} · Participants from the team: {1}", [formatDate(item.start), item.count]), "dx-meta");
 		});
 		links(parent, data.links);
 	},
@@ -370,71 +417,6 @@ const handlers = {
 	},
 };
 
-const unavailable = {
-	profile: "No active employee dossier is linked to this account",
-	source: "This data source is unavailable",
-	helpdesk: "Helpdesk is unavailable on this site",
-};
-
-Object.entries(handlers).forEach(([kind, handler]) => {
-	dashboard.register(kind, {
-		mount(body, row) {
-			const card = !["portal_profile", "portal_action"].includes(kind);
-			const classes = card ? "widget portal-cabinet-panel"
-				: kind === "portal_profile" ? "portal-cabinet-profile" : "portal-cabinet-action";
-			const container = element(body, "div", "", classes);
-			container.dataset.portalWidget = row.id;
-			if (card) {
-				const header = element(container, "div", "", "widget-head");
-				const label = element(header, "div", "", "widget-label");
-				element(label, "h3", row.title, "widget-title");
-			}
-			const parent = element(container, "div", "", card ? "widget-body" : "");
-			let view, workspace, options, sequence = 0;
-			options = JSON.parse(row.options || "{}");
-			async function change(values) {
-				const request = ++sequence;
-				try {
-					const nextOptions = { ...options, ...values };
-					const next = await dashboard.call("preview_widget", {
-						workspace, definition: { kind, options: JSON.stringify(nextOptions) },
-					});
-					if (request !== sequence || !parent.isConnected || !next) return;
-					options = nextOptions;
-					await refresh(next.data);
-				} catch {
-					if (request === sequence && parent.isConnected) {
-						frappe.show_alert({ message: __("Unable to load widget."), indicator: "red" });
-					}
-				}
-			}
-			async function refresh(data) {
-				const request = ++sequence;
-				workspace = data.workspace;
-				view?.destroy?.();
-				parent.replaceChildren();
-				if (data.unavailable) {
-					empty(parent, __(unavailable[data.unavailable] || unavailable.source));
-					return;
-				}
-				let content = parent;
-				if (kind === "portal_profile") {
-					parent.classList.add("portal-employee-label");
-					parent.append(employeeAvatar(data.name, data.photo));
-					content = element(parent, "div", "", "portal-employee-profile-details");
-				}
-				const next = await handler(content, data, change);
-				if (request === sequence && parent.isConnected) view = next;
-				else next?.destroy?.();
-			}
-			return {
-				refresh,
-				resize: () => view?.resize?.(),
-				destroy() {
-					sequence++;
-					view?.destroy?.();
-				},
-			};
-		},
-	});
-});
+for (const [kind, handler] of Object.entries(handlers)) {
+	register(kind, handler, { card: !["portal_profile", "portal_action"].includes(kind) });
+}

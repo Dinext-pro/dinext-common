@@ -127,4 +127,5 @@ function mountUpcoming(body, row) {
 dashboard.register("portal_birthdays", { mount: mountOccasions });
 dashboard.register("portal_anniversaries", { mount: mountOccasions });
 dashboard.register("portal_new_colleagues", { mount: mountColleagues });
+dashboard.register("portal_my_events", { mount: mountUpcoming });
 dashboard.register("portal_upcoming_events", { mount: mountUpcoming });

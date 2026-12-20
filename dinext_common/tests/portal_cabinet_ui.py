@@ -143,7 +143,7 @@ def seed():
 
 	leave_type = add("Leave Type", "Оплачиваемый отпуск", leave_type_name=f"Оплачиваемый отпуск {key}")
 	for index, person in enumerate((own, own, descendant, peer, inactive)):
-		from_date = add_days(day1, index * 3)
+		from_date = add_days(now, index * 3)
 		add(
 			"Leave Application",
 			f"Отпуск {index}",

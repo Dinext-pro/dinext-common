@@ -373,6 +373,13 @@ class Dashboard:
 			"landmarks": page_settings.get("landmarks", {}),
 			"mobile_navigation_columns": page_settings.get("mobile_navigation_columns"),
 			"mobile_fit_content": bool(page_settings.get("mobile_fit_content")),
+			"fit_default_rows": bool(page_settings.get("fit_default_rows"))
+			and not any(
+				{"x", "y", "w", "h", "parent", "auto_height"}.intersection(change)
+				for changes in (layer, layouts.changes(self.shared_layouts.get(self.page.name)))
+				for change in changes.values()
+				if change
+			),
 			"changed": bool(layer),
 			"public": self.page.public,
 			"types": self.types(),

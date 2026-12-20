@@ -1,5 +1,6 @@
 """Assemble each Portal widget from authorized records and standard Desk routes."""
 
+from collections import Counter
 from datetime import date
 
 import frappe
@@ -114,9 +115,27 @@ def leave_balance(workspace, options):
 	as_of = min(max(today, date(year, 1, 1)), date(year, 12, 31))
 	allocations = get_leave_details(employee.name, as_of)["leave_allocation"]
 	selected = options.get("leave_type")
+	leave = (
+		data.read(
+			"Leave Application",
+			["name", "from_date", "to_date"],
+			{
+				"employee": employee.name,
+				"status": "Approved",
+				"docstatus": 1,
+				"from_date": ["between", [max(today, date(year, 1, 1)), date(year, 12, 31)]],
+				**({"leave_type": selected} if selected else {}),
+			},
+			order_by="from_date asc",
+			limit=1,
+		)
+		if year >= today.year
+		else []
+	)
 	return {
 		"year": year,
 		"workspace": workspace,
+		"upcoming": leave[0] if leave else None,
 		"balances": [
 			{"label": _(name), "days": row.get("remaining_leaves")}
 			for name, row in sorted(allocations.items())
@@ -191,7 +210,7 @@ def helpdesk_tickets(workspace, options):
 		["name", "subject", "status", "creation"],
 		{"raised_by": frappe.session.user},
 		order_by="creation desc",
-		limit=data.item_limit(options, 3),
+		limit=0,
 	)
 	links = [url_link("All Requests", "/helpdesk/my-tickets")]
 	from helpdesk.utils import is_agent
@@ -199,9 +218,10 @@ def helpdesk_tickets(workspace, options):
 	if is_agent():
 		links.append(url_link("Service Queue", "/helpdesk/tickets"))
 	return {
+		"statuses": dict(Counter(_(row.status) for row in rows)),
 		"items": [
 			{"label": row.subject, "status": _(row.status, context="Portal support ticket"), "creation": row.creation, "name": row.name}
-			for row in rows
+			for row in rows[:data.item_limit(options, 3)]
 		],
 		"links": links,
 	}
@@ -240,33 +260,6 @@ def team_leave(workspace, options):
 	}
 
 
-def pending_approvals(workspace, options):
-	if not actor():
-		return {"unavailable": "profile"}
-	rows = data.read(
-		"Leave Application",
-		["name", "employee", "employee_name", "from_date", "to_date", "total_leave_days"],
-		{"leave_approver": frappe.session.user, "status": "Open", "docstatus": 0},
-		order_by="creation asc",
-		limit=data.item_limit(options, 5),
-	)
-	photos = data.employee_photos(tuple(sorted({row.employee for row in rows if row.employee})))
-	return {
-		"items": [
-			{
-				"label": row.employee_name,
-				"photo": photos.get(row.employee),
-				"from_date": row.from_date,
-				"to_date": row.to_date,
-				"days": row.total_leave_days,
-				"route": ["Form", "Leave Application", row.name],
-			}
-			for row in rows
-		],
-		"links": [url_link("My Approvals", "/app/my-approvals")],
-	}
-
-
 def team_goals(workspace, options):
 	employee = actor()
 	if not employee:
@@ -292,3 +285,10 @@ def feedback(workspace, options):
 		"count": len(rows),
 		"links": [list_link("Open Feedback Queue", "Employee Performance Feedback", filters)],
 	}
+
+
+def pending_approvals(workspace, options):
+	"""Support workers that still hold the previous dashboard registry during an upgrade."""
+	from dinext_common.portal.cabinets.insights import decisions
+
+	return decisions(workspace, options)

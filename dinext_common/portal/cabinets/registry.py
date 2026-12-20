@@ -5,6 +5,7 @@ import json
 import frappe
 from frappe import _
 
+INSIGHTS_VERSION = 1
 CABINET = "My Cabinet"
 TEAM = "My Team"
 ASSET = "dinext-portal-cabinets.bundle.js"
@@ -29,12 +30,21 @@ def tile(key, kind, x, y, width, height, **settings):
 	return {"id": key, "kind": kind, "x": x, "y": y, "w": width, "h": height, **settings}
 
 
+def insight(label, loader, *fields):
+	return {
+		**widget_type(label, loader, *fields),
+		"load": "dinext_common.portal.cabinets.insights." + loader,
+		"app": "dinext_common",
+		"category": _("Corporate Portal"),
+	}
+
+
 def action(key, what, title, x):
-	return tile(key, "portal_action", x, 2, 4, 2, title=title, options=json.dumps({"action": what}))
+	return tile(key, "portal_action", x, 0, 3, 2, title=title, options=json.dumps({"action": what}))
 
 
 def shortcut(key, target_type, target, title, x, view="List"):
-	return tile(key, "shortcut", x, 2, 4, 2, target_type=target_type, target=target, title=title, view=view)
+	return tile(key, "shortcut", x, 0, 3, 2, target_type=target_type, target=target, title=title, view=view)
 
 
 def page(icon, role, widgets):
@@ -42,21 +52,17 @@ def page(icon, role, widgets):
 	return {
 		"workspace": {"module": "Dinext Portal", "icon": icon, "roles": [{"role": role}]},
 		"widgets": widgets,
+		"mobile_fit_content": True,
+		"fit_default_rows": True,
 	}
 
 
 def provider():
-	from dinext_common.portal import staff_records
 	from dinext_common.portal.employee_events import widget_types
 
 	year = field("year", "Year", "Int")
 	items = field("items", "Number of Records", "Int")
 	calendar = field("calendar_view", "Saved Calendar", "Link", options="Calendar View")
-	team_plan = (
-		shortcut("team-plan", "URL", staff_records.path("leave", view="new"), "Add Leave Plan", 8)
-		if staff_records.enabled()
-		else shortcut("team-plan", "DocType", "Staff Leave Plan", "Add Leave Plan", 8, "New")
-	)
 	return {
 		"types": {
 			**widget_types(),
@@ -94,7 +100,16 @@ def provider():
 				field("plan_source", "Leave Plan DocType", "Link", options="DocType"),
 				calendar,
 			),
-			"portal_approvals": widget_type("Awaiting Decision", "pending_approvals", items),
+			"portal_approvals": insight("Awaiting Decision", "decisions", items),
+			"portal_energy": insight(
+				"Energy Points", "energy", field("weeks", "Weeks to Show", "Int", default=8)
+			),
+			"portal_achievements": insight("My Achievements", "achievements", items),
+			"portal_team_today": insight(
+				"Team Today", "team_today", items, field("days", "Days to Show", "Int", default=28)
+			),
+			"portal_team_directory": insight("Team Directory", "roster", items),
+			"portal_team_training": insight("Team Training", "team_training", items),
 			"portal_goals": widget_type("Team Goals", "team_goals", items),
 			"portal_feedback": widget_type("360° Feedback", "feedback"),
 		},
@@ -103,26 +118,53 @@ def provider():
 				"user",
 				"Employee",
 				[
-					tile("cabinet-profile", "portal_profile", 0, 0, 12, 2),
-					shortcut("cabinet-leave", "DocType", "Leave Application", "New Leave Application", 0, "New"),
-					action("cabinet-payroll", "payroll", "Salary Slips", 4),
-					tile("cabinet-earnings", "portal_earnings", 0, 4, 7, 12, title="Quarterly Earnings"),
-					tile("cabinet-balance", "portal_balance", 7, 4, 5, 6, title="Remaining Leave"),
-					tile("cabinet-training", "portal_training", 7, 10, 5, 6, title="Upcoming Training"),
-					tile("cabinet-requests", "portal_requests", 0, 16, 12, 8, title="My Requests"),
+					tile("cabinet-profile", "portal_profile", 0, 0, 6, 2),
+					shortcut(
+						"cabinet-leave", "DocType", "Leave Application", "New Leave Application", 6, "New"
+					),
+					action("cabinet-payroll", "payroll", "Salary Slips", 9),
+					tile("cabinet-energy", "portal_energy", 5, 4, 3, 8, title="Energy Points"),
+					tile("cabinet-approvals", "portal_approvals", 5, 12, 3, 8, title="My Approvals"),
+					tile("cabinet-balance", "portal_balance", 8, 12, 4, 8, title="Remaining Leave"),
+					tile("cabinet-earnings", "portal_earnings", 0, 20, 5, 8, title="Quarterly Earnings"),
+					tile("cabinet-training", "portal_training", 5, 20, 3, 8, title="Upcoming Training"),
+					tile("cabinet-events", "portal_my_events", 0, 28, 4, 8, title="My Calendar"),
+					tile("cabinet-requests", "portal_requests", 4, 28, 4, 8, title="My Requests"),
+					tile("cabinet-achievements", "portal_achievements", 8, 28, 4, 8, title="My Achievements"),
 				],
 			),
 			TEAM: page(
 				"users",
 				"Leave Approver",
 				[
-					tile("team-profile", "portal_profile", 0, 0, 12, 2),
-					shortcut("team-approvals-link", "URL", "/app/my-approvals", "My Approvals", 0),
-					action("team-calendar", "calendar", "Team Calendar", 4),
-					tile("team-leave", "portal_team_leave", 0, 4, 8, 16, title="Team Leave"),
-					tile("team-approvals", "portal_approvals", 8, 4, 4, 8, title="Awaiting Decision"),
-					tile("team-goals", "portal_goals", 8, 12, 4, 8, title="Team Goals"),
-					tile("team-feedback", "portal_feedback", 0, 20, 12, 6, title="360° Feedback"),
+					tile("team-profile", "portal_profile", 0, 0, 6, 2),
+					shortcut("team-approvals-link", "URL", "/app/my-approvals", "My Approvals", 6),
+					action("team-calendar", "calendar", "Team Calendar", 9),
+					tile("team-approvals", "portal_approvals", 0, 4, 6, 10, title="Awaiting Decision"),
+					tile("team-goals", "portal_goals", 6, 4, 6, 10, title="Team Goals"),
+					tile("team-today", "portal_team_today", 8, 14, 4, 10, title="Team Today"),
+					tile(
+						"team-leave",
+						"portal_team_leave",
+						0,
+						24,
+						8,
+						12,
+						title="Team Leave",
+						options=json.dumps({"range": "weeks"}),
+					),
+					tile("team-feedback", "portal_feedback", 0, 36, 4, 4, title="360° Feedback"),
+					tile("team-training", "portal_team_training", 8, 40, 4, 11, title="Team Training"),
+					tile(
+						"team-directory",
+						"portal_team_directory",
+						4,
+						36,
+						8,
+						4,
+						title="Team Directory",
+						options=json.dumps({"items": 2}),
+					),
 				],
 			),
 		},

@@ -1,6 +1,6 @@
 import { bindTour } from "./tour";
 import { GridStack } from "gridstack";
-import { pack, delta, catalogExcludedKinds, fitsContent, mobileQuery } from "./layout.mjs";
+import { fitDefaultRows, pack, delta, catalogExcludedKinds, fitsContent, mobileQuery } from "./layout.mjs";
 import { make_icon, mountWidgetHeading, navigation, sectionAnchors, clear_tour_anchors } from "./navigation";
 
 const nav = ["navigation", "create", "recent", "frequent", "assigned", "liked", "attention"];
@@ -88,7 +88,7 @@ export class View {
 		this.loading = [];
 		this.grids = new Map();
 		this.pendingHeights = new Set();
-		this.rows = result.widgets;
+		this.rows = !editing && result.fit_default_rows ? fitDefaultRows(result.widgets) : result.widgets;
 		this.byId = new Map(this.rows.map((row) => [row.id, row]));
 		this.root = element("div", "dinext-workspace-hub");
 		this.root.classList.toggle("dx-mobile-fit", Boolean(result.mobile_fit_content));
@@ -119,6 +119,22 @@ export class View {
 	// In automatic mode sections use the original fluid card and list layout.
 	renderGroup(host, rows, section) {
 		if (!rows.length) return;
+		// Unmodified provider rows follow the tallest visible card. Saved geometry uses GridStack.
+		if (!section && this.rows !== this.result.widgets) {
+			const grid = element("div", "dx-grid dx-reading-rows");
+			host.append(grid);
+			for (const row of rows) {
+				const cell = element("div", "grid-stack-item dx-fit-mobile-height");
+				cell.style.setProperty("--dx-span", row.w);
+				const content = element("div", "grid-stack-item-content");
+				const body = element("div", "dx-body");
+				grid.append(cell);
+				cell.append(content);
+				content.append(body);
+				this.draw(body, row);
+			}
+			return;
+		}
 		if (!section && this.compactNavigation) return this.renderCompactNavigation(host);
 		const implicit = (row) => row.x == null && row.y == null && !row.h && row.auto_height !== false;
 		// Workspace columns wrap in document order and grow with their contents.

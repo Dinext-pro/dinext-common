@@ -48,6 +48,18 @@ def provider():
 	return {
 		"pages": {WORKSPACE: page()} if frappe.db.get_default(MARKER) else {},
 		"types": {
+			"portal_my_events": {
+				"label": _("My Calendar"),
+				"category": _("Corporate Portal"),
+				"app": "dinext_common",
+				"load": __name__ + ".my_events",
+				"asset": ASSET,
+				"fields": [
+					select("category", "Event Category", choices),
+					field("days", "Days to Show", "Int", default=30),
+					field("items", "Number of Records", "Int", default=3),
+				],
+			},
 			UPCOMING: {
 				"label": _("Upcoming Events"),
 				"category": _(WORKSPACE),
@@ -123,9 +135,23 @@ def page():
 
 def upcoming_events(workspace, options):
 	category = options.get("category")
+	if category not in event_categories():
+		return None
+	return _calendar(options, {"event_type": "Public", "event_category": category})
+
+
+def my_events(workspace, options):
+	# get_events resolves the current user's invitations, shares and public events.
+	category = options.get("category")
+	if category and category not in event_categories():
+		return None
+	return _calendar(options, {"event_category": category} if category else {})
+
+
+def _calendar(options, filters):
 	days = cint(options.get("days", 30))
 	limit = cint(options.get("items", 3))
-	if category not in event_categories() or not 1 <= days <= 90 or not 1 <= limit <= 20:
+	if not 1 <= days <= 90 or not 1 <= limit <= 20:
 		return None
 	if not frappe.has_permission(EVENT, "read") or {"subject", "starts_on", "all_day"} - readable_fields(
 		EVENT
@@ -133,7 +159,7 @@ def upcoming_events(workspace, options):
 		return None
 
 	now = now_datetime()
-	filters = {"event_type": "Public", "event_category": category, "status": "Open"}
+	filters = {**filters, "status": "Open"}
 	# The calendar includes a recurrence's last day when it follows the request start.
 	occurrences = get_events(add_days(now.date(), -1), add_days(now.date(), days - 1), filters=filters)
 	items = []
