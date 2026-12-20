@@ -24,7 +24,7 @@ def configuration(row):
 	return {
 		key: value
 		for key, value in row.items()
-		if key in layouts.TEXT | layouts.NUMBERS.keys() | layouts.CHOICES.keys() | {"list_sources"}
+		if key in layouts.TEXT | layouts.NUMBERS.keys() | layouts.CHOICES.keys() | {"list_sources", "auto_height"}
 	}
 
 
@@ -317,6 +317,7 @@ class Dashboard:
 			"managed": self.managed,
 			"landmarks": page_settings.get("landmarks", {}),
 			"mobile_navigation_columns": page_settings.get("mobile_navigation_columns"),
+			"mobile_fit_content": bool(page_settings.get("mobile_fit_content")),
 			"changed": bool(layer),
 			"public": self.page.public,
 			"types": self.types(),

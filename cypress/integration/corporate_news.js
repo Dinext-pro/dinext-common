@@ -69,11 +69,19 @@ describe("Corporate News in Desk", () => {
 	}
 
 	let ratingRequest = 0;
+	function waitForReview() {
+		cy.window().its("cur_dialog").should((modal) => {
+			expect(modal?.display).to.eq(true);
+			expect(modal.$wrapper.hasClass("dinext-news-review-dialog")).to.be.true;
+		});
+	}
+
 	function selectRating(text, stars, { edit = false, audience, keyboard = false } = {}) {
 		const method = edit ? "set_value" : "insert";
 		const alias = `saveRating${++ratingRequest}`;
 		cy.intercept({ method: "POST", url: `**/api/method/frappe.client.${method}`, times: 1 }).as(alias);
 		cy.contains(`${feedbackPanel} button`, edit ? "Edit review" : "Rate publication").click();
+		waitForReview();
 		if (audience) cy.get(reviewDialog).should("contain.text", audience);
 		const slider = `${reviewDialog} [role="slider"]`;
 		if (keyboard) {
@@ -670,6 +678,7 @@ describe("Corporate News in Desk", () => {
 		login("reader");
 		openArticle("public");
 		cy.contains(`${feedbackPanel} button`, /^(Rate publication|Edit review)$/).click();
+		waitForReview();
 		cy.get(`${reviewDialog} [role="slider"]`).focus().trigger("keydown", {
 			key: "End", eventConstructor: "KeyboardEvent",
 		});
@@ -746,8 +755,11 @@ describe("Corporate News in Desk", () => {
 			cy.get("#page-Workspaces .dx-dashboard-menu:visible").click();
 			cy.window().then((win) => {
 				cy.contains("#page-Workspaces .dropdown-item:visible", win.__("Customize for Me")).click();
-				cy.get(`.grid-stack-item[gs-id="company-news"] .dx-controls [aria-label="${win.__("Edit")}"]:visible`)
-					.click();
+				const tile = '.grid-stack-item.dx-tile-editing[gs-id="company-news"]';
+				cy.get(`${tile} .dx-content.dx-loaded`).should("not.have.attr", "aria-busy");
+				const edit = `${tile} .dx-widget-heading-line .dx-controls [aria-label="${win.__("Edit")}"]`;
+				cy.get(edit).then(([$edit]) => $edit.scrollIntoView({ block: "center" }));
+				cy.get(edit).click({ scrollBehavior: false });
 			});
 		}
 

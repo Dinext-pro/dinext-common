@@ -6,13 +6,24 @@
 	gap: var(--margin-xs);
 	margin-bottom: var(--margin-md);
 
-	> .dinext-workspace-hub__card {
+	> .dx-compact-tile {
+		display: flex;
+		position: relative;
+		min-width: 0;
+	}
+
+	.dinext-workspace-hub__card {
+		flex: 1;
 		align-items: center;
 		column-gap: var(--margin-xs);
 		min-height: 44px;
 		min-width: 0;
 		padding: var(--padding-xs) var(--padding-sm);
 		overflow-wrap: anywhere;
+	}
+	.dx-compact-fixed .dinext-workspace-hub__card {
+		min-height: 0;
+		overflow-y: auto;
 	}
 
 	.dinext-workspace-hub__card-title {
@@ -88,51 +99,54 @@
 }
 
 @media (max-width: 600px) {
-	body[data-route="Workspaces/My Company"] #page-Workspaces .page-head .title-text {
+	#page-Workspaces:has(.dinext-dashboard > .dx-mobile-fit) .page-head .title-text {
 		max-width: none;
 	}
 
-	.dinext-dashboard:not(:has(> .dx-toolbar)) {
-		&:has(> .dinext-workspace-hub[data-settings-name="My Company"]) {
-			padding: var(--padding-sm) 0 var(--padding-lg);
-		}
+	.dinext-dashboard:has(> .dx-mobile-fit) {
+		padding: var(--padding-sm) 0 var(--padding-lg);
+	}
 
-		> .dinext-workspace-hub[data-settings-name="My Company"] .dx-grid.grid-stack-static {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr);
-			gap: var(--margin-md);
-			margin-inline: 0;
-			// GridStack writes cell and container dimensions inline.
-			height: auto !important;
-			min-height: 0 !important;
+	.dx-mobile-fit .dx-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--margin-md);
+		margin-inline: 0;
+		// GridStack writes cell and container dimensions inline.
+		height: auto !important;
+		min-height: 0 !important;
 
-			> .grid-stack-item {
-				position: static;
-				width: auto !important;
+		> .grid-stack-item {
+			position: relative;
+			inset: auto !important;
+			width: auto !important;
+			height: calc(var(--gs-cell-height) * var(--gs-h, 1)) !important;
+			min-width: 0;
+			order: calc(var(--gs-columns, 1) * var(--gs-y, 0) + var(--gs-x, 0));
+
+			&:not(:has(> .grid-stack-item-content > .dx-body > *)) {
+				display: none;
+			}
+
+			&.dx-fit-mobile-height {
 				height: auto !important;
-				min-width: 0;
-				order: calc(var(--gs-columns, 1) * var(--gs-y, 0) + var(--gs-x, 0));
-
-				&:not(:has(> .grid-stack-item-content > .dx-body > *)) {
-					display: none;
-				}
 
 				> .grid-stack-item-content {
 					position: static;
 					overflow: visible;
 				}
 			}
+		}
 
-			:is(.link-item.ellipsis, .link-content.ellipsis, .dx-widget-heading-title, .dx-widget-heading-title > .ellipsis) {
-				white-space: normal;
-				overflow-wrap: anywhere;
-			}
+		:is(.link-item.ellipsis, .link-content.ellipsis, .dx-widget-heading-title, .dx-widget-heading-title > .ellipsis) {
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
 
-			.grid-stack-item-content > .dx-body > .dx-widget {
-				> .dx-widget-heading,
-				> :is(.widget, .dinext-workspace-hub__card-body) > .dx-widget-heading {
-					position: static;
-				}
+		.dx-fit-mobile-height > .grid-stack-item-content > .dx-body > .dx-widget {
+			> .dx-widget-heading,
+			> :is(.widget, .dinext-workspace-hub__card-body) > .dx-widget-heading {
+				position: static;
 			}
 		}
 	}
@@ -156,31 +170,83 @@
 	flex-wrap: wrap;
 }
 .dx-controls {
+	position: absolute;
+	inset-inline: var(--gs-item-margin-left, 0);
+	inset-block-start: var(--gs-item-margin-top, 0);
+	z-index: 3;
 	border-radius: var(--border-radius-md) var(--border-radius-md) 0 0;
 	background: var(--control-bg);
 	font-size: var(--text-sm);
 	padding: 4px;
-	margin-bottom: 4px;
-	flex-wrap: nowrap;
+	pointer-events: none;
+	flex-wrap: wrap;
 	gap: 0;
+	&.dx-section-controls {
+		inset-inline-start: auto;
+		border-radius: var(--border-radius-md);
+		padding-block: 0;
+	}
+	&.dx-controls-in-heading {
+		inset: auto;
+		inset-inline-end: 0;
+		inset-block-start: 50%;
+		transform: translateY(-50%);
+		max-inline-size: 100%;
+		background: var(--dx-surface);
+		padding: 0;
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		scrollbar-width: none;
+		pointer-events: auto;
+
+		> .btn {
+			flex: none;
+			padding-inline: var(--padding-xs);
+		}
+	}
+	.dx-controls-icon {
+		flex: none;
+		margin-inline-end: var(--margin-xs);
+	}
+	button {
+		pointer-events: auto;
+	}
 	.dx-move {
 		cursor: grab;
 		touch-action: none;
 	}
 	.ellipsis {
 		flex: 1;
+		min-width: 0;
 	}
 }
+
+.dx-compact-tile:has(> .dx-controls) > .dinext-workspace-hub__card .dinext-workspace-hub__card-title,
+.dx-tile-editing > .grid-stack-item-content > .dx-body > .dinext-workspace-hub__card .dinext-workspace-hub__card-title {
+	opacity: 0;
+}
+
+.dx-tile-editing:has(> .grid-stack-item-content > .dx-body > .dx-content[aria-busy="true"]) > .dx-controls {
+	visibility: hidden;
+}
+
 .dx-grid {
 	margin: 0 -6px;
 	.dx-grid {
 		// The parent section heading must paint above the nested sticky headings.
 		isolation: isolate;
 	}
-	.grid-stack-item-content:has(> .dx-body > .dx-controls) {
-		border: 1px dashed var(--gray-400);
+	.grid-stack-item.dx-tile-editing > .grid-stack-item-content {
+		outline: 1px dashed var(--gray-400);
+		outline-offset: -1px;
 		border-radius: var(--border-radius-md);
-		padding: 4px;
+	}
+	.grid-stack-item.dx-fit-height > .grid-stack-item-content {
+		overflow-y: hidden;
+
+		> .dx-body {
+			display: flow-root;
+		}
 	}
 	.dinext-workspace-hub__section {
 		margin-bottom: 0;
@@ -209,6 +275,10 @@
 	gap: var(--margin-sm);
 	min-width: 0;
 
+	&:has(> .dx-controls-in-heading) {
+		position: relative;
+	}
+
 	// The chart's native date range control can temporarily hide its title.
 	&:has(> .widget-title[style*="display: none"]) > .dx-widget-heading-icon {
 		display: none;
@@ -232,6 +302,9 @@
 }
 .dx-widget-heading > .widget-label {
 	flex: 1 1 auto;
+}
+.dx-widget-heading:has(.dx-controls-in-heading) {
+	inline-size: 100%;
 }
 .dx-widget .widget-head .dx-widget-heading-line > .widget-title {
 	white-space: nowrap;

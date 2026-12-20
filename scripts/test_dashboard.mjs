@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pack, delta, stage, template } from "../dinext_common/public/js/dashboard/layout.mjs";
+import { pack, delta, fitsContent, stage, template } from "../dinext_common/public/js/dashboard/layout.mjs";
 
 test("editing after reset retains only changes made since reset", () => {
 	const reset = stage({ accent: "blue" }, null);
@@ -47,11 +47,34 @@ test("saving a template excludes position, derived values and records", () => {
 			parent: "a",
 			x: 2,
 			w: 8,
+			auto_height: true,
 			title: "Mine",
 			data: { items: ["secret"] },
 		}),
 		{ kind: "liked", title: "Mine" }
 	);
+});
+
+test("sections fit by default and respect an existing fixed height or explicit mode", () => {
+	assert.equal(fitsContent({ kind: "section" }), true);
+	assert.equal(fitsContent({ kind: "section", h: 12 }, true), false);
+	assert.equal(fitsContent({ kind: "section", h: 12, auto_height: true }), true);
+	assert.equal(fitsContent({ kind: "section", auto_height: false }), false);
+	assert.equal(fitsContent({ kind: "chart", h: 5 }), false);
+	assert.equal(fitsContent({ kind: "chart", h: 5 }, true), true);
+	assert.equal(fitsContent({ kind: "chart", h: 5, auto_height: false }, true), false);
+	assert.equal(fitsContent({ kind: "spacer", auto_height: true }, true), false);
+});
+
+test("duplicating placed widgets preserves both height modes and the manual height", () => {
+	for (const auto_height of [true, false]) {
+		const widget = { id: "r", kind: "paragraph", h: 8, auto_height };
+		const layout = template(widget, true);
+		assert.equal(layout.h, 8);
+		assert.equal(layout.auto_height, auto_height);
+		assert.equal("id" in layout, false);
+		assert.equal("auto_height" in template(widget), false);
+	}
 });
 
 test("keep only explicit changes, including deliberate clears", () => {

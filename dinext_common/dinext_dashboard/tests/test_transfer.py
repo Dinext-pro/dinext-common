@@ -58,7 +58,7 @@ class TestTransfer(FrappeTestCase):
 			public=1,
 			roles=["System Manager"],
 		)
-		self.save({"user-1": {"preset": preset, "x": 2, "w": 5, "accent": "blue"}})
+		self.save({"user-1": {"preset": preset, "x": 2, "w": 5, "accent": "blue", "h": 7, "auto_height": True}})
 		self.save({"user-1": {"title": "PERSONAL ONLY"}}, shared=0)
 		file = api.export_dashboard(self.name)
 		self.assertNotIn("PERSONAL ONLY", json.dumps(file))
@@ -77,6 +77,7 @@ class TestTransfer(FrappeTestCase):
 		self.apply(file, preview)
 		row = api.get_dashboard(self.target)["widgets"][0]
 		self.assertEqual((row["preset"], row["w"], row["accent"]), (preset, 5, "blue"))
+		self.assertEqual((row["auto_height"], row["h"]), (True, 7))
 		self.assertEqual(row["data"]["number_card_name"], card.name)
 		self.assertEqual(frappe.get_doc(layouts.PRESET, preset).roles[0].role, "System Manager")
 		self.assertFalse(self.preview(file)["ready"])

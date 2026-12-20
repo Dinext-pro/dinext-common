@@ -68,6 +68,7 @@ def page():
 	return {
 		"workspace": {"module": "Dinext Portal", "icon": "organization", "roles": [{"role": "Desk User"}]},
 		"mobile_navigation_columns": 2,
+		"mobile_fit_content": True,
 		"widgets": [
 			tile(
 				"company-org-chart",

@@ -251,6 +251,11 @@ def run_browser(bench, app, artifacts, *, native=False):
     # Clear old screenshots from the test checkout and preserve this run's evidence.
     specs = NATIVE_SPECS[app] if native else SPECS[app]
     spec_paths = [f"cypress/integration/{spec}" for spec in specs]
+    batches = [spec_paths]
+    if app == "dinext_common" and not native:
+        # Recycle Electron between groups while keeping the same site and scenario order.
+        batch_size = 8
+        batches = [spec_paths[i:i + batch_size] for i in range(0, len(spec_paths), batch_size)]
     app_root = bench / "apps" / app
     for spec in spec_paths:
         if not (app_root / spec).is_file():
@@ -261,6 +266,7 @@ def run_browser(bench, app, artifacts, *, native=False):
     )
     phase = "-native" if native else ""
     report_prefix = f"browser-{app}{phase}-"
+    runs = []
     with (
         (artifacts / f"{app}{phase}-web.log").open("w") as output,
         (artifacts / f"{app}{phase}-realtime.log").open("w") as realtime_output,
@@ -287,20 +293,21 @@ def run_browser(bench, app, artifacts, *, native=False):
                     time.sleep(1)
             else:
                 raise RuntimeError("Disposable Desk server did not start")
-            subprocess.run(
-                ["bench", "--site", SITE, "run-ui-tests", app, "--headless", "--browser",
-                    "electron", *config_args, "--spec", ",".join(spec_paths), "--reporter", "junit",
-                    "--reporter-options", f"mochaFile={artifacts / (report_prefix + '[hash].xml')}", "--config",
-                    f"screenshotsFolder={artifacts / 'screenshots'}"],
-                cwd=bench, env=env, check=True,
-                # Budget for the combined workflow, security, dashboard and portal suites.
-                timeout=2100 if app == "dinext_common" and not native else 1500,
-            )
+            for batch in batches:
+                runs.append(subprocess.run(
+                    ["bench", "--site", SITE, "run-ui-tests", app, "--headless", "--browser",
+                        "electron", *config_args, "--spec", ",".join(batch), "--reporter", "junit",
+                        "--reporter-options", f"mochaFile={artifacts / (report_prefix + '[hash].xml')}", "--config",
+                        f"screenshotsFolder={artifacts / 'screenshots'}"],
+                    cwd=bench, env=env, check=False, timeout=1500,
+                ))
         finally:
             for process in (realtime, server):
                 if process is not None and process.poll() is None:
                     os.killpg(process.pid, signal.SIGTERM)
                     process.wait(timeout=30)
+    for run in runs:
+        run.check_returncode()
     report_paths = list(artifacts.glob(report_prefix + "*.xml"))
     if len(report_paths) < len(spec_paths):
         raise RuntimeError("Cypress did not report every selected spec")

@@ -1,4 +1,4 @@
-import { catalogExcludedKinds, delta } from "./layout.mjs";
+import { catalogExcludedKinds, delta, fitsContent, mobileQuery } from "./layout.mjs";
 import { button, element, skeleton } from "./render";
 import { showSourceSettings } from "./source_settings";
 
@@ -162,6 +162,7 @@ export function configure(
 	const kind = row.kind;
 	const type = editor.result.types[kind];
 	const layoutLocked = editor.result.restrictions.lock_layout;
+	const heightMode = !preset && !layoutLocked && kind !== "spacer";
 	const appearance = editor.result.appearance;
 	const shared = editor.shared && !preset;
 	const multiple =
@@ -330,8 +331,17 @@ export function configure(
 		fields.push(
 			field("w", "Width", "Int"),
 			field("x", "Column", "Int"),
-			{ fieldtype: "Column Break" },
-			field("h", "Height", "Int"),
+			{ fieldtype: "Column Break" }
+		);
+		if (heightMode) {
+			initial.auto_height = fitsContent(
+				row,
+				editor.result.mobile_fit_content && window.matchMedia(mobileQuery).matches
+			);
+			fields.push(field("auto_height", "Fit Height to Content", "Check"));
+		}
+		fields.push(
+			field("h", "Height", "Int", heightMode ? { depends_on: "eval:!doc.auto_height" } : {}),
 			field("y", "Row", "Int")
 		);
 	}
@@ -403,6 +413,10 @@ export function configure(
 				)
 					delete values[key];
 			}
+			if (heightMode) {
+				values.auto_height = Boolean(dialog.get_value("auto_height"));
+				if (values.auto_height) delete values.h;
+			}
 			if (shared && kind !== "section") {
 				values.disabled = Boolean(Number(values.disabled));
 				values.roles = values.roles || [];
@@ -419,6 +433,7 @@ export function configure(
 			// Dialog omits empty fields. Persist an explicit reset to the theme default.
 			for (const key of Object.keys(appearance)) values[key] ??= "";
 			const diff = delta({ ...initial, target: row.target }, values);
+			if (heightMode && "h" in diff) diff.auto_height = false;
 			if (values.target && values.target_type && !row.target_type)
 				diff.target_type = values.target_type;
 			if ("parent" in diff && !catalogDialog) Object.assign(diff, { x: null, y: null });

@@ -1,4 +1,10 @@
 export const catalogExcludedKinds = new Set(["section", "spacer"]);
+export const mobileQuery = "(max-width: 600px)";
+
+export function fitsContent(row, mobileFit = false) {
+	if (row.kind === "spacer") return false;
+	return row.auto_height ?? (row.kind === "section" ? !row.h : mobileFit);
+}
 
 // GridStack is the interactive editor. Pack the desktop layout before mounting so
 // newly introduced widgets can never displace an explicitly placed personal widget.
@@ -70,7 +76,11 @@ export function stage(pending, values) {
 
 export function template(row, includePosition = false) {
 	const {
-		data, id, changed, app, settings, source_settings, can_reset, positioned, x, y, h, w, parent, ...config
+		data, id, changed, app, settings, source_settings, can_reset, positioned, x, y, h, w, parent,
+		auto_height, ...config
 	} = row;
-	return includePosition ? { ...config, w, h, parent } : config;
+	if (!includePosition) return config;
+	return auto_height == null
+		? { ...config, w, h, parent }
+		: { ...config, w, h, parent, auto_height };
 }

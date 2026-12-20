@@ -195,7 +195,7 @@ class Dashboard {
 		const id = newId();
 		const copy = (item) =>
 			template(
-				{ ...item.settings, parent: item.parent, w: item.w, h: item.h },
+				{ ...item.settings, parent: item.parent, w: item.w, h: item.h, auto_height: item.auto_height },
 				!this.result.restrictions.lock_layout
 			);
 		const changes = { [id]: copy(row) };
