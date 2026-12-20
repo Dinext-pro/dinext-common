@@ -15,6 +15,8 @@ DECISION = "Privacy Consent Decision"
 ROLE = "Privacy Consent Role"
 RESOURCE = "Privacy Consent Resource"
 NOTICE_COOKIE = "dinext_consent_notice"
+WEBSITE_NOTICE = "1"
+DESK_NOTICE = "desk"
 
 
 def resources_enabled():
@@ -130,12 +132,18 @@ def prompt_after_login(login_manager):
 	if not request or cookies is None:
 		return
 	user = login_manager.user
-	if user and user not in {"Guest", "System"} and resources_enabled():
+	if user and user not in {"Guest", "System"} and resources_enabled() and not impersonated():
 		if any(not row.action for row in personal_terms(user)):
-			cookies.set_cookie(NOTICE_COOKIE, "1", httponly=True)
+			notice = DESK_NOTICE if privacy_settings.desk_user(user) else WEBSITE_NOTICE
+			cookies.set_cookie(NOTICE_COOKIE, notice, httponly=True)
 			return
 	if request.cookies.get(NOTICE_COOKIE):
 		cookies.delete_cookie(NOTICE_COOKIE)
+
+
+def has_desk_notice():
+	request = getattr(frappe.local, "request", None)
+	return bool(request and request.cookies.get(NOTICE_COOKIE) == DESK_NOTICE)
 
 
 def after_request(request, response=None):
@@ -148,19 +156,17 @@ def after_request(request, response=None):
 		response.headers["Cache-Control"] = "private, no-store"
 		response.vary.add("Cookie")
 	if (
-		not request.cookies.get(NOTICE_COOKIE) or request.method != "GET" or response.mimetype != "text/html"
+		request.cookies.get(NOTICE_COOKIE) != WEBSITE_NOTICE or request.method != "GET" or response.mimetype != "text/html"
 		or path in {privacy_settings.DOWNLOAD_PAGE, "/logout", "/login"} or path in privacy_settings.NATIVE_REQUEST_PATHS
 		or path.startswith(("/api/", "/assets/", "/files/", "/private/", "/backups/"))
 		or response.headers.get("Content-Disposition")
-		or not frappe.session.user or frappe.session.user == "Guest"
+		or not frappe.session.user or frappe.session.user in {"Guest", "System"}
 	):
 		return
-	target = privacy_settings.page_for(privacy_settings.CONSENT_PAGE)
-	if path == target:
+	if privacy_settings.desk_user() or path == privacy_settings.CONSENT_PAGE:
 		response.delete_cookie(NOTICE_COOKIE)
 		return
-	desk_navigation = path == "/app" or path.startswith("/app/")
-	if desk_navigation != (target == privacy_settings.DESK_PAGE):
+	if path == "/app" or path.startswith("/app/"):
 		return
 	# A protected first visit has already been withheld and audited as denied.
 	denied_visit = response.status_code == 403 and getattr(frappe.local, "privacy_consent_denied", False)
@@ -169,7 +175,7 @@ def after_request(request, response=None):
 		return
 	response.set_data(b"")
 	response.status_code = 303
-	response.headers["Location"] = target
+	response.headers["Location"] = privacy_settings.CONSENT_PAGE
 	response.headers["Cache-Control"] = "private, no-store"
 	response.vary.add("Cookie")
 	response.delete_cookie(NOTICE_COOKIE)
@@ -193,14 +199,8 @@ def _decision_name(subject_id, version, revision):
 	return sha256(f"{subject_id}/{version}/{revision}".encode()).hexdigest()
 
 
-@frappe.whitelist(methods=["POST"])
-def set_decision(policy: str, version: str, action: str, expected_revision):
-	from dinext_common.infosec import privacy_events
-
-	frappe.local.privacy_consent_response = True
-	user = require_subject()
-	if not resources_enabled():
-		raise frappe.PermissionError
+def lock_current_decision(user, policy, version):
+	"""Lock the publication and read the user's latest decision for that version."""
 	# A user's decisions serialize. Publication locks the policy row exclusively.
 	frappe.db.get_value("User", user, "name", for_update=True)
 	head = frappe.db.get_value(POLICY, policy, ["active_version", "revision"], for_update=True, as_dict=True)
@@ -213,6 +213,18 @@ def set_decision(policy: str, version: str, action: str, expected_revision):
 		DECISION, {"subject_id": subject, "version": version}, ["action", "revision"],
 		as_dict=True, for_update=True, order_by="revision desc",
 	)
+	return head, subject, last
+
+
+@frappe.whitelist(methods=["POST"])
+def set_decision(policy: str, version: str, action: str, expected_revision):
+	from dinext_common.infosec import privacy_events
+
+	frappe.local.privacy_consent_response = True
+	user = require_subject()
+	if not resources_enabled():
+		raise frappe.PermissionError
+	head, subject, last = lock_current_decision(user, policy, version)
 	revision = last.revision if last else 0
 	if transition_needed(last.action if last else None, revision, expected_revision, action):
 		revision += 1

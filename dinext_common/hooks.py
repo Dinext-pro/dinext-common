@@ -119,6 +119,7 @@ app_include_js = [
     "/assets/dinext_common/js/workflow_approval.js?v=20261212-4",
     "/assets/dinext_common/js/infosec-form-audit.js",
     "/assets/dinext_common/js/infosec-report-pdf.js",
+    "dinext-privacy-consents.bundle.js",
 ]
 
 # Expose site_config flags to Desk bootinfo

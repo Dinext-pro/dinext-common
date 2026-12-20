@@ -54,7 +54,8 @@ class TestFirstVisit(unittest.TestCase):
 			("Website User", "/privacy-consents", "text/html", 200, None),
 			("Website User", "/personal-data-downloads", "text/html", 200, None),
 			("Website User", "/request-data/new", "text/html", 200, None),
-			("System User", "/app", "text/html", 303, "/app/my-personal-data"),
+			("System User", "/app", "text/html", 200, None),
+			("System User", "/app/user-profile", "text/html", 200, None),
 			("System User", "/app/my-personal-data", "text/html", 200, None),
 			("System User", "/me", "text/html", 200, None),
 			("System User", "/api/method/ping", "application/json", 200, None),
@@ -72,7 +73,12 @@ class TestFirstVisit(unittest.TestCase):
 				if destination:
 					self.assertEqual(response.headers["Location"], destination)
 					self.assertEqual(response.data, b"")
-				if destination or path in ("/privacy-consents", "/app/my-personal-data"):
+				else:
+					self.assertNotIn("Location", response.headers)
+					self.assertEqual(response.data, b"page")
+				if destination or path == "/privacy-consents" or (
+					user_type == "System User" and content_type == "text/html"
+				):
 					self.assertIn("Max-Age=0", response.headers["Set-Cookie"])
 				if destination or path == "/privacy-consents":
 					self.assertTrue(response.cache_control.no_store)
@@ -95,6 +101,21 @@ class TestFirstVisit(unittest.TestCase):
 			privacy_consent.after_request(request, response)
 		self.assertEqual(response.status_code, 303)
 		self.assertEqual(response.headers["Location"], "/privacy-consents")
+
+	def test_desk_notice_is_kept_until_the_summary_instead_of_redirecting(self):
+		from werkzeug.test import EnvironBuilder
+		from werkzeug.wrappers import Request, Response
+		from dinext_common.infosec import privacy_consent
+
+		request = Request(EnvironBuilder(path="/app/user-profile", headers={
+			"Cookie": f"{privacy_consent.NOTICE_COOKIE}={privacy_consent.DESK_NOTICE}",
+		}).get_environ())
+		response = Response("Desk", mimetype="text/html")
+		privacy_consent.after_request(request, response)
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.data, b"Desk")
+		self.assertNotIn("Location", response.headers)
+		self.assertNotIn("Set-Cookie", response.headers)
 
 
 class TestConsentSite(unittest.TestCase):
@@ -198,6 +219,71 @@ class TestConsentSite(unittest.TestCase):
 			decision.save()
 		with self.assertRaises(frappe.PermissionError):
 			decision.delete()
+
+	def test_reminder_preference_is_personal_and_bound_to_the_unaccepted_version(self):
+		from frappe.auth import CookieManager
+		from werkzeug.test import EnvironBuilder
+		from werkzeug.wrappers import Request
+		from dinext_common.infosec import personal_data
+
+		with self.assertRaises(frappe.PermissionError):
+			personal_data.set_consent_reminder(self.policy, self.version, True)
+
+		frappe.set_user("Administrator")
+		role = frappe.get_doc({"doctype": "Role", "role_name": self.prefix, "desk_access": 1}).insert().name
+		desk_user = self.new_user("desk", roles=[role])
+		other_desk_user = self.new_user("other-desk", roles=[role])
+		frappe.set_user(self.manager)
+		second_policy = self.new_policy("second")
+		self.publish(second_policy)
+		other_policy = self.new_policy("other-audience")
+		other_version = self.publish(other_policy, role="Information Security Policy Manager")
+		frappe.set_user(desk_user)
+
+		with (
+			patch.object(self.consent.privacy_settings, "subject_exports_enabled", return_value=False),
+			_patch_local("request", Request(EnvironBuilder(headers={
+				"Cookie": f"{self.consent.NOTICE_COOKIE}={self.consent.DESK_NOTICE}",
+			}).get_environ())),
+			_patch_local("cookie_manager", CookieManager()),
+		):
+			def reminders():
+				return {row.policy for row in personal_data.get_summary(reminder_only=True)["consents"]}
+
+			def preferences():
+				return {row.policy: row.reminder_suppressed for row in personal_data.get_summary()["consents"]}
+
+			self.assertEqual(reminders(), {self.policy, second_policy})
+			self.assertIn(self.consent.NOTICE_COOKIE, frappe.local.cookie_manager.to_delete)
+			for _ in range(2):
+				personal_data.set_consent_reminder(self.policy, self.version, True)
+			self.assertEqual(reminders(), {second_policy})
+			self.assertEqual(preferences(), {self.policy: True, second_policy: False})
+			self.assertFalse(frappe.db.exists(self.consent.DECISION, {"version": self.version}))
+			with self.assertRaises(frappe.PermissionError):
+				self.consent.enforce_consent(self.resource)
+			with self.assertRaises(frappe.PermissionError):
+				personal_data.set_consent_reminder(other_policy, other_version, True)
+			with patch.object(self.consent, "impersonated", return_value=True), self.assertRaises(frappe.PermissionError):
+				personal_data.set_consent_reminder(self.policy, self.version, True)
+
+			frappe.set_user(other_desk_user)
+			self.assertEqual(reminders(), {self.policy, second_policy})
+			frappe.set_user(desk_user)
+			personal_data.set_consent_reminder(self.policy, self.version, False)
+			self.assertEqual(reminders(), {self.policy, second_policy})
+			personal_data.set_consent_reminder(self.policy, self.version, True)
+
+			frappe.set_user(self.manager)
+			next_version = self.publish(self.policy, text="Synthetic revised terms")
+			frappe.set_user(desk_user)
+			self.assertEqual(reminders(), {self.policy, second_policy})
+			with self.assertRaises(frappe.TimestampMismatchError):
+				personal_data.set_consent_reminder(self.policy, self.version, True)
+			self.consent.set_decision(self.policy, next_version, "accept", 0)
+			with self.assertRaises(frappe.TimestampMismatchError):
+				personal_data.set_consent_reminder(self.policy, next_version, True)
+			self.assertEqual(reminders(), {second_policy})
 
 	def test_desk_history_is_private_and_keeps_original_terms_after_republication(self):
 		from dinext_common.infosec import personal_data

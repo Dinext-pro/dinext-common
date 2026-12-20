@@ -53,6 +53,7 @@ const nativeActions = ".actions-btn-group:visible";
 		cy.contains(".modal:visible .modal-title", fixture.workflow).should("be.visible");
 		cy.get(".dinext-workflow-diagram-dialog:visible").should("not.exist");
 		cy.screenshot("03-explicit-opt-out-native-workflow-help");
+		cy.window().its("cur_dialog.display").should("eq", true);
 		cy.get(".modal:visible .btn-modal-close").click();
 
 		cy.intercept("POST", "**/api/method/frappe.model.workflow.apply_workflow").as("nativeVote");

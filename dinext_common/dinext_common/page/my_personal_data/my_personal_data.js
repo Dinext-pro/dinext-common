@@ -6,7 +6,23 @@ frappe.pages["my-personal-data"].on_page_load = (wrapper) => {
 	const status = $('<p class="text-muted px-4 pt-4 d-none" role="status"></p>').appendTo(main);
 	const consent = makeTab("consents", __("Privacy consents"));
 	const exports = makeTab("exports", __("Personal Data Downloads"));
-	const policies = $("<div>").appendTo(consent.panel);
+	const consentActions = $('<div class="mb-4">').appendTo(consent.panel);
+	frappe.ui.form.make_control({
+		parent: consentActions,
+		render_input: true,
+		df: {
+			fieldtype: "Button",
+			fieldname: "manage_consents",
+			label: __("Manage consents"),
+			click: async () => {
+				try {
+					await dinext_common.privacy_consents.open({ on_decision: refresh });
+				} catch {
+					showStatus(__("Could not load privacy consents."));
+				}
+			},
+		},
+	});
 	const history = $("<section data-personal-data-history>").appendTo(consent.panel);
 	$('<h4 class="mb-3">').text(__("Consent History")).appendTo(history);
 	const historyEmpty = $("<p class='text-muted d-none'>").text(__("You have no consent decisions yet.")).appendTo(history);
@@ -92,36 +108,6 @@ frappe.pages["my-personal-data"].on_page_load = (wrapper) => {
 		else if (summary.subject_exports) exports.link.tab("show");
 	}
 
-	function renderPolicies(items) {
-		policies.empty();
-		if (!items.length) {
-			$('<p class="text-muted">').text(__("No published consent terms apply to your account.")).appendTo(policies);
-		}
-		for (const entry of items) {
-			const card = $('<section class="border rounded p-3 mb-4">').attr("data-consent-policy", entry.policy).appendTo(policies);
-			$("<h4>").text(entry.purpose).appendTo(card);
-			$('<p class="text-muted">').text(__("Version {0}", [entry.revision])).appendTo(card);
-			$('<p class="text-break">').css("white-space", "pre-wrap").text(entry.terms).appendTo(card);
-			$('<p role="status">').text(decisionLabel(entry.action)).appendTo(card);
-			const action = entry.action === "accept" ? "withdraw" : "accept";
-			const label = action === "accept" ? __("Give consent") : __("Withdraw consent");
-			const decision = button(label, action === "accept" ? "btn-primary" : "btn-default").appendTo(card);
-			decision.on("click", async () => {
-				decision.prop("disabled", true);
-				try {
-					await frappe.xcall("dinext_common.infosec.privacy_consent.set_decision", {
-						policy: entry.policy, version: entry.version, expected_revision: entry.decision_revision, action,
-					});
-				} catch {
-					// Frappe shows the server message. Reload before the user can act on stale terms.
-				} finally {
-					await refresh();
-					decision.prop("disabled", false);
-				}
-			});
-		}
-	}
-
 	function renderHistory() {
 		if (!consent.link.hasClass("active")) return;
 		historyEmpty.toggleClass("d-none", Boolean(historyRows.length));
@@ -177,7 +163,6 @@ frappe.pages["my-personal-data"].on_page_load = (wrapper) => {
 			showStatus();
 			if (summary.subject_exports) renderRequests();
 			if (summary.privacy_controls) {
-				renderPolicies(summary.consents);
 				await loadHistory(null, summaryRevision);
 			}
 		} catch {

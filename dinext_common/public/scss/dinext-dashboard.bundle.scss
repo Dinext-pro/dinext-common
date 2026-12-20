@@ -379,6 +379,36 @@
 			display: flow-root;
 		}
 	}
+	.dx-fit-height > :is(.ui-resizable-e, .ui-resizable-w) {
+		top: auto;
+		bottom: var(--gs-item-margin-bottom);
+		width: 20px;
+		height: 20px;
+		cursor: ew-resize;
+
+		&::before {
+			content: "";
+			position: absolute;
+			inset: 5px 7px;
+			border-inline: 2px solid var(--text-muted);
+			pointer-events: none;
+		}
+	}
+
+	// GridStack interprets east and west as physical pointer directions.
+	.dx-fit-height > .ui-resizable-e {
+		/*! rtl:ignore */
+		left: auto;
+		/*! rtl:ignore */
+		right: var(--gs-item-margin-right);
+	}
+	.dx-fit-height > .ui-resizable-w {
+		/*! rtl:ignore */
+		left: var(--gs-item-margin-left);
+		/*! rtl:ignore */
+		right: auto;
+	}
+
 	.dinext-workspace-hub__section {
 		margin-bottom: 0;
 	}

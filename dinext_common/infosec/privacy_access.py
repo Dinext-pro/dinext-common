@@ -29,6 +29,7 @@ _ALWAYS_METHODS = {
 	"logout", "login", "frappe.handler.logout", "frappe.auth.logout",
 	"dinext_common.infosec.privacy_consent.set_decision",
 	"dinext_common.infosec.personal_data.get_summary",
+	"dinext_common.infosec.personal_data.set_consent_reminder",
 	"dinext_common.infosec.personal_data.get_consent_history",
 	"dinext_common.infosec.personal_data.get_consent_terms",
 }
