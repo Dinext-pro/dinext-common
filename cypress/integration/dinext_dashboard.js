@@ -183,9 +183,22 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 			cy.window().then((win) => win.frappe.ui.set_theme(theme));
 			cy.get("html").should("have.attr", "data-theme", theme);
 		};
+		const waitForFit = () => {
+			cy.get(`${tile("fit-content")} .dx-content.dx-loaded`).should("exist");
+			cy.window().then(async (win) => {
+				await win.document.fonts.ready;
+				await new Cypress.Promise((resolve) => win.requestAnimationFrame(() => win.requestAnimationFrame(resolve)));
+			});
+			cy.window().should(({ frappe }) => {
+				const view = frappe.workspace.dashboard.view;
+				expect(view.pendingHeights.size).to.eq(0);
+				expect(view.heightFrame ?? null).to.eq(null);
+			});
+		};
 		let baseline;
 		activeTheme("light");
 		content().should("be.visible");
+		waitForFit();
 		fits("fit-content");
 		cy.get(tile("fit-section")).should(($tile) => {
 			expect(position($tile)).to.include({ x: 8, y: 2, w: 4 });
@@ -196,6 +209,7 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 		fits("short");
 		menu("Customize for Me");
 		cy.get(`${tile("fit-section")} > .dx-controls [aria-label="Edit"]`).should("be.visible");
+		waitForFit();
 		cy.get(tile("fit-section")).should(($tile) => expect(position($tile)).to.deep.eq(baseline));
 		cy.get(tile("next")).should(($tile) => expect(position($tile).y).to.eq(9));
 		fits("short");
