@@ -25,14 +25,18 @@ describe("Dinext Portal cabinets", () => {
 
 	it("opens both cabinets by their Desk routes with independent widgets", () => {
 		as("employee", "/app/мой-кабинет");
-		cy.get(widget("cabinet-profile")).should("contain.text", "Елена Морозова");
+		cy.get(widget("cabinet-profile")).should("contain.text", "Елена Морозова")
+			.find(".portal-employee-avatar img").should("be.visible");
 		cy.get(widget("cabinet-earnings")).should("be.visible");
 		cy.get(widget("cabinet-profile")).find("strong a").should("have.attr", "href").and("include", "/app/employee/");
 		cy.get(widget("cabinet-profile")).should(($row) => {
 			expect(parseFloat(getComputedStyle($row[0]).columnGap)).to.be.greaterThan(0);
 		});
 		as("lead", "/app/моя-команда");
-		cy.get(widget("team-profile")).should("contain.text", "Антон Волков");
+		cy.get(widget("team-profile")).should("contain.text", "Антон Волков")
+			.find(".portal-employee-avatar img").should("be.visible");
+		cy.contains(widget("team-approvals") + " .portal-employee-label", "Елена Морозова")
+			.find(".portal-employee-avatar img").should("be.visible");
 		cy.get(widget("team-feedback")).should("be.visible");
 	});
 
@@ -101,6 +105,17 @@ describe("Dinext Portal cabinets", () => {
 	it("groups periods by employee and switches the timeline range", () => {
 		as("lead", "/app/my-team");
 		cy.get('[data-portal-chart="leave"] canvas').should("exist");
+		cy.window().should((win) => {
+			const canvas = win.document.querySelector('[data-portal-chart="leave"]');
+			const options = win.echarts.getInstanceByDom(canvas).getOption();
+			const people = options.series.flatMap((entry) => entry.data);
+			const employee = people.find((item) => item.name === "Елена Морозова");
+			const colleague = people.find((item) => item.name === "Назар Анисимов");
+			const labels = options.yAxis[0].axisLabel;
+			const portrait = labels.rich["portrait" + employee.value[2]];
+			expect(portrait.backgroundColor.image?.src).to.equal(new URL(fixture.portrait, win.location.origin).href);
+			expect(labels.formatter(String(colleague.value[2]))).to.include("|НА}");
+		});
 		timelineChart().then((chart) => {
 			const { series, xAxis } = chart.getOption();
 			const format = xAxis[0].axisLabel.formatter;

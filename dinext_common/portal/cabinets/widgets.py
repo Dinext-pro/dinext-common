@@ -38,6 +38,7 @@ def personal_profile(workspace, options):
 			"name": employee.employee_name,
 			"employee": employee.name if frappe.has_permission("Employee", "read", doc=employee.name) else None,
 			"details": [employee.designation, employee.department, employee.company],
+			"photo": data.employee_photos((employee.name,)).get(employee.name) if employee.image else None,
 		}
 		if employee
 		else {"unavailable": "profile"}
@@ -247,15 +248,17 @@ def pending_approvals(workspace, options):
 		return {"unavailable": "profile"}
 	rows = data.read(
 		"Leave Application",
-		["name", "employee_name", "from_date", "to_date", "total_leave_days"],
+		["name", "employee", "employee_name", "from_date", "to_date", "total_leave_days"],
 		{"leave_approver": frappe.session.user, "status": "Open", "docstatus": 0},
 		order_by="creation asc",
 		limit=data.item_limit(options, 5),
 	)
+	photos = data.employee_photos(tuple(sorted({row.employee for row in rows if row.employee})))
 	return {
 		"items": [
 			{
 				"label": row.employee_name,
+				"photo": photos.get(row.employee),
 				"from_date": row.from_date,
 				"to_date": row.to_date,
 				"days": row.total_leave_days,

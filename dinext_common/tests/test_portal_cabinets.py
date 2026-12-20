@@ -106,6 +106,7 @@ class TestPortalCabinets(FrappeTestCase):
 		)
 		with (
 			patch.object(data, "plan_type", return_value=plan),
+			patch.object(data, "employee_photos", return_value={"E-001": "/files/portrait.png"}),
 			patch.object(
 				data,
 				"read",
@@ -114,6 +115,7 @@ class TestPortalCabinets(FrappeTestCase):
 		):
 			rows = data.leave_rows({"E-001": employee}, date(2026, 12, 1), date(2026, 12, 31))
 		self.assertEqual([row["label"] for row in rows], [employee.employee_name])
+		self.assertEqual(rows[0]["photo"], "/files/portrait.png")
 		self.assertEqual([period["kind"] for period in rows[0]["periods"]], ["approved", "planned"])
 		self.assertEqual(rows[0]["periods"][0]["route"], ["Form", "Leave Application", "Leave-01"])
 		self.assertEqual(
@@ -133,6 +135,7 @@ class TestPortalCabinets(FrappeTestCase):
 			)
 			with (
 				patch.object(frappe.db, "exists", return_value=True),
+				patch.object(data, "employee_photos", return_value={"E-001": "/files/portrait.png"}),
 				patch.object(
 					frappe,
 					"get_meta",
@@ -150,6 +153,7 @@ class TestPortalCabinets(FrappeTestCase):
 			self.assertEqual(filters, {field: ["in", [value]]})
 			self.assertEqual(read.call_args.args[2], filters)
 			self.assertEqual(result[0]["progress"], 36)
+			self.assertEqual(result[0]["photo"], "/files/portrait.png")
 
 	def test_legacy_selection_preserves_customized_native_blocks(self):
 		old = {"id": "p-01", "type": "header", "data": {"text": "Отпуск"}}

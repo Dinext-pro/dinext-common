@@ -315,7 +315,8 @@ describe("My Company in Desk", () => {
 
 	it("A reader sees permitted employee occasions", () => {
 		open("restricted");
-		cy.contains(defaultWidget("company-anniversaries"), "Олег Антонов").should("be.visible");
+		cy.contains(defaultWidget("company-anniversaries") + " .portal-employee-label", "Олег Антонов")
+			.find(".portal-employee-avatar img").should("be.visible");
 		cy.get(defaultWidget("company-birthdays")).should("not.exist");
 		cy.task("myCompanyHideAnniversaries", fixture.run);
 		cy.reload();
@@ -348,6 +349,8 @@ describe("My Company in Desk", () => {
 		cy.intercept("**/api/method/dinext_common.portal.organization_chart.get_chart*").as(
 			"filteredChart"
 		);
+		cy.contains(widget("portal_new_colleagues") + " .portal-employee-label", "Алина Сафронова")
+			.find(".portal-employee-avatar img").should("be.visible");
 		cy.contains(widget("portal_new_colleagues") + " button", "Алина Сафронова").click();
 		cy.location("pathname").should("eq", chart);
 		cy.wait("@filteredChart")

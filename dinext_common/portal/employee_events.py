@@ -9,7 +9,7 @@ from frappe.utils import getdate
 
 from dinext_common.dinext_dashboard.permissions import require
 from dinext_common.infosec import privacy_consent
-from dinext_common.portal.organization_chart import Organization, organization_records
+from dinext_common.portal.organization_chart import Organization, organization_records, safe_photo
 
 ASSET = "dinext-employee-events.bundle.js"
 DEFAULT_DAYS = 30
@@ -133,7 +133,7 @@ def events(kind, today, options):
 		return None
 	end = today + timedelta(days=days)
 	# The chart has already checked the configured directory, document and organization rights.
-	people = {person.employee: person.name for person in organization_records() if person.name}
+	people = {person.employee: person for person in organization_records() if person.name}
 	matches = []
 	date_field = "date_of_birth" if birthday else "date_of_joining"
 	if people:
@@ -148,9 +148,14 @@ def events(kind, today, options):
 			if event and event < end and (not birthday or consented(row.user_id, policy)):
 				matches.append((event, people[row.name]))
 	return {"items": [
-		{"name": name, "day": event.day, "month": event.month}
-		for event, name in sorted(matches)
+		{"name": person.name, "day": event.day, "month": event.month, **person_photo(person)}
+		for event, person in sorted(matches, key=lambda item: (item[0], item[1].name))
 	]}
+
+
+def person_photo(person):
+	photo = safe_photo(person.image)
+	return {"photo": photo} if photo else {}
 
 
 def birthdays(workspace, options):
@@ -190,5 +195,8 @@ def new_colleagues(workspace, options):
 			(label for kind, key, label in org.structural_path(person) if kind == "department" and key == person.department),
 			None,
 		)
-		items.append({"name": person.name, "title": person.title, "department": department, "key": person.key})
+		items.append({
+			"name": person.name, "title": person.title, "department": department, "key": person.key,
+			**person_photo(person),
+		})
 	return {"items": items}
