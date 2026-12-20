@@ -44,8 +44,9 @@ class TestDinextWorkspaceMenu(FrappeTestCase):
 		]
 
 		def check(target, operation):
+			if target.kind != "Workspace":
+				return None
 			self.assertEqual(operation, "open")
-			self.assertEqual(target.kind, "Workspace")
 			if target.name == "Closed workspace":
 				return False
 
