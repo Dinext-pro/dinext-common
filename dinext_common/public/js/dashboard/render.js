@@ -431,6 +431,7 @@ export class View {
 			icon.setAttribute("aria-hidden", "true");
 			controls.append(icon);
 		}
+		const canAddKind = this.editor.canAddKind(row.kind);
 		controls.append(
 			element(
 				"span",
@@ -441,11 +442,11 @@ export class View {
 		);
 		if (section && !fixedSection && !lock_add)
 			controls.append(button("Add Widget", () => this.editor.catalog(row.id), "es-line-add"));
-		if (!lock_add && !fixedSection)
+		if (!lock_add && !fixedSection && canAddKind)
 			controls.append(
 				button("Duplicate", () => this.editor.duplicate(row), "es-line-duplicate")
 			);
-		if (!catalogExcludedKinds.has(row.kind))
+		if (canAddKind && !catalogExcludedKinds.has(row.kind))
 			controls.append(
 				button("Save to Catalog", () => this.editor.savePreset(row), "es-line-star")
 			);

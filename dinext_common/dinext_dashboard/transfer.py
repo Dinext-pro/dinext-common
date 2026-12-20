@@ -8,7 +8,7 @@ from frappe.desk.doctype.workspace.workspace import is_workspace_manager, last_s
 from frappe.desk.utils import validate_route_conflict
 from frappe.utils import cint
 
-from . import layouts
+from . import layouts, shared_settings
 from .composition import Dashboard, configuration, overlay
 from .dependencies import MAX_BYTES, Dependencies, check, check_fields, text
 from .permissions import require, with_roles
@@ -150,7 +150,10 @@ def export(workspace):
 		"format": FORMAT,
 		"version": VERSION,
 		"workspace": page,
-		"widgets": context.layer,
+		"widgets": {
+			key: {k: v for k, v in row.items() if k != shared_settings.KEY}
+			for key, row in context.layer.items()
+		},
 		"snapshot": snapshot,
 		"defaults": defaults,
 		"references": {},

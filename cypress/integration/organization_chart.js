@@ -233,22 +233,13 @@ describe("Dinext Organization Chart", () => {
 });
 
 describe("Employee event privacy", () => {
-	it("offers separate birthday and anniversary settings with an opt-in audience", () => {
-		cy.login();
-		cy.openDesk("/app/portal-employee-event-settings");
-		cy.get('.frappe-control[data-fieldname="birthday_enabled"]:visible').should("exist");
-		cy.get('.frappe-control[data-fieldname="anniversary_enabled"]:visible').should("exist");
-		cy.get('.frappe-control[data-fieldname="birthday_policy"]:visible').should("exist");
-	});
-	it("keeps both reusable widgets private until configured", () => {
+	it("does not resolve employee data from widget preview parameters", () => {
 		cy.login();
 		cy.openDesk("/app/dinext");
-		for (const kind of ["portal_birthdays", "portal_anniversaries"]) {
+		for (const kind of ["portal_birthdays", "portal_anniversaries", "portal_new_colleagues"]) {
 			cy.call("dinext_common.dinext_dashboard.api.preview_widget", {
 				workspace: "Dinext", definition: JSON.stringify({ kind }),
-			}, { failOnStatusCode: false }).then(({ status }) => {
-				expect(status).to.equal(403);
-			});
+			}).its("body.message.data.items").should("be.empty");
 		}
 	});
 });

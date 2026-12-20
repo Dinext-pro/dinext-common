@@ -76,7 +76,7 @@ export function stage(pending, values) {
 
 export function template(row, includePosition = false) {
 	const {
-		data, id, changed, app, settings, source_settings, can_reset, positioned, x, y, h, w, parent,
+		data, id, changed, app, settings, source_settings, can_reset, positioned, legacy_roles, x, y, h, w, parent,
 		auto_height, ...config
 	} = row;
 	if (!includePosition) return config;
