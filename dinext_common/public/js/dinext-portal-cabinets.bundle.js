@@ -16,6 +16,15 @@ function button(parent, label, onClick, classes = "btn btn-default btn-xs") {
 	return node;
 }
 
+function periodArrow(parent, direction, label, onClick) {
+	const arrow = button(parent, "", onClick, "btn btn-default btn-xs portal-period-arrow");
+	arrow.title = label;
+	arrow.setAttribute("aria-label", label);
+	arrow.innerHTML = frappe.utils.icon(direction < 0 ? "es-line-arrow-left" : "es-line-arrow-right", "sm");
+	arrow.querySelector("svg")?.setAttribute("aria-hidden", "true");
+	return arrow;
+}
+
 function link(parent, item, classes = "btn btn-link btn-xs") {
 	if (item?.parts) {
 		return button(parent, item.label, () => {
@@ -32,7 +41,7 @@ function link(parent, item, classes = "btn btn-link btn-xs") {
 
 function links(parent, items) {
 	if (items?.some(Boolean)) {
-		const bar = element(parent, "div", "", "d-flex flex-wrap mt-2");
+		const bar = element(parent, "div", "", "portal-cabinet-links");
 		for (const item of items) link(bar, item);
 	}
 }
@@ -57,10 +66,10 @@ function list(parent, items, message, render) {
 }
 
 function periodControls(parent, year, change) {
-	const bar = element(parent, "div", "", "d-flex align-items-center flex-wrap mb-2");
-	button(bar, __("Previous Year"), () => change({ year: year - 1 }));
+	const bar = element(parent, "div", "", "portal-cabinet-period");
+	periodArrow(bar, -1, __("Previous Year"), () => change({ year: year - 1 }));
 	element(bar, "strong", String(year), "mx-2");
-	button(bar, __("Next Year"), () => change({ year: year + 1 }));
+	periodArrow(bar, 1, __("Next Year"), () => change({ year: year + 1 }));
 }
 
 function dateShift(value, offset) {
@@ -72,19 +81,24 @@ function cash(amount, currency) {
 }
 
 function payroll(parent, data) {
-	element(parent, "div", String(data.year), "text-muted small mb-2");
+	element(parent, "div", String(data.year), "portal-cabinet-period-label");
 	if (!data.currencies.length) empty(parent, __("No submitted salary slips"));
 	const charts = data.currencies.map(({ currency, amounts }) => {
 		element(parent, "div", currency, "text-muted small");
 		return new frappe.Chart(element(parent, "div"), {
 			type: "bar",
-			height: 176,
+			height: 205,
+			colors: ["#7864da"],
 			data: { labels: [__("Q1"), __("Q2"), __("Q3"), __("Q4")], datasets: [{ values: amounts }] },
 			tooltipOptions: { formatTooltipY: (value) => cash(value, currency) },
 		});
 	});
 	links(parent, data.links);
 	return { destroy: () => charts.forEach((chart) => chart.destroy?.()) };
+}
+
+function deskLocale() {
+	return (frappe.boot.lang || "en").replaceAll("_", "-");
 }
 
 function epoch(value) {
@@ -121,27 +135,30 @@ function timelineSeries(data, label, kind, color, offset) {
 }
 
 async function timeline(parent, data, change) {
-	const bar = element(parent, "div", "", "d-flex flex-wrap mb-2");
+	const bar = element(parent, "div", "", "portal-cabinet-period");
 	bar.dataset.portalRange = data.mode;
 	const year = +data.first.slice(0, 4);
 	const today = frappe.datetime.get_today();
 	const anchor = data.mode === "year" && today >= data.first && today <= data.last ? today : data.first;
-	button(bar, __("Year"), () => change({ range: "year", year }));
-	button(bar, __("Four Weeks"), () => change({ range: "weeks", start: anchor }));
+	const yearButton = button(bar, __("Year"), () => change({ range: "year", year }));
+	const weeksButton = button(bar, __("Four Weeks"), () => change({ range: "weeks", start: anchor }));
+	yearButton.setAttribute("aria-pressed", String(data.mode === "year"));
+	weeksButton.setAttribute("aria-pressed", String(data.mode === "weeks"));
 	const go = (direction) => data.mode === "year"
 		? change({ year: +data.first.slice(0, 4) + direction })
 		: change({ start: dateShift(data.first, direction * 28) });
-	button(bar, __("Previous Period"), () => go(-1));
-	button(bar, __("Next Period"), () => go(1));
-	element(parent, "div", [formatDate(data.first), formatDate(data.last)].join(" – "), "text-muted small mb-2");
+	const arrows = element(bar, "div", "", "portal-leave-arrows");
+	periodArrow(arrows, -1, __("Previous Period"), () => go(-1));
+	periodArrow(arrows, 1, __("Next Period"), () => go(1));
+	element(parent, "div", [formatDate(data.first), formatDate(data.last)].join(" – "), "portal-cabinet-period-label");
 	if (!data.rows.length) {
 		empty(parent, __("No team leave in this period"));
 		links(parent, data.links);
 		return;
 	}
-	const host = element(parent, "div", "", "w-100");
+	const region = element(parent, "div", "", "portal-leave-region");
+	const host = element(region, "div", "", "portal-leave-canvas");
 	host.dataset.portalChart = "leave";
-	host.style.height = Math.min(340, Math.max(160, 90 + 29 * data.rows.length)) + "px";
 	links(parent, data.links);
 
 	await frappe.require("/assets/dinext_common/js/charts/dinext-charts-core.js");
@@ -156,21 +173,28 @@ async function timeline(parent, data, change) {
 			axis: { color: color("--text-muted", "#687178") },
 			surface: color("--fg-color", "#fff"),
 			border: color("--border-color", "#dce1e6"),
-			approved: color("--blue-500", "#449cf0"),
-			planned: color("--orange-400", "#ffa354"),
+			approved: color("--green-500", "#268779"),
+			planned: "#7864da",
 		};
 	};
 	const palette = colors();
+	// Period bounds and series both represent calendar days at midnight UTC.
+	const labels = { ...palette.axis };
+	if (data.mode === "year") {
+		const month = new Intl.DateTimeFormat(deskLocale(), { month: "short", timeZone: "UTC" });
+		labels.formatter = (value) => month.format(value);
+	}
 	const chart = DinextCharts.mount(host, {
+		useUTC: data.mode === "year",
 		animation: false,
 		backgroundColor: "transparent",
 		textStyle: palette.text,
-		grid: { left: 118, right: 26, bottom: 24, top: 28 },
-		legend: { textStyle: palette.axis },
-		xAxis: { type: "time", min: epoch(data.first), max: epoch(data.last) + day, axisLabel: palette.axis },
+		grid: { left: 109, right: 18, bottom: 54, top: 12 },
+		legend: { bottom: 4, left: 0, textStyle: palette.axis },
+		xAxis: { type: "time", min: epoch(data.first), max: epoch(data.last) + day, axisLabel: labels },
 		yAxis: {
 			type: "category", inverse: true, data: data.rows.map((_, index) => String(index)),
-			axisLabel: { ...palette.axis, width: 111, overflow: "truncate", formatter: (index) => data.rows[index]?.label || "" },
+			axisLabel: { ...palette.axis, width: 98, overflow: "truncate", formatter: (index) => data.rows[index]?.label || "" },
 		},
 		dataZoom: data.rows.length > 8 ? [{ type: "slider", yAxisIndex: 0, startValue: 0, endValue: 7 }] : [],
 		tooltip: {
@@ -201,9 +225,13 @@ async function timeline(parent, data, change) {
 		});
 	});
 	theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+	const size = new ResizeObserver(() => {
+		if (host.clientWidth && host.clientHeight) chart.resize();
+	});
+	size.observe(host);
 	return {
-		resize: () => chart.resize(),
 		destroy() {
+			size.disconnect();
 			theme.disconnect();
 			DinextCharts.dispose(host);
 		},
@@ -212,8 +240,13 @@ async function timeline(parent, data, change) {
 
 const handlers = {
 	portal_profile(parent, data) {
-		element(parent, "div", data.name, "h5 mb-1");
-		element(parent, "div", data.details.filter(Boolean).join(" · "), "text-muted");
+		const name = element(parent, "strong", data.employee ? "" : data.name);
+		if (data.employee) {
+			const anchor = element(name, "a", data.name);
+			anchor.href = "/app/employee/" + encodeURIComponent(data.employee);
+		}
+		const details = data.details.filter(Boolean);
+		if (details.length) element(parent, "span", " · " + details.join(" · "), "text-muted");
 	},
 	portal_action(parent, data) {
 		if (data.link) link(parent, data.link, "btn btn-default btn-sm");
@@ -221,9 +254,14 @@ const handlers = {
 	},
 	portal_earnings: payroll,
 	portal_balance(parent, data, change) {
+		// Float formatters in Desk may return HTML. The metric uses plain text.
+		const days = new Intl.NumberFormat(deskLocale(), {
+			style: "unit", unit: "day", unitDisplay: "short", maximumFractionDigits: 2,
+		});
 		periodControls(parent, data.year, change);
 		list(parent, data.balances, __("No leave allocation in this year"), (row, item) => {
-			element(row, "strong", __("{0} days", [frappe.format(item.days, { fieldtype: "Float" })]));
+			const value = item.days == null ? "—" : days.format(item.days);
+			element(row, "strong", value, "portal-cabinet-metric");
 			element(row, "span", item.label, "text-muted ml-2");
 		});
 		links(parent, data.links);
@@ -262,7 +300,7 @@ const handlers = {
 		links(parent, data.links);
 	},
 	portal_feedback(parent, data) {
-		element(parent, "strong", __("{0} reviews to complete", [data.count]));
+		element(parent, "strong", __("{0} reviews to complete", [data.count]), "portal-cabinet-metric");
 		links(parent, data.links);
 	},
 };
@@ -277,10 +315,12 @@ Object.entries(handlers).forEach(([kind, handler]) => {
 	dashboard.register(kind, {
 		mount(body, row) {
 			const card = !["portal_profile", "portal_action"].includes(kind);
-			const container = element(body, "div", "", card ? "widget h-100 mb-0" : "");
+			const classes = card ? "widget portal-cabinet-panel"
+				: kind === "portal_profile" ? "portal-cabinet-profile" : "portal-cabinet-action";
+			const container = element(body, "div", "", classes);
 			container.dataset.portalWidget = row.id;
 			if (card) {
-				const header = element(container, "div", "", "widget-head mb-2");
+				const header = element(container, "div", "", "widget-head");
 				const label = element(header, "div", "", "widget-label");
 				element(label, "h3", row.title, "widget-title");
 			}
