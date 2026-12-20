@@ -12,6 +12,10 @@ function mountList(body, row, render, emptyText, renderFooter) {
 	list.className = "list-unstyled widget-body";
 	panel.append(heading, list);
 	const footer = document.createElement("div");
+	if (row.kind === "portal_my_events") {
+		panel.classList.add("portal-cabinet-panel", "dx-insight");
+		footer.classList.add("portal-cabinet-links");
+	}
 	if (renderFooter) panel.append(footer);
 	body.append(panel);
 	return {

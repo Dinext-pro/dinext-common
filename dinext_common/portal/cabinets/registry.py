@@ -47,6 +47,16 @@ def shortcut(key, target_type, target, title, x, view="List"):
 	return tile(key, "shortcut", x, 0, 3, 2, target_type=target_type, target=target, title=title, view=view)
 
 
+def move(page, key, x, y, width, height):
+	"""Only position optional widgets contributed by installed providers."""
+	return {
+		"page": page,
+		"action": "move",
+		"id": key,
+		"values": {"x": x, "y": y, "w": width, "h": height},
+	}
+
+
 def page(icon, role, widgets):
 	role = role if frappe.db.exists("Role", role) else "System Manager"
 	return {
@@ -64,6 +74,18 @@ def provider():
 	items = field("items", "Number of Records", "Int")
 	calendar = field("calendar_view", "Saved Calendar", "Link", options="Calendar View")
 	return {
+		# Apply the page layout after the domain apps supply their cards.
+		"priority": 90,
+		"patches": [
+			move(CABINET, "cabinet-goal", 0, 2, 4, 7),
+			move(CABINET, "cabinet-deadlines", 4, 2, 4, 7),
+			move(CABINET, "cabinet-utilization", 0, 9, 6, 13),
+			move(CABINET, "cabinet-time", 6, 9, 6, 8),
+			move(TEAM, "team-goals", 0, 14, 7, 10),
+			move(TEAM, "team-utilization", 0, 35, 7, 13),
+			move(TEAM, "team-time", 7, 35, 5, 13),
+			move(TEAM, "team-workload", 0, 48, 12, 14),
+		],
 		"types": {
 			**widget_types(),
 			"portal_profile": widget_type("Employee Profile", "personal_profile"),
@@ -101,7 +123,10 @@ def provider():
 				calendar,
 			),
 			"portal_approvals": insight(
-				"Awaiting Decision", "decisions", items, field("leave_only", "Only Leave Applications", "Check")
+				"Awaiting Decision",
+				"decisions",
+				items,
+				field("leave_only", "Only Leave Applications", "Check"),
 			),
 			"portal_energy": insight(
 				"Energy Points", "energy", field("weeks", "Weeks to Show", "Int", default=8)
@@ -124,13 +149,13 @@ def provider():
 						"cabinet-leave", "DocType", "Leave Application", "New Leave Application", 6, "New"
 					),
 					action("cabinet-payroll", "payroll", "Salary Slips", 9),
-					tile("cabinet-energy", "portal_energy", 5, 4, 3, 8, title="Energy Points"),
-					tile("cabinet-balance", "portal_balance", 5, 12, 7, 8, title="Remaining Leave"),
-					tile("cabinet-earnings", "portal_earnings", 0, 20, 5, 8, title="Quarterly Earnings"),
-					tile("cabinet-training", "portal_training", 5, 20, 3, 8, title="Upcoming Training"),
-					tile("cabinet-events", "portal_my_events", 0, 28, 4, 8, title="My Calendar"),
-					tile("cabinet-requests", "portal_requests", 4, 28, 4, 8, title="My Requests"),
-					tile("cabinet-achievements", "portal_achievements", 8, 28, 4, 8, title="My Achievements"),
+					tile("cabinet-energy", "portal_energy", 8, 2, 4, 7, title="Energy Points"),
+					tile("cabinet-training", "portal_training", 6, 17, 6, 5, title="Upcoming Training"),
+					tile("cabinet-events", "portal_my_events", 0, 22, 4, 9, title="My Calendar"),
+					tile("cabinet-requests", "portal_requests", 4, 22, 4, 9, title="My Requests"),
+					tile("cabinet-achievements", "portal_achievements", 8, 22, 4, 9, title="My Achievements"),
+					tile("cabinet-balance", "portal_balance", 0, 31, 6, 9, title="Remaining Leave"),
+					tile("cabinet-earnings", "portal_earnings", 6, 31, 6, 9, title="Quarterly Earnings"),
 				],
 			),
 			TEAM: page(
@@ -141,37 +166,37 @@ def provider():
 					shortcut("team-approvals-link", "URL", "/app/my-approvals", "My Approvals", 6),
 					action("team-calendar", "calendar", "Team Calendar", 9),
 					tile(
+						"team-directory",
+						"portal_team_directory",
+						0,
+						2,
+						7,
+						12,
+						title="Team Today",
+						options=json.dumps({"items": 6}),
+					),
+					tile(
 						"team-approvals",
 						"portal_approvals",
-						0,
-						4,
-						6,
-						10,
+						7,
+						2,
+						5,
+						8,
 						title="Absence Approvals",
 						options=json.dumps({"leave_only": 1}),
 					),
-					tile("team-goals", "portal_goals", 6, 4, 6, 10, title="Team Goals"),
-					tile("team-training", "portal_team_training", 8, 14, 4, 10, title="Team Training"),
+					tile("team-feedback", "portal_feedback", 7, 10, 5, 4, title="360° Feedback"),
+					tile("team-goals", "portal_goals", 0, 14, 7, 10, title="Team Goals"),
+					tile("team-training", "portal_team_training", 7, 14, 5, 10, title="Team Training"),
 					tile(
 						"team-leave",
 						"portal_team_leave",
 						0,
 						24,
-						8,
 						12,
+						11,
 						title="Team Leave",
 						options=json.dumps({"range": "weeks"}),
-					),
-					tile("team-feedback", "portal_feedback", 0, 36, 4, 4, title="360° Feedback"),
-					tile(
-						"team-directory",
-						"portal_team_directory",
-						4,
-						36,
-						8,
-						8,
-						title="Team Today",
-						options=json.dumps({"items": 6}),
 					),
 				],
 			),

@@ -74,6 +74,84 @@ describe("Dinext Portal cabinets", () => {
 		cy.window().its("cur_frm.doc.name").should("eq", `Северная Линия ${fixture.key} Отпуск 0`);
 	});
 
+	it("shows the team overview next to both decision queues in the first row", () => {
+		cy.viewport(1440, 960);
+		as("lead", "/app/my-team");
+		cy.get(widget("team-leave")).find("canvas").should("exist");
+		cy.get(".dinext-dashboard .dx-reading-rows").should(($grid) => {
+			const bounds = (id) => $grid.find(widget(id))[0].getBoundingClientRect();
+			const team = bounds("team-directory");
+			const queue = bounds("team-approvals");
+			const feedback = bounds("team-feedback");
+			const leave = bounds("team-leave");
+			expect(team.top).to.be.closeTo(queue.top, 1);
+			expect(team.right).to.be.lessThan(queue.left);
+			expect(queue.left).to.be.closeTo(feedback.left, 1);
+			expect(feedback.top).to.be.greaterThan(queue.bottom);
+			expect(feedback.bottom).to.be.closeTo(team.bottom, 1);
+			expect(leave.width).to.be.closeTo($grid[0].clientWidth, 1);
+			expect(leave.top).to.be.greaterThan(team.bottom);
+		});
+	});
+
+	it("aligns the personal calendar and requests below the profile and actions", () => {
+		cy.viewport(1440, 960);
+		as("employee", "/app/my-cabinet");
+		cy.get('[data-widget-id="cabinet-events"] a time').should("exist");
+		cy.get(".dinext-dashboard .dx-reading-rows").should(($grid) => {
+			const calendar = $grid.find('[data-widget-id="cabinet-events"] .portal-cabinet-panel')[0];
+			const requests = $grid.find(widget("cabinet-requests"))[0];
+			const actions = $grid.find(widget("cabinet-payroll"))[0];
+			const profile = $grid.find(widget("cabinet-profile"))[0];
+			const left = calendar.getBoundingClientRect();
+			const right = requests.getBoundingClientRect();
+			expect(left.top).to.be.greaterThan(profile.getBoundingClientRect().bottom);
+			expect(left.top).to.be.greaterThan(actions.getBoundingClientRect().bottom);
+			expect(left.top).to.be.closeTo(right.top, 1);
+			expect(left.bottom).to.be.closeTo(right.bottom, 1);
+			expect(getComputedStyle(calendar).borderRadius).to.equal(getComputedStyle(requests).borderRadius);
+			expect(getComputedStyle(calendar.querySelector("h3")).fontSize)
+				.to.equal(getComputedStyle(requests.querySelector("h3")).fontSize);
+		});
+	});
+
+	it("stacks cabinet panels without clipping actions on a phone in both themes", () => {
+		for (const [role, route, last] of [
+			["employee", "my-cabinet", "cabinet-earnings"],
+			["lead", "my-team", "team-leave"],
+		]) {
+			as(role, "/app/" + route);
+			cy.get(widget(last)).should("exist");
+			for (const [width, theme] of [[320, "light"], [360, "dark"]]) {
+				cy.viewport(width, 800);
+				cy.document().then((doc) => doc.documentElement.setAttribute("data-theme", theme));
+				cy.get(".dinext-dashboard .dx-reading-rows").should(($grid) => {
+					const grid = $grid[0];
+					expect(grid.querySelector("[aria-busy=true]")).to.be.null;
+					expect(grid.scrollWidth).to.be.at.most(grid.clientWidth + 1);
+					for (const action of grid.querySelectorAll(".portal-cabinet-action, .shortcut-widget-box")) {
+						expect(action.scrollWidth).to.be.at.most(action.clientWidth + 1);
+					}
+					const earnings = grid.querySelector('[data-kind="portal_earnings"] .chart-container svg');
+					if (earnings) {
+						expect(earnings.clientWidth).to.be.at.most(earnings.parentElement.clientWidth + 1);
+					}
+					const panels = grid.querySelectorAll(".portal-cabinet-panel");
+					expect(panels.length).to.be.greaterThan(2);
+					let bottom = grid.querySelector(".portal-cabinet-profile").getBoundingClientRect().bottom;
+					for (const panel of panels) {
+						const bounds = panel.getBoundingClientRect();
+						expect(bounds.width).to.be.closeTo(grid.clientWidth, 1);
+						expect(bounds.top).to.be.greaterThan(bottom);
+						expect(panel.scrollHeight).to.be.at.most(panel.clientHeight + 2);
+						bottom = bounds.bottom;
+					}
+				});
+				cy.get(".dx-reading-rows .portal-cabinet-links .btn").last().scrollIntoView().should("be.visible");
+			}
+		}
+	});
+
 	it("renders compact portal panels without horizontal overflow in both themes", () => {
 		for (const [role, route, id] of [
 			["employee", "my-cabinet", "cabinet-earnings"],

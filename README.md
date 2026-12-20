@@ -225,6 +225,8 @@ System Managers can open **Dinext Organization Chart Settings** to use a readabl
 
 Open **My Cabinet** or **My Team** from the Desk sidebar. The Dinext Portal Workspaces provide separate widgets for personal payroll, leave, training and Helpdesk requests, and for team leave, approvals, goals and feedback.
 
+In the default desktop layout, **My Cabinet** puts your main goal, tasks and available Energy Points first. **My Team** places **Team Today** beside absence approvals and 360° feedback. Both pages show utilization next to working hours when available. On a phone, the quick actions share a row and the cards stack below them.
+
 Workspace roles control who can open each cabinet. The team timeline shows approved HRMS leave for permitted reports. To include a site leave plan, select an optional **Leave Plan DocType** with an Employee link and From Date and To Date fields in the timeline widget. Use the widget editor to set periods, leave types or saved calendar views. To add a service catalog, choose its Workspace in a cabinet action widget or add a **Navigation Card**.
 
 **My Cabinet** shows leave balances and the next approved absence, quarterly earnings, training, calendar events and requests. When Energy Points are enabled, the balance comes from the Frappe profile. Monthly change, weekly activity and recent achievements use readable entries in `Energy Point Log`. Select any **My Calendar** row to open the event. Readers can view its details in a dialog if their Desk role lacks the Event form route. The widget respects Event permissions and recurrence rules. Set the category, period and record limit in the widget. **My Requests** uses the colors configured in `HD Ticket Status` for ticket rows and counts.

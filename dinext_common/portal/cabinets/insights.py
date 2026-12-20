@@ -130,7 +130,7 @@ def decisions(workspace, options):
 				"status",
 				"deadline_due_at",
 				"deadline_error",
-			]
+			],
 		)
 		if queue
 		else []
@@ -239,8 +239,11 @@ def team_overview(workspace, options):
 				"label": row.employee_name,
 				"photo": photos.get(row.name),
 				"detail": " · ".join(filter(None, [row.designation, row.company_email])),
+				"details": [value for value in (row.designation, row.company_email) if value],
 				"route": ["Form", "Employee", row.name],
-				"leaves": [overview_leave(leave, today, by_employee[row.name]) for leave in by_employee[row.name]],
+				"leaves": [
+					overview_leave(leave, today, by_employee[row.name]) for leave in by_employee[row.name]
+				],
 			}
 			for row in people
 		],

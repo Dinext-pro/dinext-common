@@ -123,12 +123,15 @@ export class View {
 		if (!section && this.rows !== this.result.widgets) {
 			const grid = element("div", "dx-grid dx-reading-rows");
 			host.append(grid);
+			let cell;
 			for (const row of rows) {
-				const cell = element("div", "grid-stack-item dx-fit-mobile-height");
-				cell.style.setProperty("--dx-span", row.w);
+				if (!row.stacked) {
+					cell = element("div", "grid-stack-item dx-fit-mobile-height");
+					cell.style.setProperty("--dx-span", row.w);
+					grid.append(cell);
+				}
 				const content = element("div", "grid-stack-item-content");
 				const body = element("div", "dx-body");
-				grid.append(cell);
 				cell.append(content);
 				content.append(body);
 				this.draw(body, row);

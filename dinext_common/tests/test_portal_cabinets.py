@@ -5,6 +5,8 @@ from uuid import uuid4
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from dinext_common.dinext_dashboard.composition import overlay
+from dinext_common.dinext_dashboard.registry import Registry
 from dinext_common.portal.cabinets import data, widgets
 from dinext_common.portal.cabinets.migration import stock
 from dinext_common.portal.cabinets.registry import CABINET, TEAM, provider
@@ -20,9 +22,40 @@ class TestPortalCabinets(FrappeTestCase):
 			self.assertEqual(len(keys), len(set(keys)))
 			self.assertTrue(page["workspace"]["roles"])
 
+	def test_standard_positions_only_move_available_cards_before_saved_overrides(self):
+		config = provider()
+		registry = Registry(patches=config["patches"])
+		for name in (CABINET, TEAM):
+			defaults = config["pages"][name]["widgets"]
+			stock = registry.apply(name, defaults)
+			self.assertEqual(set(stock), {widget["id"] for widget in defaults})
+			optional = [
+				{"id": op["id"], "title": "Provider title"}
+				for op in registry.patches
+				if op["page"] == name and op["id"] not in stock
+			]
+			placed = registry.apply(name, defaults + optional)
+			occupied = set()
+			for tile in placed.values():
+				self.assertLessEqual(tile["x"] + tile["w"], 12)
+				for x in range(tile["x"], tile["x"] + tile["w"]):
+					for y in range(tile["y"], tile["y"] + tile["h"]):
+						self.assertNotIn((x, y), occupied, tile["id"])
+						occupied.add((x, y))
+			key = optional[0]["id"]
+			shared = overlay(placed, {key: {"x": 2, "w": 4}})
+			personal = overlay(shared, {key: {"x": 3}})
+			self.assertEqual(
+				(personal[key]["x"], personal[key]["w"], personal[key]["title"]), (3, 4, "Provider title")
+			)
+
 	def test_profile_exposes_only_the_current_readable_employee(self):
 		employee = frappe._dict(
-			name="EMP-OWN", employee_name="Елена Морозова", designation="Специалист", department=None, company=None
+			name="EMP-OWN",
+			employee_name="Елена Морозова",
+			designation="Специалист",
+			department=None,
+			company=None,
 		)
 		for allowed in (True, False):
 			with (
@@ -114,7 +147,10 @@ class TestPortalCabinets(FrappeTestCase):
 			),
 		):
 			rows = data.leave_rows(
-				{"E-001": employee}, date(2026, 12, 1), date(2026, 12, 31), configured_plan=plan.name,
+				{"E-001": employee},
+				date(2026, 12, 1),
+				date(2026, 12, 31),
+				configured_plan=plan.name,
 			)
 		self.assertEqual([row["label"] for row in rows], [employee.employee_name])
 		self.assertEqual(rows[0]["photo"], "/files/portrait.png")
@@ -136,7 +172,9 @@ class TestPortalCabinets(FrappeTestCase):
 			self.assertEqual(widgets.portal_action(CABINET, {"action": "catalog"}), {"link": None})
 			route.assert_not_called()
 			self.assertEqual(
-				widgets.portal_action(CABINET, {"action": "catalog", "catalog_workspace": "Site Catalog"})["link"]["url"],
+				widgets.portal_action(CABINET, {"action": "catalog", "catalog_workspace": "Site Catalog"})[
+					"link"
+				]["url"],
 				"/app/site-catalog",
 			)
 			route.assert_called_once_with("Workspace", "Site Catalog")
@@ -190,7 +228,6 @@ class TestPortalCabinets(FrappeTestCase):
 		):
 			self.assertEqual(widgets.helpdesk_tickets(CABINET, {}), {"unavailable": "helpdesk"})
 
-
 	def test_ticket_colors_use_readable_status_metadata(self):
 		if "helpdesk" not in frappe.get_installed_apps():
 			self.skipTest("Helpdesk is optional")
@@ -210,11 +247,16 @@ class TestPortalCabinets(FrappeTestCase):
 		):
 			result = widgets.helpdesk_tickets(CABINET, {"items": 2})
 		self.assertEqual(read.call_args_list[0].args[2], {"raised_by": frappe.session.user})
-		read.assert_called_with("HD Ticket Status", ["name", "color"], {"name": ["in", ["Custom", "No color"]]})
-		self.assertEqual(result["status_groups"], [
-			{"label": "Custom", "count": 2, "color": "Teal"},
-			{"label": "No color", "count": 1, "color": None},
-		])
+		read.assert_called_with(
+			"HD Ticket Status", ["name", "color"], {"name": ["in", ["Custom", "No color"]]}
+		)
+		self.assertEqual(
+			result["status_groups"],
+			[
+				{"label": "Custom", "count": 2, "color": "Teal"},
+				{"label": "No color", "count": 1, "color": None},
+			],
+		)
 		self.assertEqual(result["statuses"], {"Custom": 2, "No color": 1})
 		self.assertEqual([ticket["color"] for ticket in result["items"]], ["Teal", "Teal"])
 
@@ -226,7 +268,9 @@ class TestOptionalCatalog(FrappeTestCase):
 		self.assertNotIn(KEY, [item["id"] for item in provider()["pages"][CABINET]["widgets"]])
 		for value in (None, {}, {"removed": True}, {"disabled": True}, {"preset": "custom"}):
 			self.assertIsNone(retained(value))
-		custom = retained({"x": 1, "title": "Support", "options": '{"action":"catalog","catalog_workspace":"Help"}'})
+		custom = retained(
+			{"x": 1, "title": "Support", "options": '{"action":"catalog","catalog_workspace":"Help"}'}
+		)
 		self.assertEqual(custom["kind"], "portal_action")
 		self.assertEqual(custom["x"], 1)
 		self.assertIn("Help", custom["options"])
@@ -239,7 +283,8 @@ class TestOptionalCatalog(FrappeTestCase):
 
 		def row(scope, delta):
 			return frappe._dict(
-				name=scope, scope_user=scope,
+				name=scope,
+				scope_user=scope,
 				definition=json.dumps({"widgets": {patcher.KEY: delta}, "version": 2}),
 			)
 

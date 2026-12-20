@@ -88,24 +88,40 @@ export function template(row, includePosition = false) {
 // A provider can reserve space for optional apps. Compact only the initial, unedited rows.
 export function fitDefaultRows(rows, columns = 12) {
 	if (rows.some((r) => r.parent || r.x == null || r.y == null || !r.w || !r.h)) return rows;
-	const groups = new Map();
+	// A new band starts below every tile in the previous one. Inside a band,
+	// shorter tiles can share a column while their taller neighbour grows.
+	const bands = [];
 	for (const row of [...rows].sort((a, b) => a.y - b.y || a.x - b.x)) {
-		if (!groups.has(row.y)) groups.set(row.y, []);
-		groups.get(row.y).push(row);
+		if (!bands.length || row.y >= bands.at(-1).bottom) {
+			bands.push({ bottom: row.y, cells: new Map() });
+		}
+		const band = bands.at(-1);
+		const cell = band.cells.get(row.x) || [];
+		const previous = cell.at(-1);
+		if (previous && (previous.w !== row.w || previous.y + previous.h > row.y)) return rows;
+		cell.push(row);
+		band.cells.set(row.x, cell);
+		band.bottom = Math.max(band.bottom, row.y + row.h);
 	}
 	const result = [];
 	let y = 0;
-	for (const group of groups.values()) {
-		const width = group.reduce((sum, row) => sum + row.w, 0);
+	for (const { cells } of bands) {
+		const group = [...cells.values()].sort((a, b) => a[0].x - b[0].x);
+		const width = group.reduce((sum, [row]) => sum + row.w, 0);
 		if (width > columns) return rows;
-		let x = 0, weight = 0;
-		for (const row of group) {
-			weight += row.w;
+		let x = 0, weight = 0, bottom = y;
+		for (const cell of group) {
+			weight += cell[0].w;
 			const end = Math.round(weight * columns / width);
-			result.push({ ...row, x, y, w: end - x });
+			let top = y;
+			for (const row of cell) {
+				result.push({ ...row, x, y: top, w: end - x, stacked: top > y });
+				top += row.h;
+			}
+			bottom = Math.max(bottom, top);
 			x = end;
 		}
-		y += Math.max(...group.map((row) => row.h));
+		y = bottom;
 	}
 	return result;
 }

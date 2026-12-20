@@ -60,14 +60,18 @@ function cash(amount, currency) {
 }
 
 function payroll(parent, data) {
-	element(parent, "div", String(data.year), "portal-cabinet-period-label");
-	if (!data.currencies.length) empty(parent, __("No submitted salary slips"));
+	if (!data.currencies.length) {
+		element(parent, "div", String(data.year), "portal-cabinet-period-label");
+		empty(parent, __("No submitted salary slips"));
+	}
 	const quarters = [__("Q1"), __("Q2"), __("Q3"), __("Q4")];
 	const labels = quarters.map((_, index) => __("Q{0}", [index + 1]));
 	const charts = data.currencies.map(({ currency, amounts }) => {
-		element(parent, "div", currency, "text-muted small");
+		element(parent, "div", [data.year, currency].join(" · "), "portal-cabinet-period-label");
 		return new frappe.Chart(element(parent, "div"), {
 			type: "bar",
+			// Resizing the card during Frappe's entry animation can detach its SVG.
+			disableEntryAnimation: true,
 			height: 137,
 			colors: [getComputedStyle(parent).getPropertyValue("--dx-accent").trim()],
 			axisOptions: { seriesLabelSpaceRatio: 0.95 },
@@ -188,13 +192,15 @@ async function timeline(parent, data, change) {
 	const arrows = element(bar, "div", "", "portal-leave-arrows");
 	periodArrow(arrows, -1, __("Previous Period"), () => go(-1));
 	periodArrow(arrows, 1, __("Next Period"), () => go(1));
-	element(parent, "div", [formatDate(data.first), formatDate(data.last)].join(" – "), "portal-cabinet-period-label");
+	element(bar, "div", [formatDate(data.first), formatDate(data.last)].join(" – "), "portal-cabinet-period-label");
 	if (!data.rows.length) {
 		empty(parent, __("No team leave in this period"));
 		links(parent, data.links);
 		return;
 	}
 	const region = element(parent, "div", "", "portal-leave-region");
+	const visibleRows = Math.min(data.rows.length, 8);
+	region.style.setProperty("--portal-leave-rows", visibleRows);
 	const host = element(region, "div", "", "portal-leave-canvas");
 	host.dataset.portalChart = "leave";
 	links(parent, data.links);
@@ -217,7 +223,7 @@ async function timeline(parent, data, change) {
 	};
 	const palette = colors();
 	// Period bounds and series both represent calendar days at midnight UTC.
-	const labels = { ...palette.axis };
+	const labels = { ...palette.axis, hideOverlap: true };
 	if (data.mode === "year") {
 		const month = new Intl.DateTimeFormat(deskLocale(), { month: "short", timeZone: "UTC" });
 		labels.formatter = (value) => month.format(value);
@@ -228,13 +234,15 @@ async function timeline(parent, data, change) {
 		backgroundColor: "transparent",
 		textStyle: palette.text,
 		grid: { left: 109, right: 18, bottom: 54, top: 12 },
-		legend: { bottom: 4, left: 0, textStyle: palette.axis },
+		legend: { type: "scroll", itemWidth: 14, itemHeight: 9, bottom: 4, left: 0, textStyle: palette.axis },
 		xAxis: { type: "time", min: epoch(data.first), max: epoch(data.last) + day, axisLabel: labels },
 		yAxis: {
 			type: "category", inverse: true, data: data.rows.map((_, index) => String(index)),
-			axisLabel: { ...palette.axis, width: 98, overflow: "truncate", formatter: (index) => data.rows[index]?.label || "" },
+			axisLabel: { ...palette.axis, interval: 0, width: 98, overflow: "truncate", formatter: (index) => data.rows[index]?.label || "" },
 		},
-		dataZoom: data.rows.length > 8 ? [{ type: "slider", yAxisIndex: 0, startValue: 0, endValue: 7 }] : [],
+		dataZoom: data.rows.length > visibleRows
+			? [{ type: "slider", yAxisIndex: 0, startValue: 0, endValue: visibleRows - 1 }]
+			: [],
 		tooltip: {
 			backgroundColor: palette.surface,
 			borderColor: palette.border,
@@ -291,7 +299,7 @@ const handlers = {
 			anchor.href = "/app/employee/" + encodeURIComponent(data.employee);
 		}
 		const details = data.details.filter(Boolean);
-		if (details.length) element(parent, "span", " · " + details.join(" · "), "text-muted");
+		if (details.length) element(parent, "span", details.join(" · "), "text-muted d-block");
 	},
 	portal_action(parent, data) {
 		if (data.link) link(parent, data.link, "btn btn-default btn-sm");
@@ -334,8 +342,9 @@ const handlers = {
 			}
 		}
 		list(parent, data.items, __("No requests yet"), (row, item) => {
+			row.classList.add("portal-ticket-row");
 			link(row, { label: item.label, url: "/helpdesk/my-tickets/" + encodeURIComponent(item.name) });
-			ticketStatus(row, item.status, item.color).classList.add("ml-2");
+			ticketStatus(row, item.status, item.color);
 		});
 		links(parent, data.links);
 	},
@@ -384,13 +393,15 @@ const handlers = {
 		if (data.peak) {
 			element(parent, "div", __("{0} people on leave on {1}", [data.peak.count, formatDate(data.peak.day)]), "dx-meta");
 		}
-		const grid = element(parent, "div", "", "dx-roster mt-3");
+		const grid = element(parent, "div", "", "dx-roster");
 		for (const item of data.items) {
 			const entry = element(grid, "div", "", "dx-entry align-items-start");
 			avatar(entry, item.label, item.photo);
 			const details = element(entry, "div");
 			link(details, { label: item.label, parts: item.route });
-			if (item.detail) element(details, "div", item.detail, "dx-meta");
+			for (const line of item.details || [item.detail]) {
+				if (line) element(details, "div", line, "dx-meta");
+			}
 			for (const leave of item.leaves || []) {
 				const period = leave.from_date <= data.today_date
 					? (leave.returns ? __("Back {0}", [formatDate(leave.returns)]) : __("Through {0}", [formatDate(leave.to_date)]))
