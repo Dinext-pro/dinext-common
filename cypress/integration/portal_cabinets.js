@@ -38,6 +38,7 @@ describe("Dinext Portal cabinets", () => {
 		cy.contains(widget("team-approvals") + " .portal-employee-label", "Елена Морозова")
 			.find(".portal-employee-avatar img").should("be.visible");
 		cy.get(widget("team-feedback")).should("be.visible");
+		cy.get('[data-widget-id="team-plan"]').should("not.exist");
 	});
 
 	it("renders compact portal panels without horizontal overflow in both themes", () => {

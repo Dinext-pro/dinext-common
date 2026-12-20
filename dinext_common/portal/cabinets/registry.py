@@ -119,7 +119,6 @@ def provider():
 					tile("team-profile", "portal_profile", 0, 0, 12, 2),
 					shortcut("team-approvals-link", "URL", "/app/my-approvals", "My Approvals", 0),
 					action("team-calendar", "calendar", "Team Calendar", 4),
-					team_plan,
 					tile("team-leave", "portal_team_leave", 0, 4, 8, 16, title="Team Leave"),
 					tile("team-approvals", "portal_approvals", 8, 4, 4, 8, title="Awaiting Decision"),
 					tile("team-goals", "portal_goals", 8, 12, 4, 8, title="Team Goals"),

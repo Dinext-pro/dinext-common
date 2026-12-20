@@ -110,10 +110,9 @@ def timeline_window(options):
 
 
 def plan_type(name=None):
-	doctype = name or "Staff Leave Plan"
-	if not frappe.db.exists("DocType", doctype):
+	if not name or not frappe.db.exists("DocType", name):
 		return None
-	meta = frappe.get_meta(doctype)
+	meta = frappe.get_meta(name)
 	employee = meta.get_field("employee")
 	dates = [meta.get_field(field) for field in ("from_date", "to_date")]
 	if (
