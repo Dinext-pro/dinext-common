@@ -1,7 +1,8 @@
 """Permission-scoped summaries for the personal and manager workspaces."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import timedelta
+from itertools import islice
 
 import frappe
 from frappe import _
@@ -180,14 +181,16 @@ def return_date(employee, end, rows):
 	return None
 
 
-def team_today(workspace, options):
+def team_overview(workspace, options):
+	from dinext_common.dinext_dashboard.providers.access import HubAccess
+
 	members = team(actor())
 	if not members:
 		return
 	today = getdate()
 	days = min(366, max(1, cint(options.get("days")) or 28))
 	last = add_days(today, days - 1)
-	rows = data.read(
+	leaves = data.read(
 		"Leave Application",
 		["name", "employee", "from_date", "to_date", "half_day"],
 		{
@@ -199,68 +202,61 @@ def team_today(workspace, options):
 		},
 		order_by="from_date asc, to_date asc",
 	)
-	# Only count a person once, even for two half days or overlapping leave records.
-	active = set()
-	intervals = {}
-	for row in rows:
-		start, end = getdate(row.from_date), getdate(row.to_date)
+	by_employee = defaultdict(list)
+	absent_today = set()
+	daily_absences = defaultdict(set)
+	for leave in leaves:
+		by_employee[leave.employee].append(leave)
+		start, end = getdate(leave.from_date), getdate(leave.to_date)
 		if start <= today <= end:
-			active.add(row.employee)
-		for offset in range((min(last, end) - max(today, start)).days + 1):
-			day = add_days(max(today, start), offset)
-			intervals.setdefault(day, set()).add(row.employee)
-	peak = max(intervals, key=lambda day: len(intervals[day]), default=None)
-	items = rows[: data.item_limit(options, 4)]
-	photos = data.employee_photos(tuple(sorted({row.employee for row in items})))
-	return {
-		"count": len(members),
-		"today": len(active) if frappe.has_permission("Leave Application", "read") else None,
-		"today_date": today,
-		"peak": {"day": peak, "count": len(intervals[peak])} if peak and len(intervals[peak]) > 1 else None,
-		"items": [
-			{
-				"label": members[row.employee].employee_name,
-				"photo": photos.get(row.employee),
-				"from_date": row.from_date,
-				"to_date": row.to_date,
-				"half_day": row.half_day,
-				"returns": return_date(row.employee, row.to_date, rows)
-				if not row.half_day and getdate(row.from_date) <= today
-				else None,
-				"route": ["Form", "Leave Application", row.name],
-			}
-			for row in items
-		],
-	}
+			absent_today.add(leave.employee)
+		first_day = max(today, start)
+		for offset in range((min(last, end) - first_day).days + 1):
+			daily_absences[add_days(first_day, offset)].add(leave.employee)
+	peak = max(daily_absences, key=lambda day: len(daily_absences[day]), default=None)
 
-
-def roster(workspace, options):
-	from dinext_common.dinext_dashboard.providers.access import HubAccess
-
-	members = team(actor())
-	if not members:
-		return
-	rows = data.read(
+	roster = data.read(
 		"Employee",
 		["name", "employee_name", "designation", "company_email"],
 		{"name": ["in", list(members)]},
-		order_by="employee_name asc",
-		limit=data.item_limit(options, 6),
+		order_by="employee_name asc, name asc",
 	)
-	photos = data.employee_photos(tuple(row.name for row in rows))
+	# Keep the existing alphabetical order within each availability group.
+	roster.sort(key=lambda row: (row.name not in absent_today, row.name not in by_employee))
+	eligible = (row for row in roster if frappe.has_permission("Employee", "read", doc=row.name))
+	people = list(islice(eligible, data.item_limit(options, 6)))
+	photos = data.employee_photos(tuple(row.name for row in people))
 	chart = HubAccess().card_route("Page", "dinext-org-chart")
 	return {
+		"count": len(members),
+		"today": len(absent_today) if frappe.has_permission("Leave Application", "read") else None,
+		"today_date": today,
+		"peak": {"day": peak, "count": len(daily_absences[peak])}
+		if peak and len(daily_absences[peak]) > 1
+		else None,
 		"items": [
 			{
 				"label": row.employee_name,
 				"photo": photos.get(row.name),
 				"detail": " · ".join(filter(None, [row.designation, row.company_email])),
 				"route": ["Form", "Employee", row.name],
+				"leaves": [overview_leave(leave, today, by_employee[row.name]) for leave in by_employee[row.name]],
 			}
-			for row in rows
-			if frappe.has_permission("Employee", "read", doc=row.name)
+			for row in people
 		],
 		"links": [{"label": _("Organization Chart"), "url": chart}] if chart else [],
+	}
+
+
+def overview_leave(leave, today, periods):
+	return {
+		"from_date": leave.from_date,
+		"to_date": leave.to_date,
+		"half_day": leave.half_day,
+		"returns": return_date(leave.employee, leave.to_date, periods)
+		if not leave.half_day and getdate(leave.from_date) <= today
+		else None,
+		"route": ["Form", "Leave Application", leave.name],
 	}
 
 

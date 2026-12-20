@@ -7,7 +7,7 @@ from secrets import token_urlsafe
 
 import frappe
 from frappe.desk.doctype.notification_settings.notification_settings import create_notification_settings
-from frappe.utils import add_days, getdate
+from frappe.utils import add_days, getdate, now_datetime
 from frappe.utils.password import remove_encrypted_password, update_password
 
 from dinext_common.portal.cabinets.registry import CABINET, TEAM
@@ -15,6 +15,8 @@ from dinext_common.tests.portal_portrait_ui import attach_portrait
 
 FIXTURE_DOCTYPES = (
 	"HD Ticket",
+	"HD Ticket Status",
+	"Event",
 	"Staff Leave Plan",
 	"Leave Application",
 	"Leave Type",
@@ -23,7 +25,10 @@ FIXTURE_DOCTYPES = (
 	"User Permission",
 	"Company",
 )
-READABLE = ("Employee", "Salary Slip", "Leave Type", "Leave Application", "Dinext Goal", "HD Ticket")
+READABLE = (
+	"Employee", "Salary Slip", "Leave Type", "Leave Application", "Dinext Goal",
+	"HD Ticket", "HD Ticket Status", "Event",
+)
 
 
 def guard():
@@ -58,8 +63,10 @@ def seed():
 				role=role,
 				permlevel=0,
 				read=1,
+				# Frappe only includes Event in the native Desk routes with create or write permission.
+				create=int(doctype == "Event"),
+				if_owner=int(doctype == "Event"),
 			).db_insert()
-			frappe.clear_cache(doctype=doctype)
 
 	def user(first, last, suffix, workspace, language):
 		email = f"cabinet-{key}-{suffix}@example.invalid"
@@ -180,16 +187,44 @@ def seed():
 		to_date=day1,
 		total_leave_days=1,
 	)
-	ticket = None
+	event = add(
+		"Event",
+		"Встреча по кадровому порталу",
+		subject="Встреча по кадровому порталу",
+		description="<p>Обсуждение кадрового портала</p>",
+		owner=employee_user,
+		creation=now_datetime(),
+		event_type="Private",
+		event_category="Meeting",
+		status="Open",
+		starts_on=now,
+		all_day=1,
+	)
+
+	tickets = []
 	if frappe.db.exists("DocType", "HD Ticket"):
-		ticket = add(
-			"HD Ticket",
-			"Доступ в кадровый кабинет",
-			status="Open",
-			raised_by=employee_user,
-			subject="Доступ в кадровый кабинет",
-			opening_date=now,
-		)
+		for subject, color in [
+			("Доступ в кадровый кабинет", "Teal"),
+			("Уведомления портала", "Green"),
+		]:
+			label = f"Северная Линия {key} {color}"
+			status = add(
+				"HD Ticket Status",
+				color,
+				label_agent=label,
+				color=color,
+				category="Open",
+				enabled=1,
+			)
+			name = add(
+				"HD Ticket",
+				subject,
+				status=status,
+				raised_by=employee_user,
+				subject=subject,
+				opening_date=now,
+			)
+			tickets.append({"name": name, "subject": subject, "status": label, "color": color})
 		add(
 			"HD Ticket",
 			"Печать корреспонденции",
@@ -200,12 +235,16 @@ def seed():
 		)
 
 	frappe.db.commit()
+	for doctype in READABLE:
+		if frappe.db.exists("DocType", doctype):
+			frappe.clear_cache(doctype=doctype)
 	return {
 		"key": key,
 		"lead": lead_user,
 		"employee": employee_user,
 		"password": password,
-		"ticket": ticket,
+		"tickets": tickets,
+		"event": event,
 		"portrait": frappe.db.get_value("Employee", own, "image"),
 		"year": now.year,
 	}

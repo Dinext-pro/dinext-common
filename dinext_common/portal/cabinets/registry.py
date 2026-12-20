@@ -107,10 +107,9 @@ def provider():
 				"Energy Points", "energy", field("weeks", "Weeks to Show", "Int", default=8)
 			),
 			"portal_achievements": insight("My Achievements", "achievements", items),
-			"portal_team_today": insight(
-				"Team Today", "team_today", items, field("days", "Days to Show", "Int", default=28)
+			"portal_team_directory": insight(
+				"Team Today", "team_overview", items, field("days", "Days to Show", "Int", default=28)
 			),
-			"portal_team_directory": insight("Team Directory", "roster", items),
 			"portal_team_training": insight("Team Training", "team_training", items),
 			"portal_goals": widget_type("Team Goals", "team_goals", items),
 			"portal_feedback": widget_type("360° Feedback", "feedback"),
@@ -152,7 +151,7 @@ def provider():
 						options=json.dumps({"leave_only": 1}),
 					),
 					tile("team-goals", "portal_goals", 6, 4, 6, 10, title="Team Goals"),
-					tile("team-today", "portal_team_today", 8, 14, 4, 10, title="Team Today"),
+					tile("team-training", "portal_team_training", 8, 14, 4, 10, title="Team Training"),
 					tile(
 						"team-leave",
 						"portal_team_leave",
@@ -164,16 +163,15 @@ def provider():
 						options=json.dumps({"range": "weeks"}),
 					),
 					tile("team-feedback", "portal_feedback", 0, 36, 4, 4, title="360° Feedback"),
-					tile("team-training", "portal_team_training", 8, 40, 4, 11, title="Team Training"),
 					tile(
 						"team-directory",
 						"portal_team_directory",
 						4,
 						36,
 						8,
-						4,
-						title="Team Directory",
-						options=json.dumps({"items": 2}),
+						8,
+						title="Team Today",
+						options=json.dumps({"items": 6}),
 					),
 				],
 			),

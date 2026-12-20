@@ -685,6 +685,27 @@
 	}
 }
 
+// Helpdesk offers additional shades beyond the Desk indicator classes.
+.indicator-pill.portal-ticket-status {
+	&.black {
+		background-color: var(--bg-gray);
+		color: var(--heading-color);
+		&::before { background-color: currentColor; }
+	}
+
+	@each $shade in amber, teal, violet {
+		&.#{$shade} {
+			background-color: var(--#{$shade}-100);
+			color: var(--#{$shade}-800);
+			&::before { background-color: currentColor; }
+			[data-theme="dark"] & {
+				background-color: var(--#{$shade}-900);
+				color: var(--#{$shade}-100);
+			}
+		}
+	}
+}
+
 // The leave canvas takes the space left by the widget header, controls and footer.
 .dx-grid .grid-stack-item-content > .dx-body:has(> [data-kind="portal_team_leave"]):not(:has(> .dx-controls)) {
 	display: flex;

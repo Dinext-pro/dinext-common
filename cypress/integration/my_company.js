@@ -375,7 +375,7 @@ describe("My Company in Desk", () => {
 	});
 
 	it("A manager adds Upcoming Events", () => {
-		open();
+		open("event_editor");
 		editShared();
 		configure("portal_upcoming_events", "Upcoming Events", { category: fixture.event_category });
 		open("restricted");
@@ -383,7 +383,7 @@ describe("My Company in Desk", () => {
 			.should("contain.text", "Ближайшие события")
 			.and("contain.text", fixture.public_event)
 			.and("not.contain.text", fixture.private_event);
-		cy.contains(widget("portal_upcoming_events") + " button", fixture.public_event).click();
+		cy.contains(widget("portal_upcoming_events") + " a", fixture.public_event).find("time").click();
 		cy.location("pathname").should(
 			"eq",
 			`/app/event/${encodeURIComponent(fixture.public_event)}`

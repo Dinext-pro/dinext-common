@@ -191,6 +191,34 @@ class TestPortalCabinets(FrappeTestCase):
 			self.assertEqual(widgets.helpdesk_tickets(CABINET, {}), {"unavailable": "helpdesk"})
 
 
+	def test_ticket_colors_use_readable_status_metadata(self):
+		if "helpdesk" not in frappe.get_installed_apps():
+			self.skipTest("Helpdesk is optional")
+		tickets = [
+			frappe._dict(name="1", subject="First", status="Custom", creation=None),
+			frappe._dict(name="2", subject="Second", status="Custom", creation=None),
+			frappe._dict(name="3", subject="Third", status="No color", creation=None),
+		]
+		with (
+			patch.object(widgets, "actor", return_value=frappe._dict(name="E-Own")),
+			patch("helpdesk.utils.is_agent", return_value=False),
+			patch.object(frappe.db, "exists", return_value=True),
+			patch.object(widgets, "_", side_effect=lambda value, **kwargs: value),
+			patch.object(
+				data, "read", side_effect=[tickets, [frappe._dict(name="Custom", color="Teal")]]
+			) as read,
+		):
+			result = widgets.helpdesk_tickets(CABINET, {"items": 2})
+		self.assertEqual(read.call_args_list[0].args[2], {"raised_by": frappe.session.user})
+		read.assert_called_with("HD Ticket Status", ["name", "color"], {"name": ["in", ["Custom", "No color"]]})
+		self.assertEqual(result["status_groups"], [
+			{"label": "Custom", "count": 2, "color": "Teal"},
+			{"label": "No color", "count": 1, "color": None},
+		])
+		self.assertEqual(result["statuses"], {"Custom": 2, "No color": 1})
+		self.assertEqual([ticket["color"] for ticket in result["items"]], ["Teal", "Teal"])
+
+
 class TestOptionalCatalog(FrappeTestCase):
 	def test_only_configured_catalog_links_remain(self):
 		from dinext_common.portal.cabinets.retain_catalog_links import KEY, retained

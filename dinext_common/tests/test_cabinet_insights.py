@@ -70,6 +70,60 @@ class TestCabinetInsights(FrappeTestCase):
 			self.assertEqual(employee_events.team_scope(TEAM), {"child"})
 			self.assertIsNone(employee_events.team_scope("My Company"))
 
+
+	def test_team_overview_groups_leave_under_each_employee(self):
+		today = date(2026, 12, 10)
+		members = {
+			"A": frappe._dict(name="A", employee_name="Available"),
+			"B": frappe._dict(name="B", employee_name="Scheduled", company_email="scheduled@example.invalid"),
+			"C": frappe._dict(name="C", employee_name="On leave"),
+		}
+		leaves = [
+			frappe._dict(name="L1", employee="C", from_date=today, to_date=today, half_day=0),
+			frappe._dict(name="L2", employee="C", from_date=today, to_date=today, half_day=1),
+			frappe._dict(name="L3", employee="B", from_date=date(2026, 12, 11), to_date=date(2026, 12, 12), half_day=0),
+		]
+		with (
+			patch.object(insights, "actor", return_value=frappe._dict(name="manager")),
+			patch.object(insights, "team", return_value=members),
+			patch.object(insights, "getdate", side_effect=lambda value=None: value or today),
+			patch.object(insights, "return_date", return_value=date(2026, 12, 11)),
+			patch.object(insights.data, "read", side_effect=[leaves, list(members.values())]) as read,
+			patch.object(insights.data, "employee_photos", return_value={"C": "/files/portrait.png"}),
+			patch("frappe.has_permission", return_value=True),
+			patch("dinext_common.dinext_dashboard.providers.access.HubAccess.card_route", return_value="/app/dinext-org-chart"),
+		):
+			result = insights.team_overview(TEAM, {"items": 2, "days": 7})
+		leave_query = read.call_args_list[0].args[2]
+		self.assertEqual(leave_query["status"], "Approved")
+		self.assertEqual(leave_query["employee"], ["in", ["A", "B", "C"]])
+		self.assertEqual(leave_query["from_date"], ["<=", date(2026, 12, 16)])
+		self.assertEqual((result["count"], result["today"]), (3, 1))
+		self.assertEqual([row["label"] for row in result["items"]], ["On leave", "Scheduled"])
+		self.assertEqual(len(result["items"][0]["leaves"]), 2)
+		self.assertEqual(result["items"][0]["photo"], "/files/portrait.png")
+		self.assertEqual(result["items"][1]["detail"], "scheduled@example.invalid")
+
+	def test_team_widget_upgrade_retains_layout_settings_and_leave_window(self):
+		import json
+
+		from dinext_common.portal.cabinets.merge_team_widgets import upgrade_widgets
+
+		layout = {
+			"team-directory": {"title": "My roster", "w": 8, "options": '{"items": 4}'},
+			"team-today": {"w": 4, "options": '{"days": 14}'},
+			"user-team-summary": {"kind": "portal_team_today", "w": 4, "options": '{"days": 21}'},
+			"team-feedback": {"x": 5},
+		}
+		updated = upgrade_widgets(TEAM, layout)
+		self.assertNotIn("team-today", updated)
+		self.assertEqual(updated["team-directory"]["title"], "My roster")
+		self.assertEqual(updated["team-directory"]["w"], 8)
+		self.assertEqual(json.loads(updated["team-directory"]["options"]), {"items": 4, "days": 14})
+		self.assertEqual(updated["user-team-summary"]["kind"], "portal_team_directory")
+		self.assertEqual(updated["team-feedback"], {"x": 5})
+		self.assertEqual(upgrade_widgets(TEAM, updated), updated)
+
 	def test_leave_period_remains_configurable(self):
 		import json
 

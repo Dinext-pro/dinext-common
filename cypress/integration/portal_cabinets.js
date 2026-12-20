@@ -48,14 +48,30 @@ describe("Dinext Portal cabinets", () => {
 		cy.get(widget("team-approvals")).should("contain.text", "Елена Морозова");
 	});
 
-	it("shows team status and the default four-week range without changing personal settings", () => {
+	it("shows team members and their leave in one overview with the four-week calendar below", () => {
 		as("lead", "/app/my-team");
 		cy.get(widget("team-approvals")).should("contain.text", "Елена Морозова");
-		cy.get(widget("team-today")).should("contain.text", "В команде");
-		cy.get(widget("team-directory")).find(".portal-employee-avatar").should("have.length", 2);
+		const overview = widget("team-directory");
+		cy.get(widget("team-today")).should("not.exist");
+		cy.get(overview).find("h3").should("have.text", "Команда сегодня");
+		cy.get(overview).should("contain.text", "В команде").and("contain.text", "В отпуске");
+		cy.get(overview).find(".portal-employee-avatar").should("have.length", 2);
+		cy.contains(overview + " .dx-roster .dx-entry", "Елена Морозова").within(() => {
+			cy.get(".portal-employee-avatar").should("have.length", 1);
+			cy.get("button.dx-meta").should("have.length", 2);
+		});
+		cy.get(overview).contains("a", "Оргструктура").should("have.attr", "href", "/app/dinext-org-chart");
 		cy.get(widget("team-leave")).find('[data-portal-range="weeks"]').should("exist");
 		cy.get(widget("team-leave")).contains("button", "Год").click();
 		cy.get(widget("team-leave")).find('[data-portal-range="year"]').should("exist");
+	});
+
+	it("opens a leave record from the team member's displayed dates", () => {
+		as("lead", "/app/my-team");
+		cy.contains(widget("team-directory") + " .dx-entry", "Елена Морозова")
+			.find("button.dx-meta").first().click();
+		cy.location("pathname").should("include", "/app/leave-application/");
+		cy.window().its("cur_frm.doc.name").should("eq", `Северная Линия ${fixture.key} Отпуск 0`);
 	});
 
 	it("renders compact portal panels without horizontal overflow in both themes", () => {
@@ -128,13 +144,80 @@ describe("Dinext Portal cabinets", () => {
 			const amounts = widgets.find((row) => row.id === "cabinet-earnings").data.currencies[0].amounts;
 			expect(amounts.reduce((sum, value) => sum + value, 0)).to.equal(120000);
 			const requests = widgets.find((row) => row.id === "cabinet-requests").data;
-			if (fixture.ticket) expect(requests.items.map((item) => item.name)).to.deep.equal([fixture.ticket]);
-			else expect(requests.unavailable).to.equal("helpdesk");
+			if (fixture.tickets.length) {
+				expect(requests.items.map((item) => item.name)).to.have.members(fixture.tickets.map((item) => item.name));
+			} else {
+				expect(requests.unavailable).to.equal("helpdesk");
+			}
 		});
 		cy.get(widget("cabinet-payroll")).should("be.visible");
 		cy.get(widget("cabinet-earnings")).find(".x.axis text").should(($labels) => {
 			expect(Array.from($labels, (node) => node.textContent.trim())).to.deep.equal(["Q1", "Q2", "Q3", "Q4"]);
 		});
+	});
+
+	it("opens the corresponding Event when its date is clicked in My Calendar", () => {
+		as("employee", "/app/my-cabinet");
+		const route = "/app/event/" + encodeURIComponent(fixture.event);
+		cy.contains('[data-widget-id="cabinet-events"] a', "Встреча по кадровому порталу")
+			.should("have.attr", "href", route);
+		cy.contains('[data-widget-id="cabinet-events"] a', "Встреча по кадровому порталу").find("time").click();
+		cy.location("pathname").should("eq", route);
+		cy.window().its("cur_frm.doc.name").should("eq", fixture.event);
+	});
+
+	it("opens readable Event details when the native form route is unavailable", () => {
+		as("employee", "/app/my-cabinet");
+		dashboard("My Cabinet").then(({ widgets }) => {
+			const { data, title } = widgets.find((row) => row.id === "cabinet-events");
+			cy.get('[data-widget-id="cabinet-events"].dx-loaded').then(($host) => {
+				const host = $host[0];
+				const win = host.ownerDocument.defaultView;
+				const rendered = win.document.createElement("div");
+				rendered.id = "calendar-without-event-route";
+				host.replaceChildren(rendered);
+				const availability = cy.stub(win.frappe.model, "can_read");
+				availability.withArgs("Event").returns(false);
+				try {
+					const renderer = win.dinext_common.dashboard.renderers.get("portal_my_events");
+					renderer.mount(rendered, { title }).refresh(data);
+				} finally {
+					availability.restore();
+				}
+			});
+		});
+		cy.intercept({
+			method: "GET",
+			pathname: "/api/method/frappe.client.get",
+			query: { doctype: "Event", name: fixture.event },
+		}).as("calendarEvent");
+		cy.get("#calendar-without-event-route button time").first().click();
+		cy.wait("@calendarEvent").its("response.statusCode").should("eq", 200);
+		cy.get(".modal.show").should("contain.text", "Встреча по кадровому порталу")
+			.and("contain.text", "Обсуждение кадрового портала");
+	});
+
+	it("uses Helpdesk colors for status counts and ticket rows in both themes", () => {
+		if (!fixture.tickets.length) return;
+		as("employee", "/app/my-cabinet");
+		for (const theme of ["light", "dark"]) {
+			cy.document().then((doc) => doc.documentElement.setAttribute("data-theme", theme));
+			cy.get(widget("cabinet-requests")).should(($card) => {
+				const card = $card[0];
+				const fill = (badge) => getComputedStyle(badge).backgroundColor;
+				const fills = fixture.tickets.map(({ subject, status, color }) => {
+					const selector = ".indicator-pill." + color.toLowerCase();
+					const count = card.querySelector(".dx-entry " + selector);
+					const badge = card.querySelector("li " + selector);
+					expect(count.textContent).to.equal(status + " · 1");
+					expect(badge.textContent).to.equal(status);
+					expect(badge.closest("li").textContent).to.include(subject);
+					expect(fill(badge)).to.equal(fill(count)).and.not.equal("rgba(0, 0, 0, 0)");
+					return fill(badge);
+				});
+				expect(new Set(fills).size).to.equal(fixture.tickets.length);
+			});
+		}
 	});
 
 	it("shows authorized descendants and excludes other and inactive employees", () => {

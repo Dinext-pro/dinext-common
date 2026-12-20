@@ -19,6 +19,16 @@ function links(parent, items) {
 	}
 }
 
+const ticketStatusColors = new Set([
+	"black", "gray", "blue", "green", "red", "pink", "orange", "amber", "yellow", "cyan", "teal", "violet", "purple",
+]);
+
+function ticketStatus(parent, label, color) {
+	const shade = color?.toLowerCase();
+	const indicator = ticketStatusColors.has(shade) ? shade : "gray";
+	return element(parent, "span", label, "indicator-pill portal-ticket-status " + indicator);
+}
+
 function formatDate(value) {
 	return value ? frappe.datetime.str_to_user(String(value).slice(0, 10)) : "";
 }
@@ -316,14 +326,16 @@ const handlers = {
 		links(parent, data.links);
 	},
 	portal_requests(parent, data) {
-		const counts = Object.entries(data.statuses || {});
-		if (counts.length) {
+		const statuses = data.status_groups || Object.entries(data.statuses || {}).map(([label, count]) => ({ label, count }));
+		if (statuses.length) {
 			const group = element(parent, "div", "", "dx-entry flex-wrap");
-			for (const [status, count] of counts) element(group, "span", status + " · " + count, "indicator-pill gray");
+			for (const { label, count, color } of statuses) {
+				ticketStatus(group, label + " · " + count, color);
+			}
 		}
 		list(parent, data.items, __("No requests yet"), (row, item) => {
 			link(row, { label: item.label, url: "/helpdesk/my-tickets/" + encodeURIComponent(item.name) });
-			element(row, "span", item.status, "indicator-pill gray ml-2");
+			ticketStatus(row, item.status, item.color).classList.add("ml-2");
 		});
 		links(parent, data.links);
 	},
@@ -365,33 +377,29 @@ const handlers = {
 		});
 		links(parent, data.links);
 	},
-	portal_team_today(parent, data) {
-		const line = element(parent, "div", "", "dx-line");
-		element(line, "strong", __("Team size · {0}", [data.count]));
-		if (data.today != null) element(line, "span", __("On leave · {0}", [data.today]), "dx-meta");
+	portal_team_directory(parent, data) {
+		const summary = element(parent, "div", "", "dx-line");
+		if (data.count != null) element(summary, "strong", __("Team size · {0}", [data.count]));
+		if (data.today != null) element(summary, "span", __("On leave · {0}", [data.today]), "dx-meta");
 		if (data.peak) {
 			element(parent, "div", __("{0} people on leave on {1}", [data.peak.count, formatDate(data.peak.day)]), "dx-meta");
 		}
-		if (data.today == null) return;
-		list(parent, data.items, __("No approved leave in this period"), (row, item) => {
-			const line = element(row, "div", "", "dx-line");
-			const identity = employeeLabel(item.label, item.photo, null);
-			link(identity, { label: item.label, parts: item.route });
-			line.append(identity);
-			const when = item.from_date <= data.today_date
-				? (item.returns ? __("Back {0}", [formatDate(item.returns)]) : __("Through {0}", [formatDate(item.to_date)]))
-				: formatDate(item.from_date) + " – " + formatDate(item.to_date);
-			element(line, "span", item.half_day ? __("Half day · {0}", [when]) : when, "dx-meta");
-		});
-	},
-	portal_team_directory(parent, data) {
-		const grid = element(parent, "div", "", "dx-roster");
+		const grid = element(parent, "div", "", "dx-roster mt-3");
 		for (const item of data.items) {
-			const entry = element(grid, "div", "", "dx-entry");
+			const entry = element(grid, "div", "", "dx-entry align-items-start");
 			avatar(entry, item.label, item.photo);
-			const text = element(entry, "div");
-			link(text, { label: item.label, parts: item.route });
-			if (item.detail) element(text, "div", item.detail, "dx-meta");
+			const details = element(entry, "div");
+			link(details, { label: item.label, parts: item.route });
+			if (item.detail) element(details, "div", item.detail, "dx-meta");
+			for (const leave of item.leaves || []) {
+				const period = leave.from_date <= data.today_date
+					? (leave.returns ? __("Back {0}", [formatDate(leave.returns)]) : __("Through {0}", [formatDate(leave.to_date)]))
+					: formatDate(leave.from_date) + " – " + formatDate(leave.to_date);
+				link(details, {
+					label: leave.half_day ? __("Half day · {0}", [period]) : period,
+					parts: leave.route,
+				}, "btn btn-link dx-meta d-block");
+			}
 		}
 		links(parent, data.links);
 	},

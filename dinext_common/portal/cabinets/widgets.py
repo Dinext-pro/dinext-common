@@ -217,10 +217,32 @@ def helpdesk_tickets(workspace, options):
 
 	if is_agent():
 		links.append(url_link("Service Queue", "/helpdesk/tickets"))
+	counts = Counter(row.status for row in rows)
+	colors = {}
+	if counts:
+		colors = {
+			row.name: row.color
+			for row in data.read("HD Ticket Status", ["name", "color"], {"name": ["in", list(counts)]})
+		}
+	groups = [
+		{"label": _(status), "count": count, "color": colors.get(status)}
+		for status, count in counts.items()
+	]
+	# Keep the count map available to Desk sessions with the previous bundle.
+	localized_counts = Counter()
+	for group in groups:
+		localized_counts[group["label"]] += group["count"]
 	return {
-		"statuses": dict(Counter(_(row.status) for row in rows)),
+		"statuses": dict(localized_counts),
+		"status_groups": groups,
 		"items": [
-			{"label": row.subject, "status": _(row.status, context="Portal support ticket"), "creation": row.creation, "name": row.name}
+			{
+				"label": row.subject,
+				"status": _(row.status, context="Portal support ticket"),
+				"color": colors.get(row.status),
+				"creation": row.creation,
+				"name": row.name,
+			}
 			for row in rows[:data.item_limit(options, 3)]
 		],
 		"links": links,
