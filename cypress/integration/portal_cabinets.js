@@ -112,6 +112,7 @@ describe("Dinext Portal cabinets", () => {
 	});
 
 	it("loads only personal earnings and Helpdesk records", () => {
+		cy.viewport(320, 844);
 		as("employee", "/app/my-cabinet");
 		dashboard("My Cabinet").then(({ widgets }) => {
 			const amounts = widgets.find((row) => row.id === "cabinet-earnings").data.currencies[0].amounts;
@@ -121,6 +122,9 @@ describe("Dinext Portal cabinets", () => {
 			else expect(requests.unavailable).to.equal("helpdesk");
 		});
 		cy.get(widget("cabinet-payroll")).should("be.visible");
+		cy.get(widget("cabinet-earnings")).find(".x.axis text").should(($labels) => {
+			expect(Array.from($labels, (node) => node.textContent.trim())).to.deep.equal(["Q1", "Q2", "Q3", "Q4"]);
+		});
 	});
 
 	it("shows authorized descendants and excludes other and inactive employees", () => {

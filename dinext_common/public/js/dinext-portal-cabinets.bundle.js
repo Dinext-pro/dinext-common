@@ -52,14 +52,20 @@ function cash(amount, currency) {
 function payroll(parent, data) {
 	element(parent, "div", String(data.year), "portal-cabinet-period-label");
 	if (!data.currencies.length) empty(parent, __("No submitted salary slips"));
+	const quarters = [__("Q1"), __("Q2"), __("Q3"), __("Q4")];
+	const labels = quarters.map((_, index) => __("Q{0}", [index + 1]));
 	const charts = data.currencies.map(({ currency, amounts }) => {
 		element(parent, "div", currency, "text-muted small");
 		return new frappe.Chart(element(parent, "div"), {
 			type: "bar",
 			height: 137,
 			colors: [getComputedStyle(parent).getPropertyValue("--dx-accent").trim()],
-			data: { labels: [__("Q1"), __("Q2"), __("Q3"), __("Q4")], datasets: [{ values: amounts }] },
-			tooltipOptions: { formatTooltipY: (value) => cash(value, currency) },
+			axisOptions: { seriesLabelSpaceRatio: 0.95 },
+			data: { labels, datasets: [{ values: amounts }] },
+			tooltipOptions: {
+				formatTooltipX: (label) => quarters[labels.indexOf(label)] || label,
+				formatTooltipY: (value) => cash(value, currency),
+			},
 		});
 	});
 	links(parent, data.links);
