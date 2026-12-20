@@ -62,6 +62,7 @@ module.exports = {
 				infosecAuditGrant: () => runFixture("grant_support", "infosec_audit_ui"),
 				infosecPrivacySeed: () => runFixture("seed", "infosec_privacy_ui"),
 				infosecPrivacyCleanup: () => runFixture("cleanup", "infosec_privacy_ui"),
+				infosecPrivacyReviseConsent: (policy) => runFixture("revise_consent", "infosec_privacy_ui", 180000, [policy]),
 				infosecPrivacyEvents: () => runFixture("access_events", "infosec_privacy_ui"),
 				infosecPrivacyFeatures: ({ controls, exports }) => run("dinext_common.tests.infosec_privacy_ui.set_features",
 					["--args", JSON.stringify([Number(controls), Number(exports)])]),

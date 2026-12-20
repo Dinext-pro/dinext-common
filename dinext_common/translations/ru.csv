@@ -1007,6 +1007,10 @@ Privacy Consent Role,Роль в политике согласия
 Privacy Consent Resource,Ресурс в политике согласия
 Privacy Consent Decision,Решение о согласии
 Privacy consents,Согласия на обработку ПДн
+Manage consents,Управлять согласиями
+Don't remind me again,Больше не напоминать
+Could not load privacy consents.,Не удалось загрузить согласия.
+Could not save the reminder setting.,Не удалось сохранить настройку напоминания.
 Consent policy,Политика согласия
 Consent action,Действие с согласием
 Consent version,Версия согласия
