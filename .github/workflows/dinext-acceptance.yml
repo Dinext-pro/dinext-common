@@ -110,18 +110,6 @@ jobs:
             group: 1
           - suite: server
             group: 2
-    services:
-      mariadb:
-        image: mariadb:10.6
-        env:
-          MYSQL_ROOT_PASSWORD: ci
-          MYSQL_ROOT_HOST: '%'
-        ports: ['3306:3306']
-        options: --tmpfs /var/lib/mysql:rw,size=1g --health-cmd="mysqladmin ping -h localhost -pci"
-          --health-interval=10s --health-timeout=5s --health-retries=12
-      redis:
-        image: redis:7-alpine
-        ports: ['6379:6379']
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

@@ -19,7 +19,7 @@ CONSUMERS = ("project_workload_assignment", "dinext_project_tasks_gantt")
 
 def workflow_server(index, artifacts):
     suites = [f"{app}:{module}" for app in (APP, *CONSUMERS) for module in SERVER_TESTS[app]]
-    weights = {suite: WEIGHTS["workflow_server"].get(suite.split(":", 1)[1], 2) + 0.8 for suite in suites}
+    weights = {suite: WEIGHTS["workflow_server"].get(suite.split(":", 1)[1], 2) + 1.6 for suite in suites}
     grouped = defaultdict(set)
     for suite in allocate(suites, weights, 3)[index]:
         app, module = suite.split(":", 1)

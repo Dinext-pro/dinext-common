@@ -20,6 +20,26 @@ runs:
       run: |
         mkdir -p "$RUNNER_TEMP/common-ci-results"
         printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        # Initialize the disposable database while the registry serves the Bench layers.
+        docker pull "$IMAGE" &
+        bench_pull=$!
+        trap 'docker rm --force common-ci-mariadb common-ci-redis >/dev/null 2>&1 || true' EXIT
+        docker run --detach --name common-ci-mariadb --publish 127.0.0.1:3306:3306 \
+          --tmpfs /var/lib/mysql:rw,size=1g --env MARIADB_ROOT_PASSWORD=ci --env MARIADB_ROOT_HOST=% mariadb:10.6
+        docker run --detach --name common-ci-redis --publish 127.0.0.1:6379:6379 redis:7-alpine
+        for try in {1..60}; do
+          if docker exec common-ci-mariadb mariadb-admin ping --host=127.0.0.1 --password=ci --silent \
+            && docker exec common-ci-redis redis-cli ping; then
+            break
+          fi
+          if [[ "$try" = 60 ]]; then
+            docker logs common-ci-mariadb
+            docker logs common-ci-redis
+            exit 1
+          fi
+          sleep 1
+        done
+        wait "$bench_pull"
         docker run --rm --network host --shm-size 1g -e GITHUB_SHA \
           --volume "$GITHUB_WORKSPACE:/source:ro" \
           --volume "$RUNNER_TEMP/common-ci-results:/reports" \
