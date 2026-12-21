@@ -55,6 +55,7 @@ SPECS = {
         "workspace_sidebar_desk.js",
         "workspace_hub_access.js",
         "desk_attendance.js",
+        "dashboard_layout.js",
         "dinext_dashboard.js",
         "dashboard_workspace_menu.js",
         "portal_cabinets.js",
