@@ -2,7 +2,6 @@
 
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
-from io import BytesIO
 from urllib.parse import quote
 
 import frappe
@@ -11,34 +10,28 @@ from frappe.permissions import get_allowed_docs_for_doctype, get_user_permission
 from frappe.utils import cint, getdate, strip_html
 
 KIND = "custom_staff_record_kind"
-SOURCE = "custom_staff_record_source"
 DATA = "custom_staff_record_data"
 PDF = "custom_staff_certificate_file"
 CERTIFICATE_PROVIDER = "dinext_staff_portal"
 DEFAULT_KEY = "dinext_standard_staff_records"
-PAGE = "staff-records"
-API = "dinext_common.portal.staff_records."
+EDITABLE_RECORDS = {"certificate", "leave"}
 
 # Keep source fields explicit. In particular, neither Contact nor Document is
 # returned as a general-purpose document representation by the portal.
 SOURCES = {
 	"directory": (
-		"Staff Directory Entry",
 		"Contact",
 		("display_name", "job_title", "org_unit", "office", "work_email", "photo", "search_terms"),
 	),
 	"resource": (
-		"Staff Portal Resource",
 		"Document",
 		("resource_title", "summary", "company", "source_url", "action_url", "search_terms"),
 	),
 	"certificate": (
-		"Staff Training Certificate",
 		"Document",
 		("certificate_title", "employee", "training_event", "issued_on", "certificate_file"),
 	),
 	"leave": (
-		"Staff Leave Plan",
 		"Event",
 		("plan_title", "employee", "company", "department", "from_date", "to_date", "plan_status",
 		 "source_leave", "color", "amended_from"),
@@ -56,12 +49,6 @@ LINK_FIELDS = {
 	"leave": {"employee": "Employee", "company": "Company", "department": "Department",
 			  "source_leave": "Leave Application"},
 }
-TITLES = {kind: fields[0] for kind, (_, _, fields) in SOURCES.items()}
-PERMISSIONS = (
-	"select", "read", "create", "write", "delete", "submit", "cancel", "amend",
-	"email", "export", "import", "report", "print", "share",
-)
-LEAVE_POLICY_FIELDS = ("company", "leave_type", "user_suffix", "reader_role", "levels", "title_suffix", "color")
 _writer = ContextVar("staff_portal_write", default=False)
 
 
@@ -81,28 +68,26 @@ def _known_kind(kind):
 
 
 def _installed(doctype):
-	return frappe.get_meta(doctype).has_field(KIND)
+	return bool(frappe.db.exists("DocType", doctype, cache=True) and frappe.get_meta(doctype).has_field(KIND))
 
 
 def marked(doc):
 	kind = doc.get(KIND)
-	return kind if kind in SOURCES and SOURCES[kind][1] == doc.doctype else None
+	return kind if kind in SOURCES and SOURCES[kind][0] == doc.doctype else None
 
 
 def records(kind, filters=None):
-	_, doctype, _ = _known_kind(kind)
+	doctype, _ = _known_kind(kind)
 	if not _installed(doctype):
 		return []
 	return frappe.get_all(doctype, filters={KIND: kind, **(filters or {})},
-		fields=["name", "owner", "creation", "modified", SOURCE, DATA], order_by="name asc")
+		fields=["name", "owner", "creation", "modified", DATA], order_by="name asc")
 
 
 def record(kind, name):
-	_, doctype, _ = _known_kind(kind)
+	doctype, _ = _known_kind(kind)
 	if _installed(doctype):
 		key = frappe.db.get_value(doctype, {"name": name, KIND: kind}, "name")
-		if not key:
-			key = frappe.db.get_value(doctype, {SOURCE: name, KIND: kind}, "name")
 		if key:
 			return frappe.get_doc(doctype, key)
 	raise frappe.PermissionError
@@ -112,19 +97,8 @@ def data_of(doc):
 	return frappe.parse_json(doc.get(DATA) or "{}")
 
 
-def path(kind, name=None, view=None):
-	base = f"/app/{PAGE}/{kind}"
-	if view:
-		return f"{base}/{view}"
-	return f"{base}/{quote(str(name), safe='')}" if name else base
-
-
-def desk_route(kind, name=None, view=None):
-	return [PAGE, kind, view or name] if (view or name) else [PAGE, kind]
-
-
 def _user_links_allow(kind, values, user):
-	source, target, _ = SOURCES[kind]
+	target, _ = SOURCES[kind]
 	strict = bool(frappe.get_system_settings("apply_strict_user_permissions"))
 	permissions = get_user_permissions(user)
 	for field, link_type in LINK_FIELDS.get(kind, {}).items():
@@ -132,11 +106,7 @@ def _user_links_allow(kind, values, user):
 		if not value and not strict:
 			continue
 		allowances = permissions.get(link_type, [])
-		allowed = get_allowed_docs_for_doctype(allowances, source)
-		if kind == "leave" and link_type == "Employee":
-			# The migration retargets just the Employee restrictions for this
-			# schedule. The normal Event model has no Employee link field.
-			allowed = set(allowed).union(get_allowed_docs_for_doctype(allowances, target))
+		allowed = get_allowed_docs_for_doctype(allowances, target)
 		if allowed and value not in allowed:
 			return False
 	return True
@@ -154,8 +124,6 @@ def allowed(kind, action, *, doc=None, values=None, user=None, config=None, shar
 	roles = set(frappe.get_roles(user))
 	owner = doc.get("owner") if doc is not None else None
 	data = values if values is not None else (data_of(doc) if doc is not None else {})
-	if kind == "resource":
-		owner = data.get("legacy_audit", {}).get("owner", owner)
 	if action == "write" and kind == "leave" and cint(data.get("docstatus")):
 		return False
 	right = "read" if action == "select" else action
@@ -174,7 +142,7 @@ def allowed(kind, action, *, doc=None, values=None, user=None, config=None, shar
 	share_right = "read" if right in ("read", "email", "print") else right
 	if share_right not in ("read", "write", "submit", "share"):
 		return False
-	share_type, share_name = share_reference or (SOURCES[kind][1], doc.get("name"))
+	share_type, share_name = share_reference or (SOURCES[kind][0], doc.get("name"))
 	return bool(frappe.share.get_shared(
 		share_type, user, rights=[share_right],
 		filters=[["share_name", "=", share_name]], limit=1,
@@ -233,7 +201,7 @@ def guard_storage(doc, method=None):
 	if not kind:
 		return
 	if kind == "resource" and method != "on_trash" and previous and all(
-		doc.get(field) == previous.get(field) for field in (KIND, SOURCE, DATA)
+		doc.get(field) == previous.get(field) for field in (KIND, DATA)
 	):
 		return
 	raise frappe.PermissionError
@@ -296,14 +264,12 @@ def native_values(kind, values):
 	return {}
 
 
-def persist(kind, values, doc=None, *, source_name=None, name=None, owner=None):
-	"""Called only by the authorized portal operations or the migration."""
-	_, doctype, _ = _known_kind(kind)
+def persist(kind, values, doc=None, *, owner=None):
+	"""Store an authorized portal action on its native document."""
+	doctype, _ = _known_kind(kind)
 	new = doc is None
 	doc = doc or frappe.new_doc(doctype)
 	doc.update({KIND: kind, DATA: frappe.as_json(values), **native_values(kind, values)})
-	if source_name is not None:
-		doc.set(SOURCE, source_name)
 	if owner:
 		doc.owner = owner
 	provider = nullcontext()
@@ -317,11 +283,7 @@ def persist(kind, values, doc=None, *, source_name=None, name=None, owner=None):
 		provider = provider_write(CERTIFICATE_PROVIDER)
 	with writing(), provider:
 		if new:
-			doc.insert(ignore_permissions=True, set_name=name)
-		elif kind == "resource":
-			# Leave the DMS revision and its live metadata untouched.
-			frappe.db.set_value(doctype, doc.name, {KIND: kind, SOURCE: doc.get(SOURCE), DATA: doc.get(DATA)},
-								update_modified=False)
+			doc.insert(ignore_permissions=True)
 		else:
 			doc.save(ignore_permissions=True)
 	return doc
@@ -329,7 +291,7 @@ def persist(kind, values, doc=None, *, source_name=None, name=None, owner=None):
 
 def visible_data(kind, doc, *, include_actions=False, config=None):
 	stored = data_of(doc)
-	values = {k: stored.get(k) for k in SOURCES[kind][2]}
+	values = {k: stored.get(k) for k in SOURCES[kind][1]}
 	user = frappe.session.user
 	if kind == "leave":
 		values["docstatus"] = cint(stored.get("docstatus"))
@@ -354,9 +316,8 @@ def visible_data(kind, doc, *, include_actions=False, config=None):
 
 
 @frappe.whitelist()
-def list_records(kind: str, employee=None, employees_only: bool = False):
-	_known_kind(kind)
-	if not enabled() or frappe.session.user == "Guest":
+def list_records(kind: str, employee=None):
+	if kind not in EDITABLE_RECORDS or not enabled() or frappe.session.user == "Guest":
 		raise frappe.PermissionError
 	config = settings()
 	if isinstance(employee, str) and employee.startswith("["):
@@ -369,8 +330,6 @@ def list_records(kind: str, employee=None, employees_only: bool = False):
 	for doc in records(kind):
 		if allowed(kind, "read", doc=doc, config=config):
 			view = visible_data(kind, doc, config=config)
-			if kind == "directory" and employees_only and not _directory_employee(view.get("work_email")):
-				continue
 			if employees is None or view.get("employee") in employees:
 				rows.append(view)
 	return {
@@ -386,24 +345,19 @@ def list_records(kind: str, employee=None, employees_only: bool = False):
 
 @frappe.whitelist()
 def read_record(kind: str, name: str):
+	if kind not in EDITABLE_RECORDS:
+		raise frappe.PermissionError
 	doc = record(kind, name)
 	_require(kind, "read", doc=doc)
 	result = visible_data(kind, doc, include_actions=True)
-	if kind == "resource":
-		history = data_of(doc).get("history", {})
-		result["history"] = history.get("Comment", [])
-		result["versions"] = [
-			{"creation": row.get("creation"), "changes": row.get("data")} for row in history.get("Version", [])
-		]
-	else:
-		result["history"] = frappe.get_all("Comment", filters={
-			"reference_doctype": doc.doctype, "reference_name": doc.name,
-		}, fields=["comment_type", "content", "creation"], order_by="creation desc", limit=100)
-		result["versions"] = [
-			{"creation": row.creation, "changes": row.data} for row in frappe.get_all("Version", filters={
-				"ref_doctype": doc.doctype, "docname": doc.name,
-			}, fields=["creation", "data"], order_by="creation desc", limit=100)
-		]
+	result["history"] = frappe.get_all("Comment", filters={
+		"reference_doctype": doc.doctype, "reference_name": doc.name,
+	}, fields=["comment_type", "content", "creation"], order_by="creation desc", limit=100)
+	result["versions"] = [
+		{"creation": row.creation, "changes": row.data} for row in frappe.get_all("Version", filters={
+			"ref_doctype": doc.doctype, "docname": doc.name,
+		}, fields=["creation", "data"], order_by="creation desc", limit=100)
+	]
 	return result
 
 
@@ -431,8 +385,7 @@ def _validate(kind, values, doc):
 
 @frappe.whitelist(methods=["POST"])
 def save_record(kind: str, values, name: str | None = None):
-	_known_kind(kind)
-	if kind == "resource":
+	if kind not in EDITABLE_RECORDS:
 		raise frappe.PermissionError
 	doc = record(kind, name) if name else None
 	old = data_of(doc) if doc else {}
@@ -444,12 +397,12 @@ def save_record(kind: str, values, name: str | None = None):
 	if not isinstance(inputs, dict):
 		raise frappe.ValidationError
 	read_only = {
-		"directory": {"photo"}, "certificate": {"certificate_file"},
+		"certificate": {"certificate_file"},
 		"leave": {"source_leave", "amended_from", "color", "plan_status", "department"},
 	}.get(kind, set())
 	data = {
 		k: old.get(k) if k in read_only else inputs.get(k, old.get(k))
-		for k in SOURCES[kind][2]
+		for k in SOURCES[kind][1]
 	}
 	if kind == "leave":
 		data.update(docstatus=0, plan_status=old.get("plan_status") or "Запланирован")
@@ -480,14 +433,6 @@ def training_result(values):
 		"name": ["in", parents], "docstatus": 1, "training_event": values.get("training_event"),
 	}, pluck="name")
 	return names[0] if len(names) == 1 else None
-
-
-def _directory_employee(work_email):
-	if not work_email or not frappe.db.exists("DocType", "Employee"):
-		return None
-	matches = frappe.get_all("Employee", filters={"company_email": work_email.strip(), "status": "Active"},
-							 pluck="name", limit=2)
-	return matches[0] if len(matches) == 1 else None
 
 
 def _certificate_for_file(file):
@@ -536,24 +481,20 @@ def _requested_certificate_files(file_id):
 	return [(file, _certificate_for_file(file)) for file in files]
 
 
-def route_certificate_file():
+def guard_certificate_download():
+	"""Apply certificate restrictions before Desk serves the private File."""
 	file_id = frappe.form_dict.get("fid")
-	if any(certificate for _, certificate in _requested_certificate_files(file_id)):
-		frappe.local.form_dict = frappe._dict(cmd=API + "download_certificate_link", fid=file_id)
+	if not any(certificate for _, certificate in _requested_certificate_files(file_id)):
+		return
+	from frappe.core.doctype.file.utils import find_file_by_url
 
-
-@frappe.whitelist(methods=["GET", "HEAD"])
-def download_certificate_link(fid: str | None = None):
-	files = _requested_certificate_files(fid)
-	if any(certificate for _, certificate in files):
-		for file, certificate in files:
-			if certificate:
-				readable = _can_read_certificate_file(file, certificate, frappe.session.user) and _allows_file_read(file)
-			else:
-				readable = file.is_downloadable()
-			if readable:
-				return _send_certificate_file(file, inline=True)
-	raise frappe.PermissionError
+	file = find_file_by_url(frappe.request.path, name=file_id)
+	certificate = _certificate_for_file(file) if file else None
+	if not file or (
+		certificate
+		and not (_can_read_certificate_file(file, certificate, frappe.session.user) and _allows_file_read(file))
+	):
+		raise frappe.PermissionError
 
 
 @frappe.whitelist()
@@ -572,24 +513,18 @@ def download_certificate(name: str):
 	return _send_certificate_file(file)
 
 
-def _send_certificate_file(file, *, inline=False):
+def _send_certificate_file(file):
 	frappe.local.response.filename = file.file_name
 	frappe.local.response.filecontent = file.get_content()
 	frappe.local.response.type = "download"
 	frappe.local.audit_private_response = True
-	if inline:
-		frappe.local.response.display_content_as = "inline"
-		if getattr(frappe.local, "http_request", None):
-			from frappe.core.doctype.access_log.access_log import make_access_log
-
-			make_access_log(doctype="File", document=file.name, file_type=file.get_extension())
 
 
 @frappe.whitelist(methods=["POST"])
 def upload_attachment(kind: str, name: str):
 	from frappe.utils.file_manager import save_file
 
-	if kind not in ("directory", "certificate"):
+	if kind != "certificate":
 		raise frappe.PermissionError
 	doc = record(kind, name)
 	_require(kind, "write", doc=doc)
@@ -600,31 +535,18 @@ def upload_attachment(kind: str, name: str):
 	content = upload.stream.read(limit + 1)
 	if not content or len(content) > limit:
 		frappe.throw(_("Select a file up to 10 MB."))
-	private = kind == "certificate"
-	if private:
-		if not upload.filename.lower().endswith(".pdf") or not content.startswith(b"%PDF-"):
-			frappe.throw(_("Select a PDF certificate."))
-	else:
-		from PIL import Image, UnidentifiedImageError
-
-		try:
-			with Image.open(BytesIO(content)) as image:
-				if image.format not in ("JPEG", "PNG", "WEBP"):
-					frappe.throw(_("Select a JPEG, PNG or WebP photo."))
-				image.verify()
-		except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
-			frappe.throw(_("The photo could not be read."))
+	if not upload.filename.lower().endswith(".pdf") or not content.startswith(b"%PDF-"):
+		frappe.throw(_("Select a PDF certificate."))
 	with writing():
-		file = save_file(upload.filename, content, doc.doctype, doc.name, is_private=private,
-						 df=PDF if private else "image")
+		file = save_file(upload.filename, content, doc.doctype, doc.name, is_private=True, df=PDF)
 	values = data_of(doc)
-	values["certificate_file" if private else "photo"] = file.file_url
+	values["certificate_file"] = file.file_url
 	persist(kind, values, doc)
 	return visible_data(kind, doc, include_actions=True)
 
 
 def leave_periods(employees, first, last, *, configured=None):
-	if not enabled() or configured not in (None, "", "Event", "Staff Leave Plan"):
+	if not enabled() or configured not in (None, "", "Event"):
 		return None
 	config = settings()
 	rows = []
@@ -719,25 +641,27 @@ def portal_search(query, *, source=None, date_from=None, date_to=None, limit=20)
 		return []
 	config = settings()
 	hits = []
-	for kind in ("directory", "resource"):
-		old, doctype, fields = SOURCES[kind]
-		if source and source not in (old, doctype):
-			continue
-		for doc in records(kind):
-			if not allowed(kind, "read", doc=doc, config=config):
+	if frappe.get_cached_doc("Page", "dinext-org-chart").is_permitted():
+		from dinext_common.portal.organization_chart import SETTINGS, directory_source, organization_records
+
+		directory = directory_source(frappe.get_single(SETTINGS)) or "Employee"
+		if not source or source == directory:
+			for person in organization_records():
+				summary = " · ".join(filter(None, (person.title, person.department)))
+				score = query.score(person.name, summary)
+				if score:
+					hits.append(dict(doctype=directory, name=person.key, title=person.name,
+									 summary=summary, route=person.route, score=score))
+	if not source or source == "Document":
+		for doc in records("resource"):
+			if not allowed("resource", "read", doc=doc, config=config):
 				continue
 			row = data_of(doc)
-			title = row.get(TITLES[kind]) or ""
-			values = [str(row.get(field) or "") for field in fields if field not in (
-				"source_url", "action_url", "photo", "company",
-			)]
-			score = query.score(title, " ".join(values))
+			title = row.get("resource_title") or ""
+			summary = strip_html(row.get("summary") or "")
+			score = query.score(title, " ".join((summary, row.get("search_terms") or "")))
 			if score:
-				hits.append(dict(doctype=doctype, name=doc.name, title=title,
-								 summary=strip_html(row.get("summary") or row.get("job_title") or ""),
-								 route=path(kind, doc.name), date=getdate(doc.creation), score=score))
+				hits.append(dict(doctype="Document", name=doc.name, title=title, summary=summary,
+								 route="/app/document-management-console?document=" + quote(doc.name, safe=""),
+								 date=getdate(doc.creation), score=score))
 	return sorted(hits, key=lambda hit: hit["score"], reverse=True)[:limit]
-
-
-def add_to_boot(bootinfo):
-	bootinfo.dinext_standard_staff_records = enabled()

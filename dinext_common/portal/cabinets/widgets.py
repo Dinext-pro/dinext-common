@@ -5,7 +5,7 @@ from datetime import date
 
 import frappe
 from frappe import _
-from frappe.utils import getdate, now_datetime
+from frappe.utils import cint, getdate, now_datetime
 
 from dinext_common.dinext_dashboard.providers.access import HubAccess
 from dinext_common.portal.cabinets import data
@@ -191,12 +191,10 @@ def training(workspace, options):
 		"links": [
 			list_link("Training Schedule", "Training Event", {"event_status": "Scheduled"}),
 			list_link("Completed Training", "Training Event", {"event_status": "Completed"}),
-			(
-				route("Training Certificates", staff_records.desk_route("certificate"), {"employee": employee.name})
-				if staff_records.enabled()
-				else None
-			),
 		],
+		"certificate_employee": (
+			employee.name if staff_records.enabled() and cint(options.get("show_certificates", 1)) else None
+		),
 	}
 
 
@@ -260,25 +258,19 @@ def team_leave(workspace, options):
 	plan_source = options.get("plan_source")
 	plan = data.plan_type(plan_source)
 	filters = {"employee": ["in", list(members)]}
-	if staff_records.enabled() and plan_source in (None, "", "Event", "Staff Leave Plan"):
-		links = [
-			route("Planned Leave Calendar", staff_records.desk_route("leave", view="calendar"), filters),
-			route("Annual Leave Schedule", staff_records.desk_route("leave", view="gantt"), filters),
-		] if members else []
-	else:
-		links = [
-			calendar_link("Planned Leave Calendar", plan.name, options.get("calendar_view"), filters)
-			if plan and members else None,
-			route("Annual Leave Schedule", ["List", plan.name, "Gantt"], filters)
-			if plan and members and frappe.has_permission(plan.name, "read") else None,
-		]
+	event_calendar = staff_records.enabled() and plan_source in (None, "", "Event")
 	return {
 		"workspace": workspace,
 		"mode": mode,
 		"first": first.isoformat(),
 		"last": last.isoformat(),
 		"rows": data.leave_rows(members, first, last, plan_source) if members else [],
-		"links": links,
+		"calendar_employees": list(members) if event_calendar else [],
+		"links": [
+			calendar_link("Planned Leave Calendar", plan.name, options.get("calendar_view"), filters),
+			route("Annual Leave Schedule", ["List", plan.name, "Gantt"], filters)
+			if frappe.has_permission(plan.name, "read") else None,
+		] if plan and members and not event_calendar else [],
 	}
 
 

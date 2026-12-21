@@ -1543,9 +1543,19 @@ Leave Calendar,График отпусков
 Training Schedule,Расписание обучения
 Completed Training,Пройденное обучение
 Training Certificates,Сертификаты
+Certificate,Сертификат
+Training Certificate,Сертификат обучения
+Show Training Certificates,Показывать сертификаты обучения
+No training certificates,Нет сертификатов обучения
+Could not upload the certificate.,Не удалось загрузить сертификат.
+Date of Issue,Дата выдачи
+Training Result,Результат обучения
+Download PDF,Скачать PDF
+Attach PDF,Прикрепить PDF
 All Requests,Все обращения
 Service Queue,Очередь службы
 Leave Plan DocType,Тип документа плана отпусков
+Planned Leave,План отпуска
 Planned Leave Calendar,Календарь планов
 Annual Leave Schedule,Годовой график отпусков
 Desk Attendance Workspace,Отслеживаемый раздел Desk

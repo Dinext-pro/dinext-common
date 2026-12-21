@@ -112,7 +112,10 @@ def provider():
 				field("leave_type", "Leave Type", "Link", options="Leave Type"),
 				calendar,
 			),
-			"portal_training": widget_type("Upcoming Training", "training"),
+			"portal_training": widget_type(
+				"Upcoming Training", "training",
+				field("show_certificates", "Show Training Certificates", "Check", default=1),
+			),
 			"portal_requests": widget_type("My Requests", "helpdesk_tickets", items),
 			"portal_team_leave": widget_type(
 				"Team Leave",

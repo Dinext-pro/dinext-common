@@ -354,6 +354,8 @@ describe("My Company in Desk", () => {
 	});
 
 	it("A manager configures resource shortcuts", () => {
+		const query = new URLSearchParams({ filters: JSON.stringify({ employee: [fixture.alina] }) });
+		const destination = chart + "?" + query;
 		open();
 		cy.get(defaultWidget("company-news")).should("contain.text", "Company News");
 		editShared();
@@ -365,9 +367,9 @@ describe("My Company in Desk", () => {
 			.then(async (dialog) => {
 				await dialog.set_value("target_type", "URL");
 				await dialog.set_values({
-					title: "Directory resources", destination: chart, border: "line", x: 3, y: 0, w: 3, h: 2,
+					title: "Directory resources", destination, border: "line", x: 3, y: 0, w: 3, h: 2,
 				});
-				expect(dialog.get_value("destination")).to.eq(chart);
+				expect(dialog.get_value("destination")).to.eq(destination);
 			});
 		cy.contains(".modal.show:has([data-fieldname=destination]) button.btn-primary:visible", "Add Widget").click();
 		cy.get(".dx-catalog").should("not.exist");
@@ -378,6 +380,10 @@ describe("My Company in Desk", () => {
 			.should("have.attr", "data-border", "line")
 			.click();
 		cy.location("pathname").should("eq", chart);
+		cy.window().should((win) => {
+			const [navigation] = win.performance.getEntriesByType("navigation");
+			expect(navigation.name).to.eq(new URL(destination, win.location.origin).href);
+		});
 	});
 
 	it("A reader sees permitted employee occasions", () => {

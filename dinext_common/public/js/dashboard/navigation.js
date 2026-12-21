@@ -86,6 +86,11 @@ const navigate_route = (route, event) => {
 	if (event.ctrlKey || event.metaKey || event.shiftKey || event.button === 1) {
 		return;
 	}
+	if (route.startsWith("/app/") && /[?#]/.test(route)) {
+		// Keep the URL intact for Desk pages that read it directly.
+		event.stopPropagation();
+		return;
+	}
 	event.preventDefault();
 	if (/^https?:\/\//i.test(route)) {
 		window.open(route, "_blank", "noopener");
@@ -102,9 +107,7 @@ const make_card = (item) => {
 	const link = document.createElement("a");
 	link.className = "dinext-workspace-hub__card";
 	link.href = item.route;
-	// The editor action uses a query string. Passing it to set_route as part of the slug
-	// would make Desk look for a different Workspace.
-	if (!item.edit_layout) link.addEventListener("click", (event) => navigate_route(item.route, event));
+	link.addEventListener("click", (event) => navigate_route(item.route, event));
 
 	const icon = make_icon(item.icon, "md");
 	if (icon) icon.className = "dinext-workspace-hub__card-icon";

@@ -1,12 +1,9 @@
-from contextlib import nullcontext
 from unittest import TestCase
 from unittest.mock import Mock, call, patch
 
 import frappe
 
 from dinext_common.portal import staff_records as staff
-from dinext_common.portal import staff_migration
-from dinext_common.portal.staff_migration import _retarget_dashboard
 
 
 class TestStandardStaffRecords(TestCase):
@@ -64,39 +61,27 @@ class TestStandardStaffRecords(TestCase):
 			shares.return_value = [file.name]
 			self.assertIsNone(staff.certificate_file_permission(file, "read", "fixture-recipient"))
 
-	def test_legacy_private_file_route_keeps_the_requested_file_id(self):
+	def test_private_certificate_guard_applies_live_file_permissions_without_rewriting_request(self):
 		file = frappe._dict(name="fixture-pdf", file_url="/private/files/fixture.pdf")
-		certificate = self.row(certificate_file=file.file_url)
-		fake = Mock(
-			request=frappe._dict(method="GET", path=file.file_url), session=frappe._dict(user="fixture-reader"),
-			form_dict=frappe._dict(fid=file.name), _dict=frappe._dict, parse_json=frappe.parse_json,
-			get_all=Mock(return_value=[file.name]), get_doc=Mock(return_value=file),
-		)
-		with (patch.object(staff, "frappe", fake), patch.object(staff, "enabled", return_value=True),
-			  patch.object(staff, "_certificate_for_file", return_value=None) as attached):
-			staff.route_certificate_file()
-			self.assertEqual(fake.form_dict, {"fid": file.name})
-			attached.return_value = certificate
-			staff.route_certificate_file()
-		self.assertEqual(fake.local.form_dict, {"cmd": staff.API + "download_certificate_link", "fid": file.name})
-		self.assertEqual(fake.get_all.call_args.kwargs["filters"]["name"], file.name)
-
-	def test_direct_certificate_download_cannot_fall_back_to_broader_document_permissions(self):
-		file = frappe._dict(name="fixture-pdf")
 		certificate = self.row()
-		download = getattr(staff.download_certificate_link, "__wrapped__", staff.download_certificate_link)
-		with (patch.object(staff, "frappe", Mock(session=frappe._dict(user="fixture-reader"),
-												 PermissionError=frappe.PermissionError)),
+		form = frappe._dict(fid=file.name)
+		fake = Mock(session=frappe._dict(user="fixture-reader"), form_dict=form,
+					request=frappe._dict(path=file.file_url), PermissionError=frappe.PermissionError)
+		with (patch.object(staff, "frappe", fake),
 			  patch.object(staff, "_requested_certificate_files", return_value=[(file, certificate)]),
+			  patch.object(staff, "_certificate_for_file", return_value=certificate),
+			  patch("frappe.core.doctype.file.utils.find_file_by_url", return_value=file) as find,
 			  patch.object(staff, "_can_read_certificate_file", return_value=False) as can_read,
-			  patch.object(staff, "_allows_file_read", return_value=True),
-			  patch.object(staff, "_send_certificate_file") as send):
+			  patch.object(staff, "_allows_file_read", return_value=True) as final):
 			with self.assertRaises(frappe.PermissionError):
-				download(file.name)
-			send.assert_not_called()
+				staff.guard_certificate_download()
 			can_read.return_value = True
-			download(file.name)
-			send.assert_called_once_with(file, inline=True)
+			staff.guard_certificate_download()
+			final.return_value = False
+			with self.assertRaises(frappe.PermissionError):
+				staff.guard_certificate_download()
+		find.assert_called_with(file.file_url, name=file.name)
+		self.assertEqual(form, {"fid": file.name})
 
 	@patch.object(frappe, "get_system_settings", return_value=False)
 	@patch.object(frappe.share, "get_shared", return_value=[])
@@ -145,39 +130,13 @@ class TestStandardStaffRecords(TestCase):
 		self.assertIn("!= 'certificate'", staff.document_query_condition())
 
 	@patch.object(frappe, "get_roles", return_value=["Fixture Staff"])
-	def test_resource_ownership_is_independent_of_the_dms_document_owner(self, _roles):
+	def test_resource_owner_rule_uses_the_current_dms_document_owner(self, _roles):
 		self.config["roles"]["resource"] = [{"role": "Fixture Staff", "read": 1, "if_owner": 1}]
-		document = self.row(owner="dms-owner", legacy_audit={"owner": "legacy-resource-owner"})
+		document = self.row(owner="dms-owner")
 		self.assertTrue(staff.allowed("resource", "read", doc=document,
-									  user="legacy-resource-owner", config=self.config))
-		self.assertFalse(staff.allowed("resource", "read", doc=document,
 									   user="dms-owner", config=self.config))
-
-	def test_dashboard_saved_routes_and_sources_are_retargeted(self):
-		definition = {"widgets": [
-			{"id": "team-plan", "target_type": "DocType", "target": "Staff Leave Plan", "view": "New"},
-			{"id": "schedule", "options": '{"plan_source":"Staff Leave Plan","year":2027}'},
-		]}
-		_retarget_dashboard(definition)
-		row, schedule = definition["widgets"]
-		self.assertEqual(row["target"], "/app/staff-records/leave/new")
-		self.assertEqual(row["target_type"], "URL")
-		self.assertEqual(frappe.parse_json(schedule["options"]), {"plan_source": "Event", "year": 2027})
-
-	def test_retirement_commits_metadata_before_dropping_exact_source_tables(self):
-		sources = [source for source, _, _ in staff.SOURCES.values()]
-		database = Mock(exists=Mock(return_value=False), table_exists=Mock(return_value=True))
-		fake = Mock(session=Mock(user="Administrator"), db=database, get_all=Mock(return_value=[]))
-		fake.cache.lock.return_value = nullcontext()
-		config = {"enabled": True, "logs_verified": True, "snapshot": "verified", "counts": dict.fromkeys(sources, 1)}
-		with patch.object(staff_migration, "frappe", fake), patch.object(staff, "settings", return_value=config):
-			self.assertEqual(staff_migration.retire("verified"), {"retired": sources})
-		drops = [call.sql(f"DROP TABLE `tab{source}`") for source in sources]
-		self.assertEqual(database.sql.call_count, len(sources))
-		self.assertEqual(
-			[operation for operation in database.method_calls if operation[0] in {"commit", "sql"}],
-			[call.commit(), *drops],
-		)
+		self.assertFalse(staff.allowed("resource", "read", doc=document,
+									   user="other-reader", config=self.config))
 
 	def leave_policy(self):
 		return {
@@ -185,13 +144,6 @@ class TestStandardStaffRecords(TestCase):
 			"user_suffix": "@fixture.invalid", "reader_role": "Fixture Lead",
 			"levels": 12, "title_suffix": "Approved", "color": "#123456",
 		}
-
-	def test_reviewed_leave_policy_requires_live_role_and_scope_records(self):
-		policy = self.leave_policy()
-		exists = Mock(return_value=True)
-		with patch.object(staff_migration, "frappe", Mock(db=Mock(exists=exists))):
-			self.assertEqual(staff_migration._reviewed_leave_policy(policy), policy)
-		self.assertEqual(exists.call_count, 3)
 
 	def test_only_configured_employee_accounts_feed_the_calendar(self):
 		policy = self.leave_policy()

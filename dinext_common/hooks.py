@@ -770,9 +770,7 @@ for _event in ("on_update", "after_delete", "on_cancel", "after_rename"):
     ]
 
 _staff_records = "dinext_common.portal.staff_records."
-extend_bootinfo.append(_staff_records + "add_to_boot")
-auth_hooks.append(_staff_records + "route_certificate_file")
-app_include_js.append("/assets/dinext_common/js/staff_record_routes.js")
+auth_hooks.append(_staff_records + "guard_certificate_download")
 _staff_search = _staff_records + "portal_search"
 portal_search_providers = [_staff_search]
 portal_search_provider_info = [{
