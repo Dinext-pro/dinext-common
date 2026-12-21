@@ -1376,6 +1376,7 @@ class TestCorporateNews(FrappeTestCase):
 				published_on=start,
 				urgent_until=urgent_end,
 				urgent_audience=audience,
+				background_color="#293B53",
 			)
 			queue_filter = {"document_type": NEWS, "document_name": article}
 			bell_filter = {"document_type": NEWS, "document_name": article, "type": "Alert"}
@@ -1391,7 +1392,12 @@ class TestCorporateNews(FrappeTestCase):
 			frappe.clear_cache(user=removed)
 			with self._at(start):
 				with workflow_source_user(target):
-					self.assertEqual(announcements.current()["route"].rsplit("/", 1)[-1], article)
+					notice = announcements.current()
+					self.assertEqual(notice["route"].rsplit("/", 1)[-1], article)
+					self.assertEqual(notice["background_color"], "#293B53")
+					fields = announcements.readable_fields(NEWS) - {"background_color"}
+					with patch.object(announcements, "readable_fields", return_value=fields):
+						self.assertNotIn("background_color", announcements.current())
 				with workflow_source_user(self.another_reader):
 					self.assertIsNone(announcements.current())
 				# Exercise a rollback and retry without committing the synthetic records.

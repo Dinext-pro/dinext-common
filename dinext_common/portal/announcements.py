@@ -1,5 +1,6 @@
 """Live Desk announcements selected from the current user's accessible publications."""
 
+import re
 from datetime import timedelta
 from hashlib import sha256
 
@@ -157,7 +158,8 @@ def current():
 	doctype = config.document_type
 	if not frappe.has_permission(doctype, "read"):
 		return None
-	if config.headline_field not in readable_fields(doctype):
+	fields = readable_fields(doctype)
+	if config.headline_field not in fields:
 		return None
 
 	now = now_datetime()
@@ -186,11 +188,22 @@ def current():
 			headline = text(doc.get(config.headline_field))
 			if headline:
 				version = sha256(f"{doctype}:{name}:{doc.modified}".encode()).hexdigest()
-				return {
+				announcement = {
 					"headline": headline,
 					"route": form_route(doctype, name),
 					"version": version,
 					"expires_in": (expires - now).total_seconds() if expires else None,
 				}
+				if "background_color" in fields:
+					color_field = doc.meta.get_field("background_color")
+					color = doc.get("background_color")
+					if (
+						color_field
+						and color_field.fieldtype == "Color"
+						and isinstance(color, str)
+						and re.fullmatch(r"#[0-9a-fA-F]{6}", color)
+					):
+						announcement["background_color"] = color
+				return announcement
 		start += len(rows)
 	return None
