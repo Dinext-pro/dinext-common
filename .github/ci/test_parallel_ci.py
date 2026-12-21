@@ -29,6 +29,14 @@ class ParallelCITest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 browser_reports([a], ["cypress/integration/a.js"])
 
+    def test_browser_rejects_an_incomplete_spec_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "partial.xml"
+            report.write_text('<testsuites><testsuite file="cypress/integration/a.js" tests="10">'
+                              '<testcase name="visible"/></testsuite></testsuites>')
+            with self.assertRaises(ValueError):
+                browser_reports([report], ["cypress/integration/a.js"])
+
     def test_junit_contains_the_selected_server_cases(self):
         self.assertIsNotNone(verify_cases)
         with tempfile.TemporaryDirectory() as directory:

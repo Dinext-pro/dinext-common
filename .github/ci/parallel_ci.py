@@ -50,6 +50,8 @@ def junit_cases(path, *, reject_skipped):
     if (
         root.tag not in {"testsuites", "testsuite"}
         or not cases
+        or any(int(suite.attrib["tests"]) != sum(1 for _ in suite.iter("testcase"))
+               for suite in all_suites if "tests" in suite.attrib)
         or any(case.find(tag) is not None for case in cases for tag in failures)
         or any(int(suite.get(count, 0)) for suite in all_suites for count in failed_counts)
     ):

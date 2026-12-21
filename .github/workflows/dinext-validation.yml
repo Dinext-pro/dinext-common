@@ -32,11 +32,8 @@ jobs:
     name: Validation
     needs: acceptance-scope
     if: '!cancelled()'
-    uses: ./.github/workflows/dinext-reusable.yml
+    uses: ./.github/workflows/dinext-common-validation.yml
     with:
-      support_ref: ${{ github.sha }}
-      mode: frappe-app
-      frontend_tests: false
       common_ci_image: ${{ needs.acceptance-scope.outputs.unit }}
   acceptance-scope:
     name: Select Common CI environment and sidebar checks
