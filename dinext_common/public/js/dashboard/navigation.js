@@ -87,6 +87,8 @@ const navigate_route = (route, event) => {
 		return;
 	}
 	if (route.startsWith("/app/") && /[?#]/.test(route)) {
+		// Keep the URL intact for Desk pages that read it directly.
+		event.stopPropagation();
 		return;
 	}
 	event.preventDefault();
