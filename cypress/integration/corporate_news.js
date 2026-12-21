@@ -55,10 +55,7 @@ describe("Corporate News in Desk", () => {
 		cy.login(fixture.users[user], fixture.password);
 	}
 
-	function openDesk(path) {
-		cy.visit(path, { retryOnStatusCodeFailure: true });
-		cy.window().its("frappe.csrf_token").should("be.a", "string").and("not.eq", "None");
-		cy.window().its("frappe.session.user").should("not.eq", "Guest");
+	function dismissKanbanNotices() {
 		cy.window().then((win) => {
 			const dismissKanbanNotice = () => {
 				const dialog = win.frappe.msg_dialog;
@@ -70,6 +67,13 @@ describe("Corporate News in Desk", () => {
 				.on("shown.bs.modal.corporateNews", dismissKanbanNotice);
 			dismissKanbanNotice();
 		});
+	}
+
+	function openDesk(path) {
+		cy.visit(path, { retryOnStatusCodeFailure: true });
+		cy.window().its("frappe.csrf_token").should("be.a", "string").and("not.eq", "None");
+		cy.window().its("frappe.session.user").should("not.eq", "Guest");
+		dismissKanbanNotices();
 	}
 
 	function openArticle(key) {
@@ -183,6 +187,46 @@ describe("Corporate News in Desk", () => {
 				expect($link.getBoundingClientRect().right).to.be.at.most(width + 1);
 			});
 		}
+	});
+
+	it("keeps Desk navigation at its standard height when the article title wraps", () => {
+		cy.viewport(1254, 550);
+		login("reader");
+		const article = fixture.articles.private;
+		cy.intercept("GET", announcementMethod, {
+			message: { headline: "Urgent Desk announcement", route: articleRoute(article.name), version: "reader-layout" },
+		});
+		const expectSidebarAtDeskOffset = () => {
+			cy.get(deskNavigation).should(([$sidebar]) => {
+				const doc = $sidebar.ownerDocument;
+				const navbarBottom = doc.querySelector(".sticky-top").getBoundingClientRect().bottom;
+				const headerHeight = parseFloat(doc.defaultView.getComputedStyle($sidebar).getPropertyValue("--page-head-height"));
+				expect($sidebar.getBoundingClientRect().top, "top of the visible Desk navigation")
+					.to.be.closeTo(navbarBottom + headerHeight, 2);
+			});
+		};
+
+		openArticle("private");
+		cy.get(releaseBanner).should("be.visible");
+		expectSidebarAtDeskOffset();
+		cy.get(`${readerMode} .layout-main-section > .page-head .title-text`).should("have.text", article.headline)
+			.and(([$title]) => {
+				const style = $title.ownerDocument.defaultView.getComputedStyle($title);
+				expect($title.getBoundingClientRect().height).to.be.greaterThan(parseFloat(style.lineHeight) * 1.5);
+			});
+		cy.scrollTo(0, 120);
+		expectSidebarAtDeskOffset();
+		cy.get(`${releaseBanner} button`).click({ scrollBehavior: false });
+		cy.get(releaseBanner).should("not.be.visible");
+		expectSidebarAtDeskOffset();
+
+		cy.window().then((win) => { win.frappe.set_route("Form", ARTICLE, fixture.articles.public.name); });
+		cy.get(`${readerMode} .title-text`).should("have.text", fixture.articles.public.headline);
+		expectSidebarAtDeskOffset();
+		cy.get(workspaceRail).trigger("mouseover", { eventConstructor: "MouseEvent" });
+		cy.get("body").should("have.class", "dinext-ws-sidebar-hover-open");
+		cy.get(`${deskNavigation} .item-anchor[href="/app/dinext"]:visible`).click({ scrollBehavior: false });
+		cy.location("pathname").should("eq", "/app/dinext");
 	});
 
 	it("filters the reader widget by category and omits drafts", () => {
@@ -585,10 +629,12 @@ describe("Corporate News in Desk", () => {
 		cy.then(() => expectFrames(frames));
 		cy.reload();
 		cy.then(() => expectFrames(frames));
+		dismissKanbanNotices();
 
 		cy.window().then((win) => { win.frappe.new_doc(ARTICLE); });
 		cy.get('.page-container:visible [data-fieldname="headline"] input:visible').should("be.enabled");
 		cy.get(readerMode).should("not.exist");
+		cy.get(".page-container:visible > .page-head .title-text").should("be.visible");
 		cy.window().then((win) => {
 			frames.reader = 0;
 			frames.incomplete = 0;
