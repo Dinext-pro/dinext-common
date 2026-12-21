@@ -167,7 +167,7 @@ export function configure(
 	const shared = editor.shared && !preset;
 	const manageVisibility = shared && kind !== "section" && (!type.shared_settings || type.can_configure);
 	const multiple =
-		["assigned", "attention", "liked"].includes(kind) &&
+		!row.unavailable && ["assigned", "attention", "liked"].includes(kind) &&
 		(row.list_sources || (shared && !row.ref));
 	const targetType = multiple
 		? null
@@ -193,7 +193,7 @@ export function configure(
 		}));
 	}
 	let readSources;
-	const custom = type.shared_settings && !manageVisibility ? [] : type.fields || [];
+	const custom = row.unavailable || (type.shared_settings && !manageVisibility) ? [] : type.fields || [];
 	let dialog;
 	let group;
 	const filterable =
@@ -220,7 +220,7 @@ export function configure(
 		"paragraph",
 		...(targetType ? [kind] : []),
 	];
-	const canChangeSource = row.ref && !row.target && sourceTypes.includes(kind);
+	const canChangeSource = !row.unavailable && row.ref && !row.target && sourceTypes.includes(kind);
 	if (row.source_settings) fields.push(field("current_source", "", "HTML"));
 	if (canChangeSource) {
 		fields.push(
@@ -230,7 +230,7 @@ export function configure(
 		);
 	}
 	const sourceStart = fields.length;
-	if (!row.ref || row.target || sourceTypes.includes(kind)) {
+	if (!row.unavailable && (!row.ref || row.target || sourceTypes.includes(kind))) {
 		if (["navigation", "shortcut"].includes(kind)) {
 			initial.target_type ||= "DocType";
 			fields.push({
@@ -372,7 +372,7 @@ export function configure(
 		}
 	}
 	dialog = transientDialog({
-		title: __(type.label),
+		title: __(type.label || row.title || kind),
 		fields,
 		size: "large",
 		primary_action_label: primaryActionLabel || (catalogDialog ? __("Add Widget") : __("Apply")),

@@ -36,8 +36,15 @@ describe("Dashboard layout across modes", () => {
 	}
 
 	function edit(mode) {
-		cy.window().its("frappe.workspace.dashboard").then((editor) => editor.open(true, mode === "Edit Shared Dashboard"));
+		openDashboard(true, mode === "Edit Shared Dashboard");
 		cy.get(".dx-toolbar strong").should("have.text", mode);
+	}
+
+	function openDashboard(editing = false, shared = false) {
+		cy.get(dashboard).should("exist");
+		cy.window().should(({ frappe }) => {
+			expect(frappe.workspace?.dashboard?.open).to.be.a("function");
+		}).then(({ frappe }) => frappe.workspace.dashboard.open(editing, shared));
 	}
 
 	function waitForLayout() {
@@ -97,7 +104,7 @@ describe("Dashboard layout across modes", () => {
 		};
 		for (const direction of ["ltr", "rtl"]) {
 			cy.document().then((document) => { document.documentElement.dir = direction; });
-			cy.window().its("frappe.workspace.dashboard").then((editor) => editor.open());
+			openDashboard();
 			growPlot();
 			check().then(([$root]) => {
 				const baseline = boxes($root, geometry);
@@ -105,7 +112,7 @@ describe("Dashboard layout across modes", () => {
 					edit(mode);
 					growPlot();
 					check(baseline);
-					cy.get('.dx-toolbar button[aria-label="Cancel"]').click({ force: true });
+					cy.get('.dx-toolbar button[aria-label="Cancel"]').click();
 					cy.get(".dx-toolbar").should("not.exist");
 				}
 			});
@@ -124,7 +131,9 @@ describe("Dashboard layout across modes", () => {
 			expect(JSON.stringify(restricted)).not.to.include("Synthetic restricted body");
 		});
 		cy.get(`${dashboard} ${tile("restricted")}`).closest(".grid-stack-item")
-			.find('button[aria-label="Edit"]').should("be.visible");
+			.find('button[aria-label="Edit"]').should("be.visible").click();
+		cy.get('.modal.show [data-fieldname="title"] input').should("have.value", "Restricted fixture");
+		cy.get('.modal.show [data-fieldname="text"]').should("not.exist");
 		cy.contains(dashboard, "Synthetic restricted body").should("not.exist");
 	});
 
