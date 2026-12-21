@@ -36,6 +36,7 @@ CHOICES = {
 	"background": COLORS,
 	"align": ("", "left", "center", "right"),
 	"density": ("", "compact", "normal", "spacious"),
+	"spacing": ("compact", "normal", "spacious"),
 	"border": ("", "none", "line", "accent"),
 }
 PLACING = {"w", "h", "x", "y", "parent", "removed", "auto_height"}
@@ -80,6 +81,8 @@ def validate(values):
 			require(type(value) is int and lo <= value <= hi)
 		elif key in CHOICES:
 			require(value in CHOICES[key])
+			if key == "spacing" and "kind" in values:
+				require(values["kind"] == "section")
 		else:
 			require(type(value) is bool)
 

@@ -142,6 +142,8 @@ class TestDashboard(FrappeTestCase):
 			{"user-shared": {"auto_height": False}},
 			{"user-shared": {"parent": section}},
 			{section: {"columns": 2}},
+			{section: {"spacing": "spacious"}},
+			{section: {"spacing": None}},
 		):
 			self.assertRaises(frappe.PermissionError, api.get_dashboard, name, patch=change)
 			self.assertRaises(frappe.PermissionError, api.save_layout, name, page["revision"], change)

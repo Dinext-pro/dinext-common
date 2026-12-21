@@ -1397,6 +1397,14 @@ Background,Фон
 Appearance,Оформление
 Alignment,Выравнивание
 Density,Плотность
+Card Spacing,Интервал между карточками
+Empty Widgets,Виджеты без данных
+Height,Высота
+No results found,Ничего не найдено
+Inherit Spacing,Наследовать
+Use Theme Spacing,По теме
+Normal,Обычно,Card Spacing
+Normal,Обычно,Density
 Border,Рамка
 Compact,Компактно
 Spacious,Просторно

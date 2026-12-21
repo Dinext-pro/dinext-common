@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pack, delta, fitsContent, stage, template, fitDefaultRows, stackGrowingRows, fillVacancies } from "../dinext_common/public/js/dashboard/layout.mjs";
+import { pack, delta, fitsContent, stage, template, fitDefaultRows, stackGrowingRows, fillVacancies, cardRows } from "../dinext_common/public/js/dashboard/layout.mjs";
+
+test("automatic heights follow the tallest card in each visible row and wrap without gaps", () => {
+	const cards = [54, 91, 48, 52, 81].map((height, id) => ({ id, height }));
+	const positions = (columns) => cardRows(cards, columns, 10, 32).map(({ x, y, h }) => [x, y, h]);
+	assert.deepEqual(positions(2), [[0, 0, 4], [1, 0, 4], [0, 4, 2], [1, 4, 2], [0, 6, 3]]);
+	assert.deepEqual(positions(1).map(([, y]) => y), [0, 2, 6, 8, 10]);
+	assert.deepEqual(positions(5).map(([, y, h]) => [y, h]), Array(5).fill([0, 4]));
+});
 
 test("editing after reset retains only changes made since reset", () => {
 	const reset = stage({ accent: "blue" }, null);
@@ -53,6 +61,11 @@ test("saving a template excludes position, derived values and records", () => {
 		}),
 		{ kind: "liked", title: "Mine" }
 	);
+});
+
+test("duplicating a section keeps its spacing choice without copying the editor state", () => {
+	const section = { kind: "section", title: "Links", spacing: "spacious", columns: 5 };
+	assert.deepEqual(template({ ...section, inherit_spacing: false }), section);
 });
 
 test("sections fit by default and respect an existing fixed height or explicit mode", () => {

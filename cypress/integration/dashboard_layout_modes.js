@@ -119,6 +119,67 @@ describe("Dashboard layout across modes", () => {
 		}
 	});
 
+	it("fits automatic cards in every mode and resets just the personal spacing", () => {
+		cy.viewport(1440, 900);
+		open();
+		const link = (title) => ({
+			kind: "navigation", title, target_type: "URL", target: "https://example.test", parent: "user-links",
+		});
+		saveLayout({
+			"user-links": { kind: "section", title: "Links fixture", columns: 5, spacing: "compact" },
+			"user-start": link("Start"),
+			"user-end": link("End"),
+		});
+		const measure = (token) => {
+			waitForLayout();
+			return cy.get(dashboard).should(([root]) => {
+				const [section, first, second] = boxes(root, ["links", "start", "end"]);
+				const gap = parseFloat(root.ownerDocument.defaultView.getComputedStyle(root).getPropertyValue(token));
+				expect(first[1]).to.eq(second[1]);
+				expect(first[2]).to.be.closeTo(second[2], 1);
+				expect(Math.abs(second[0] - first[0]) - first[2]).to.be.closeTo(gap, 1);
+				expect(first[2] + second[2] + gap).to.be.closeTo(section[2], 2);
+			});
+		};
+		measure("--margin-xs").then(([root]) => {
+			const base = boxes(root, ["links", "start", "end"]);
+			for (const mode of ["Edit Shared Dashboard", "Customize for Me"]) {
+				edit(mode);
+				measure("--margin-xs").should(([current]) => {
+					expect(boxes(current, ["links", "start", "end"])).to.deep.eq(base);
+				});
+				cy.get('.dx-toolbar button[aria-label="Cancel"]').click();
+				cy.get(".dx-toolbar").should("not.exist");
+			}
+		});
+		const change = (initial, next) => {
+			edit("Customize for Me");
+			cy.get(tile("links")).closest(".grid-stack-item").find('.dx-section-controls button[aria-label="Edit"]').click();
+			cy.get('.modal.show [data-fieldname="spacing"] select').should("have.value", initial).select(next);
+			cy.get(".modal.show .modal-footer .btn-primary").click();
+			cy.get(".modal.show").should("not.exist");
+			cy.contains(".dx-toolbar button", "Save").click();
+			cy.get(".dx-toolbar").should("not.exist");
+		};
+		change("inherit", "spacious");
+		measure("--margin-lg");
+		change("spacious", "inherit");
+		measure("--margin-xs");
+		edit("Customize for Me");
+		cy.viewport(420, 850);
+		cy.get(tile("start")).closest(".grid-stack-item").find(".dx-move").should("not.be.visible");
+		cy.viewport(1440, 900);
+		cy.get(tile("start")).closest(".grid-stack-item").find(".dx-move").should("be.visible");
+		measure("--margin-xs");
+		cy.get('.dx-toolbar button[aria-label="Cancel"]').click();
+		cy.get(".dx-toolbar").should("not.exist");
+		getLayout(0).its("widgets").should((rows) => {
+			expect(rows.find(({ id }) => id === "user-links")).to.include({
+				spacing: "compact", inherit_spacing: true, columns: 5,
+			});
+		});
+	});
+
 	it("offers restricted widget settings without fetching or rendering its content", () => {
 		open();
 		saveLayout(restrictedRow());

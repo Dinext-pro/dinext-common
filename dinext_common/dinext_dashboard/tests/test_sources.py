@@ -122,6 +122,30 @@ class TestSharedSources(FrappeTestCase):
 		current = api.get_dashboard(self.page, shared=1)
 		api.save_layout(self.page, current["revision"], patch, shared=1)
 
+	def test_section_spacing_inherits_and_resets_only_the_selected_field(self):
+		self.save({
+			"user-group": {"kind": "section", "title": "Group", "spacing": "compact", "columns": 5},
+			"user-child": {"kind": "header", "parent": "user-group", "title": "Child", "x": 4, "w": 1},
+		})
+		frappe.set_user(self.fixture.reader)
+
+		def update(**values):
+			page = api.get_dashboard(self.page)
+			api.save_layout(self.page, page["revision"], {"user-group": values})
+			widgets = {row["id"]: row for row in api.get_dashboard(self.page)["widgets"]}
+			self.assertEqual((widgets["user-child"]["x"], widgets["user-child"]["w"]), (4, 1))
+			return widgets["user-group"]
+
+		group = update(spacing="spacious", columns=3, accent="blue")
+		self.assertFalse(group["inherit_spacing"])
+		self.assertEqual(group["spacing"], "spacious")
+		group = update(spacing=None)
+		self.assertTrue(group["inherit_spacing"])
+		self.assertEqual((group["spacing"], group["accent"], group["columns"]), ("compact", "blue", 3))
+		self.assertEqual(update(columns=5)["columns"], 5)
+		for invalid in ({"user-child": {"spacing": "normal"}}, {"user-group": {"spacing": "12px"}}):
+			self.assertRaises(frappe.PermissionError, api.get_dashboard, self.page, patch=invalid)
+
 	def test_shared_editor_retains_geometry_without_restricted_content(self):
 		grant_workspace_manager(self.fixture.tag)
 		self.save({"user-restricted": {

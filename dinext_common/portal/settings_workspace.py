@@ -152,10 +152,14 @@ def provider():
 			"values": {"w": 12, "h": 3},
 		}
 	] if settings else []
-	patches.extend(
-		{"page": PORTAL, "action": "update", "id": "section-" + stable(PORTAL, name), "values": {"w": 6}}
-		for name in dict.fromkeys(item["section"] for item in items if item["section"] in ("Employees", "Search"))
-	)
+	section_defaults = [
+		{"section": ANALYTICS, "card_columns": 12},
+		{"section": "Employees", "w": 6},
+		{"section": "Search", "w": 6},
+	]
+	available = {item["section"] for item in items}
+	if widgets:
+		available.add(ANALYTICS)
 	types = {
 		CHART_KIND: {
 			"label": _("Desk report chart"),
@@ -192,7 +196,7 @@ def provider():
 			)]},
 			PORTAL: {
 				"items": items,
-				"sections": [{"section": ANALYTICS, "card_columns": 12}] if settings or widgets else [],
+				"sections": [section for section in section_defaults if section["section"] in available],
 			},
 		},
 	}

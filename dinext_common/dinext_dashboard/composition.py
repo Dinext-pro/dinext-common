@@ -169,6 +169,8 @@ class Dashboard:
 		row = self.expanded(row)
 		if not row or not (kind := row.get("kind")):
 			return
+		if "spacing" in row and kind != "section":
+			return
 		spec = self.registry.types.get(kind, {})
 		if not spec and kind not in BUILTINS:
 			return
@@ -319,6 +321,8 @@ class Dashboard:
 					"can_reset": key in self.defaults and key in layer,
 					"positioned": bool({"x", "y"} & layer.get(key, {}).keys()),
 				}
+				if row["kind"] == "section":
+					rows[key]["inherit_spacing"] = "spacing" not in layer.get(key, {})
 		parents = {row.get("parent") for row in rows.values()}
 		return {
 			key: row
@@ -384,6 +388,7 @@ class Dashboard:
 					require(key.startswith("user-"))
 				if values is not None and not values.get("removed"):
 					require(key in after)
+					require("spacing" not in values or after[key]["kind"] == "section")
 					require(
 						not values.get("list_sources")
 						or after[key]["kind"] in ("assigned", "liked", "attention")

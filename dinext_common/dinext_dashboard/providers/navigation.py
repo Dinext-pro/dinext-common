@@ -122,7 +122,7 @@ def definitions(page, contributions):
 			"kind": "section",
 			"title": name,
 			"columns": config.get("card_columns") or 4,
-			"w": 12,
+			"w": config.get("w") or 12,
 		}
 		for key, (app, card) in cards.items():
 			if card["section"] != name:

@@ -129,6 +129,11 @@
 }
 
 @media (max-width: 600px) {
+	.dx-reading-tile > .dx-controls > .dx-move,
+	.dx-reading-tile > .dx-reading-resize {
+		display: none;
+	}
+
 	#page-Workspaces:has(.dinext-dashboard > .dx-mobile-fit) .page-head .title-text {
 		max-width: none;
 	}
@@ -182,31 +187,27 @@
 	}
 }
 
-.dinext-workspace-hub[data-settings-name="Corporate Portal"] {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 1rem;
+.dinext-workspace-hub {
+	--dx-gap: var(--margin-sm);
 
-	> .dinext-workspace-hub__section {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-		margin-bottom: 0;
-		> .dinext-workspace-hub__cards {
-			flex: 1;
+	.dinext-workspace-hub__section {
+		--dx-gap: var(--dashboard-card-gap, var(--margin-sm));
+
+		&[data-spacing="compact"] { --dx-gap: var(--margin-xs); }
+		&[data-spacing="normal"] { --dx-gap: var(--margin-sm); }
+		&[data-spacing="spacious"] { --dx-gap: var(--margin-lg); }
+
+		> .dinext-workspace-hub__personal {
+			margin-top: var(--dx-gap);
+		}
+		:is(.dinext-workspace-hub__cards, .dinext-workspace-hub__personal, .dinext-workspace-hub__lists) {
+			gap: var(--dx-gap);
 		}
 	}
-	> .dx-grid,
-	> [data-dinext-section="Analytics"],
-	> [data-dinext-section="Cabinets"],
-	> .dinext-workspace-hub__pages,
-	> p {
-		grid-column: 1 / -1;
-	}
-	.dinext-workspace-hub__card-description {
-		font-size: var(--text-sm);
-	}
-	[data-dinext-section="Analytics"] > .dx-grid .dx-body {
+
+	.dx-grid > .grid-stack-item:not(.dx-fit-height) > .grid-stack-item-content > .dx-body:has(
+		> [data-kind="portal_attendance_chart"], > [data-kind="number_card"] > p
+	) {
 		display: flex;
 		flex-direction: column;
 		height: 100%;
@@ -214,9 +215,6 @@
 		> .dx-content,
 		> .dinext-workspace-hub__card {
 			flex: 1;
-		}
-		> .dinext-workspace-hub__card {
-			padding-block: 0.625rem;
 		}
 		> .dx-content[data-kind="portal_attendance_chart"] {
 			display: flex;
@@ -228,7 +226,7 @@
 			}
 		}
 	}
-	.dx-content[data-kind="number_card"] {
+	.dx-content[data-kind="number_card"]:has(> p) {
 		background: var(--card-bg);
 		border: 1px solid var(--border-color);
 		border-radius: var(--border-radius-lg);
@@ -245,9 +243,45 @@
 	}
 }
 
-@media (max-width: 1000px) {
-	.dinext-workspace-hub[data-settings-name="Corporate Portal"] {
-		grid-template-columns: minmax(0, 1fr);
+.dx-grid.dx-flow-sections {
+	display: grid;
+	grid-template-columns: repeat(12, minmax(0, 1fr));
+	gap: var(--margin-lg);
+	margin: 0;
+
+	> .dx-flow-tile {
+		grid-column: span var(--dx-span);
+		@media (max-width: 1000px) {
+			grid-column: 1 / -1;
+		}
+	}
+	> .dinext-workspace-hub__page-rows {
+		grid-column: 1 / -1;
+	}
+}
+
+.dx-flow-tile {
+	position: relative;
+	min-width: 0;
+	display: flow-root;
+
+	> .dx-controls {
+		inset-block-start: 0;
+		inset-inline-end: 0;
+	}
+	// Keep the section resize handle clear of the last nested card's handle.
+	&:has(> .dx-reading-resize) > .dx-section-controls {
+		inset-inline-end: 24px;
+	}
+	> .dx-section-controls + .dx-reading-resize {
+		inset-block: 2px auto;
+		border-block-end: 0;
+		border-inline: 2px solid var(--text-muted);
+		width: 12px;
+		z-index: 3;
+	}
+	> .grid-stack-item-content > .dx-body > .dx-widget > .dx-widget-heading {
+		position: static;
 	}
 }
 
@@ -299,6 +333,25 @@
 	padding: var(--padding-sm) 0;
 	margin-bottom: var(--margin-sm);
 	flex-wrap: wrap;
+}
+.dx-empty-widgets {
+	position: relative;
+	.dx-empty-list {
+		position: absolute;
+		inset-inline-end: 0;
+		margin-top: var(--margin-xs);
+		padding: var(--padding-xs);
+		width: min(24rem, 85vw);
+		max-height: 50vh;
+		overflow-y: auto;
+		border: 1px solid var(--border-color);
+		border-radius: var(--border-radius-md);
+		background: var(--card-bg);
+	}
+	.dx-empty-list > .dx-controls {
+		position: static;
+		pointer-events: auto;
+	}
 }
 .dx-controls {
 	position: absolute;
@@ -362,7 +415,15 @@
 }
 
 .dx-grid {
-	margin: 0 -6px;
+	column-gap: var(--dx-gap);
+	&.grid-stack {
+		margin-inline: calc(-1 * var(--gs-item-margin-left, 0px));
+	}
+	&.dx-auto-cards {
+		> .grid-stack-item > .grid-stack-item-content > .dx-body {
+			height: 100%;
+		}
+	}
 	.dx-grid {
 		// The parent section heading must paint above the nested sticky headings.
 		isolation: isolate;
@@ -724,11 +785,7 @@
 	padding-block-start: var(--padding-xs);
 }
 
-.dx-grid.dx-reading-rows {
-	display: grid;
-	grid-template-columns: repeat(12, minmax(0, 1fr));
-	gap: var(--margin-sm);
-	margin-inline: 0;
+.dx-grid {
 	.dx-reading-tile {
 		position: relative;
 	}
@@ -742,6 +799,13 @@
 		border-inline-end: 2px solid var(--text-muted);
 		border-block-end: 2px solid var(--text-muted);
 	}
+}
+
+.dx-grid.dx-reading-rows {
+	display: grid;
+	grid-template-columns: repeat(12, minmax(0, 1fr));
+	gap: var(--margin-sm);
+	margin-inline: 0;
 
 	> .grid-stack-item {
 		display: flex;

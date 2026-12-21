@@ -7,7 +7,7 @@ from . import layouts
 from .permissions import require
 
 FIELDS = ("lock_layout", "lock_add", "lock_remove")
-PLACEMENT = (layouts.PLACING - {"removed"}) | {"columns"}
+PLACEMENT = (layouts.PLACING - {"removed"}) | {"columns", "spacing"}
 
 
 def can_configure(page):

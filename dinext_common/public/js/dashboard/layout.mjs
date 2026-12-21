@@ -6,6 +6,20 @@ export function fitsContent(row, mobileFit = false) {
 	return row.auto_height ?? (row.kind === "section" ? !row.h : mobileFit);
 }
 
+// A card stretches to the tallest neighbour on its own line, never to a different row.
+export function cardRows(items, columns, gap, step) {
+	const rows = [];
+	let y = 0;
+	for (let i = 0; i < items.length; i += columns) {
+		const line = items.slice(i, i + columns);
+		const height = Math.max(...line.map((item) => item.height)) + gap;
+		const h = Math.max(1, Math.ceil(height / step));
+		for (const [x, { id }] of line.entries()) rows.push({ id, x, y, w: 1, h });
+		y += h;
+	}
+	return rows;
+}
+
 // GridStack is the interactive editor. Pack the desktop layout before mounting so
 // newly introduced widgets can never displace an explicitly placed personal widget.
 const defaults = {
@@ -115,7 +129,7 @@ export function stage(pending, values) {
 export function template(row, includePosition = false) {
 	const {
 		data, id, changed, app, settings, source_settings, can_reset, positioned, legacy_roles, unavailable, stacked, x, y, h, w, parent,
-		auto_height, ...config
+		auto_height, inherit_spacing, ...config
 	} = row;
 	if (!includePosition) return config;
 	return auto_height == null

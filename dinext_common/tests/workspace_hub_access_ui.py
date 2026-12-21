@@ -62,6 +62,7 @@ def seed():
 		frappe.get_doc(
 			doctype="User",
 			email=user,
+			username=frappe.scrub(user.split("@")[0]),
 			first_name="Hub Acceptance",
 			user_type="System User",
 			send_welcome_email=0,
