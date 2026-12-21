@@ -1,3 +1,5 @@
+import { tintForeground } from "./portal/publication_tint";
+
 (() => {
 	let started = false;
 
@@ -42,10 +44,18 @@
 		let sequence = 0;
 		let expiryTimer;
 
+		function setTint(color) {
+			const foreground = tintForeground(color);
+			banner.style.setProperty("--dx-announcement-bg", foreground ? color : "");
+			banner.style.setProperty("--dx-announcement-fg", foreground || "");
+			banner.toggleAttribute("data-announcement-tinted", Boolean(foreground));
+		}
+
 		function hide() {
 			banner.classList.add("hidden");
 			link.removeAttribute("href");
 			link.textContent = "";
+			setTint();
 		}
 
 		function render(item) {
@@ -68,6 +78,7 @@
 			}
 			link.textContent = item.headline;
 			link.href = item.route;
+			setTint(item.background_color);
 			banner.classList.remove("hidden");
 		}
 

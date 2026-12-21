@@ -325,6 +325,7 @@ def _seed(fixture, company, password):
 				published_on=add_to_date(now_datetime(), minutes=-2),
 				priority="Urgent" if key == "urgent" else "Normal",
 				urgent_audience=fixture["audience_role"] if key == "urgent" else None,
+				background_color="#293B53" if key == "urgent" else None,
 				rating_visibility="Private" if key == "private" else "Public",
 			)
 			fixture["articles"][key] = {"name": doc.name, "headline": doc.headline}

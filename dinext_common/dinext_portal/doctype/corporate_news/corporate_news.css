@@ -1,3 +1,13 @@
+.dinext-news-pending :is(
+	.page-head,
+	.std-form-layout,
+	.form-dashboard,
+	.form-footer,
+	.layout-side-section:not(.dinext-ws-rail-section:has(.desk-sidebar))
+) {
+	visibility: hidden;
+}
+
 .dinext-news-reader {
 	--news-reading-width: 45rem;
 	--news-cover-width: 60rem;
