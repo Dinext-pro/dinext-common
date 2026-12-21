@@ -1,0 +1,55 @@
+name: Verify Common CI artifact retry
+on:
+  push:
+    branches: [feature/common-ci-retry-proof]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  group:
+    if: github.repository == 'Dinext-pro/dinext-common' && github.actor_id == '132717451'
+    name: Proof group ${{ matrix.group }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [0, 1, 2, 3]
+    steps:
+      - name: Generate group report
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/proof"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ['RUNNER_TEMP']) / 'proof'
+          group = int(os.environ['GROUP'])
+          root.joinpath('report.xml').write_text('<testsuite tests="1"><testcase name="fixture"/></testsuite>')
+          if group != 1 or os.environ['GITHUB_RUN_ATTEMPT'] != '1':
+              root.joinpath('passed.json').write_text(json.dumps({'suite':'unit','group':group,'sha':os.environ['GITHUB_SHA']}))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: common-ci-unit-${{ matrix.group }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/proof/
+          if-no-files-found: error
+          retention-days: 5
+      - name: Reject a partial group report
+        run: test -f "$RUNNER_TEMP/proof/passed.json"
+  certify:
+    if: always() && !cancelled() && github.repository == 'Dinext-pro/dinext-common' && github.actor_id == '132717451'
+    name: Verify reports from all current group attempts
+    needs: group
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: common-ci-unit-*-attempt-*
+          path: ${{ runner.temp }}/common-evidence
+      - run: python3 .github/ci/parallel_ci.py verify unit "$RUNNER_TEMP/common-evidence"
