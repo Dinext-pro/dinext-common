@@ -61,7 +61,8 @@ class Bench:
         self.run("git", "update-ref", "refs/heads/dinext-ci-input", "HEAD", cwd=framework)
         self.run(
             "bench", "init", self.path, "--frappe-path", framework, "--frappe-branch", "dinext-ci-input",
-            "--skip-assets", "--skip-redis-config-generation", "--python", sys.executable, cwd=self.path.parent,
+            "--skip-assets", "--skip-redis-config-generation", "--no-backups", "--python", sys.executable,
+            cwd=self.path.parent,
         )
         common = self.path / "sites/common_site_config.json"
         config = json.loads(common.read_text())
