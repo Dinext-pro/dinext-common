@@ -25,11 +25,16 @@ describe("Records in standard Desk workspaces", () => {
 		const edit = '[data-widget-id="cabinet-training"] .dx-controls [aria-label="Edit"]';
 		cy.get(edit).then(([$button]) => $button.scrollIntoView({ block: "center" }));
 		cy.get(edit).should("be.visible").click({ scrollBehavior: false });
+		cy.window().its("cur_dialog").should((dialog) => {
+			expect(dialog.display).to.eq(true);
+			expect(dialog.has_field("provider_show_certificates")).to.eq(true);
+		});
 		const field = modal + ' input[data-fieldname="provider_show_certificates"]';
 		if (visible) cy.get(field).check();
 		else cy.get(field).uncheck();
-		cy.get(modal + " .modal-footer .btn-primary").click();
-		cy.contains(".dx-toolbar button", "Save").click();
+		cy.contains(modal + " .modal-footer .btn-primary", "Apply").click({ scrollBehavior: "center" });
+		cy.get(modal).should("not.exist");
+		cy.contains(".dx-toolbar button", "Save").should("be.visible").click({ scrollBehavior: false });
 		cy.get(".dx-toolbar").should("not.exist");
 	}
 
