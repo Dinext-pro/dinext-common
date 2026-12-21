@@ -25,7 +25,7 @@ describe("Records in standard Desk workspaces", () => {
 		const edit = '[data-widget-id="cabinet-training"] .dx-controls [aria-label="Edit"]';
 		cy.get(edit).then(([$button]) => $button.scrollIntoView({ block: "center" }));
 		cy.get(edit).should("be.visible").click({ scrollBehavior: false });
-		const field = modal + ' input[data-fieldname="show_certificates"]';
+		const field = modal + ' input[data-fieldname="provider_show_certificates"]';
 		if (visible) cy.get(field).check();
 		else cy.get(field).uncheck();
 		cy.get(modal + " .modal-footer .btn-primary").click();
@@ -73,6 +73,7 @@ describe("Records in standard Desk workspaces", () => {
 			name: "synthetic-planned-period",
 			plan_title: "Synthetic Planned Leave",
 			employee: fixture.employee_doc,
+			company: fixture.company,
 			from_date: fixture.today,
 			to_date: fixture.today,
 			actions: ["write"],
@@ -84,8 +85,11 @@ describe("Records in standard Desk workspaces", () => {
 		cy.wait("@periods").its("request.body").should("include", "kind=leave");
 		cy.contains(modal + " .fc-event", record.plan_title).click();
 		cy.wait("@period");
-		cy.get(modal + ' input[data-fieldname="plan_title"]').clear().type("Updated Synthetic Period");
-		cy.contains(modal + " .modal-footer button", "Save").click();
+		cy.get(modal).last().within(() => {
+			cy.get('input[data-fieldname="company"]').should("have.value", fixture.company);
+			cy.get('input[data-fieldname="plan_title"]').clear().type("Updated Synthetic Period");
+			cy.contains(".modal-footer button", "Save").click();
+		});
 		cy.wait("@edit").its("request.body").should("include", "Updated");
 		cy.wait("@periods");
 		cy.get(modal + " .fc-view").should("be.visible");

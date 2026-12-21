@@ -239,6 +239,7 @@ def seed(portal_records=False):
 		"lead": lead_user,
 		"employee": employee_user,
 		"employee_doc": own,
+		"company": company,
 		"password": password,
 		"tickets": tickets,
 		"event": event,
