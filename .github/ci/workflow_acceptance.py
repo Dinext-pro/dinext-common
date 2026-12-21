@@ -57,7 +57,7 @@ SPECS = {
         "desk_attendance.js",
         "dinext_dashboard.js",
         "portal_cabinets.js",
-        "staff_records.js",
+        "portal_record_actions.js",
         "portal_desk.js",
         "organization_chart.js",
         "corporate_news.js",

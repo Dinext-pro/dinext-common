@@ -1,4 +1,5 @@
 import { employeeLabel } from "./portal/employee-avatar";
+import { openCertificates, openLeaveCalendar, openPortalRecord } from "./portal/record-actions";
 
 const { empty, register, el: element, button, link, avatar, spark } = dinext_common.dashboard.insights;
 const day = 24 * 60 * 60 * 1000;
@@ -193,6 +194,13 @@ async function timeline(parent, data, change) {
 	periodArrow(arrows, -1, __("Previous Period"), () => go(-1));
 	periodArrow(arrows, 1, __("Next Period"), () => go(1));
 	element(bar, "div", [formatDate(data.first), formatDate(data.last)].join(" – "), "portal-cabinet-period-label");
+	if (data.calendar_employees?.length) {
+		const actions = element(parent, "div", "", "portal-cabinet-links");
+		button(actions, __("Planned Leave Calendar"), () => openLeaveCalendar(
+			data.calendar_employees, anchor, () => change({ range: data.mode })
+		));
+		button(actions, __("Annual Leave Schedule"), () => change({ range: "year", year }));
+	}
 	if (!data.rows.length) {
 		empty(parent, __("No team leave in this period"));
 		links(parent, data.links);
@@ -260,7 +268,13 @@ async function timeline(parent, data, change) {
 		],
 	});
 	const portraits = timelinePortraits(chart, data.rows);
-	chart.on("click", ({ data: item }) => frappe.set_route(...item.period.route));
+	chart.on("click", ({ data: item }) => {
+		if (item.period.record) {
+			openPortalRecord("leave", item.period.record, () => change({ range: data.mode }));
+		} else if (item.period.route) {
+			frappe.set_route(...item.period.route);
+		}
+	});
 	const theme = new MutationObserver(() => {
 		const palette = colors();
 		chart.setOption({
@@ -332,6 +346,10 @@ const handlers = {
 			element(parent, "div", formatDate(data.event.starts_at), "text-muted small");
 		} else empty(parent, __("No upcoming sessions"));
 		links(parent, data.links);
+		if (data.certificate_employee) {
+			const actions = element(parent, "div", "", "portal-cabinet-links");
+			button(actions, __("Training Certificates"), () => openCertificates(data.certificate_employee));
+		}
 	},
 	portal_requests(parent, data) {
 		const statuses = data.status_groups || Object.entries(data.statuses || {}).map(([label, count]) => ({ label, count }));

@@ -1543,6 +1543,10 @@ Leave Calendar,График отпусков
 Training Schedule,Расписание обучения
 Completed Training,Пройденное обучение
 Training Certificates,Сертификаты
+Training Certificate,Сертификат обучения
+Show Training Certificates,Показывать сертификаты обучения
+No training certificates,Нет сертификатов обучения
+Could not upload the certificate.,Не удалось загрузить сертификат.
 All Requests,Все обращения
 Service Queue,Очередь службы
 Leave Plan DocType,Тип документа плана отпусков

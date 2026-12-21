@@ -142,9 +142,7 @@ def leave_rows(members, first, last, configured_plan=None):
 	if native is not None:
 		for row in native:
 			if row.source_leave not in leave_ids:
-				item = period(row, "approved" if row.docstatus == 1 else "planned", "Event")
-				item["route"] = staff_records.desk_route("leave", row.name)
-				periods[row.employee].append(item)
+				periods[row.employee].append(period(row, "approved" if row.docstatus == 1 else "planned"))
 	elif meta := plan_type(configured_plan):
 		source = meta.get_field("source_leave")
 		link = bool(source and source.fieldtype == "Link" and source.options == "Leave Application")
@@ -164,12 +162,12 @@ def leave_rows(members, first, last, configured_plan=None):
 	]
 
 
-def period(row, kind, doctype):
+def period(row, kind, doctype=None):
 	return {
 		"from_date": getdate(row.from_date).isoformat(),
 		"to_date": getdate(row.to_date).isoformat(),
 		"kind": kind,
-		"route": ["Form", doctype, row.name],
+		**({"route": ["Form", doctype, row.name]} if doctype else {"record": row.name}),
 	}
 
 

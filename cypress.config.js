@@ -41,6 +41,7 @@ module.exports = {
 				dashboardSidebarSeed: () => runFixture("seed", "dashboard_sidebar_ui"),
 				dashboardSidebarCleanup: (tag) => runFixture("cleanup", "dashboard_sidebar_ui", 180000, [tag]),
 				portalCabinetSeed: () => runFixture("seed", "portal_cabinet_ui"),
+				portalRecordsSeed: () => runFixture("seed", "portal_cabinet_ui", 180000, [true]),
 				portalCabinetCleanup: (key) => runFixture("cleanup", "portal_cabinet_ui", 180000, [key]),
 				portalDeskSeed: () => runFixture("seed", "portal_desk_ui"),
 				organizationChartSeed: () => runFixture("seed", "organization_chart_ui"),

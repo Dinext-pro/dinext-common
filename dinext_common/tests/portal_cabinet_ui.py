@@ -17,7 +17,6 @@ FIXTURE_DOCTYPES = (
 	"HD Ticket",
 	"HD Ticket Status",
 	"Event",
-	"Staff Leave Plan",
 	"Leave Application",
 	"Leave Type",
 	"Salary Slip",
@@ -36,7 +35,7 @@ def guard():
 		frappe.throw("Use the local or CI site for cabinet fixtures.", frappe.PermissionError)
 
 
-def seed():
+def seed(portal_records=False):
 	guard()
 	frappe.set_user("Administrator")
 	key = frappe.generate_hash(length=9).lower()
@@ -92,7 +91,7 @@ def seed():
 		frappe.db.set_value("Notification Settings", email, "enable_email_notifications", 0)
 		return email
 
-	lead_user = user("Антон", "Волков", "lead", TEAM, "ru")
+	lead_user = user("Антон", "Волков", "lead", TEAM, "en" if portal_records else "ru")
 	employee_user = user("Елена", "Морозова", "employee", CABINET, "en")
 	peer_user = user("Юлия", "Ковалева", "peer", CABINET, "en")
 	company = add(
@@ -162,17 +161,6 @@ def seed():
 			from_date=from_date,
 			to_date=add_days(from_date, 1),
 		)
-	if frappe.db.exists("DocType", "Staff Leave Plan"):
-		add(
-			"Staff Leave Plan",
-			"План на месяц",
-			employee=own,
-			company=company,
-			from_date=add_days(day1, 18),
-			to_date=add_days(day1, 22),
-			plan_title=f"Отпуск по графику · {key}",
-		)
-
 	add(
 		"Leave Application",
 		"Отпуск на согласовании",
@@ -234,6 +222,14 @@ def seed():
 			opening_date=now,
 		)
 
+	if portal_records:
+		from dinext_common.portal import staff_records
+
+		previous = frappe.db.get_global(staff_records.DEFAULT_KEY)
+		frappe.cache.set_value(f"cabinet_portal_fixture:{key}", {"previous": previous})
+		frappe.db.set_global(staff_records.DEFAULT_KEY, frappe.as_json({
+			**(staff_records.settings() or {}), "enabled": True,
+		}))
 	frappe.db.commit()
 	for doctype in READABLE:
 		if frappe.db.exists("DocType", doctype):
@@ -242,11 +238,13 @@ def seed():
 		"key": key,
 		"lead": lead_user,
 		"employee": employee_user,
+		"employee_doc": own,
 		"password": password,
 		"tickets": tickets,
 		"event": event,
 		"portrait": frappe.db.get_value("Employee", own, "image"),
 		"year": now.year,
+		"today": now.isoformat(),
 	}
 
 
@@ -255,6 +253,12 @@ def cleanup(key):
 	if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9]{9}", key):
 		frappe.throw("Invalid cabinet fixture.")
 	frappe.set_user("Administrator")
+	cache_key = f"cabinet_portal_fixture:{key}"
+	if (state := frappe.cache.get_value(cache_key)) is not None:
+		from dinext_common.portal import staff_records
+
+		frappe.db.set_global(staff_records.DEFAULT_KEY, state["previous"])
+		frappe.cache.delete_value(cache_key)
 	role = f"Cabinet access {key}"
 	from frappe.sessions import clear_sessions
 
