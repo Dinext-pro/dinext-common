@@ -8,8 +8,39 @@ const actionsMenu = ".page-head:visible .actions-btn-group";
 const feedbackPanel = `${readerMode} .dinext-news-feedback`;
 const reviewDialog = ".modal.show.dinext-news-review-dialog:visible";
 const releaseBanner = "[data-dinext-live-announcement]";
+const announcementMethod = "**/api/method/dinext_common.portal.announcements.current*";
 const resource = (type, name) => `/api/resource/${encodeURIComponent(type)}/${encodeURIComponent(name)}`;
 const articleRoute = (name) => `/app/corporate-news/${encodeURIComponent(name)}`;
+
+function watchReaderFrames(win, name) {
+	const frames = { reader: 0, incomplete: 0 };
+	const visible = (element) => element?.getClientRects().length && win.getComputedStyle(element).visibility === "visible";
+	const observe = () => {
+		const frm = win.cur_frm;
+		if (frm?.doctype === ARTICLE && frm.doc?.name === name && frm.doc.docstatus === 1
+			&& win.frappe.get_route()[2] === name) {
+			const page = frm.wrapper;
+			if (visible(page?.querySelector(".page-head")) || visible(page?.querySelector(".std-form-layout"))) {
+				const ready = page.classList.contains("dinext-news-reader")
+					&& visible(page.querySelector('[data-fieldname="article"] .control-value'))
+					&& visible(page.querySelector(".dinext-news-date"))
+					&& !visible(page.querySelector('[data-fieldname="company"]'))
+					&& !page.querySelector(".title-area.editable-title");
+				frames[ready ? "reader" : "incomplete"]++;
+			}
+		}
+		win.requestAnimationFrame(observe);
+	};
+	win.requestAnimationFrame(observe);
+	return frames;
+}
+
+function expectReaderFrames(frames) {
+	return cy.wrap(frames, { log: false }).should(({ reader, incomplete }) => {
+		expect(reader, "visible reader frames").to.be.greaterThan(0);
+		expect(incomplete, "frames with the standard or incomplete layout").to.eq(0);
+	});
+}
 
 describe("Corporate News in Desk", () => {
 	let fixture;
@@ -522,11 +553,57 @@ describe("Corporate News in Desk", () => {
 		});
 	});
 
+	it("shows the reading layout from the first visible frame while form refresh waits", () => {
+		login("author");
+		const { name, headline } = fixture.articles.public;
+		const expectFrames = (frames) => {
+			cy.get(`${readerMode} .title-text`).should("have.text", headline);
+			return expectReaderFrames(frames);
+		};
+		cy.intercept("GET", "**/api/method/frappe.desk.form.load.getdoctype*", (request) => {
+			if (request.query.doctype !== ARTICLE) return;
+			request.continue((response) => {
+				const meta = response.body.docs?.find((doc) => doc.name === ARTICLE && doc.doctype === "DocType");
+				if (!meta?.__js) return;
+				meta.__js = `
+					frappe.ui.form.on("Corporate News", {
+						refresh(frm) {
+							if (frm.doc.docstatus === 1) {
+								return new Promise((resolve) => setTimeout(resolve, 400));
+							}
+						},
+					});
+				` + meta.__js;
+			});
+		});
+		let frames;
+		cy.on("window:before:load", (win) => {
+			win.localStorage.removeItem("_doctype:" + ARTICLE);
+			frames = watchReaderFrames(win, name);
+		});
+		openArticle("public");
+		cy.then(() => expectFrames(frames));
+		cy.reload();
+		cy.then(() => expectFrames(frames));
+
+		cy.window().then((win) => { win.frappe.new_doc(ARTICLE); });
+		cy.get('.page-container:visible [data-fieldname="headline"] input:visible').should("be.enabled");
+		cy.get(readerMode).should("not.exist");
+		cy.window().then((win) => {
+			frames.reader = 0;
+			frames.incomplete = 0;
+			win.frappe.set_route("Form", ARTICLE, name);
+		});
+		cy.then(() => expectFrames(frames));
+	});
+
 	it("opens a formatted article from the news list and Desk search in both themes and languages", () => {
 		cy.viewport(1440, 960);
 		login("reader");
 		const { name, headline } = fixture.articles.public;
 		openDesk(`/app/corporate-news?name=${encodeURIComponent(name)}`);
+		let frames;
+		cy.window().then((win) => { frames = watchReaderFrames(win, name); });
 		cy.contains(".list-row-container a:visible", headline).click();
 		cy.location("pathname").should("eq", articleRoute(name));
 		cy.get(`${readerMode} .title-text`).should("have.text", headline);
@@ -535,6 +612,7 @@ describe("Corporate News in Desk", () => {
 		cy.get(`${readerMode} .form-sidebar:visible`).should("not.exist");
 		cy.get(`${readerMode} .dinext-news-date`).should("contain.text", "Published");
 		cy.contains(`${readerMode} button`, "Rate publication").should("be.visible");
+		cy.then(() => expectReaderFrames(frames));
 
 		for (const theme of ["dark", "light"]) {
 			cy.window().then((win) => win.frappe.ui.set_theme(theme));
@@ -705,15 +783,60 @@ describe("Corporate News in Desk", () => {
 		cy.window().its("frappe.realtime.socket.connected").should("eq", true);
 		cy.window().then((win) => { win.dinextNewsOpenTab = true; });
 		cy.task("corporateNewsPublishUrgent", null, { timeout: 180000 });
+		cy.get(releaseBanner).should("have.css", "background-color", "rgb(41, 59, 83)");
+		let frames;
+		cy.window().then((win) => { frames = watchReaderFrames(win, name); });
 		cy.contains(`${releaseBanner} a`, headline).should("be.visible").and("have.attr", "href", href).click();
 		cy.location("pathname").should("eq", href);
 		cy.get(articleBody).should("be.visible");
+		cy.then(() => expectReaderFrames(frames));
 		cy.get(".notifications-icon:visible").first().click();
 		cy.contains(".notification-item:visible", headline).should("have.attr", "href", href).click();
 		cy.task("corporateNewsWithdrawUrgent", null, { timeout: 180000 });
 		cy.get(releaseBanner).should("not.be.visible");
 		cy.window().its("dinextNewsOpenTab").should("eq", true);
 		cy.request({ url: resource(ARTICLE, name), failOnStatusCode: false }).its("status").should("eq", 403);
+	});
+
+	it("keeps the active urgent color readable and restores the theme background", () => {
+		login("reader");
+		let announcement = {
+			headline: "Urgent Desk announcement",
+			route: articleRoute(fixture.articles.public.name),
+			version: "theme",
+		};
+		cy.intercept("GET", announcementMethod, (request) => {
+			request.reply({ message: announcement });
+		});
+		const changeAnnouncement = (version, color) => {
+			cy.window().then((win) => {
+				announcement = { ...announcement, headline: version, version, background_color: color };
+				win.dispatchEvent(new win.Event("online"));
+			});
+			cy.contains(`${releaseBanner} a`, version).should("be.visible");
+		};
+		const expectTint = (background, foreground) => {
+			cy.get(releaseBanner).should("have.css", "background-color", background);
+			cy.get(`${releaseBanner} a`).should("have.css", "color", foreground);
+			cy.get(`${releaseBanner} button`).should("have.css", "color", foreground);
+		};
+		openArticle("public");
+		cy.window().then((win) => win.frappe.ui.set_theme("light"));
+		cy.document().its("documentElement").should("have.attr", "data-theme", "light");
+		cy.get(releaseBanner).should("be.visible").invoke("css", "background-color").then((themeColor) => {
+			changeAnnouncement("Dark announcement", "#293B53");
+			expectTint("rgb(41, 59, 83)", "rgb(255, 255, 255)");
+			cy.window().then((win) => win.frappe.ui.set_theme("dark"));
+			cy.document().its("documentElement").should("have.attr", "data-theme", "dark");
+			changeAnnouncement("Light announcement", "#FFF4B8");
+			expectTint("rgb(255, 244, 184)", "rgb(0, 0, 0)");
+			changeAnnouncement("Announcement without a color");
+			cy.get(releaseBanner).should("not.have.css", "background-color", "rgb(255, 244, 184)");
+			cy.window().then((win) => win.frappe.ui.set_theme("light"));
+			cy.get(releaseBanner).should("have.css", "background-color", themeColor);
+			cy.get(`${releaseBanner} button`).click();
+			cy.get(releaseBanner).should("not.be.visible");
+		});
 	});
 
 	describe("Published Articles presentation", () => {

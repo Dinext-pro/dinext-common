@@ -278,8 +278,63 @@
 		load();
 	}
 
+	function prepareReadingLayout(frm) {
+		const article = frm.get_field("article");
+		const reading = Boolean(article && frm.doc.docstatus === 1);
+		const { create, cancel, print, email } = frm.perm[0];
+		frm.$wrapper.toggleClass("dinext-news-reader", reading);
+		frm.$wrapper.toggleClass("dinext-news-reader-menu", reading && Boolean(create || cancel || print || email));
+		frm.$wrapper.find(".dinext-news-lead, .dinext-news-details, .dinext-news-feedback").remove();
+		article?.$wrapper.closest(".form-section").toggleClass("dinext-news-body-section", reading);
+		if (!reading) return;
+
+		frm.set_df_property(frm.meta.title_field, "read_only", 1);
+		frm.page.$title_area.removeClass("editable-title");
+		const cover = frm.doc.__onload?.cover_url;
+		if (frm.doc.subtitle || cover) {
+			const lead = $("<div>", { class: "dinext-news-lead" }).insertBefore(article.$wrapper);
+			if (frm.doc.subtitle) {
+				$("<p>", { class: "dinext-news-subtitle", text: frm.doc.subtitle }).appendTo(lead);
+			}
+			if (cover) {
+				$("<img>", { class: "dinext-news-cover", alt: "", decoding: "async" })
+					.one("error", (event) => event.currentTarget.remove())
+					.attr("src", cover)
+					.appendTo(lead);
+			}
+		}
+		const details = $('<div class="dinext-news-details">').insertAfter(article.$wrapper);
+		showDate(details, frm.doc.published_on);
+	}
+
+	function setupReadingLayout(frm) {
+		let preparedDocument;
+		const waitForFields = () => {
+			preparedDocument = null;
+			frm.$wrapper.addClass("dinext-news-pending");
+		};
+		waitForFields();
+
+		// Desk shows the page before it refreshes the document, even for a cached form.
+		frm.$wrapper.on("show.dinextNewsReader", (event) => {
+			if (event.target === frm.wrapper) waitForFields();
+		});
+		$(document).on("form-refresh.dinextNewsReader", (_event, form) => {
+			if (form !== frm) return;
+			waitForFields();
+			prepareReadingLayout(frm);
+			preparedDocument = frm.doc;
+		});
+		frm.$wrapper.on("refresh-fields.dinextNewsReader", () => {
+			if (preparedDocument !== frm.doc) return;
+			preparedDocument = null;
+			frm.$wrapper.removeClass("dinext-news-pending");
+		});
+	}
+
 	frappe.ui.form.on("Corporate News", {
 		setup(frm) {
+			setupReadingLayout(frm);
 			frm.set_query("company", () => ({ ignore_user_permissions: false }));
 			frm.set_query("topic", () => ({ filters: { disabled: 0 } }));
 			frm.set_query("publication_kind", () => ({ filters: { disabled: 0 } }));
@@ -304,35 +359,12 @@
 					field.set_description();
 				}
 			}
-			const article = frm.get_field("article");
-			const reading = Boolean(article && frm.doc.docstatus === 1);
-			const { create, cancel, print, email } = frm.perm[0];
-			frm.$wrapper.toggleClass("dinext-news-reader", reading);
-			frm.$wrapper.toggleClass("dinext-news-reader-menu", reading && Boolean(create || cancel || print || email));
-			frm.$wrapper.find(".dinext-news-lead, .dinext-news-details, .dinext-news-feedback").remove();
 			localizeDiscussion(frm);
-			if (!reading) return;
-
-			frm.set_df_property(frm.meta.title_field, "read_only", 1);
-			frm.page.$title_area.removeClass("editable-title");
-			article.$wrapper.closest(".form-section").addClass("dinext-news-body-section");
-			const cover = frm.doc.__onload?.cover_url;
-			if (frm.doc.subtitle || cover) {
-				const lead = $("<div>", { class: "dinext-news-lead" }).insertBefore(article.$wrapper);
-				if (frm.doc.subtitle) {
-					$("<p>", { class: "dinext-news-subtitle", text: frm.doc.subtitle }).appendTo(lead);
-				}
-				if (cover) {
-					$("<img>", { class: "dinext-news-cover", alt: "", decoding: "async" })
-						.one("error", (event) => event.currentTarget.remove())
-						.attr("src", cover)
-						.appendTo(lead);
-				}
+			if (frm.$wrapper.hasClass("dinext-news-reader")) {
+				recordVisibleArticle(frm);
+				frm.$wrapper.find(".dinext-news-feedback").remove();
+				mountFeedback(frm);
 			}
-			const details = $('<div class="dinext-news-details">').insertAfter(article.$wrapper);
-			showDate(details, frm.doc.published_on);
-			recordVisibleArticle(frm);
-			mountFeedback(frm);
 		},
 	});
 })();

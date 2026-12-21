@@ -1,4 +1,5 @@
 import { action, node } from "./portal/publication_widget_elements";
+import { tintForeground } from "./portal/publication_tint";
 
 const layouts = new Set(["list", "cards", "masonry", "bento", "editorial"]);
 const assets = new Map();
@@ -45,14 +46,10 @@ function icon(parent, glyph, label) {
 }
 
 function setColor(card, color) {
-	if (!/^#[0-9a-f]{6}$/i.test(color ?? "")) return;
-	const [red, green, blue] = [1, 3, 5].map((index) => {
-		const channel = parseInt(color.slice(index, index + 2), 16) / 255;
-		return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-	});
-	const luminance = red * 0.2126 + green * 0.7152 + blue * 0.0722;
+	const foreground = tintForeground(color);
+	if (!foreground) return;
 	card.style.setProperty("--dx-news-bg", color);
-	card.style.setProperty("--dx-news-fg", luminance > Math.sqrt(0.0525) - 0.05 ? "#000" : "#fff");
+	card.style.setProperty("--dx-news-fg", foreground);
 }
 
 function rating(text, ratings) {
