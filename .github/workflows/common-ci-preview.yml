@@ -1,0 +1,65 @@
+name: Preview Common CI image build
+on:
+  push:
+    branches: [feature/common-ci-image-preview]
+permissions:
+  contents: read
+jobs:
+  prepare:
+    name: Bench image (${{ matrix.profile }})
+    if: github.repository == 'Dinext-pro/dinext-common' && github.ref == 'refs/heads/feature/common-ci-image-preview'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: unit
+            python: '3.11'
+            node: '20'
+          - profile: acceptance
+            python: '3.12'
+            node: '22'
+    services:
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MYSQL_ROOT_PASSWORD: ci
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost -pci" --health-interval=10s --health-timeout=5s --health-retries=12
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build and restore the isolated site
+        env:
+          PROFILE: ${{ matrix.profile }}
+          PYTHON_VERSION: ${{ matrix.python }}
+          NODE_VERSION: ${{ matrix.node }}
+        run: |
+          set -euo pipefail
+          key=$(python3 .github/ci/parallel_ci.py key)
+          repo=ghcr.io/dinext-pro/common-ci-bench
+          image="$repo:${PROFILE}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker build --build-arg "PYTHON_VERSION=$PYTHON_VERSION" --build-arg "NODE_VERSION=$NODE_VERSION" \
+            --file .github/ci/common-bench.Dockerfile --tag common-ci-toolchain .github/ci
+          container=$(docker create --network host -e GITHUB_SHA --volume "$GITHUB_WORKSPACE:/source:ro" \
+            common-ci-toolchain python /source/.github/ci/common_bench.py prepare /source "$PROFILE")
+          trap 'docker rm "$container" >/dev/null' EXIT
+          docker start --attach "$container"
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$container")" = 0
+          docker commit \
+            --change 'LABEL org.opencontainers.image.source=https://github.com/Dinext-pro/dinext-common' \
+            --change "LABEL org.dinext.ci.key=$key org.dinext.ci.profile=$PROFILE" "$container" "$image"
+          docker run --rm --network host -e GITHUB_SHA --volume "$GITHUB_WORKSPACE:/source:ro" \
+            "$image" python /source/.github/ci/common_bench.py restore /source "$PROFILE"
+          {
+            echo "COMMON_IMAGE_KEY=$key"
+            echo "COMMON_IMAGE=$image"
+          } >> "$GITHUB_ENV"
