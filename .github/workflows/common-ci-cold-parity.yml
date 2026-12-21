@@ -1,0 +1,17 @@
+name: Common CI cold parity
+on:
+  push:
+    branches: [feature/common-ci-cold-parity]
+permissions:
+  contents: read
+  actions: read
+  packages: read
+jobs:
+  validation:
+    name: Validation
+    uses: ./.github/workflows/dinext-common-validation.yml
+  acceptance:
+    name: Acceptance
+    uses: ./.github/workflows/dinext-acceptance.yml
+    with:
+      run_sidebar: true
