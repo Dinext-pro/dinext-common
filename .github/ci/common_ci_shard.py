@@ -4,6 +4,7 @@ from collections import defaultdict
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 
 from common_bench import APP, BENCH, SITE, candidate_sha, restore, verify_disposable_environment
@@ -86,6 +87,14 @@ def run_workflow_group(bench, source, suite, index, artifacts):
             bench.run("node", "--test", *sorted(source.glob("scripts/test_*.mjs")), cwd=source)
         workflow_server(index, artifacts)
     elif suite == "browser":
+        # A browser group has no preceding server suite to initialize Desk.
+        bench.site("execute", "erpnext.setup.utils.before_tests")
+        ready = subprocess.check_output(
+            ["bench", "--site", SITE, "execute", "frappe.is_setup_complete"],
+            cwd=BENCH, text=True, timeout=30,
+        )
+        if ready.strip() != "true":
+            raise RuntimeError("The synthetic Cypress site did not complete ERPNext setup")
         os.environ["DEV_SERVER"] = "1"
         bench.site("execute", "dinext_common.tests.approval_workspace_ui._guard")
         workflow_browser(bench, index, artifacts)
