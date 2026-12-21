@@ -84,6 +84,7 @@ class Dashboard:
 		catalog_only=False,
 		metadata_only=False,
 		include_source_settings=False,
+		include_published_content=False,
 	):
 		self.pages = visible_pages()
 		self.page = allowed_page(workspace, self.pages)
@@ -93,6 +94,7 @@ class Dashboard:
 		self.recent = recent or []
 		self.metadata_only = metadata_only
 		self.include_source_settings = include_source_settings
+		self.include_published_content = include_published_content
 		self.manage = can_manage(self.page)
 		require(not shared or self.manage)
 		self.shared = bool(shared and self.page.public)
@@ -190,7 +192,10 @@ class Dashboard:
 				return self.unavailable(row, spec) if retain_unavailable else None
 			row = {**row, "list_sources": inputs}
 		if protected:
-			data = {"items": []} if preview or self.metadata_only else resolve_data(self, row)
+			# Draft options can change the audience and the date range. Load protected
+			# content only from the published navigation or an undrafted editor request.
+			settings_only = preview or self.metadata_only or (editing and not (visible and self.include_published_content))
+			data = {"items": []} if settings_only else resolve_data(self, row)
 		else:
 			data = row.get("data")
 		if kind in RECORD_TYPES and data is not None:

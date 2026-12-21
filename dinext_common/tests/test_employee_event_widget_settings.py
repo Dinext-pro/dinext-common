@@ -46,8 +46,20 @@ class TestEmployeeEventWidgetSettings(FrappeTestCase):
 					self.assertNotIn("options", rows[0])
 					with self.assertRaises(frappe.PermissionError):
 						self.save({key: {"options": options(100)}}, shared=0)
+			published = api.get_dashboard(self.workspace, shared=1, include_published_content=1)
+			self.assertEqual(
+				{row["id"]: row["data"] for row in published["widgets"]},
+				{"user-recent": {"items": [{"days": 7}]}, "user-later": {"items": [{"days": 45}]}},
+			)
+			with patch.object(frappe, "get_roles", return_value=["Desk User", "Workspace Manager", "Employee"]):
+				rows = api.get_dashboard(self.workspace, shared=1, include_published_content=1)["widgets"]
+				unavailable = next(row for row in rows if row["id"] == "user-later")
+				self.assertTrue(unavailable["unavailable"])
+				self.assertNotIn("data", unavailable)
 			actual = load.call_count
-			draft = api.get_dashboard(self.workspace, shared=1, patch={"user-recent": {"options": options(365)}})
+			draft = api.get_dashboard(
+				self.workspace, shared=1, include_published_content=1, patch={"user-recent": {"options": options(365)}}
+			)
 			preview = api.preview_widget(self.workspace, definition={"kind": "portal_anniversaries", **later})
 			self.assertEqual(draft["widgets"][0]["data"], {"items": []})
 			self.assertEqual(preview["data"], {"items": []})
