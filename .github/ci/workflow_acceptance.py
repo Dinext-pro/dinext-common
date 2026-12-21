@@ -48,6 +48,7 @@ SPECS = {
         "workflow_deadline_delivery_retention.js",
         "my_approvals_workspace.js",
         "infosec_workspace.js",
+        "infosec_workspace_settings.js",
         "infosec_audit.js",
         "infosec_privacy.js",
         "infosec_privacy_consent.js",
