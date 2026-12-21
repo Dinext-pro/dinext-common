@@ -69,6 +69,12 @@ def prepare(source, profile):
     shutil.rmtree(INPUTS)
     # Keep installed dependencies and the Cypress binary, without their package download caches.
     shutil.rmtree("/tmp/ci-package-downloads")
+    # Warm jobs build Common. HRMS serves the Vite bundles already built above.
+    hrms = BENCH / "apps/hrms"
+    for bundle in ("frontend", "roster"):
+        modules = hrms / bundle / "node_modules"
+        if (hrms / "hrms/public" / bundle / "index.html").is_file() and modules.is_dir():
+            shutil.rmtree(modules)
 
 
 def candidate_sha(source):
