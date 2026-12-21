@@ -354,7 +354,7 @@ describe("My Company in Desk", () => {
 	});
 
 	it("A manager configures resource shortcuts", () => {
-		const query = new URLSearchParams({ employee: fixture.alina });
+		const query = new URLSearchParams({ filters: JSON.stringify({ employee: [fixture.alina] }) });
 		const destination = chart + "?" + query;
 		open();
 		cy.get(defaultWidget("company-news")).should("contain.text", "Company News");
@@ -380,7 +380,10 @@ describe("My Company in Desk", () => {
 			.should("have.attr", "data-border", "line")
 			.click();
 		cy.location("pathname").should("eq", chart);
-		cy.location("search").should("eq", "?" + query);
+		cy.window().should((win) => {
+			const [navigation] = win.performance.getEntriesByType("navigation");
+			expect(navigation.name).to.eq(new URL(destination, win.location.origin).href);
+		});
 	});
 
 	it("A reader sees permitted employee occasions", () => {
