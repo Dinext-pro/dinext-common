@@ -57,9 +57,21 @@ jobs:
           docker commit \
             --change 'LABEL org.opencontainers.image.source=https://github.com/Dinext-pro/dinext-common' \
             --change "LABEL org.dinext.ci.key=$key org.dinext.ci.profile=$PROFILE" "$container" "$image"
-          docker run --rm --network host -e GITHUB_SHA --volume "$GITHUB_WORKSPACE:/source:ro" \
-            "$image" python /source/.github/ci/common_bench.py restore /source "$PROFILE"
-          {
-            echo "COMMON_IMAGE_KEY=$key"
-            echo "COMMON_IMAGE=$image"
-          } >> "$GITHUB_ENV"
+          suites=("$PROFILE")
+          if [[ "$PROFILE" == acceptance ]]; then
+            suites=(browser server)
+          fi
+          for suite in "${suites[@]}"; do
+            reports="$RUNNER_TEMP/common-ci-preview/$suite"
+            mkdir -p "$reports"
+            docker run --rm --network host --shm-size 1g -e GITHUB_SHA \
+              --volume "$GITHUB_WORKSPACE:/source:ro" --volume "$reports:/reports" \
+              "$image" python /source/.github/ci/common_ci_shard.py /source "$suite" 0 /reports
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: common-ci-preview-${{ matrix.profile }}
+          path: ${{ runner.temp }}/common-ci-preview
+          if-no-files-found: error
+          retention-days: 14
