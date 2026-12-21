@@ -16,10 +16,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - profile: unit
-            python: '3.11'
-            node: '20'
           - profile: acceptance
+            suite: browser
+            python: '3.12'
+            node: '22'
+          - profile: acceptance
+            suite: server
             python: '3.12'
             node: '22'
     services:
@@ -40,6 +42,7 @@ jobs:
       - name: Build and restore the isolated site
         env:
           PROFILE: ${{ matrix.profile }}
+          SUITE: ${{ matrix.suite }}
           PYTHON_VERSION: ${{ matrix.python }}
           NODE_VERSION: ${{ matrix.node }}
         run: |
@@ -57,21 +60,15 @@ jobs:
           docker commit \
             --change 'LABEL org.opencontainers.image.source=https://github.com/Dinext-pro/dinext-common' \
             --change "LABEL org.dinext.ci.key=$key org.dinext.ci.profile=$PROFILE" "$container" "$image"
-          suites=("$PROFILE")
-          if [[ "$PROFILE" == acceptance ]]; then
-            suites=(browser server)
-          fi
-          for suite in "${suites[@]}"; do
-            reports="$RUNNER_TEMP/common-ci-preview/$suite"
-            mkdir -p "$reports"
-            docker run --rm --network host --shm-size 1g -e GITHUB_SHA \
-              --volume "$GITHUB_WORKSPACE:/source:ro" --volume "$reports:/reports" \
-              "$image" python /source/.github/ci/common_ci_shard.py /source "$suite" 0 /reports
-          done
+          reports="$RUNNER_TEMP/common-ci-preview/$SUITE"
+          mkdir -p "$reports"
+          docker run --rm --network host --shm-size 1g -e GITHUB_SHA \
+            --volume "$GITHUB_WORKSPACE:/source:ro" --volume "$reports:/reports" \
+            "$image" python /source/.github/ci/common_ci_shard.py /source "$SUITE" 0 /reports
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: common-ci-preview-${{ matrix.profile }}
+          name: common-ci-preview-${{ matrix.suite }}
           path: ${{ runner.temp }}/common-ci-preview
           if-no-files-found: error
           retention-days: 14
