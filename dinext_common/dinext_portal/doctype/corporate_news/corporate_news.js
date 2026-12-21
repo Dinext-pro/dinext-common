@@ -286,8 +286,12 @@
 		frm.$wrapper.toggleClass("dinext-news-reader-menu", reading && Boolean(create || cancel || print || email));
 		frm.$wrapper.find(".dinext-news-lead, .dinext-news-details, .dinext-news-feedback").remove();
 		article?.$wrapper.closest(".form-section").toggleClass("dinext-news-body-section", reading);
-		if (!reading) return;
+		if (!reading) {
+			frm.page.main.children(".page-head").insertBefore(frm.page.container);
+			return;
+		}
 
+		frm.$wrapper.children(".page-head").prependTo(frm.page.main);
 		frm.set_df_property(frm.meta.title_field, "read_only", 1);
 		frm.page.$title_area.removeClass("editable-title");
 		const cover = frm.doc.__onload?.cover_url;
