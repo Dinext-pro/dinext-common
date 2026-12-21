@@ -1,0 +1,22 @@
+name: Verify CI database lock timeout
+on:
+  push:
+    branches: [feature/common-ci-lock-proof]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  proof:
+    if: github.repository == 'Dinext-pro/dinext-common' && github.actor_id == '132717451'
+    name: Common privacy unit group in disposable MariaDB
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/common-ci-shard
+        with:
+          image: ${{ fromJSON(vars.DINEXT_COMMON_CI_IMAGES).unit }}
+          suite: unit
+          group: 0

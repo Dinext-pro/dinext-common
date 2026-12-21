@@ -26,7 +26,7 @@ runs:
         trap 'docker rm --force common-ci-mariadb common-ci-redis >/dev/null 2>&1 || true' EXIT
         docker run --detach --name common-ci-mariadb --publish 127.0.0.1:3306:3306 \
           --tmpfs /var/lib/mysql:rw,size=1g --env MARIADB_ROOT_PASSWORD=ci --env MARIADB_ROOT_HOST=% \
-          mariadb:10.6 --innodb-buffer-pool-size=512M --innodb-flush-log-at-trx-commit=2
+          mariadb:10.6 --innodb-buffer-pool-size=512M --innodb-flush-log-at-trx-commit=2 --innodb-lock-wait-timeout=5
         docker run --detach --name common-ci-redis --publish 127.0.0.1:6379:6379 redis:7-alpine
         for try in {1..60}; do
           if docker exec common-ci-mariadb mariadb-admin ping --host=127.0.0.1 --password=ci --silent \
@@ -45,6 +45,7 @@ runs:
           --volume "$GITHUB_WORKSPACE:/source:ro" \
           --volume "$RUNNER_TEMP/common-ci-results:/reports" \
           "$IMAGE" python /source/.github/ci/common_ci_shard.py /source "$SUITE" "$GROUP" /reports
+        docker exec common-ci-mariadb mariadb -uroot -pci -N -e "SHOW GLOBAL STATUS LIKE 'Innodb_row_lock%';"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       if: always()
       with:
