@@ -1,0 +1,33 @@
+name: Common CI group
+description: Run one test group in an isolated prepared Bench and retain its reports
+inputs:
+  image:
+    required: true
+  suite:
+    required: true
+  group:
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Run tests on the exact PR revision
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        SUITE: ${{ inputs.suite }}
+        GROUP: ${{ inputs.group }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        mkdir -p "$RUNNER_TEMP/common-ci-results"
+        printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        docker run --rm --network host --shm-size 1g -e GITHUB_SHA \
+          --volume "$GITHUB_WORKSPACE:/source:ro" \
+          --volume "$RUNNER_TEMP/common-ci-results:/reports" \
+          "$IMAGE" python /source/.github/ci/common_ci_shard.py /source "$SUITE" "$GROUP" /reports
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: common-ci-${{ inputs.suite }}-${{ inputs.group }}-attempt-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/common-ci-results/
+        if-no-files-found: error
+        retention-days: 14

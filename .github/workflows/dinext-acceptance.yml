@@ -2,6 +2,9 @@ name: Dinext acceptance
 on:
   workflow_call:
     inputs:
+      common_ci_image:
+        type: string
+        default: ''
       run_sidebar:
         type: boolean
         default: true
@@ -12,8 +15,9 @@ concurrency:
   group: workflow-acceptance-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  cypress:
-    name: Cypress acceptance
+  cypress-fresh:
+    name: Cypress acceptance (fresh Bench)
+    if: inputs.common_ci_image == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     services:
@@ -72,6 +76,93 @@ jobs:
             ${{ runner.temp }}/workflow-acceptance/
           if-no-files-found: error
           retention-days: 14
+  acceptance-group:
+    name: Workflow ${{ matrix.suite }} group ${{ matrix.group }}
+    if: inputs.common_ci_image != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: browser
+            group: 0
+          - suite: browser
+            group: 1
+          - suite: browser
+            group: 2
+          - suite: browser
+            group: 3
+          - suite: browser
+            group: 4
+          - suite: browser
+            group: 5
+          - suite: browser
+            group: 6
+          - suite: browser
+            group: 7
+          - suite: server
+            group: 0
+          - suite: server
+            group: 1
+          - suite: server
+            group: 2
+    services:
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MYSQL_ROOT_PASSWORD: ci
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost -pci" --health-interval=10s --health-timeout=5s --health-retries=12
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/common-ci-shard
+        with:
+          image: ${{ inputs.common_ci_image }}
+          suite: ${{ matrix.suite }}
+          group: ${{ matrix.group }}
+  cypress:
+    name: Cypress acceptance
+    if: always()
+    needs: [cypress-fresh, acceptance-group]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require the complete Workflow acceptance result
+        env:
+          IMAGE: ${{ inputs.common_ci_image }}
+          FRESH: ${{ needs.cypress-fresh.result }}
+          GROUPS: ${{ needs.acceptance-group.result }}
+        run: |
+          if [[ -n "$IMAGE" ]]; then
+            test "$GROUPS" = success
+          else
+            test "$FRESH" = success
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: inputs.common_ci_image != ''
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.common_ci_image != ''
+        with:
+          pattern: common-ci-{browser,server}-*-attempt-*
+          path: ${{ runner.temp }}/common-evidence
+      - name: Verify group evidence for the tested revision
+        if: inputs.common_ci_image != ''
+        run: python3 .github/ci/parallel_ci.py verify acceptance "$RUNNER_TEMP/common-evidence"
   sidebar:
     name: Sidebar Cypress
     if: github.event_name != 'pull_request' || inputs.run_sidebar

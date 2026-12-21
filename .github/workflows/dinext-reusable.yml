@@ -8,6 +8,9 @@ name: Dinext validation support
       mode:
         type: string
         required: true
+      common_ci_image:
+        type: string
+        default: ''
       frontend_tests:
         type: boolean
         default: false
@@ -46,12 +49,12 @@ jobs:
         python-version: '3.12'
     - name: Check repository and branch policy
       run: python ci-support/.github/ci/check_repository.py "$GITHUB_WORKSPACE"
-    - name: Test development admission policy
+    - name: Test Dinext CI and admission policy
       if: github.repository == 'Dinext-pro/dinext-common'
-      run: python3 "$GITHUB_WORKSPACE/.github/ci/test_development_policy.py"
-  unit:
-    name: App unit tests
-    if: inputs.mode == 'frappe-app' || inputs.mode == 'platform-smoke'
+      run: python3 -B -m unittest discover -s .github/ci -p 'test_*.py'
+  unit-fresh:
+    name: App unit tests (fresh Bench)
+    if: (inputs.mode == 'frappe-app' || inputs.mode == 'platform-smoke') && inputs.common_ci_image == ''
     needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 55
@@ -121,6 +124,72 @@ jobs:
         path: ${{ runner.temp }}/*-unit.xml
         if-no-files-found: ignore
         retention-days: 14
+  unit-group:
+    name: Common server group ${{ matrix.group }}
+    if: inputs.mode == 'frappe-app' && inputs.common_ci_image != ''
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [0, 1, 2, 3]
+    services:
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MYSQL_ROOT_PASSWORD: ci
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost -pci" --health-interval=10s --health-timeout=5s --health-retries=12
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/common-ci-shard
+        with:
+          image: ${{ inputs.common_ci_image }}
+          suite: unit
+          group: ${{ matrix.group }}
+  unit:
+    name: App unit tests
+    if: always() && (inputs.mode == 'frappe-app' || inputs.mode == 'platform-smoke')
+    needs: [unit-fresh, unit-group]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require the complete server result
+        env:
+          IMAGE: ${{ inputs.common_ci_image }}
+          FRESH: ${{ needs.unit-fresh.result }}
+          GROUPS: ${{ needs.unit-group.result }}
+        run: |
+          if [[ -n "$IMAGE" ]]; then
+            test "$GROUPS" = success
+          else
+            test "$FRESH" = success
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: inputs.common_ci_image != ''
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.common_ci_image != ''
+        with:
+          pattern: common-ci-unit-*-attempt-*
+          path: ${{ runner.temp }}/common-evidence
+      - name: Verify group evidence for the tested revision
+        if: inputs.common_ci_image != ''
+        run: python3 .github/ci/parallel_ci.py verify unit "$RUNNER_TEMP/common-evidence"
   python-tests:
     name: Python unit tests
     if: inputs.mode == 'python-project'

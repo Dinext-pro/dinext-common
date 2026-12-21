@@ -1,0 +1,97 @@
+"""Run one mandatory Common CI group in a prepared Bench container."""
+
+from collections import defaultdict
+import json
+import os
+from pathlib import Path
+import sys
+
+from common_bench import APP, BENCH, SITE, candidate_sha, restore, verify_disposable_environment
+from parallel_ci import allocate
+from workflow_acceptance import DEPENDENCIES, ENGINE_SETTING, NATIVE_SPECS, SERVER_TESTS, SPECS
+from workflow_acceptance import run_browser, run_server
+
+SUPPORT = Path(__file__).resolve().parent
+WEIGHTS = json.loads((SUPPORT / "common-ci-timings.json").read_text())
+CONSUMERS = ("project_workload_assignment", "dinext_project_tasks_gantt")
+
+
+def workflow_server(index, artifacts):
+    suites = [f"{app}:{module}" for app in (APP, *CONSUMERS) for module in SERVER_TESTS[app]]
+    weights = {suite: WEIGHTS["workflow_server"].get(suite.split(":", 1)[1], 2) + 0.8 for suite in suites}
+    grouped = defaultdict(set)
+    for suite in allocate(suites, weights, 3)[index]:
+        app, module = suite.split(":", 1)
+        grouped[app].add(module)
+    if not grouped:
+        raise RuntimeError("The assigned Workflow server group contains no tests")
+    failures = [failure for app, selected in grouped.items()
+                for failure in run_server(BENCH, app, artifacts, selected=selected)]
+    if failures:
+        raise RuntimeError("Failing Workflow server suites: " + ", ".join(failures))
+
+
+def workflow_browser(bench, index, artifacts):
+    suites = [(APP, False, spec) for spec in SPECS[APP]]
+    suites += [("project_workload_assignment", False, spec) for spec in SPECS["project_workload_assignment"]]
+    suites += [(APP, True, spec) for spec in NATIVE_SPECS[APP]]
+    weights = {suite: WEIGHTS["browser"].get(suite[2], 20) for suite in suites}
+    grouped = defaultdict(list)
+    for app, native, spec in allocate(suites, weights, 8)[index]:
+        grouped[app, native].append(spec)
+    if not grouped:
+        raise RuntimeError("The assigned Cypress group contains no specs")
+
+    bench.run("bench", "set-config", "--global", ENGINE_SETTING, "None")
+    for (app, native), selected in grouped.items():
+        if native:
+            bench.site("set-config", ENGINE_SETTING, "0", "--parse")
+        else:
+            bench.site("set-config", ENGINE_SETTING, "None")
+        bench.site("clear-cache")
+        run_browser(BENCH, app, artifacts, native=native, selected=selected)
+
+
+def main():
+    verify_disposable_environment()
+    source, suite, index, output = sys.argv[1:]
+    source = Path(source).resolve()
+    artifacts = Path(output).resolve()
+    artifacts.mkdir(parents=True, exist_ok=True)
+    sha = candidate_sha(source)
+    profile = "unit" if suite == "unit" else "acceptance"
+    tested = {"sha": sha, "suite": suite, "group": int(index)}
+    (artifacts / "revisions.json").write_text(
+        json.dumps(tested | {"dependencies": DEPENDENCIES}, indent=2) + "\n"
+    )
+    bench = restore(source, profile)
+    if suite == "unit":
+        bench.run(
+            BENCH / "env/bin/python", SUPPORT / "common_unit_shard.py", SITE, index,
+            artifacts / "dinext_common-unit.xml", cwd=BENCH / "sites",
+        )
+    else:
+        run_workflow_group(bench, source, suite, int(index), artifacts)
+    (artifacts / "passed.json").write_text(json.dumps(tested) + "\n")
+
+
+def run_workflow_group(bench, source, suite, index, artifacts):
+    bench.run(
+        BENCH / "env/bin/python", "-c",
+        "from frappe.model.db_query import DatabaseQuery; "
+        "assert not hasattr(DatabaseQuery, 'final_permission_query_conditions_version')",
+    )
+    if suite == "server":
+        if index == 0:
+            bench.run("node", "--test", *sorted(source.glob("scripts/test_*.mjs")), cwd=source)
+        workflow_server(index, artifacts)
+    elif suite == "browser":
+        os.environ["DEV_SERVER"] = "1"
+        bench.site("execute", "dinext_common.tests.approval_workspace_ui._guard")
+        workflow_browser(bench, index, artifacts)
+    else:
+        raise ValueError(f"Unknown suite: {suite}")
+
+
+if __name__ == "__main__":
+    main()
