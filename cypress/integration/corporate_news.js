@@ -55,10 +55,7 @@ describe("Corporate News in Desk", () => {
 		cy.login(fixture.users[user], fixture.password);
 	}
 
-	function openDesk(path) {
-		cy.visit(path, { retryOnStatusCodeFailure: true });
-		cy.window().its("frappe.csrf_token").should("be.a", "string").and("not.eq", "None");
-		cy.window().its("frappe.session.user").should("not.eq", "Guest");
+	function dismissKanbanNotices() {
 		cy.window().then((win) => {
 			const dismissKanbanNotice = () => {
 				const dialog = win.frappe.msg_dialog;
@@ -70,6 +67,13 @@ describe("Corporate News in Desk", () => {
 				.on("shown.bs.modal.corporateNews", dismissKanbanNotice);
 			dismissKanbanNotice();
 		});
+	}
+
+	function openDesk(path) {
+		cy.visit(path, { retryOnStatusCodeFailure: true });
+		cy.window().its("frappe.csrf_token").should("be.a", "string").and("not.eq", "None");
+		cy.window().its("frappe.session.user").should("not.eq", "Guest");
+		dismissKanbanNotices();
 	}
 
 	function openArticle(key) {
@@ -625,6 +629,7 @@ describe("Corporate News in Desk", () => {
 		cy.then(() => expectFrames(frames));
 		cy.reload();
 		cy.then(() => expectFrames(frames));
+		dismissKanbanNotices();
 
 		cy.window().then((win) => { win.frappe.new_doc(ARTICLE); });
 		cy.get('.page-container:visible [data-fieldname="headline"] input:visible').should("be.enabled");
