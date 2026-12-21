@@ -517,10 +517,10 @@ export function catalog(editor, parent) {
 		.filter(([kind]) => editor.canAddKind(kind))
 		.map(([kind, spec]) => ({
 			...spec,
-			title: __(spec.label),
+			title: spec.defaults?.title ?? __(spec.label),
 			category: __("Create New"),
 			kind,
-			definition: { kind },
+			definition: { ...spec.defaults, kind },
 			generic: true,
 		}));
 	const dialog = transientDialog({

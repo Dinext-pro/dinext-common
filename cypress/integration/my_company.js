@@ -89,9 +89,11 @@ describe("My Company in Desk", () => {
 			.should("have.attr", "href", chart)
 			.focus()
 			.should("have.focus");
-		cy.contains(defaultWidget("company-news") + " button", "Все новости").should("be.visible");
+		cy.contains(defaultWidget("company-news") + " button", "Все новости").should("not.exist");
 		cy.get(defaultWidget("company-news")).should(($news) => {
+			const org = Cypress.$(defaultWidget("company-org-chart"))[0];
 			const occasions = Cypress.$(defaultWidget("section-company-occasions"))[0];
+			expect($news[0].getBoundingClientRect().top).to.be.closeTo(org.getBoundingClientRect().top, 1);
 			expect($news[0].getBoundingClientRect().right).to.be.at.most(
 				occasions.getBoundingClientRect().left
 			);
@@ -99,12 +101,9 @@ describe("My Company in Desk", () => {
 		cy.window().then((win) => win.frappe.ui.set_theme("dark"));
 		cy.get("html").should("have.attr", "data-theme", "dark");
 		cy.viewport(390, 880);
-		cy.get(defaultWidget("company-news")).should(($news) => {
-			const org = Cypress.$(defaultWidget("company-org-chart"))[0];
-			expect($news[0].getBoundingClientRect().top).to.be.greaterThan(
-				org.getBoundingClientRect().top
-			);
-			expect($news[0].getBoundingClientRect().right).to.be.at.most(391);
+		cy.get(defaultWidget("company-news") + ", " + defaultWidget("company-org-chart")).should(($widgets) => {
+			expect($widgets).to.have.length(2);
+			for (const widget of $widgets) expect(widget.getBoundingClientRect().right).to.be.at.most(391);
 		});
 		cy.contains(defaultWidget("company-news") + " a", fixture.shared_article)
 			.focus()
@@ -197,7 +196,10 @@ describe("My Company in Desk", () => {
 			cy.viewport(1440, 900);
 			open("restricted");
 			getDashboard().then(({ revision }) => {
-				const patch = {};
+				const patch = {
+					"company-org-chart": { x: 0, y: 0, w: 3 },
+					"company-news": { x: 0, y: 2 },
+				};
 				shortcuts.forEach((id, index) => {
 					patch[id] = {
 						kind: "navigation",
@@ -306,12 +308,16 @@ describe("My Company in Desk", () => {
 			const last = "user-my-company-final-link";
 			cy.viewport(1440, 900);
 			open("restricted");
-			getDashboard().then(({ revision }) =>
-				cy.call(api + "save_layout", {
+			getDashboard().then(({ revision, widgets }) => {
+				const news = widgets.find(({ id }) => id === "company-news");
+				return cy.call(api + "save_layout", {
 					workspace: workspaceName,
 					revision,
 					patch: {
-						"company-news": { h: 2 },
+						"company-news": {
+							h: 2,
+							options: JSON.stringify({ ...JSON.parse(news.options), show_all: 1 }),
+						},
 						[last]: {
 							kind: "navigation",
 							title: "Ресурсы компании",
@@ -324,8 +330,8 @@ describe("My Company in Desk", () => {
 							density: "compact",
 						},
 					},
-				})
-			);
+				});
+			});
 			cy.viewport(320, 750);
 			cy.reload();
 			cy.contains(defaultWidget("company-news") + " button", "Все новости").should(($footer) => {
@@ -488,10 +494,10 @@ describe("My Company in Desk", () => {
 	it("A manager adds Upcoming Events", () => {
 		open("event_editor");
 		editShared();
-		configure("portal_upcoming_events", "Upcoming Events", { category: fixture.event_category });
+		configure("portal_upcoming_events", "Upcoming Company Events", { category: fixture.event_category });
 		open("restricted");
 		cy.get(widget("portal_upcoming_events"))
-			.should("contain.text", "Ближайшие события")
+			.should("contain.text", "События компании")
 			.and("contain.text", fixture.public_event)
 			.and("not.contain.text", fixture.private_event);
 		cy.contains(widget("portal_upcoming_events") + " a", fixture.public_event).find("time").click();

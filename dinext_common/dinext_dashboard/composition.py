@@ -406,6 +406,10 @@ class Dashboard:
 					types[kind].update(shared_settings=True, can_configure=allowed)
 					if not allowed:
 						types[kind].pop("fields", None)
+		catalog_defaults = self.registry.pages.get(self.page.name, {}).get("catalog_defaults", {})
+		for kind, defaults in catalog_defaults.items():
+			if kind in types:
+				types[kind]["defaults"] = defaults
 		return types
 
 	def catalog(self, source=None, *, include_records=True):
