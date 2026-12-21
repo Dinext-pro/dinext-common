@@ -162,44 +162,48 @@ class Dashboard:
 			row = {**ref, **row}
 		return row
 
-	def resolve(self, row, *, editing=False, preview=False):
+	def resolve(self, row, *, editing=False, preview=False, retain_unavailable=False):
 		original = row
 		row = self.expanded(row)
 		if not row or not (kind := row.get("kind")):
 			return
 		spec = self.registry.types.get(kind, {})
+		if not spec and kind not in BUILTINS:
+			return
 		protected = bool(spec.get("configure_role"))
+		legacy_allowed = True
 		if protected:
 			config = shared_settings.saved(original, kind)
 			row = {**row, **{field: config[field] for field in shared_settings.FIELDS}}
-			if not (editing or preview) and not with_roles(config.get("legacy_roles")):
-				return
-		if not (editing or (protected and preview)) and (
-			row.get("disabled") or not with_roles(row.get("roles"))
-		):
+			legacy_allowed = with_roles(config.get("legacy_roles"))
+		content_allowed = legacy_allowed and with_roles(row.get("roles")) and with_roles(spec.get("roles"))
+		visible = content_allowed and not row.get("disabled")
+		if not content_allowed and editing and not self.metadata_only:
+			return self.unavailable(row, spec)
+		if not visible and not (editing or (protected and preview)):
 			return
 		if "list_sources" in row:
 			if kind not in ("assigned", "liked", "attention"):
 				return
 			inputs = [v for v in row["list_sources"] if self.access.card_route("DocType", v["doctype"])]
 			if not inputs:
-				return
+				return self.unavailable(row, spec) if retain_unavailable else None
 			row = {**row, "list_sources": inputs}
 		if protected:
-			data = {"items": []} if editing or preview or self.metadata_only else resolve_data(self, row)
+			data = {"items": []} if preview or self.metadata_only else resolve_data(self, row)
 		else:
 			data = row.get("data")
 		if kind in RECORD_TYPES and data is not None:
 			target = data.get(kind + "_name")
 			if target and target not in self.records.get(kind):
-				return
+				return self.unavailable(row, spec) if retain_unavailable else None
 		if not protected:
 			if data is None or row.get("target") or row.get("links") or row.get("text"):
 				data = resolve_data(self, row)
 			elif kind in ("frequent", "recent") and row.get("limit") != 5:
 				data = resolve_data(self, row)
 		if data is None:
-			return
+			return self.unavailable(row, spec) if retain_unavailable else None
 		if kind == "card" and row.get("links"):
 			# Do not expose the text of filtered links in the settings dialog.
 			row["links"] = "\n".join(
@@ -224,6 +228,19 @@ class Dashboard:
 				result["source_settings"] = settings
 		return result
 
+	def unavailable(self, row, spec):
+		# A shared editor can configure the tile without receiving its widget data.
+		result = configuration(row)
+		for field in ("text", "links", "list_sources"):
+			result.pop(field, None)
+		result.update(unavailable=True, title=row.get("title") or self.title(row))
+		if spec.get("configure_role"):
+			if shared_settings.can_configure(self, spec):
+				result.update({field: row[field] for field in ("roles", "disabled") if field in row})
+			else:
+				result.pop("options", None)
+		return result
+
 	def title(self, row):
 		kind, target = row["kind"], row.get("target")
 		if kind in RECORD_TYPES and target:
@@ -232,17 +249,27 @@ class Dashboard:
 				return _(record.label or record.title or target)
 		return target or _(BUILTINS.get(kind, kind))
 
-	def safe(self, row, *, editing=False, preview=False):
+	def safe(self, row, *, editing=False, preview=False, retain_unavailable=False):
 		with quiet_permission_checks():
 			try:
-				return self.resolve(row, editing=editing, preview=preview)
+				return self.resolve(row, editing=editing, preview=preview, retain_unavailable=retain_unavailable)
 			except (frappe.PermissionError, frappe.DoesNotExistError, frappe.ValidationError, ValueError):
 				return None
 
-	def widgets(self, layer):
+	def widgets(self, layer, vacancies=None):
 		rows = {}
 		for key, config in overlay(self.defaults, layer).items():
-			row = self.safe(config, editing=self.shared)
+			retained = self.shared and not self.metadata_only and (key in self.defaults or key in self.saved)
+			row = self.safe(config, editing=self.shared, retain_unavailable=retained)
+			if not row and vacancies is not None and not config.get("removed"):
+				with quiet_permission_checks():
+					try:
+						placement = self.expanded(config) or config
+					except (frappe.PermissionError, frappe.DoesNotExistError):
+						placement = config
+				bounds = {field: placement.get(field) for field in ("x", "y", "w", "h")}
+				if all(value is not None for value in bounds.values()):
+					vacancies.append({**bounds, "parent": placement.get("parent") or None})
 			if row:
 				protected = self.registry.types.get(row["kind"], {}).get("configure_role")
 				if (
@@ -263,6 +290,8 @@ class Dashboard:
 					row["disabled"] = config.get("disabled", source.get("disabled", False))
 					if source.get("_inputs") and not config.get("target"):
 						row["list_sources"] = config.get("list_sources", source["_inputs"])
+				if row.get("unavailable"):
+					config = {k: v for k, v in config.items() if k not in ("text", "links", "list_sources")}
 				if "list_sources" in config:
 					config = {**config, "list_sources": row["list_sources"]}
 				if not self.shared:
@@ -295,7 +324,7 @@ class Dashboard:
 			or (row["kind"] != "section" and rows.get(row["parent"], {}).get("kind") == "section")
 		}
 
-	def apply(self, patch, reset=False):
+	def apply(self, patch, reset=False, vacancies=None):
 		require(isinstance(patch, dict) and len(patch) <= 500)
 		require(not reset or restrictions.can_reset(self))
 		for change in patch.values():
@@ -337,7 +366,7 @@ class Dashboard:
 				layer[key][shared_settings.KEY] = shared_settings.update(spec, previous, change)
 				for field in shared_settings.FIELDS:
 					layer[key].pop(field, None)
-		after = self.widgets(layer)
+		after = self.widgets(layer, vacancies)
 		restricted = any(self.restrictions.values())
 		if patch or (reset and restricted):
 			before = self.widgets(self.layer)
@@ -358,10 +387,12 @@ class Dashboard:
 		return layer, after
 
 	def describe(self, patch, reset=False):
-		layer, widgets = self.apply(patch, reset)
+		vacancies = []
+		layer, widgets = self.apply(patch, reset, None if self.shared else vacancies)
 		page_settings = self.registry.pages.get(self.page.name, {})
 		return {
 			"widgets": list(widgets.values()),
+			"vacancies": vacancies,
 			"revision": self.revision,
 			"restrictions": self.restrictions,
 			"can_reset": restrictions.can_reset(self),

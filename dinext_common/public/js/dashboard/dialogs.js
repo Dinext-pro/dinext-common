@@ -160,7 +160,7 @@ export function configure(
 	{ preset = false, catalogDialog, primaryActionLabel } = {}
 ) {
 	const kind = row.kind;
-	const type = editor.result.types[kind];
+	const type = editor.result.types[kind] || {};
 	const layoutLocked = editor.result.restrictions.lock_layout;
 	const heightMode = !preset && !layoutLocked && kind !== "spacer";
 	const appearance = editor.result.appearance;

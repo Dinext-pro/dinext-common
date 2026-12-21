@@ -1,6 +1,8 @@
 import { bindTour } from "./tour";
 import { GridStack } from "gridstack";
-import { fitDefaultRows, pack, delta, catalogExcludedKinds, fitsContent, mobileQuery } from "./layout.mjs";
+import {
+	fitDefaultRows, pack, delta, catalogExcludedKinds, fitsContent, mobileQuery, stackGrowingRows, fillVacancies,
+} from "./layout.mjs";
 import { make_icon, mountWidgetHeading, navigation, sectionAnchors, clear_tour_anchors } from "./navigation";
 
 const nav = ["navigation", "create", "recent", "frequent", "assigned", "liked", "attention"];
@@ -88,7 +90,7 @@ export class View {
 		this.loading = [];
 		this.grids = new Map();
 		this.pendingHeights = new Set();
-		this.rows = !editing && result.fit_default_rows ? fitDefaultRows(result.widgets) : result.widgets;
+		this.rows = result.fit_default_rows ? fitDefaultRows(result.widgets) : result.widgets;
 		this.byId = new Map(this.rows.map((row) => [row.id, row]));
 		this.root = element("div", "dinext-workspace-hub");
 		this.root.classList.toggle("dx-mobile-fit", Boolean(result.mobile_fit_content));
@@ -121,7 +123,7 @@ export class View {
 	renderGroup(host, rows, section) {
 		if (!rows.length) return;
 		// Unmodified provider rows follow the tallest visible card. Saved geometry uses GridStack.
-		if (!section && this.rows !== this.result.widgets) {
+		if (!section && this.rows !== this.result.widgets && !this.editor.positioning) {
 			const grid = element("div", "dx-grid dx-reading-rows");
 			host.append(grid);
 			let cell;
@@ -135,11 +137,17 @@ export class View {
 				const body = element("div", "dx-body");
 				cell.append(content);
 				content.append(body);
+				if (this.editing) this.readingControls(content, row);
+				if (row.unavailable) content.style.minBlockSize = `${row.h * cellHeight}px`;
 				this.draw(body, row);
 			}
 			return;
 		}
 		if (!section && this.compactNavigation) return this.renderCompactNavigation(host);
+		if (this.host.classList.contains("dinext-dashboard")) {
+			this.grid(host, rows, section);
+			return;
+		}
 		const implicit = (row) => row.x == null && row.y == null && !row.h && row.auto_height !== false;
 		// Auto-height children in one unpositioned column need no placeholder rows.
 		if (
@@ -269,7 +277,7 @@ export class View {
 	}
 
 	gridPositions(rows, columns) {
-		return pack(
+		const positions = pack(
 			rows.map((row) => {
 				if (row.h || row.kind !== "section" || !fitsContent(row)) return row;
 				const children = this.rows.filter((r) => r.parent === row.id);
@@ -279,6 +287,13 @@ export class View {
 			}),
 			columns
 		);
+		return this.fillVacancies(positions, rows, columns);
+	}
+
+	fillVacancies(positions, rows, columns) {
+		const parent = rows[0]?.parent || null;
+		const slots = (this.result.vacancies || []).filter((slot) => slot.parent === parent);
+		return fillVacancies(positions, slots, columns);
 	}
 
 	grid(host, rows, section, columns = section?.columns || 12) {
@@ -313,12 +328,12 @@ export class View {
 		grid.batchUpdate();
 		for (const row of rows) {
 			const definition = this.byId.get(row.id);
-			const contentHeight = fitsContent(definition);
+			const contentHeight = !definition.unavailable && fitsContent(definition);
 			const outer = element("div", "grid-stack-item");
 			const content = element("div", "grid-stack-item-content");
 			const body = element("div", "dx-body");
 			outer.classList.toggle("dx-fit-height", contentHeight);
-			outer.classList.toggle("dx-fit-mobile-height", fitsContent(definition, true));
+			outer.classList.toggle("dx-fit-mobile-height", !definition.unavailable && fitsContent(definition, true));
 			outer.classList.toggle("dx-tile-editing", this.editing);
 			if (movable && contentHeight) outer.setAttribute("gs-resize-handles", grid.opts.rtl ? "w" : "e");
 			if (this.editing) outer.append(this.controls(row, movable));
@@ -333,9 +348,9 @@ export class View {
 		if (contentTiles.size) {
 			// Reserve only the top cell of a growing widget. Reuse pack so a shared
 			// shortcut cannot reclaim a personal position when the feed changes height.
-			state.positions = pack(
-				rows.map((row) => contentTiles.has(row.id) ? { ...row, h: 1 } : row),
-				columns
+			state.positions = this.fillVacancies(
+				pack(rows.map((row) => contentTiles.has(row.id) ? { ...row, h: 1 } : row), columns),
+				rows, columns
 			);
 			const observe = new ResizeObserver(() => this.scheduleHeight(grid));
 			observe.observe(container);
@@ -348,6 +363,46 @@ export class View {
 				grid.on("dragstart resizestart", (_event, el) => this.startGesture(el.gridstackNode.grid));
 				grid.on("dragstop resizestop", (_event, el) => this.finishGesture(el.gridstackNode.grid));
 			}
+		}
+	}
+
+	readingControls(tile, row) {
+		const controls = this.controls(row, false);
+		tile.classList.add("dx-reading-tile");
+		tile.append(controls);
+		if (this.restrictions.lock_layout || window.matchMedia(mobileQuery).matches) return;
+		const move = button("Move", null, "es-line-drag");
+		move.classList.add("dx-move");
+		move.onmousedown = (event) => this.positionReadingTile(row.id, event);
+		move.onkeydown = (event) => {
+			if (event.key.startsWith("Arrow")) this.positionReadingTile(row.id, event);
+		};
+		controls.prepend(move);
+		const resize = element("div", "dx-reading-resize");
+		resize.onmousedown = (event) => this.positionReadingTile(row.id, event, true);
+		tile.append(resize);
+	}
+
+	positionReadingTile(id, event, resize = false) {
+		if (event.type === "mousedown" && event.button !== 0) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const { editor } = this;
+		editor.positioning = true;
+		editor.render();
+		const item = editor.view.root.querySelector(`[gs-id="${CSS.escape(id)}"]`);
+		const handle = resize
+			? item?.querySelector(":scope > .ui-resizable-se, :scope > .ui-resizable-w, :scope > .ui-resizable-e")
+			: item?.querySelector(".dx-move");
+		if (!handle) return;
+		if (event.type === "keydown") {
+			handle.focus();
+			handle.dispatchEvent(new KeyboardEvent(event.type, { key: event.key, shiftKey: event.shiftKey, bubbles: true }));
+		} else {
+			handle.dispatchEvent(new MouseEvent(event.type, {
+				bubbles: true, cancelable: true, button: event.button, buttons: event.buttons,
+				clientX: event.clientX, clientY: event.clientY, view: window,
+			}));
 		}
 	}
 
@@ -392,6 +447,8 @@ export class View {
 				Object.assign(node, { x: 0, y, w: 1 });
 				y += node.h;
 			}
+		} else {
+			stackGrowingRows(nodes);
 		}
 		const key = JSON.stringify(nodes);
 		if (state.lastFit === key) return;
@@ -471,11 +528,11 @@ export class View {
 		);
 		if (section && !fixedSection && !lock_add)
 			controls.append(button("Add Widget", () => this.editor.catalog(row.id), "es-line-add"));
-		if (!lock_add && !fixedSection && canAddKind)
+		if (!row.unavailable && !lock_add && !fixedSection && canAddKind)
 			controls.append(
 				button("Duplicate", () => this.editor.duplicate(row), "es-line-duplicate")
 			);
-		if (canAddKind && !catalogExcludedKinds.has(row.kind))
+		if (!row.unavailable && canAddKind && !catalogExcludedKinds.has(row.kind))
 			controls.append(
 				button("Save to Catalog", () => this.editor.savePreset(row), "es-line-star")
 			);
@@ -490,6 +547,10 @@ export class View {
 
 	draw(host, row) {
 		const { kind, data, title } = row;
+		if (row.unavailable) {
+			host.append(decorate(element("div", "dx-unavailable"), row));
+			return;
+		}
 		if (nav.includes(kind)) {
 			const node = navigation(row, this.result.landmarks);
 			if (node) {

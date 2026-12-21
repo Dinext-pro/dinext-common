@@ -206,7 +206,7 @@
 	.dinext-workspace-hub__card-description {
 		font-size: var(--text-sm);
 	}
-	> [data-dinext-section="Analytics"] > .dx-grid .dx-body {
+	[data-dinext-section="Analytics"] > .dx-grid .dx-body {
 		display: flex;
 		flex-direction: column;
 		height: 100%;
@@ -729,6 +729,19 @@
 	grid-template-columns: repeat(12, minmax(0, 1fr));
 	gap: var(--margin-sm);
 	margin-inline: 0;
+	.dx-reading-tile {
+		position: relative;
+	}
+	.dx-reading-resize {
+		position: absolute;
+		inset-inline-end: 0;
+		inset-block-end: 0;
+		width: 18px;
+		height: 18px;
+		cursor: ew-resize;
+		border-inline-end: 2px solid var(--text-muted);
+		border-block-end: 2px solid var(--text-muted);
+	}
 
 	> .grid-stack-item {
 		display: flex;

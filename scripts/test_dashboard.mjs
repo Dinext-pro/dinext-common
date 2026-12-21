@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pack, delta, fitsContent, stage, template, fitDefaultRows } from "../dinext_common/public/js/dashboard/layout.mjs";
+import { pack, delta, fitsContent, stage, template, fitDefaultRows, stackGrowingRows, fillVacancies } from "../dinext_common/public/js/dashboard/layout.mjs";
 
 test("editing after reset retains only changes made since reset", () => {
 	const reset = stage({ accent: "blue" }, null);
@@ -100,6 +100,29 @@ test("a new widget flows around a personal position", () => {
 	]);
 	assert.deepEqual(placements.get("saved"), { id: "saved", x: 0, y: 0, w: 4, h: 4 });
 	assert.deepEqual(placements.get("new"), { id: "new", x: 4, y: 0, w: 4, h: 4 });
+});
+
+test("measured sections move following tiles down without changing their columns", () => {
+	const rows = [
+		{ id: "analytics", x: 0, y: 0, w: 12, h: 15 },
+		{ id: "employees", x: 0, y: 1, w: 6, h: 4 },
+		{ id: "search", x: 6, y: 1, w: 6, h: 3 },
+	];
+	stackGrowingRows(rows);
+	assert.deepEqual(rows.map(({ x, y }) => [x, y]), [[0, 0], [0, 15], [6, 15]]);
+});
+
+test("vacancies shift fitting widgets without widening or reordering them", () => {
+	const rows = [
+		{ id: "before", x: 0, y: 0, w: 3, h: 2 },
+		{ id: "after", x: 6, y: 0, w: 3, h: 2 },
+		{ id: "last", x: 9, y: 0, w: 3, h: 2 },
+	];
+	const slots = [{ x: 3, y: 0, w: 3, h: 2 }];
+	const result = fillVacancies(pack(rows), slots, 12);
+	assert.deepEqual([...result.values()].map(({ x, w }) => [x, w]), [[0, 3], [3, 3], [6, 3]]);
+	assert.equal(rows[1].x, 6);
+	assert.equal(slots.length, 1);
 });
 
 test("reset and edit keep only the explicit settings", () => {

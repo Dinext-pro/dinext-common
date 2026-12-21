@@ -25,6 +25,7 @@ class Dashboard {
 		if (!editing) this.setSidebarEditing(false);
 		this.editing = editing;
 		this.shared = shared;
+		this.positioning = false;
 		this.patch = {};
 		this.reset = false;
 		this.entries = null;

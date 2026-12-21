@@ -60,6 +60,44 @@ export function pack(rows, columns = 12) {
 	return new Map(placed.map((item) => [item.id, item]));
 }
 
+// Use the same horizontal placements as the saved layout. A measured height
+// can only push later tiles down, including when the grid is static.
+export function stackGrowingRows(nodes) {
+	const placed = [];
+	for (const node of nodes.sort((left, right) => left.y - right.y || left.x - right.x)) {
+		for (const earlier of placed) {
+			if (node.x >= earlier.x + earlier.w || earlier.x >= node.x + node.w) continue;
+			node.y = Math.max(node.y, earlier.y + earlier.h);
+		}
+		placed.push(node);
+	}
+}
+
+export function fillVacancies(positions, vacancies, columns) {
+	const ordered = (a, b) => a.y - b.y || a.x - b.x;
+	const nodes = [...positions.values()].sort(ordered);
+	const slots = [...vacancies];
+	let previous;
+	for (const node of nodes) {
+		slots.sort(ordered);
+		const index = slots.findIndex((slot) => {
+			if (ordered(slot, node) >= 0 || (previous && ordered(slot, previous) <= 0)) return false;
+			if (node.w > slot.w || node.h > slot.h || slot.x + node.w > columns) return false;
+			return !nodes.some((other) => other !== node &&
+				slot.x < other.x + other.w && other.x < slot.x + node.w &&
+				slot.y < other.y + other.h && other.y < slot.y + node.h);
+		});
+		if (index >= 0) {
+			const [slot] = slots.splice(index, 1);
+			const { x, y, w, h } = node;
+			slots.push({ x, y, w, h });
+			Object.assign(node, { x: slot.x, y: slot.y });
+		}
+		previous = node;
+	}
+	return positions;
+}
+
 export function delta(original, values) {
 	return Object.fromEntries(
 		Object.entries(values).filter(
@@ -76,7 +114,7 @@ export function stage(pending, values) {
 
 export function template(row, includePosition = false) {
 	const {
-		data, id, changed, app, settings, source_settings, can_reset, positioned, legacy_roles, x, y, h, w, parent,
+		data, id, changed, app, settings, source_settings, can_reset, positioned, legacy_roles, unavailable, stacked, x, y, h, w, parent,
 		auto_height, ...config
 	} = row;
 	if (!includePosition) return config;

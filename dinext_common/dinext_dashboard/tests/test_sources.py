@@ -16,7 +16,7 @@ from dinext_common.dinext_dashboard.providers.navigation import (
 	navigation_widgets,
 )
 from dinext_common.dinext_dashboard.registry import Registry, standard_pages
-from dinext_common.tests.workspace_hub_access_ui import seed
+from dinext_common.tests.workspace_hub_access_ui import grant_workspace_manager, seed
 
 
 class TestSources(TestCase):
@@ -121,6 +121,24 @@ class TestSharedSources(FrappeTestCase):
 	def save(self, patch):
 		current = api.get_dashboard(self.page, shared=1)
 		api.save_layout(self.page, current["revision"], patch, shared=1)
+
+	def test_shared_editor_retains_geometry_without_restricted_content(self):
+		grant_workspace_manager(self.fixture.tag)
+		self.save({"user-restricted": {
+			"kind": "paragraph", "title": "Restricted widget", "text": "Private fixture text",
+			"x": 4, "y": 1, "w": 4, "h": 3, "roles": [self.fixture.role],
+		}})
+		frappe.set_user(self.fixture.other)
+		shared = api.get_dashboard(self.page, shared=1, include_source_settings=1)
+		row = next(item for item in shared["widgets"] if item["id"] == "user-restricted")
+		self.assertTrue(row["unavailable"])
+		self.assertEqual(row["x"], 4)
+		self.assertEqual(row["settings"]["roles"], [self.fixture.role])
+		self.assertNotIn("data", row)
+		self.assertNotIn("Private fixture text", json.dumps(row))
+		runtime = api.get_dashboard(self.page)
+		self.assertNotIn("user-restricted", {item["id"] for item in runtime["widgets"]})
+		self.assertIn({"parent": None, "x": 4, "y": 1, "w": 4, "h": 3}, runtime["vacancies"])
 
 	def test_hidden_and_role_restricted_sources(self):
 		card = next(
