@@ -67,6 +67,8 @@ def prepare(source, profile):
     backups[0].replace(SNAPSHOT)
     METADATA.write_text(json.dumps({"key": input_key(source), "profile": profile, "order": order}) + "\n")
     shutil.rmtree(INPUTS)
+    # Keep installed dependencies and the Cypress binary, without their package download caches.
+    shutil.rmtree("/tmp/ci-package-downloads")
 
 
 def candidate_sha(source):

@@ -82,19 +82,21 @@ def run_workflow_group(bench, source, suite, index, artifacts):
         "from frappe.model.db_query import DatabaseQuery; "
         "assert not hasattr(DatabaseQuery, 'final_permission_query_conditions_version')",
     )
+    # In the sequential run, earlier suites complete the synthetic site's
+    # setup. Each independent server and browser group needs the same start.
+    bench.site("execute", "erpnext.setup.utils.before_tests")
+    ready = subprocess.check_output(
+        ["bench", "--site", SITE, "execute", "frappe.is_setup_complete"],
+        cwd=BENCH, text=True, timeout=30,
+    )
+    if ready.strip() != "true":
+        raise RuntimeError("The synthetic Workflow site did not complete ERPNext setup")
+
     if suite == "server":
         if index == 0:
             bench.run("node", "--test", *sorted(source.glob("scripts/test_*.mjs")), cwd=source)
         workflow_server(index, artifacts)
     elif suite == "browser":
-        # A browser group has no preceding server suite to initialize Desk.
-        bench.site("execute", "erpnext.setup.utils.before_tests")
-        ready = subprocess.check_output(
-            ["bench", "--site", SITE, "execute", "frappe.is_setup_complete"],
-            cwd=BENCH, text=True, timeout=30,
-        )
-        if ready.strip() != "true":
-            raise RuntimeError("The synthetic Cypress site did not complete ERPNext setup")
         os.environ["DEV_SERVER"] = "1"
         bench.site("execute", "dinext_common.tests.approval_workspace_ui._guard")
         workflow_browser(bench, index, artifacts)
