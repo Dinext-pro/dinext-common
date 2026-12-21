@@ -18,6 +18,8 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && git config --system --add safe.directory /source
 
 ENV CI=true DINEXT_DEPLOY_ENABLED=false DINEXT_NOTIFICATIONS_ENABLED=false \
-    DINEXT_DOCS_AGENT_ENABLED=0 DINEXT_WIKI_PUBLISH_ENABLED=0 PYTHONUNBUFFERED=1
+    DINEXT_DOCS_AGENT_ENABLED=0 DINEXT_WIKI_PUBLISH_ENABLED=0 PYTHONUNBUFFERED=1 \
+    YARN_CACHE_FOLDER=/tmp/ci-package-downloads/yarn PIP_CACHE_DIR=/tmp/ci-package-downloads/pip \
+    UV_CACHE_DIR=/tmp/ci-package-downloads/uv npm_config_cache=/tmp/ci-package-downloads/npm
 USER frappe
 WORKDIR /home/frappe

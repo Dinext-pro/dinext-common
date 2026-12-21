@@ -90,7 +90,6 @@ jobs:
   unit-group:
     name: Common server group ${{ matrix.group }}
     if: inputs.common_ci_image != ''
-    needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -107,7 +106,8 @@ jobs:
           MYSQL_ROOT_PASSWORD: ci
           MYSQL_ROOT_HOST: '%'
         ports: ['3306:3306']
-        options: --health-cmd="mysqladmin ping -h localhost -pci" --health-interval=10s --health-timeout=5s --health-retries=12
+        options: --tmpfs /var/lib/mysql:rw,size=1g --health-cmd="mysqladmin ping -h localhost -pci"
+          --health-interval=10s --health-timeout=5s --health-retries=12
       redis:
         image: redis:7-alpine
         ports: ['6379:6379']
@@ -123,7 +123,7 @@ jobs:
   unit:
     name: App unit tests
     if: always()
-    needs: [unit-fresh, unit-group]
+    needs: [checks, unit-fresh, unit-group]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -133,9 +133,11 @@ jobs:
       - name: Require the complete server result
         env:
           IMAGE: ${{ inputs.common_ci_image }}
+          CHECKS: ${{ needs.checks.result }}
           FRESH: ${{ needs.unit-fresh.result }}
           GROUPS: ${{ needs.unit-group.result }}
         run: |
+          test "$CHECKS" = success
           if [[ -n "$IMAGE" ]]; then
             test "$GROUPS" = success
           else
