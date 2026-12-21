@@ -69,8 +69,6 @@ def validate_settings(previous, config, change):
 	options = {"days": DEFAULT_DAYS, **old, **options}
 	if not valid_period(options["days"]):
 		frappe.throw(_("Choose a period from 1 to 366 days."))
-	if not config["disabled"] and not config["roles"]:
-		frappe.throw(_("Select at least one audience role for each enabled event."))
 	if birthday:
 		policy = options.get("policy")
 		if policy is not None and not isinstance(policy, str):

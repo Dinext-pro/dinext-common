@@ -41,7 +41,7 @@ describe("My Company in Desk", () => {
 			.click();
 	}
 
-	function configure(kind, label, { category, days, title } = {}) {
+	function configure(kind, label, { category, days, title, roles = [fixture.event_role] } = {}) {
 		openSettings(kind, label);
 		cy.window().its("cur_dialog")
 			.should((dialog) => expect(dialog.has_field("h")).to.eq(true))
@@ -58,7 +58,7 @@ describe("My Company in Desk", () => {
 					expect(Boolean(dialog.get_value("disabled"))).to.eq(true);
 					expect(Number(dialog.get_value("provider_days"))).to.eq(30);
 					await dialog.set_values({
-						title, provider_days: days, disabled: 0, roles: [fixture.event_role],
+						title, provider_days: days, disabled: 0, roles,
 					});
 				}
 			});
@@ -426,6 +426,44 @@ describe("My Company in Desk", () => {
 				const filters = new URL(url).searchParams.get("filters");
 				expect(JSON.parse(filters).employee).to.deep.eq([fixture.alina]);
 			});
+	});
+
+	it("Uses Workspace access when an enabled employee event widget has no audience roles", () => {
+		const kind = "portal_new_colleagues";
+		const title = "Colleague events with optional roles";
+
+		function expectPermittedColleagues() {
+			cy.contains(widget(kind), title)
+				.should("contain.text", "Алина Сафронова")
+				.and("not.contain.text", "Николай Павлов");
+		}
+
+		function changeRoles(roles) {
+			open("event_editor");
+			editShared();
+			cy.contains(`${dashboard} .dx-controls`, title)
+				.find('[aria-label="Edit"]').click();
+			cy.window().its("cur_dialog").should((dialog) => {
+				expect(dialog.get_field("roles").df.description).to.eq("Leave empty to use the Workspace permissions.");
+			}).then((dialog) => dialog.set_value("roles", roles));
+			cy.contains(".modal.show:has([data-fieldname=roles]) button.btn-primary:visible", "Apply").click();
+			cy.contains(".dx-toolbar button", "Save").click();
+			cy.get(".dx-toolbar").should("not.exist");
+		}
+
+		open("event_editor");
+		editShared();
+		configure(kind, "New Colleagues", { days: 30, title, roles: [] });
+		open("restricted");
+		expectPermittedColleagues();
+
+		changeRoles(["System Manager"]);
+		open("restricted");
+		cy.contains(widget(kind), title).should("not.exist");
+
+		changeRoles([]);
+		open("restricted");
+		expectPermittedColleagues();
 	});
 
 	it("Birthday policy is a field of the widget settings", () => {
