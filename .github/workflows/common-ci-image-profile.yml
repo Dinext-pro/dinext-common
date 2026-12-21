@@ -1,0 +1,34 @@
+name: Measure Common CI image contents
+on:
+  push:
+    branches: [feature/common-ci-image-profile]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  profile:
+    if: github.repository == 'Dinext-pro/dinext-common' && github.actor_id == '132717451'
+    name: Prepared acceptance image contents
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RECEIPT: ${{ vars.DINEXT_COMMON_CI_IMAGES }}
+        run: |
+          image=$(python3 - <<'PY'
+          import json, os, re
+          image = json.loads(os.environ['RECEIPT'])['acceptance']
+          assert re.fullmatch(r'ghcr\.io/dinext-pro/common-ci-bench@sha256:[0-9a-f]{64}', image)
+          print(image)
+          PY
+          )
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker run --rm "$image" bash -c '
+            cd "$HOME/frappe-bench"
+            du -hxd1 "$HOME" | sort -h
+            du -hxd1 . | sort -h
+            du -hxd1 apps | sort -h
+            du -sh apps/*/node_modules apps/*/.git | sort -h
+            du -hxd1 "$HOME/.cache" | sort -h
+          '
