@@ -61,6 +61,7 @@ jobs:
           docker commit \
             --change 'LABEL org.opencontainers.image.source=https://github.com/Dinext-pro/dinext-common' \
             --change "LABEL org.dinext.ci.key=$key org.dinext.ci.profile=$PROFILE" "$container" "$image"
+          docker image inspect "$image" --format 'Prepared image size in bytes {{.Size}}'
           docker run --rm --network host -e GITHUB_SHA --volume "$GITHUB_WORKSPACE:/source:ro" \
             "$image" python /source/.github/ci/common_bench.py restore /source "$PROFILE"
           {
