@@ -1,0 +1,39 @@
+name: Verify shared Common acceptance fixture
+on:
+  push:
+    branches: [feature/common-ci-fixture-proof]
+permissions:
+  contents: read
+  packages: read
+  actions: read
+jobs:
+  prepare:
+    if: github.repository == 'Dinext-pro/dinext-common' && github.actor_id == '132717451'
+    name: Install and migrate the exact synthetic candidate once
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/common-ci-shard
+        with:
+          image: ${{ fromJSON(vars.DINEXT_COMMON_CI_IMAGES).acceptance }}
+          suite: prepare-acceptance
+          group: 0
+  browser:
+    if: github.repository == 'Dinext-pro/dinext-common' && github.actor_id == '132717451'
+    name: Browser group on a separate restore
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/common-ci-shard
+        with:
+          image: ${{ fromJSON(vars.DINEXT_COMMON_CI_IMAGES).acceptance }}
+          suite: browser
+          group: 4
+          use-acceptance-fixture: 'true'
