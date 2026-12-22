@@ -221,10 +221,8 @@ describe("My Company in Desk", () => {
 		});
 
 		after(() => {
-			open("restricted");
-			getDashboard().then(({ revision }) =>
-				cy.call(api + "save_layout", { workspace: workspaceName, revision, patch: {}, reset: 1 })
-			);
+			if (fixture)
+				cy.task("myCompanyResetPersonalLayout", fixture.run, { timeout: 180000 });
 		});
 
 		function checkGrid() {
