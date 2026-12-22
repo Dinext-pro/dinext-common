@@ -96,7 +96,6 @@ jobs:
   acceptance-group:
     name: Workflow ${{ matrix.suite }} group ${{ matrix.group }}
     if: inputs.common_ci_image != ''
-    needs: prepare-acceptance
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -146,7 +145,7 @@ jobs:
   cypress:
     name: Cypress acceptance
     if: always()
-    needs: [cypress-fresh, acceptance-group]
+    needs: [cypress-fresh, prepare-acceptance, acceptance-group]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -157,9 +156,11 @@ jobs:
         env:
           IMAGE: ${{ inputs.common_ci_image }}
           FRESH: ${{ needs.cypress-fresh.result }}
+          PREPARED: ${{ needs.prepare-acceptance.result }}
           GROUPS: ${{ needs.acceptance-group.result }}
         run: |
           if [[ -n "$IMAGE" ]]; then
+            test "$PREPARED" = success
             test "$GROUPS" = success
           else
             test "$FRESH" = success
