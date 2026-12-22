@@ -230,7 +230,9 @@ class Dashboard:
 			record = self.records.get(kind).get(target)
 			if record:
 				return _(record.label or record.title or target)
-		return target or _(BUILTINS.get(kind, kind))
+		page = self.registry.pages.get(self.page.name, {})
+		defaults = page.get("catalog_defaults", {}).get(kind, {})
+		return target or defaults.get("title") or _(BUILTINS.get(kind, kind))
 
 	def safe(self, row, *, editing=False, preview=False):
 		with quiet_permission_checks():

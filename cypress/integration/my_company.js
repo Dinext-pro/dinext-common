@@ -48,6 +48,10 @@ describe("My Company in Desk", () => {
 			.then(async (dialog) => {
 				await dialog.set_value("h", 8);
 				if (category) {
+					expect(Number(dialog.get_value("provider_days"))).to.eq(30);
+					expect(Number(dialog.get_value("provider_items"))).to.eq(6);
+					expect(dialog.get_value("border")).to.eq("line");
+					expect(Boolean(dialog.get_value("auto_height"))).to.eq(true);
 					const options = Array.from(dialog.get_field("provider_category").$input[0].options);
 					expect(options[0].value).to.eq("");
 					expect(options.map((option) => option.label)).not.to.include("[object Object]");
@@ -156,8 +160,6 @@ describe("My Company in Desk", () => {
 		cy.viewport(390, 800);
 		cy.get(news + " .dx-news-list").should("have.attr", "data-columns", "1");
 		cy.get(defaultWidget("company-anniversaries")).scrollIntoView().should("be.visible");
-		cy.contains(news + " button", "Все новости").click();
-		cy.location("pathname").should("include", "/app/corporate-news");
 	});
 
 	it("A reader customizes Company News", () => {
@@ -356,6 +358,9 @@ describe("My Company in Desk", () => {
 				expect($link[0].getBoundingClientRect().height).to.be.at.most(88);
 			}).scrollIntoView().should("be.visible").click();
 			cy.location("pathname").should("eq", chart);
+			cy.openDesk(workspace);
+			cy.contains(defaultWidget("company-news") + " button", "Все новости").click();
+			cy.location("pathname").should("include", "/app/corporate-news");
 		});
 	});
 
@@ -429,7 +434,8 @@ describe("My Company in Desk", () => {
 			"filteredChart"
 		);
 		cy.contains(widget("portal_new_colleagues") + " .portal-employee-label", "Алина Сафронова")
-			.find(".portal-employee-avatar img").should("be.visible");
+			.find(".portal-employee-avatar img").scrollIntoView({ offset: { top: -120, left: 0 } })
+			.should("be.visible");
 		cy.contains(widget("portal_new_colleagues") + " button", "Алина Сафронова").click();
 		cy.location("pathname").should("eq", chart);
 		cy.wait("@filteredChart")

@@ -162,7 +162,7 @@ describe("Dinext Portal cabinets", () => {
 			as(role, "/app/" + route);
 			cy.viewport(1440, 960);
 			cy.get(widget(id)).should("have.class", "portal-cabinet-panel");
-			cy.get(widget(id)).find("h3").should("be.visible");
+			cy.get(widget(id)).find("h3").scrollIntoView({ offset: { top: -120, left: 0 } }).should("be.visible");
 			cy.viewport(390, 844);
 			for (const theme of ["light", "dark"]) {
 				cy.document().then((doc) => doc.documentElement.setAttribute("data-theme", theme));
@@ -345,7 +345,8 @@ describe("Dinext Portal cabinets", () => {
 		as("lead", "/app/my-team");
 		cy.viewport(1440, 960);
 		const leave = widget("team-leave");
-		cy.get(leave).find("button[aria-label='Предыдущий период'] svg").should("be.visible");
+		cy.get(leave).find("button[aria-label='Предыдущий период'] svg")
+			.scrollIntoView({ offset: { top: -120, left: 0 } }).should("be.visible");
 		cy.get(leave).find("button[aria-label='Следующий период'] svg").should("be.visible");
 		cy.get(leave).find('[data-portal-chart="leave"] canvas').should("exist");
 		cy.get(leave).then(($panel) => {
@@ -374,7 +375,8 @@ describe("Dinext Portal cabinets", () => {
 		});
 		cy.reload();
 		cy.contains(".dinext-dashboard", "Обратная связь команды").should("be.visible");
-		cy.get(widget("team-leave")).should("be.visible");
+		cy.get(widget("team-leave")).find("h3")
+			.scrollIntoView({ offset: { top: -120, left: 0 } }).should("be.visible");
 	});
 
 	it("offers payroll in the catalog and omits it from the starting layout", () => {
