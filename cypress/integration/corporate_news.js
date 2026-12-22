@@ -42,6 +42,14 @@ function expectReaderFrames(frames) {
 describe("Corporate News in Desk", () => {
 	const { fixture, login, openDesk, openArticle, chooseAction, expectTransition, dismissKanbanNotices } = corporateNewsSite();
 
+	function openCategory(name) {
+		cy.login();
+		openDesk("/app");
+		cy.get(".page-container:visible").should("exist");
+		cy.window().then((win) => win.frappe.set_route("Form", "Corporate News Category", name));
+		cy.window().its("cur_frm.doc.name").should("eq", name);
+	}
+
 	function comment(text, visibility = "Visible to everyone") {
 		const box = `${readerMode} .comment-box`;
 		cy.get(`${box} select[name="visibility"]`).select(visibility);
@@ -239,9 +247,7 @@ describe("Corporate News in Desk", () => {
 	});
 
 	it("requires a category owner when a manager enables a disabled category", () => {
-		cy.login();
-		openDesk("/app/corporate-news-category/" + encodeURIComponent(fixture.disabled_category));
-		cy.window().its("cur_frm.doc.name").should("eq", fixture.disabled_category);
+		openCategory(fixture.disabled_category);
 		cy.window().should((win) => {
 			expect(win.cur_frm.doc.category_owner || "").to.eq("");
 			expect(Boolean(win.cur_frm.get_field("category_owner").df.reqd)).to.eq(false);
@@ -258,9 +264,7 @@ describe("Corporate News in Desk", () => {
 	});
 
 	it("keeps an existing widget filter when a rubric title is edited", () => {
-		cy.login();
-		openDesk("/app/corporate-news-category/" + encodeURIComponent(fixture.category));
-		cy.window().its("cur_frm.doc.name").should("eq", fixture.category);
+		openCategory(fixture.category);
 		const title = fixture.labels.category_en + " North";
 		cy.get('.page-container:visible [data-fieldname="category_title"] input:visible')
 			.clear().type(title);
