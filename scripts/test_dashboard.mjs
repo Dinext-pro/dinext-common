@@ -159,6 +159,44 @@ test("a full-width tile can use adjacent vacancies and the previous tile's remai
 	assert.equal(rows[2].y, 27);
 });
 
+test("default layouts can fill hidden rows on both sides of an unoccupied band", () => {
+	const rows = [
+		{ id: "top", x: 0, y: 0, w: 12, h: 2 },
+		{ id: "short", x: 7, y: 11, w: 5, h: 4 },
+		{ id: "wide", x: 0, y: 35, w: 12, h: 10 },
+	];
+	const slots = [
+		{ x: 0, y: 2, w: 7, h: 12 }, { x: 7, y: 2, w: 5, h: 8 },
+		{ x: 0, y: 14, w: 7, h: 13 }, { x: 7, y: 15, w: 5, h: 13 },
+		{ x: 0, y: 45, w: 12, h: 13 },
+	];
+	const engine = new GridStack.Engine({ column: 12 });
+	assert.equal(project(rows, slots).get("wide").y, 35);
+	const compact = fillVacancies(pack(rows), slots, engine, rows, { preserveGaps: false });
+	assert.deepEqual(compact.get("wide"), { ...rows[2], y: 6 });
+	assert.equal(fillVacancies(pack(rows), [], engine, rows, { preserveGaps: false }).get("wide").y, 35);
+	const spacer = { id: "space", kind: "spacer", x: 0, y: 28, w: 12, h: 2 };
+	const spaced = [...rows, spacer];
+	const result = fillVacancies(pack(spaced), slots, engine, spaced, { preserveGaps: false });
+	assert.equal(result.get("space").y, 28);
+	assert.ok(result.get("wide").y >= spacer.y + spacer.h);
+});
+
+test("a saved layout reuses the gap between filtered tiles in one column", () => {
+	const rows = [
+		{ id: "top", x: 0, y: 0, w: 12, h: 2 },
+		{ id: "short", x: 7, y: 13, w: 5, h: 4 },
+		{ id: "wide", x: 0, y: 33, w: 12, h: 10 },
+	];
+	const slots = [
+		{ x: 0, y: 2, w: 7, h: 12 }, { x: 7, y: 2, w: 5, h: 11 },
+		{ x: 0, y: 17, w: 7, h: 16 }, { x: 7, y: 17, w: 5, h: 16 },
+	];
+	assert.equal(project(rows, slots).get("wide").y, 6);
+	const measured = slots.map((slot, index) => index === 0 ? { ...slot, measured: true } : slot);
+	assert.equal(project(rows, measured).get("wide").y, 17);
+});
+
 test("partial moves preserve unrelated gaps, explicit spacers and a later manual position", () => {
 	const rows = [
 		{ id: "first", x: 0, y: 5, w: 3, h: 2 },

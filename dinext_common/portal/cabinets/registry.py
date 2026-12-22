@@ -64,6 +64,7 @@ def page(icon, role, widgets, *, catalog_defaults):
 		"workspace": {"module": "Dinext Portal", "icon": icon, "roles": [{"role": role}]},
 		"widgets": widgets,
 		"mobile_fit_content": True,
+		"compact_default_gaps": True,
 		"catalog_defaults": catalog_defaults,
 	}
 

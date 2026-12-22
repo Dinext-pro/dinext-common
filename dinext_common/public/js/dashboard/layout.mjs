@@ -87,36 +87,42 @@ export function stackGrowingRows(nodes) {
 	}
 }
 
-// Preserve holes that were already empty in the configured grid. Only the union
-// of visible and filtered rectangles is available for GridStack to redistribute.
+// Reserve empty areas that are independent of the filtered tiles.
 function reservedGaps(areas, columns) {
 	const gaps = [];
 	const bottom = Math.max(...areas.map((area) => area.y + area.h));
 	for (let x = 0; x < columns; x++) {
 		let y = 0;
+		let precedingHidden = false;
 		for (const area of areas) {
 			if (x < area.x || x >= area.x + area.w) continue;
-			if (area.y > y) gaps.push({ x, y, w: 1, h: area.y - y });
-			y = Math.max(y, area.y + area.h);
+			const hidden = area.id == null && !area.measured;
+			// A gap between two filtered tiles belongs to the space they free.
+			if (area.y > y && !(precedingHidden && hidden)) gaps.push({ x, y, w: 1, h: area.y - y });
+			const end = area.y + area.h;
+			if (end >= y) {
+				precedingHidden = hidden && (end > y || precedingHidden);
+				y = end;
+			}
 		}
 		if (bottom > y) gaps.push({ x, y, w: 1, h: bottom - y });
 	}
 	return gaps;
 }
 
-export function fillVacancies(positions, vacancies, engine, rows) {
+export function fillVacancies(positions, vacancies, engine, rows, { preserveGaps = true } = {}) {
 	if (!vacancies.length) return positions;
 	const columns = engine.column;
 	const fixed = new Set(rows.filter((row) => row.kind === "spacer" || row.positioned).map((row) => row.id));
 	const nodes = [...positions.values()].map((node) => ({ ...node }));
 	const areas = [...nodes, ...vacancies].sort((a, b) => a.y - b.y || a.x - b.x);
-	const gaps = reservedGaps(areas, columns);
+	const gaps = preserveGaps ? reservedGaps(areas, columns) : [];
 	const start = (area) => area.y * columns + area.x;
 	let cursor = Math.min(...vacancies.map(start));
 	let bottom = 0;
 	for (const area of areas) {
 		// An entirely blank row separates independent layout groups.
-		if (area.y > bottom) cursor = Math.max(cursor, start(area));
+		if (preserveGaps && area.y > bottom) cursor = Math.max(cursor, start(area));
 		bottom = Math.max(bottom, area.y + area.h);
 		if (area.id == null) continue;
 		if (!fixed.has(area.id) && cursor < start(area)) {

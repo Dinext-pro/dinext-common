@@ -288,7 +288,9 @@ export class View {
 
 	project(positions, rows, columns, slots = this.vacancies(rows)) {
 		if (!slots.length) return positions;
-		return fillVacancies(positions, slots, new GridStack.Engine({ column: columns }), rows);
+		return fillVacancies(positions, slots, new GridStack.Engine({ column: columns }), rows, {
+			preserveGaps: !this.result.compact_default_gaps,
+		});
 	}
 
 	gridMargin(container) {
@@ -493,7 +495,7 @@ export class View {
 			for (const node of nodes) {
 				const original = state.positions.get(node.id);
 				if (node.h < original.h)
-					released.push({ x: node.x, y: node.y + node.h, w: node.w, h: original.h - node.h });
+					released.push({ x: node.x, y: node.y + node.h, w: node.w, h: original.h - node.h, measured: true });
 			}
 			stackGrowingRows(nodes);
 			const measured = new Map(nodes.map((node) => [node.id, node]));
