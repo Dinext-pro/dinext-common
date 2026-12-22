@@ -1,0 +1,339 @@
+.dinext-news-pending :is(
+	.page-head,
+	.std-form-layout,
+	.form-dashboard,
+	.form-footer,
+	.layout-side-section:not(.dinext-ws-rail-section:has(.desk-sidebar))
+) {
+	visibility: hidden;
+}
+
+.dinext-news-reader {
+	--news-reading-width: 45rem;
+	--news-cover-width: 60rem;
+}
+
+.dinext-news-reader .page-head {
+	position: relative;
+	top: auto !important;
+	box-shadow: none;
+}
+
+.dinext-news-reader :is(.page-head > .container, .std-form-layout, .form-footer) {
+	inline-size: 100%;
+	max-inline-size: var(--news-reading-width);
+	margin-inline: auto;
+}
+
+.dinext-news-reader .std-form-layout {
+	max-inline-size: var(--news-cover-width);
+}
+
+.dinext-news-reader .page-head .page-title {
+	flex: 1 1 24rem;
+	max-width: none;
+	min-width: 0;
+}
+
+.dinext-news-reader .page-head .page-title .title-text {
+	margin: 0;
+	max-width: none;
+	font-size: clamp(1.75rem, 4vw, 3rem);
+	font-weight: 600;
+	line-height: 1.17;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	cursor: text;
+}
+
+.dinext-news-reader .page-head .page-head-content {
+	height: auto;
+	min-height: var(--page-head-height);
+	flex-wrap: wrap;
+}
+
+.dinext-news-reader .page-head .page-actions {
+	flex: 0 1 auto;
+	margin-inline-start: auto;
+	max-width: 100%;
+}
+
+.dinext-news-reader:not(.dinext-news-reader-menu) .page-head :is(.menu-btn-group, .page-icon-group) {
+	display: none !important;
+}
+
+.dinext-news-reader .page-head .title-area > div {
+	min-width: 0;
+}
+
+body:has(.page-container.dinext-news-reader:not([style*="display: none"])) #navbar-breadcrumbs > li:last-child {
+	display: none;
+}
+
+.dinext-news-reader :is(
+	.page-head .sub-heading,
+	.page-head .indicator-pill,
+	.page-head .sidebar-toggle-btn,
+	.page-head .more-button,
+	.page-head .form-viewers,
+	.layout-side-section:not(.dinext-ws-rail-section:has(.desk-sidebar)),
+	.form-dashboard,
+	.form-message,
+	.form-page .form-section:not(.dinext-news-body-section),
+	.form-page .frappe-control:not([data-fieldname="article"]),
+	.dinext-news-body-section .section-head,
+	[data-fieldname="article"] .control-label,
+	[data-fieldname="article"] .help-box,
+	.form-footer .activity-title,
+	.form-footer .timeline-actions,
+	.form-footer .document-email-link,
+	.form-footer .timeline-items > .timeline-item:not([data-doctype="Comment"])
+) {
+	display: none !important;
+}
+
+.dinext-news-reader .std-form-layout > .form-layout > .form-page,
+.dinext-news-reader .dinext-news-body-section {
+	border: 0;
+	padding: 0;
+	background: transparent;
+}
+
+.dinext-news-reader .dinext-news-body-section .section-body:first-child {
+	margin-top: 0;
+}
+
+.dinext-news-reader .dinext-news-body-section .form-column {
+	min-width: 0;
+	padding-inline: 0;
+}
+
+.dinext-news-reader :is([data-fieldname="article"], .dinext-news-details, .dinext-news-subtitle) {
+	max-inline-size: var(--news-reading-width);
+	margin-inline: auto;
+}
+
+.dinext-news-reader [data-fieldname="article"] .control-value {
+	max-width: 100%;
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+}
+
+.dinext-news-reader [data-fieldname="article"] :is(.control-value, .ql-editor) {
+	font-size: 1.125rem;
+	font-weight: 400;
+	line-height: 1.65;
+	color: var(--text-color);
+	overflow-wrap: anywhere;
+}
+
+.dinext-news-reader [data-fieldname="article"] .ql-editor {
+	padding: 0;
+}
+
+.dinext-news-reader [data-fieldname="article"] .control-value {
+	overflow-x: auto;
+}
+
+.dinext-news-reader [data-fieldname="article"] .control-value img {
+	max-width: 100%;
+	height: auto;
+}
+
+.dinext-news-reader .dinext-news-lead:not(:empty) {
+	margin-block-end: clamp(1.25rem, 3vw, 2rem);
+}
+
+.dinext-news-reader .dinext-news-subtitle {
+	margin-block-end: clamp(1rem, 2vw, 1.5rem);
+	font-size: clamp(1.125rem, 2vw, 1.375rem);
+	line-height: 1.4;
+	color: var(--text-muted);
+	overflow-wrap: anywhere;
+}
+
+.dinext-news-reader .dinext-news-cover {
+	display: block;
+	max-inline-size: 100%;
+	max-block-size: 34rem;
+	inline-size: auto;
+	block-size: auto;
+	margin-inline: auto;
+	border-radius: var(--border-radius-md);
+}
+
+.dinext-news-reader .dinext-news-date {
+	display: block;
+	margin-block: 1rem;
+	font-size: .8125rem;
+	color: var(--text-muted);
+}
+
+.dinext-news-reader .dinext-news-feedback {
+	margin-block: 1.5rem;
+	padding: clamp(.875rem, 2.5vw, 1.5rem);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+	background: var(--card-bg);
+}
+
+.dinext-news-reader .dinext-news-feedback-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: start;
+	justify-content: space-between;
+	gap: .75rem;
+	margin-block-end: 1rem;
+}
+
+.dinext-news-reader .dinext-news-feedback-header h2 {
+	margin: 0 0 .45rem;
+	font-size: var(--text-lg, 1.25rem);
+}
+
+.dinext-news-reader .dinext-news-feedback .form-group {
+	margin-bottom: 0;
+}
+
+.dinext-news-reader .dinext-news-review-summary,
+.dinext-news-reader .dinext-news-review-head,
+.dinext-news-reader .dinext-news-review-average {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: .5rem;
+}
+
+.dinext-news-reader .dinext-news-review-summary,
+.dinext-news-reader .dinext-news-review-head time {
+	color: var(--text-muted);
+}
+
+.dinext-news-reader .dinext-news-review-average {
+	color: var(--text-color);
+	font-size: 1.25rem;
+}
+
+.dinext-news-reader .dinext-news-reviews {
+	display: grid;
+	gap: .75rem;
+}
+
+.dinext-news-reader .dinext-news-review {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: .75rem;
+	padding: .75rem;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+}
+
+.dinext-news-reader .dinext-news-review-content {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.dinext-news-reader .dinext-news-review-head time {
+	font-size: .8125rem;
+}
+
+.dinext-news-reader .dinext-news-review-text {
+	margin: .375rem 0 0;
+	white-space: pre-wrap;
+}
+
+.dinext-news-reader .dinext-news-review .rating .icon {
+	inline-size: 1rem;
+	block-size: 1rem;
+	cursor: default;
+}
+
+.dinext-news-reader .dinext-news-feedback > [role="status"]:empty {
+	display: none;
+}
+
+.dinext-news-reader .dinext-news-review-pagination:not(:empty) {
+	margin-block-start: .75rem;
+}
+
+.dinext-news-review-dialog .rating:focus-visible {
+	outline: 2px solid var(--text-color);
+	outline-offset: 3px;
+	border-radius: var(--border-radius);
+}
+
+.dinext-news-reader .comment-btn-container .select-input {
+	flex: 0 1 16rem;
+	min-width: 0;
+}
+
+/* Comment Xt supplies a 600px reply width on phones. Keep the thread in the reading column. */
+.dinext-news-reader .form-footer :is(.timeline-content, .timeline-message-box, .reply-wrapper,
+	.comment-visibility-input, .comment-select-group, .comment-input-container .frappe-control) {
+	min-width: 0;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+
+.dinext-news-reader .form-footer :is(.comment-btn-container, .comment-select-group, .reply-actions) {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .5rem;
+}
+
+.dinext-news-reader .form-footer .comment-select-group .select-input {
+	flex: 1 1 9rem;
+	min-width: 0;
+	max-width: 16rem;
+}
+
+.dinext-news-reader .form-footer .comment-btn-container .comment-visibility-input {
+	flex: 1 1 13rem;
+}
+
+.dinext-news-reader .form-footer :is(.comment-select-group > span, .reply-actions button) {
+	white-space: normal;
+}
+
+.dinext-news-reader :is(.form-footer, [data-fieldname="article"]) :is(a, pre) {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	max-width: 100%;
+}
+
+.dinext-news-reader [data-fieldname="article"] :is(video, iframe, .file-attachment) {
+	max-width: 100%;
+}
+
+@media (max-width: 767px) {
+	.dinext-news-reader .form-footer .timeline-items {
+		overflow: visible;
+	}
+
+	.dinext-news-reader .form-footer .new-timeline .threaded-reply-container {
+		display: block;
+		overflow: visible;
+		margin-inline: 0 !important;
+		padding-inline: 1rem 0;
+		border-inline-start: 1px solid var(--border-color);
+	}
+
+	.dinext-news-reader .form-footer .threaded-reply-container :is(.vertical-line, .timeline-badge) {
+		display: none;
+	}
+
+	.dinext-news-reader .form-footer :is(.reply-container, .comment-btn-container) {
+		margin-inline: 0;
+		padding-inline: 0;
+	}
+
+	.dinext-news-reader .form-footer .comment-select-group > span {
+		flex-basis: 100%;
+	}
+
+	.dinext-news-reader .form-footer .timeline-item.frappe-card .ql-editor.read-mode {
+		padding-inline: .5rem;
+	}
+}

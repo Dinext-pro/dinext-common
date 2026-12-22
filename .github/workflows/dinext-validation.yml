@@ -12,6 +12,8 @@ name: Dinext validation
   workflow_dispatch: {}
 permissions:
   contents: read
+  packages: read
+  actions: read
 concurrency:
   group: dinext-validation-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -28,8 +30,48 @@ jobs:
           test "$GITHUB_REF" = "refs/tags/$GITHUB_REF_NAME"
   validation:
     name: Validation
-    uses: ./.github/workflows/dinext-reusable.yml
+    needs: acceptance-scope
+    if: '!cancelled()'
+    uses: ./.github/workflows/dinext-common-validation.yml
     with:
-      support_ref: ${{ github.sha }}
-      mode: frappe-app
-      frontend_tests: false
+      common_ci_image: ${{ needs.acceptance-scope.outputs.unit }}
+  acceptance-scope:
+    name: Select Common CI environment and sidebar checks
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      packages: read
+    outputs:
+      run: ${{ steps.changed-files.outputs.run }}
+      unit: ${{ steps.images.outputs.unit }}
+      acceptance: ${{ steps.images.outputs.acceptance }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - id: changed-files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/ci/sidebar_acceptance_paths.py
+      - id: images
+        if: >-
+          github.base_ref == 'develop' &&
+          (vars.DINEXT_COMMON_CI_ENABLED == 'true' ||
+           vars.DINEXT_COMMON_CI_PILOT_PR == format('{0}', github.event.pull_request.number))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMON_CI_IMAGES: ${{ vars.DINEXT_COMMON_CI_IMAGES }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin || true
+          python3 .github/ci/parallel_ci.py resolve
+  acceptance:
+    name: Acceptance
+    needs: acceptance-scope
+    if: github.event_name == 'pull_request' && !cancelled()
+    uses: ./.github/workflows/dinext-acceptance.yml
+    with:
+      common_ci_image: ${{ needs.acceptance-scope.outputs.acceptance }}
+      run_sidebar: ${{ needs.acceptance-scope.result != 'success' || needs.acceptance-scope.outputs.run != 'false' }}

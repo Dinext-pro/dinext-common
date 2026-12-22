@@ -1,0 +1,65 @@
+{
+	"doctype": "DocType",
+	"name": "Fuzzy Search Settings",
+	"module": "Dinext Common",
+	"engine": "InnoDB",
+	"fields": [
+		{
+			"fieldname": "enabled",
+			"label": "Enable Fuzzy Search",
+			"fieldtype": "Check",
+			"description": "Extend Desk search with language profiles, related terms and enabled providers."
+		},
+		{
+			"fieldname": "language_profiles",
+			"label": "Language Profiles",
+			"fieldtype": "Table",
+			"options": "Search Language Profile",
+			"description": "Choose languages from Language. The search mode is selected automatically."
+		},
+		{
+			"fieldname": "providers",
+			"label": "Search Providers",
+			"fieldtype": "Table",
+			"options": "Fuzzy Search Provider",
+			"cannot_add_rows": 1,
+			"cannot_delete_rows": 1,
+			"description": "Select which installed providers can contribute to Desk. Local application settings are independent."
+		},
+		{
+			"fieldname": "related_terms",
+			"label": "Related Terms",
+			"fieldtype": "Table",
+			"options": "Portal Search Term",
+			"description": "Add an alternative search phrase for a query. Only text search uses these alternatives."
+		},
+		{
+			"fieldname": "index_section",
+			"label": "Index Status",
+			"fieldtype": "Section Break"
+		},
+		{
+			"fieldname": "rebuild",
+			"label": "Rebuild Index",
+			"fieldtype": "Button",
+			"description": "Rebuild searchable text in the background without running OCR or generating embeddings."
+		}
+	],
+	"field_order": [
+		"enabled",
+		"language_profiles",
+		"providers",
+		"related_terms",
+		"index_section",
+		"rebuild"
+	],
+	"permissions": [
+		{
+			"role": "System Manager",
+			"read": 1,
+			"write": 1,
+			"create": 1
+		}
+	],
+	"issingle": 1
+}

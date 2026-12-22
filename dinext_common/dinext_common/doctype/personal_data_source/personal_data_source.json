@@ -1,0 +1,102 @@
+{
+ "doctype": "DocType",
+ "name": "Personal Data Source",
+ "module": "Dinext Common",
+ "engine": "InnoDB",
+ "field_order": [
+  "source_title",
+  "enabled",
+  "source_doctype",
+  "relation_type",
+  "link_field",
+  "intermediate_doctype",
+  "user_link_field",
+  "allow_self_service",
+  "allowed_fields"
+ ],
+ "fields": [
+  {
+   "fieldname": "source_title",
+   "label": "Source Title",
+   "description": "Enter a unique title that identifies this group of records in the download. For example, use Portal profile to label the User fields in the JSON.",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "enabled",
+   "label": "Enabled",
+   "description": "Include this source in new managed personal data downloads. For example, enable Portal profile after checking its relationship and selected fields.",
+   "fieldtype": "Check",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "source_doctype",
+   "label": "Source DocType",
+   "description": "Select the DocType whose records contain the fields to include. For example, choose User for data from the account itself or Employee for data from employee records if that DocType is installed.",
+   "fieldtype": "Link",
+   "options": "DocType",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "relation_type",
+   "label": "Subject Relationship",
+   "description": "Choose how a record belongs to the signed-in user. For example, choose User record for User, Direct User link for Employee.user_id, or Intermediate link for a training record linked to Employee and then User.",
+   "fieldtype": "Select",
+   "options": "User record\nDirect User link\nIntermediate link",
+   "reqd": 1
+  },
+  {
+   "fieldname": "link_field",
+   "label": "Subject Link Field",
+   "description": "Select a Link field on the source DocType. For example, choose user_id for a direct Employee link to User, or employee for a training record that links to Employee.",
+   "fieldtype": "Autocomplete",
+   "depends_on": "eval:doc.relation_type && doc.relation_type !== 'User record'"
+  },
+  {
+   "fieldname": "intermediate_doctype",
+   "label": "Intermediate DocType",
+   "description": "Select the DocType named by the source Link field when the relationship is indirect. For example, choose Employee when employee on the source record links to an employee.",
+   "fieldtype": "Link",
+   "options": "DocType",
+   "depends_on": "eval:doc.relation_type === 'Intermediate link'"
+  },
+  {
+   "fieldname": "user_link_field",
+   "label": "Intermediate User Link Field",
+   "description": "Select the Link to User on the intermediate DocType. For example, choose user_id on Employee so a record linked to that employee belongs to the matching account.",
+   "fieldtype": "Autocomplete",
+   "depends_on": "eval:doc.relation_type === 'Intermediate link'"
+  },
+  {
+   "fieldname": "allow_self_service",
+   "label": "Allow Subject Access to Level Zero Fields",
+   "fieldtype": "Check",
+   "default": "0",
+   "description": "Allow the verified subject to download selected permission-level-zero fields even without read access to the DocType. For example, enable this for first_name if the portal user should receive that field from their own record."
+  },
+  {
+   "fieldname": "allowed_fields",
+   "label": "Allowed Fields",
+   "description": "Add one supported field per row. For example, choose first_name and last_name on User to include those two values. The applicable Frappe permissions are checked again at download.",
+   "fieldtype": "Table",
+   "options": "Personal Data Source Field",
+   "reqd": 1
+  }
+ ],
+ "autoname": "format:PDS-{#####}",
+ "title_field": "source_title",
+ "show_title_field_in_link": 1,
+ "permissions": [
+  {
+   "role": "Information Security Policy Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1
+  }
+ ]
+}

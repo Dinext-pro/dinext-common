@@ -1,0 +1,21 @@
+{% extends "templates/web.html" %}
+{% block title %}{{ _("Personal Data Downloads") }}{% endblock %}
+{% block page_content %}
+<h1>{{ _("Personal Data Downloads") }}</h1>
+<p>{{ _("Request a JSON copy of your personal data. Return to this page to download the file when it is ready.") }}</p>
+<button class="btn btn-primary" id="request-personal-export">{{ _("Request Data") }}</button>
+{% if export_requests %}
+<table class="table mt-4">
+	<thead><tr><th>{{ _("Requested On") }}</th><th>{{ _("Status") }}</th><th>{{ _("Download") }}</th></tr></thead>
+	<tbody>
+	{% for entry in export_requests %}
+	<tr><td>{{ frappe.format(entry.creation, {"fieldtype": "Datetime"}) }}</td><td>{{ _(entry.status) }}</td><td>
+		{% if entry.status == "Ready" %}
+		<a href="/api/method/dinext_common.infosec.privacy_export.download?request_name={{ entry.name|urlencode }}">{{ _("Download JSON") }}</a>
+		{% endif %}
+	</td></tr>
+	{% endfor %}
+	</tbody>
+</table>
+{% endif %}
+{% endblock %}

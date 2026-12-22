@@ -92,7 +92,11 @@ def current_checks(checks, revisions):
 
 
 def validate_checks(paths, policy, checks):
-    ui, compatibility = needs_acceptance(paths, policy['own'])
+    if paths is None:
+        # With unknown paths, require every check that a change could trigger.
+        ui, compatibility = True, not policy['own']
+    else:
+        ui, compatibility = needs_acceptance(paths, policy['own'])
     missing = []
     if ui and not evidence_present(checks, 'Cypress acceptance'):
         missing.append('Cypress acceptance for this PR revision')
@@ -157,7 +161,6 @@ def inspect_pr(api, repo, number, registry):
         config = json.loads(base64.b64decode(config['content']))
         if config.get('mode') != policy['mode'] or bool(config.get('frontend_tests')) != policy['frontend_tests']:
             raise Rejected('Proposed CI profile differs from the trusted registry')
-        paths = [x['filename'] for x in api.pages(root + '/pulls/' + str(number) + '/files')]
         revisions = [sha]
         if pr.get('merge_commit_sha'):
             revisions.append(pr['merge_commit_sha'])
@@ -165,7 +168,11 @@ def inspect_pr(api, repo, number, registry):
         for revision in revisions:
             checks.extend(api.pages(root + '/commits/' + revision + '/check-runs', 'check_runs'))
         # A failed newer rerun cannot be hidden by an older success.
-        missing = validate_checks(paths, policy, current_checks(checks, revisions))
+        checks = current_checks(checks, revisions)
+        missing = validate_checks(None, policy, checks)
+        if missing:
+            paths = [item['filename'] for item in api.pages(root + '/pulls/' + str(number) + '/files')]
+            missing = validate_checks(paths, policy, checks)
         refreshed = api.request('GET', root + '/pulls/' + str(number))
         if refreshed['head']['sha'] != sha or refreshed['base']['ref'] != pr['base']['ref']:
             raise Rejected('PR changed during validation; waiting for a fresh event')

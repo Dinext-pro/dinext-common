@@ -1,0 +1,41 @@
+{
+	"doctype": "DocType",
+	"name": "Search Language Profile",
+	"module": "Dinext Common",
+	"engine": "InnoDB",
+	"fields": [
+		{
+			"fieldname": "enabled",
+			"label": "Enabled",
+			"fieldtype": "Check",
+			"in_list_view": 1,
+			"columns": 2,
+			"default": "1"
+		},
+		{
+			"fieldname": "language",
+			"label": "Language",
+			"fieldtype": "Link",
+			"in_list_view": 1,
+			"columns": 4,
+			"options": "Language",
+			"reqd": 1
+		},
+		{
+			"fieldname": "search_mode",
+			"label": "Search Mode",
+			"fieldtype": "Data",
+			"in_list_view": 1,
+			"columns": 4,
+			"read_only": 1
+		}
+	],
+	"field_order": [
+		"enabled",
+		"language",
+		"search_mode"
+	],
+	"permissions": [],
+	"istable": 1,
+	"editable_grid": 1
+}

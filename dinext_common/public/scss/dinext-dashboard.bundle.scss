@@ -1,0 +1,1286 @@
+@import "../../../node_modules/gridstack/dist/gridstack";
+@import "dashboard_navigation";
+
+.desk-sidebar.dx-editing-sidebar .sidebar-item-control > .dropdown-list {
+	transform: var(--dx-sidebar-menu-shift, none);
+}
+
+@media (max-width: 991.98px), (hover: none) {
+	.desk-sidebar.dx-editing-sidebar > .standard-sidebar-section.show-control .sidebar-item-control {
+		.drag-handle,
+		.setting-btn,
+		.unhide-workspace-btn {
+			display: inline-block;
+		}
+	}
+}
+
+.dinext-workspace-hub__cards.dx-mobile-shortcuts {
+	grid-template-columns: repeat(var(--dinext-hub-card-columns), minmax(0, 1fr));
+	gap: var(--margin-xs);
+	margin-bottom: var(--margin-md);
+
+	> .dx-compact-tile {
+		display: flex;
+		position: relative;
+		min-width: 0;
+	}
+
+	.dinext-workspace-hub__card {
+		flex: 1;
+		align-items: center;
+		column-gap: var(--margin-xs);
+		min-height: 44px;
+		min-width: 0;
+		padding: var(--padding-xs) var(--padding-sm);
+		overflow-wrap: anywhere;
+	}
+	.dx-compact-fixed .dinext-workspace-hub__card {
+		min-height: 0;
+		overflow-y: auto;
+	}
+
+	.dinext-workspace-hub__card-title {
+		column-gap: var(--margin-xs);
+		white-space: normal;
+
+		> .dx-widget-heading-title {
+			white-space: inherit;
+		}
+	}
+}
+
+.portal-employee-label {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--margin-xs);
+	max-width: 100%;
+	vertical-align: middle;
+
+	> .portal-employee-avatar {
+		flex: none;
+	}
+
+	> .portal-employee-profile-details {
+		min-width: 0;
+	}
+}
+
+.dx-role-select.multiselect-list {
+	width: 100%;
+	> .dropdown-menu {
+		min-width: 0;
+	}
+}
+
+.dx-source-settings dd {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	&:last-child {
+		margin-bottom: 0;
+	}
+}
+
+.dx-transfer-file.form-control {
+	height: auto;
+	margin-bottom: var(--margin-md);
+	&::file-selector-button {
+		margin-right: var(--margin-sm);
+		padding: 4px var(--padding-sm);
+		border: 1px solid var(--border-color);
+		border-radius: var(--border-radius);
+		background: var(--control-bg);
+		color: var(--text-color);
+		cursor: pointer;
+	}
+}
+.dx-transfer-list {
+	max-height: 38vh;
+	overflow-y: auto;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius);
+}
+.dx-transfer-row {
+	display: flex;
+	align-items: center;
+	gap: var(--margin-sm);
+	margin: 0;
+	padding: var(--padding-sm);
+	font-weight: normal;
+	& + & {
+		border-top: 1px solid var(--border-color);
+	}
+	.dx-transfer-name {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.indicator-pill {
+		max-width: 55%;
+		height: auto;
+		white-space: normal;
+	}
+}
+
+.dinext-dashboard {
+	isolation: isolate;
+	padding: 14px 7px 2rem;
+	min-height: 220px;
+}
+
+@media (max-width: 600px) {
+	.dx-reading-tile > .dx-controls > .dx-move,
+	.dx-reading-tile > .dx-reading-resize {
+		display: none;
+	}
+
+	#page-Workspaces:has(.dinext-dashboard > .dx-mobile-fit) .page-head .title-text {
+		max-width: none;
+	}
+
+	.dinext-dashboard:has(> .dx-mobile-fit) {
+		padding: var(--padding-sm) 0 var(--padding-lg);
+	}
+
+	.dx-mobile-fit .dx-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		// GridStack reads column-gap for the desktop grid, even on first load on a phone.
+		row-gap: var(--margin-md);
+		// GridStack writes cell and container dimensions inline.
+		height: auto !important;
+		min-height: 0 !important;
+
+		&.grid-stack {
+			margin-inline: 0;
+		}
+
+		> .grid-stack-item {
+			position: relative;
+			inset: auto !important;
+			width: auto !important;
+			// The CSS grid already supplies the gap. Keep the visible height of
+			// fixed cards without adding GridStack's insets to both neighbours.
+			height: calc(var(--gs-cell-height) * var(--gs-h, 1) - var(--margin-md)) !important;
+			min-width: 0;
+			order: calc(var(--gs-columns, 1) * var(--gs-y, 0) + var(--gs-x, 0));
+
+			> .grid-stack-item-content {
+				inset: 0;
+			}
+
+			&:not(:has(> .grid-stack-item-content > .dx-body > *)) {
+				display: none;
+			}
+
+			&.dx-fit-mobile-height {
+				height: auto !important;
+
+				> .grid-stack-item-content {
+					position: static;
+					overflow: visible;
+				}
+			}
+		}
+
+		:is(.link-item.ellipsis, .link-content.ellipsis, .dx-widget-heading-title, .dx-widget-heading-title > .ellipsis) {
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
+
+		.dx-fit-mobile-height > .grid-stack-item-content > .dx-body > .dx-widget {
+			> .dx-widget-heading,
+			> :is(.widget, .dinext-workspace-hub__card-body) > .dx-widget-heading {
+				position: static;
+			}
+		}
+	}
+}
+
+.dinext-workspace-hub {
+	--dx-gap: var(--margin-sm);
+
+	.dinext-workspace-hub__section {
+		--dx-gap: var(--dashboard-card-gap, var(--margin-sm));
+
+		&[data-spacing="compact"] { --dx-gap: var(--margin-xs); }
+		&[data-spacing="normal"] { --dx-gap: var(--margin-sm); }
+		&[data-spacing="spacious"] { --dx-gap: var(--margin-lg); }
+
+		> .dinext-workspace-hub__personal {
+			margin-top: var(--dx-gap);
+		}
+		:is(.dinext-workspace-hub__cards, .dinext-workspace-hub__personal, .dinext-workspace-hub__lists) {
+			gap: var(--dx-gap);
+		}
+	}
+
+	.dx-grid > .grid-stack-item:not(.dx-fit-height) > .grid-stack-item-content > .dx-body:has(
+		> [data-kind="portal_attendance_chart"], > [data-kind="number_card"] > p
+	) {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+
+		> .dx-content,
+		> .dinext-workspace-hub__card {
+			flex: 1;
+		}
+		> .dx-content[data-kind="portal_attendance_chart"] {
+			display: flex;
+			flex-direction: column;
+
+			.portal-report-plot {
+				flex: 1;
+				height: auto;
+			}
+		}
+	}
+	.dx-content[data-kind="number_card"]:has(> p) {
+		background: var(--card-bg);
+		border: 1px solid var(--border-color);
+		border-radius: var(--border-radius-lg);
+		> .widget {
+			height: auto;
+			margin-bottom: 0;
+			padding-bottom: 0;
+			border: 0;
+		}
+		> p {
+			margin: 0;
+			padding: var(--padding-xs) var(--padding-md) var(--padding-sm);
+		}
+	}
+}
+
+.dx-grid.dx-flow-sections {
+	display: grid;
+	grid-template-columns: repeat(12, minmax(0, 1fr));
+	gap: var(--margin-lg);
+	margin: 0;
+
+	> .dx-flow-tile {
+		grid-column: span var(--dx-span);
+		@media (max-width: 1000px) {
+			grid-column: 1 / -1;
+		}
+	}
+	> .dinext-workspace-hub__page-rows {
+		grid-column: 1 / -1;
+	}
+}
+
+.dx-flow-tile {
+	position: relative;
+	min-width: 0;
+	display: flow-root;
+
+	> .dx-controls {
+		inset-block-start: 0;
+		inset-inline-end: 0;
+	}
+	// Keep the section resize handle clear of the last nested card's handle.
+	&:has(> .dx-reading-resize) > .dx-section-controls {
+		inset-inline-end: 24px;
+	}
+	> .dx-section-controls + .dx-reading-resize {
+		inset-block: 2px auto;
+		border-block-end: 0;
+		border-inline: 2px solid var(--text-muted);
+		width: 12px;
+		z-index: 3;
+	}
+	> .grid-stack-item-content > .dx-body > .dx-widget > .dx-widget-heading {
+		position: static;
+	}
+}
+
+.dx-content[data-kind="portal_attendance_chart"] {
+	padding: var(--padding-md);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-lg);
+	background: var(--card-bg);
+
+	.portal-report-title {
+		margin: 0;
+		font-size: var(--text-lg);
+	}
+	.portal-report-plot {
+		height: 12rem;
+		min-height: 8rem;
+		min-width: 0;
+	}
+	.portal-report-empty {
+		display: grid;
+		place-items: center;
+		text-align: center;
+	}
+	.portal-report-link {
+		display: inline-block;
+		margin-bottom: var(--margin-xs);
+		font-weight: 500;
+		text-decoration: underline;
+		text-underline-offset: 0.15em;
+	}
+	> p {
+		margin: 0;
+	}
+}
+
+.dx-toolbar,
+.dx-controls,
+.dx-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--margin-xs);
+}
+.dx-toolbar {
+	position: sticky;
+	top: 0;
+	z-index: 12;
+	background: var(--card-bg);
+	border-bottom: 1px solid var(--border-color);
+	padding: var(--padding-sm) 0;
+	margin-bottom: var(--margin-sm);
+	flex-wrap: wrap;
+}
+.dx-controls {
+	position: absolute;
+	inset-inline: var(--gs-item-margin-left, 0);
+	inset-block-start: var(--gs-item-margin-top, 0);
+	z-index: 3;
+	border-radius: var(--border-radius-md) var(--border-radius-md) 0 0;
+	background: var(--control-bg);
+	font-size: var(--text-sm);
+	padding: 4px;
+	pointer-events: none;
+	flex-wrap: wrap;
+	gap: 0;
+	&.dx-section-controls {
+		inset-inline-start: auto;
+		border-radius: var(--border-radius-md);
+		padding-block: 0;
+	}
+	&.dx-controls-in-heading {
+		inset: auto;
+		inset-inline-end: 0;
+		inset-block-start: 50%;
+		transform: translateY(-50%);
+		max-inline-size: 100%;
+		background: var(--dx-surface);
+		padding: 0;
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		scrollbar-width: none;
+		pointer-events: auto;
+
+		> .btn {
+			flex: none;
+			padding-inline: var(--padding-xs);
+		}
+	}
+	.dx-controls-icon {
+		flex: none;
+		margin-inline-end: var(--margin-xs);
+	}
+	button {
+		pointer-events: auto;
+	}
+	.dx-move {
+		cursor: grab;
+		touch-action: none;
+	}
+	.ellipsis {
+		flex: 1;
+		min-width: 0;
+	}
+}
+
+.dx-compact-tile:has(> .dx-controls) > .dinext-workspace-hub__card .dinext-workspace-hub__card-title,
+.dx-tile-editing > .grid-stack-item-content > .dx-body > .dinext-workspace-hub__card .dinext-workspace-hub__card-title {
+	opacity: 0;
+}
+
+.dx-tile-editing:has(> .grid-stack-item-content > .dx-body > .dx-content[aria-busy="true"]) > .dx-controls {
+	visibility: hidden;
+}
+
+.dx-flow-placeholder > .dx-controls {
+	position: static;
+	border-radius: var(--border-radius-md);
+}
+.dx-flow-placeholder:has(> .dx-reading-resize) > .dx-controls {
+	padding-inline-end: calc(18px + var(--padding-xs));
+}
+
+// The grid extends by half the gap at each edge to align the cards with the section.
+.dx-section-grid {
+	overflow-x: clip;
+}
+
+.dx-grid {
+	column-gap: var(--dx-gap);
+	&.grid-stack {
+		margin-inline: calc(-1 * var(--gs-item-margin-left, 0px));
+	}
+	&.dx-auto-cards {
+		> .grid-stack-item > .grid-stack-item-content > .dx-body {
+			height: 100%;
+		}
+	}
+	.dx-grid {
+		// The parent section heading must paint above the nested sticky headings.
+		isolation: isolate;
+	}
+	.grid-stack-item.dx-tile-editing > .grid-stack-item-content {
+		outline: 1px dashed var(--gray-400);
+		outline-offset: -1px;
+		border-radius: var(--border-radius-md);
+	}
+	&.grid-stack > .grid-stack-item.dx-fit-height > .grid-stack-item-content {
+		overflow-y: hidden;
+
+		> .dx-body {
+			display: flow-root;
+		}
+	}
+	.dx-fit-height > :is(.ui-resizable-e, .ui-resizable-w) {
+		top: auto;
+		bottom: var(--gs-item-margin-bottom);
+		width: 20px;
+		height: 20px;
+		cursor: ew-resize;
+
+		&::before {
+			content: "";
+			position: absolute;
+			inset: 5px 7px;
+			border-inline: 2px solid var(--text-muted);
+			pointer-events: none;
+		}
+	}
+
+	// GridStack interprets east and west as physical pointer directions.
+	.dx-fit-height > .ui-resizable-e {
+		/*! rtl:ignore */
+		left: auto;
+		/*! rtl:ignore */
+		right: var(--gs-item-margin-right);
+	}
+	.dx-fit-height > .ui-resizable-w {
+		/*! rtl:ignore */
+		left: var(--gs-item-margin-left);
+		/*! rtl:ignore */
+		right: auto;
+	}
+
+	.dinext-workspace-hub__section {
+		margin-bottom: 0;
+	}
+	.dx-widget {
+		min-width: 0;
+	}
+	.dx-body > .dinext-workspace-hub__card {
+		min-height: 100%;
+	}
+	// Use the item's existing scrollport. Headings in fluid sections scroll with their section.
+	.grid-stack-item-content > .dx-body > .dx-widget {
+		> .dx-widget-heading,
+		> :is(.widget, .dinext-workspace-hub__card-body) > .dx-widget-heading {
+			position: sticky;
+			inset-block-start: 0;
+			z-index: 1;
+			background-color: var(--dx-surface);
+		}
+	}
+}
+.dx-widget-heading-line {
+	display: flex;
+	align-items: center;
+	justify-content: var(--dx-heading-alignment);
+	gap: var(--margin-sm);
+	min-width: 0;
+
+	&:has(> .dx-controls-in-heading) {
+		position: relative;
+	}
+
+	// The chart's native date range control can temporarily hide its title.
+	&:has(> .widget-title[style*="display: none"]) > .dx-widget-heading-icon {
+		display: none;
+	}
+}
+.dx-widget-heading-icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+}
+.dx-widget-heading-line > .dx-widget-heading-title {
+	min-width: 0;
+	white-space: nowrap;
+	&:not(:has(> .ellipsis)) {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	> .ellipsis {
+		min-width: 0;
+	}
+}
+.dx-widget-heading > .widget-label {
+	flex: 1 1 auto;
+}
+.dx-widget-heading:has(.dx-controls-in-heading) {
+	inline-size: 100%;
+}
+.dx-widget .widget-head .dx-widget-heading-line > .widget-title {
+	white-space: nowrap;
+	&:is(h2, h3, h4) {
+		margin-block: 0;
+	}
+}
+.dx-widget {
+	--dx-accent: var(--primary);
+	--dx-surface: var(--card-bg);
+	--dx-heading-alignment: flex-start;
+	--dx-background-strength: 100%;
+	--dx-number-background: var(--card-bg);
+	--dx-number-color: var(--text-color);
+	--dx-number-background-strength: 10%;
+
+	[data-theme="dark"] & {
+		--dx-background-strength: 55%;
+		--dx-number-background-strength: 22%;
+	}
+
+	&[data-accent] {
+		--dx-accent: color-mix(in srgb, var(--dx-accent-color) 70%, var(--text-color));
+
+		&.dinext-workspace-hub__create-btn,
+		> .dx-widget-heading,
+		> .dinext-workspace-hub__card-body > .dx-widget-heading,
+		> .widget > .dx-widget-heading-line,
+		> .widget > .widget-head > .widget-label > .dx-widget-heading-line {
+			color: var(--dx-accent);
+			> .dx-widget-heading-icon {
+				color: inherit;
+			}
+			> .widget-title {
+				// Desk gives Link Card titles and hovered Shortcuts their own important color.
+				color: inherit !important;
+			}
+		}
+	}
+	&[data-background] {
+		--dx-surface: color-mix(
+			in srgb,
+			var(--dx-background-color) var(--dx-background-strength),
+			var(--card-bg)
+		);
+		&,
+		> .widget {
+			background-color: var(--dx-surface);
+		}
+	}
+	&[data-kind="number_card"] {
+		&:not([data-background]) {
+			--dx-surface: color-mix(
+				in srgb,
+				var(--dx-number-background) var(--dx-number-background-strength),
+				var(--card-bg)
+			);
+		}
+		> .number-widget-box {
+			// Desk applies the stored source colors inline, including on Refresh.
+			background-color: var(--dx-surface) !important;
+			.dx-widget-heading-line {
+				margin-block-start: var(--margin-xs);
+				> .widget-title {
+					margin-top: 0;
+				}
+			}
+			.number {
+				color: color-mix(in srgb, var(--dx-number-color) 20%, var(--text-color)) !important;
+			}
+			.green-stat,
+			.green-stat use {
+				color: color-mix(in srgb, var(--text-on-green) 70%, var(--text-color));
+				stroke: currentColor;
+			}
+			.red-stat,
+			.red-stat use {
+				color: color-mix(in srgb, var(--text-on-red) 70%, var(--text-color));
+				stroke: currentColor;
+			}
+			.grey-stat {
+				color: var(--text-muted);
+			}
+		}
+	}
+	&[data-border] {
+		border-radius: var(--border-radius-md);
+	}
+	&[data-border="none"] {
+		border: none;
+	}
+	&[data-border="line"] {
+		border: 1px solid var(--border-color);
+	}
+	&[data-border="accent"] {
+		border-inline-start: 3px solid var(--dx-accent);
+	}
+	&[data-density="compact"] {
+		padding: var(--padding-xs);
+	}
+	&[data-density="normal"] {
+		padding: var(--padding-md);
+	}
+	&[data-density="spacious"] {
+		padding: var(--padding-xl);
+	}
+	&[data-align="left"] {
+		text-align: left;
+		justify-content: flex-start;
+	}
+	&[data-align="center"] {
+		--dx-heading-alignment: center;
+		text-align: center;
+		justify-content: center;
+	}
+	&[data-align="right"] {
+		--dx-heading-alignment: flex-end;
+		text-align: right;
+		justify-content: flex-end;
+	}
+	&[data-kind="paragraph"] {
+		white-space: pre-wrap;
+	}
+	&[data-kind="spacer"] {
+		min-height: 1rem;
+	}
+}
+.dx-catalog {
+	max-height: min(50vh, 32rem);
+	overflow-y: auto;
+	overflow-anchor: none;
+	.dx-window {
+		display: grid;
+		--dx-row-height: 10rem;
+		grid-auto-rows: var(--dx-row-height);
+	}
+	.dx-card {
+		margin: var(--margin-xs);
+		min-width: 0;
+		overflow: hidden;
+		strong,
+		p {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			overflow: hidden;
+			margin: 0;
+		}
+	}
+	.dx-card {
+		display: flex;
+		flex-direction: column;
+		overflow-wrap: anywhere;
+		padding: var(--padding-sm);
+		border-radius: var(--border-radius-md);
+		border: 1px solid var(--border-color);
+		.dx-actions {
+			margin-top: auto;
+			flex-wrap: wrap;
+		}
+		p {
+			font-size: var(--text-sm);
+		}
+	}
+}
+
+.dx-content {
+	position: relative;
+	&[aria-busy] > :not(.dx-skeleton) {
+		visibility: hidden;
+	}
+	&[aria-busy] {
+		min-height: 5rem;
+	}
+	.dx-skeleton {
+		position: absolute;
+		inset: 0;
+	}
+}
+.dx-skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: var(--margin-sm);
+	padding: var(--padding-md);
+	border-radius: var(--border-radius-lg);
+	background: var(--card-bg);
+	overflow: hidden;
+	span {
+		border-radius: var(--border-radius-sm);
+		background: var(--skeleton-bg, var(--control-bg));
+		width: 45%;
+		height: 0.8rem;
+		&:nth-child(2) {
+			width: 85%;
+			height: 1.3rem;
+		}
+		&:last-child {
+			width: 65%;
+		}
+	}
+}
+.dx-content[data-kind="chart"] .dx-skeleton span:nth-child(2) {
+	width: 100%;
+	flex: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.dx-skeleton span {
+		animation: dx-pulse 1.4s ease-in-out infinite;
+	}
+	.dx-loaded {
+		animation: dx-show 180ms ease-out;
+	}
+}
+@keyframes dx-pulse {
+	0%,
+	100% {
+		opacity: 0.45;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+@keyframes dx-show {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@mixin portal-action {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	min-height: 40px;
+	height: auto;
+	padding: 5px var(--padding-sm);
+	border-radius: var(--border-radius-md);
+	background-color: var(--control-bg);
+	color: var(--text-color);
+	font-size: var(--text-base);
+	font-weight: var(--weight-medium);
+	text-align: center;
+	white-space: normal;
+
+	&:hover { background-color: var(--btn-default-hover-bg); }
+	&:focus-visible { outline: 2px solid var(--primary); }
+}
+
+// Standard rows grow with their content, including stacked cards and open details.
+.dinext-dashboard:has(> .dinext-workspace-hub > .dx-reading-rows),
+.dinext-dashboard:has(> .dx-compact-cards) {
+	padding-block-start: var(--padding-xs);
+}
+
+.dx-grid {
+	.dx-reading-tile {
+		position: relative;
+	}
+	.dx-reading-resize {
+		position: absolute;
+		inset-inline-end: 0;
+		inset-block-end: 0;
+		width: 18px;
+		height: 18px;
+		cursor: ew-resize;
+		border-inline-end: 2px solid var(--text-muted);
+		border-block-end: 2px solid var(--text-muted);
+	}
+}
+
+.dx-grid.dx-reading-rows {
+	display: grid;
+	grid-template-columns: repeat(12, minmax(0, 1fr));
+	gap: var(--margin-sm);
+	margin-inline: 0;
+
+	> .grid-stack-item {
+		display: flex;
+		flex-direction: column;
+		gap: inherit;
+		grid-column: span var(--dx-span);
+		min-width: 0;
+	}
+	.grid-stack-item-content, .dx-body, .dx-content {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		flex: 1 0 auto;
+	}
+	.dx-content > .widget {
+		flex: 1 0 auto;
+		min-height: 0;
+	}
+	.grid-stack-item-content > .dx-body > .dx-widget > .dx-widget-heading {
+		position: static;
+	}
+
+	// Native shortcuts and provider actions share one compact toolbar.
+	.dx-content:has(> :is(.portal-cabinet-profile, .portal-cabinet-action, .shortcut-widget-box)) {
+		justify-content: center;
+	}
+	.dx-content > .widget.shortcut-widget-box,
+	.portal-cabinet-action .btn {
+		@include portal-action;
+		border: 1px solid var(--border-color);
+		.widget-head {
+			max-width: 100%;
+			background-color: transparent;
+		}
+		.widget-title, .ellipsis {
+			color: inherit;
+			text-align: center;
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
+	}
+
+	@media (max-width: 991px) {
+		> .grid-stack-item { grid-column: 1 / -1; }
+		> .grid-stack-item:has(.shortcut-widget-box):has(+ .grid-stack-item .portal-cabinet-action),
+		> .grid-stack-item:has(.shortcut-widget-box) + .grid-stack-item:has(.portal-cabinet-action) {
+			grid-column: span 6;
+			.dx-content > .shortcut-widget-box, .portal-cabinet-action,
+			.portal-cabinet-action > div, .portal-cabinet-action .btn {
+				display: flex;
+				flex: 1 1 auto;
+				min-width: 0;
+				min-height: 44px;
+			}
+			.dx-content > .shortcut-widget-box, .portal-cabinet-action .btn {
+				padding-inline: var(--padding-xs);
+				font-size: var(--text-sm);
+				.widget-title { font-size: inherit; }
+			}
+		}
+	}
+}
+
+.dx-grid :is(.portal-cabinet-profile, .portal-cabinet-action, .portal-cabinet-panel) {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.portal-cabinet-profile {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 2px 10px;
+	font-size: var(--text-sm);
+	line-height: 1.35;
+	.portal-employee-label { gap: var(--margin-sm); }
+	strong {
+		font-size: var(--text-base);
+		color: var(--heading-color, var(--text-color));
+	}
+}
+
+.portal-cabinet-action .btn {
+	min-height: 34px;
+	max-width: 100%;
+	white-space: normal;
+	text-align: start;
+	border: 1px solid var(--border-color);
+	border-radius: 8px;
+}
+
+@mixin portal-panel {
+	display: flex;
+	flex-direction: column;
+	padding: var(--padding-sm) clamp(11px, 1vw, 14px);
+	margin-bottom: 0;
+	border: 1px solid var(--border-color);
+	border-radius: 12px;
+	background: var(--card-bg, var(--fg-color));
+	box-shadow: none;
+}
+
+@mixin portal-heading {
+	margin: 0;
+	color: var(--heading-color);
+	font-size: var(--text-lg);
+	font-weight: var(--weight-semibold, 600);
+	line-height: 1.35;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.widget.portal-cabinet-panel {
+	@include portal-panel;
+	min-height: 100%;
+
+	.widget-head .widget-label h3.widget-title,
+	> h3.widget-title {
+		@include portal-heading;
+	}
+	> .widget-head, > h3.widget-title {
+		margin-bottom: var(--margin-sm);
+	}
+	> h3.widget-title .dx-widget-heading-title { white-space: normal; }
+	ul.widget-body {
+		margin: 0;
+		li + li { border-top: 1px solid var(--border-color); }
+	}
+	.widget-body {
+		display: flex;
+		flex: 1 1 auto;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.list-group-item {
+		border-color: var(--border-color);
+	}
+	.portal-cabinet-metric {
+		font-variant-numeric: tabular-nums;
+		font-size: var(--text-xl);
+	}
+	.widget-body > .portal-cabinet-metric {
+		font-size: var(--text-lg);
+		margin-bottom: var(--margin-xs);
+	}
+	.dx-line > div:has(> strong + .dx-meta) {
+		margin-bottom: var(--margin-xs);
+		strong { font-size: var(--text-lg); }
+	}
+	.portal-cabinet-period,
+	.portal-cabinet-links {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px var(--margin-sm);
+	}
+	.portal-cabinet-period {
+		margin-bottom: var(--margin-xs);
+		.portal-cabinet-period-label { margin: 0; }
+		.btn {
+			white-space: normal;
+			text-align: start;
+		}
+		.btn[aria-pressed="true"] {
+			box-shadow: inset 0 0 0 1px var(--text-muted);
+			font-weight: 650;
+		}
+	}
+	.portal-cabinet-period-label {
+		color: var(--text-muted);
+		font-size: var(--text-xs);
+		margin-bottom: 8px;
+	}
+	.portal-cabinet-links,
+	.widget-body > .btn-link:last-child,
+	.widget-body > .dx-line:last-child:has(> .dx-goal-list) {
+		margin-top: auto;
+		min-height: 30px;
+		padding-block: var(--padding-xs) 0;
+		border-top: 1px solid var(--border-color);
+		border-radius: 0;
+	}
+	.portal-cabinet-links .btn,
+	.widget-body > .btn-link:last-child {
+		font-size: var(--text-sm);
+		font-weight: var(--weight-medium);
+		padding-inline: 0;
+	}
+	.portal-cabinet-links .btn {
+		min-height: 24px;
+		padding-block: 0;
+	}
+	.widget-body > .btn-link:last-child {
+		display: flex;
+		justify-content: flex-start;
+		align-items: center;
+		width: 100%;
+	}
+	.widget-body > .dx-line:has(> .btn-link:first-child + .dx-meta) {
+		flex-wrap: nowrap;
+		> .btn-link { flex: 1; }
+		> .dx-meta {
+			max-width: 46%;
+			text-align: end;
+		}
+	}
+	.portal-ticket-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--margin-sm);
+		.btn-link { min-width: 0; }
+		.indicator-pill {
+			flex: none;
+			max-width: 46%;
+			height: auto;
+			white-space: normal;
+			&::before { flex: none; }
+		}
+	}
+	progress {
+		height: 5px;
+		accent-color: #7864da;
+	}
+}
+
+// Helpdesk offers additional shades beyond the Desk indicator classes.
+.indicator-pill.portal-ticket-status {
+	&.black {
+		background-color: var(--bg-gray);
+		color: var(--heading-color);
+		&::before { background-color: currentColor; }
+	}
+
+	@each $shade in amber, teal, violet {
+		&.#{$shade} {
+			background-color: var(--#{$shade}-100);
+			color: var(--#{$shade}-800);
+			&::before { background-color: currentColor; }
+			[data-theme="dark"] & {
+				background-color: var(--#{$shade}-900);
+				color: var(--#{$shade}-100);
+			}
+		}
+	}
+}
+
+// The leave canvas takes the space left by the widget header, controls and footer.
+.dx-grid .grid-stack-item-content > .dx-body:has(> [data-kind="portal_team_leave"]):not(:has(> .dx-controls)) {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+
+	> .dx-content {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-height: 0;
+	}
+	.widget.portal-cabinet-panel {
+		flex: 1;
+		min-height: 0;
+	}
+}
+
+.portal-cabinet-panel:has(.portal-leave-region) .widget-body > :not(.portal-leave-region) {
+	flex: 0 0 auto;
+}
+
+.portal-leave-region {
+	position: relative;
+	flex: 1 1 8rem;
+	width: 100%;
+	min-height: max(8rem, calc(72px + var(--portal-leave-rows, 0) * 27px));
+}
+
+.portal-leave-canvas {
+	position: absolute;
+	inset: 0;
+}
+
+.portal-leave-arrows {
+	display: inline-flex;
+	gap: 4px;
+}
+
+.portal-cabinet-period .portal-period-arrow {
+	display: inline-grid;
+	place-items: center;
+	min-width: 32px;
+	min-height: 30px;
+	padding: 4px;
+}
+
+.widget.dx-insight {
+	--dx-accent: var(--blue-500, var(--primary));
+	font-variant-numeric: tabular-nums;
+
+	.dx-metric {
+		font-size: var(--text-3xl, 1.75rem);
+		font-weight: 650;
+		line-height: 1.22;
+		color: var(--heading-color);
+	}
+	.dx-meta {
+		font-size: var(--text-xs);
+		color: var(--text-muted);
+	}
+	.dx-entry, .dx-line {
+		display: flex;
+		align-items: center;
+		min-width: 0;
+		gap: var(--margin-xs);
+		> :not(.avatar) { min-width: 0; }
+	}
+	.dx-entry { padding-block: 4px; }
+	.dx-line {
+		justify-content: space-between;
+		flex-wrap: wrap;
+	}
+	.dx-positive { color: var(--text-on-green, var(--green-600)); }
+	.dx-negative { color: var(--text-on-red, var(--red-600)); }
+	.dx-track {
+		height: 7px;
+		background: var(--control-bg);
+		position: relative;
+		border-radius: var(--border-radius-full, 10px);
+		margin: var(--margin-sm) 0;
+
+		span {
+			display: block;
+			height: 100%;
+			background: var(--dx-accent);
+			border-radius: inherit;
+		}
+		i {
+			position: absolute;
+			top: -3px;
+			bottom: -3px;
+			width: 2px;
+			background: var(--heading-color);
+		}
+	}
+	.dx-spark {
+		display: flex;
+		align-items: end;
+		gap: 3px;
+		height: 38px;
+		margin-block: var(--margin-sm) 4px;
+		span {
+			flex: 1;
+			height: var(--size, 0%);
+			border-radius: 3px;
+		}
+		.credit, .debit { min-height: 2px; background: var(--dx-accent); }
+		.debit { background: var(--red-500); }
+	}
+	.dx-roster {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+		margin-block: var(--margin-xs);
+		gap: var(--margin-xs) var(--margin-sm);
+		.dx-entry { gap: var(--margin-xs); }
+		.dx-entry > div > .btn-link:first-child { font-weight: var(--weight-medium); }
+		.btn-link { padding-block: 0; }
+	}
+	.btn-link {
+		max-width: 100%;
+		white-space: normal;
+		text-align: start;
+		padding-inline: 0;
+	}
+	.widget-body { min-height: 0; }
+	.widget-head .widget-label { max-width: 100%; }
+	.widget-head .widget-title { text-transform: none; }
+	.list-group-item { line-height: 1.3; }
+	.avatar { flex-shrink: 0; }
+	@media (max-width: 600px) {
+		.dx-line { row-gap: 4px; }
+	}
+	@media (max-width: 420px) {
+		.dx-spark {
+			gap: 2px;
+			> span > strong {
+				margin-inline: 0;
+				font-size: var(--text-tiny);
+				letter-spacing: -0.025em;
+				font-variant-numeric: proportional-nums;
+			}
+		}
+		.portal-ticket-row {
+			flex-wrap: wrap;
+			gap: var(--margin-xs);
+			.indicator-pill { max-width: 100%; }
+		}
+		.widget-body > .dx-line:has(> .btn-link:first-child + .dx-meta) {
+			> .btn-link { text-wrap: balance; }
+		}
+	}
+}
+
+// Opt-in Dashboard styling. Explicit widget appearance still belongs to its wrapper.
+.dx-compact-cards {
+	.dinext-workspace-hub__card[data-density="compact"] {
+		@include portal-action;
+		min-height: 44px;
+		padding-block: 3px;
+		line-height: 1.25;
+		gap: var(--margin-xs);
+		text-decoration: none;
+
+		.dinext-workspace-hub__card-title {
+			font-weight: inherit;
+			justify-content: var(--dx-heading-alignment, center);
+			gap: var(--margin-xs);
+		}
+		.dx-widget-heading-title {
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
+		&:not([data-border]) { border: 1px solid var(--border-color); }
+		&:not([data-align]) { --dx-heading-alignment: center; }
+		&[data-background] { background-color: var(--dx-surface); }
+	}
+	.dinext-workspace-hub__section > h3 {
+		@include portal-heading;
+		margin-block: var(--padding-sm) var(--margin-sm);
+	}
+	.dx-content > :is(.dx-published-articles, .links-widget-box, section.widget) {
+		@include portal-panel;
+		background-color: var(--dx-surface);
+		.widget-head .widget-label .widget-title,
+		> h3.widget-title {
+			@include portal-heading;
+		}
+		> .widget-head, > h3.widget-title {
+			margin-bottom: var(--margin-sm);
+		}
+		.dx-widget-heading-title, .ellipsis {
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
+	}
+	.dx-content[data-border] > .widget { border: none; }
+	.dx-content[data-border="line"] { border-radius: 12px; }
+	.dx-content[data-density] > .widget { padding: 0; }
+	.dx-news-list[data-size="S"] {
+		gap: var(--margin-sm);
+		.dx-news-text { padding: var(--padding-sm); }
+		.dx-news-subtitle { font-size: var(--text-sm); }
+	}
+	.dx-published-articles .widget-body > .btn-link,
+	section.widget > div > .btn-link {
+		padding-inline: 0;
+		font-size: var(--text-sm);
+		font-weight: var(--weight-medium);
+	}
+	section.widget > ul.widget-body {
+		margin: 0;
+		> li + li { border-top: 1px solid var(--border-color); }
+		.portal-employee-label { min-width: 0; }
+	}
+	section.widget > div:has(> .btn-link) {
+		border-top: 1px solid var(--border-color);
+		padding-block-start: var(--padding-xs);
+	}
+	@media (max-width: 600px) {
+		.dx-grid, .dx-mobile-shortcuts { gap: var(--margin-sm); }
+		.dinext-workspace-hub__card[data-density="compact"] {
+			padding-inline: var(--padding-xs);
+			font-size: var(--text-sm);
+		}
+	}
+}

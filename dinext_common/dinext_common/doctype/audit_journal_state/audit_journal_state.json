@@ -1,0 +1,38 @@
+{
+ "actions": [],
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "generation",
+  "status",
+  "checked_at"
+ ],
+ "fields": [
+  {
+   "fieldname": "generation",
+   "fieldtype": "Data",
+   "label": "Journal Generation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Data",
+   "label": "Processing Status",
+   "read_only": 1
+  },
+  {
+   "fieldname": "checked_at",
+   "fieldtype": "Datetime",
+   "label": "Checked At (UTC)",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "module": "Dinext Common",
+ "name": "Audit Journal State",
+ "permissions": [],
+ "states": [],
+ "autoname": "Prompt",
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

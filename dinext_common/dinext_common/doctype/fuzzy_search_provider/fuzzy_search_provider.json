@@ -1,0 +1,86 @@
+{
+	"doctype": "DocType",
+	"name": "Fuzzy Search Provider",
+	"module": "Dinext Common",
+	"engine": "InnoDB",
+	"fields": [
+		{
+			"fieldname": "enabled",
+			"label": "Enabled",
+			"fieldtype": "Check",
+			"in_list_view": 1,
+			"columns": 1
+		},
+		{
+			"fieldname": "provider_name",
+			"label": "Search Provider",
+			"fieldtype": "Data",
+			"in_list_view": 1,
+			"columns": 3,
+			"read_only": 1
+		},
+		{
+			"fieldname": "application",
+			"label": "Application",
+			"fieldtype": "Data",
+			"in_list_view": 1,
+			"columns": 2,
+			"read_only": 1
+		},
+		{
+			"fieldname": "search_mode",
+			"label": "Search Mode",
+			"fieldtype": "Data",
+			"in_list_view": 1,
+			"columns": 2,
+			"read_only": 1
+		},
+		{
+			"fieldname": "status",
+			"label": "Status",
+			"fieldtype": "Data",
+			"in_list_view": 1,
+			"columns": 2,
+			"read_only": 1
+		},
+		{
+			"fieldname": "description",
+			"label": "Description",
+			"fieldtype": "Small Text",
+			"read_only": 1
+		},
+		{
+			"fieldname": "last_indexed",
+			"label": "Last Text Index Build",
+			"fieldtype": "Datetime",
+			"read_only": 1
+		},
+		{
+			"fieldname": "detail",
+			"label": "Index Details",
+			"fieldtype": "Small Text",
+			"read_only": 1
+		},
+		{
+			"fieldname": "provider_id",
+			"label": "Provider ID",
+			"fieldtype": "Data",
+			"read_only": 1,
+			"reqd": 1
+		}
+	],
+	"field_order": [
+		"enabled",
+		"provider_name",
+		"application",
+		"search_mode",
+		"status",
+		"description",
+		"last_indexed",
+		"detail",
+		"provider_id"
+	],
+	"permissions": [],
+	"istable": 1,
+	"editable_grid": 1
+}

@@ -1,8 +1,10 @@
 """Regression tests for lifecycle bypasses and stale/skipped evidence."""
 import json
 import unittest
+from base64 import b64encode
 from pathlib import Path
-from development_policy import Rejected, validate_route, validate_checks, needs_acceptance, current_checks
+from unittest.mock import Mock, patch
+from development_policy import Rejected, validate_route, validate_checks, needs_acceptance, current_checks, inspect_pr
 
 
 def pr(source, target, foreign=False):
@@ -19,6 +21,17 @@ FORK = {'own': False, 'branches': ['dinext/main/v3'], 'legacy_branches': ['main/
 
 
 class PolicyTests(unittest.TestCase):
+    def test_document_management_uses_the_supported_v15_integration_line(self):
+        registry = json.loads(Path(__file__).with_name('development-repositories.json').read_text())
+        policy = registry['frappe-document-management']
+        validate_route(pr('dinext/feature/z9603-document-management', 'dinext/main/v15'), policy, False)
+        with self.assertRaises(Rejected):
+            validate_route(pr('dinext/feature/z9603-document-management', 'main'), policy, False)
+        self.assertEqual(
+            set(policy['executed_checks']),
+            {'App unit tests', 'Compatibility acceptance', 'Cypress acceptance'},
+        )
+
     def test_project_integration_requires_server_and_desktop_contract_checks(self):
         registry = json.loads(Path(__file__).with_name('development-repositories.json').read_text())
         integration = registry.get('dinext-ms-project')
@@ -82,6 +95,19 @@ class PolicyTests(unittest.TestCase):
 
     def test_docs_do_not_require_browser(self):
         self.assertEqual(needs_acceptance(['README.md', 'README.ru.md', '.github/workflows/ci.yml'], True), (False, False))
+
+    def test_dms_requires_repository_checks_and_acceptance(self):
+        registry = json.loads(Path(__file__).with_name('development-repositories.json').read_text())
+        policy = registry['dinext-dms']
+        paths = ['README.md']
+        repository_checks = check('Validation / Repository checks')
+        acceptance = check('Acceptance / Cypress acceptance')
+
+        self.assertTrue(validate_checks(paths, policy, [repository_checks]))
+        self.assertTrue(validate_checks(paths, policy, [acceptance]))
+        self.assertTrue(validate_checks(
+            paths, policy, [repository_checks, check('Acceptance / Cypress acceptance', 'skipped')]))
+        self.assertEqual(validate_checks(paths, policy, [repository_checks, acceptance]), [])
 
     def test_ui_requires_cypress(self):
         self.assertIn('Cypress', validate_checks(['app/public/js/form.js'], OWN, [check('App unit tests')])[0])
@@ -178,6 +204,72 @@ class PolicyTests(unittest.TestCase):
                 if c['name'] == label:
                     c['conclusion'] = 'skipped'
             self.assertTrue(validate_checks(['app/public/js/form.js'], FORK, evidence))
+
+
+class AdmissionTests(unittest.TestCase):
+    pr_path = '/repos/Dinext-pro/app/pulls/6'
+    current_checks_path = '/repos/Dinext-pro/app/commits/head/check-runs'
+    config_path = '/repos/Dinext-pro/app/contents/.github/dinext-ci.json?ref=head'
+
+    def setUp(self):
+        self.api = Mock()
+        self.api.request.side_effect = self.request
+        self.api.pages.side_effect = self.pages
+        self.statuses = []
+        self.policy = {**FORK, 'mode': 'repository', 'frontend_tests': False,
+                       'executed_checks': ['Repository checks']}
+        self.proposal = pr('dinext/upgrade/3.0', 'dinext/main/v3')
+        self.proposal.update(state='open', changed_files=3421)
+        self.proposal['head']['sha'] = 'head'
+        self.checks = [
+            {**check('Validation / Repository checks'), 'id': 1, 'head_sha': 'head'},
+            {**check('Compatibility acceptance'), 'id': 2, 'head_sha': 'head'},
+            {**check('Cypress acceptance'), 'id': 3, 'head_sha': 'head'},
+        ]
+        self.files = None
+
+    def request(self, method, path, data=None):
+        if method == 'POST':
+            self.assertEqual(path, '/repos/Dinext-pro/app/statuses/head')
+            self.statuses.append(data['state'])
+        elif path == self.pr_path:
+            return self.proposal
+        elif path == self.config_path:
+            return {'content': b64encode(b'{"mode": "repository", "frontend_tests": false}')}
+        else:
+            self.fail(f'Unexpected API request: {method} {path}')
+
+    def pages(self, path, key=None):
+        if path == self.current_checks_path:
+            self.assertEqual(key, 'check_runs')
+            return self.checks
+        self.assertEqual(path, self.pr_path + '/files')
+        if self.files is None:
+            raise Rejected('Pagination limit exceeded; no partial validation')
+        return [{'filename': name} for name in self.files]
+
+    def inspect(self):
+        with patch.dict('os.environ', GITHUB_SERVER_URL='https://github.com', GITHUB_RUN_ID='1'):
+            inspect_pr(self.api, 'Dinext-pro/app', 6, {'app': self.policy})
+
+    def test_complete_current_evidence_admits_pr_without_file_listing(self):
+        self.inspect()
+        self.api.pages.assert_called_once_with(self.current_checks_path, 'check_runs')
+        self.assertEqual(self.statuses, ['pending', 'success'])
+
+    def test_newer_failed_check_still_blocks_pr_without_file_listing(self):
+        self.checks.append({**check('Acceptance / Cypress acceptance', 'failure'), 'id': 4, 'head_sha': 'head'})
+        with self.assertRaisesRegex(Rejected, 'Pagination limit exceeded'):
+            self.inspect()
+        self.assertEqual(self.statuses, ['pending', 'failure'])
+
+    def test_documentation_pr_uses_file_listing_when_acceptance_did_not_run(self):
+        self.proposal['changed_files'] = 1
+        self.files = ['README.md']
+        self.checks = self.checks[:1]
+        self.inspect()
+        self.api.pages.assert_any_call(self.pr_path + '/files')
+        self.assertEqual(self.statuses, ['pending', 'success'])
 
 
 if __name__ == '__main__':

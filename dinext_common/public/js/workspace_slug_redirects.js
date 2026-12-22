@@ -13,10 +13,13 @@
 (() => {
 	const HOME_TARGET = "dinext";
 	const SLUG_REDIRECTS = {
+		"мой-кабинет": "my-cabinet",
+		"моя-команда": "my-team",
 		home: HOME_TARGET,
 		"мои-проекты": "my-projects",
 		"мои-задачи": "my-tasks",
 		"мои-таймшиты": "my-timesheets",
+		"мои-согласования": "my-approvals",
 		"моя-доска": "my-board",
 		"фин-контроль": "financial-control",
 		"фин.-контроль": "financial-control",
@@ -26,10 +29,13 @@
 	};
 
 	const TITLE_REDIRECTS = {
+		"Мой кабинет": "My Cabinet",
+		"Моя команда": "My Team",
 		Home: "Dinext",
 		"Мои проекты": "My Projects",
 		"Мои задачи": "My Tasks",
 		"Мои Таймшиты": "My Timesheets",
+		"Мои согласования": "My Approvals",
 		"Моя доска": "My Board",
 		"Фин. Контроль": "Financial Control",
 		Аналитика: "Analytics",

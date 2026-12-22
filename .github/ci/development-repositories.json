@@ -38,6 +38,20 @@
       "App unit tests"
     ]
   },
+  "dinext-dms": {
+    "own": true,
+    "branches": [
+      "main",
+      "develop",
+      "release/*"
+    ],
+    "mode": "repository",
+    "frontend_tests": false,
+    "executed_checks": [
+      "Repository checks",
+      "Cypress acceptance"
+    ]
+  },
   "dinext-projects-pl": {
     "own": true,
     "branches": [
@@ -365,6 +379,37 @@
     "own": false,
     "branches": [
       "dinext/main/main"
+    ],
+    "mode": "repository",
+    "frontend_tests": false,
+    "executed_checks": []
+  },
+  "frappe-document-management": {
+    "own": false,
+    "branches": [
+      "dinext/main/v15"
+    ],
+    "mode": "repository",
+    "frontend_tests": false,
+    "executed_checks": [
+      "App unit tests",
+      "Compatibility acceptance",
+      "Cypress acceptance"
+    ]
+  },
+  "dinext-helpdesk": {
+    "own": false,
+    "branches": [
+      "dinext/main/version-15"
+    ],
+    "mode": "repository",
+    "frontend_tests": false,
+    "executed_checks": []
+  },
+  "telephony": {
+    "own": false,
+    "branches": [
+      "dinext/main/develop"
     ],
     "mode": "repository",
     "frontend_tests": false,

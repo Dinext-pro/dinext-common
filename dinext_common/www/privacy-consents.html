@@ -1,0 +1,34 @@
+{% extends "templates/web.html" %}
+
+{% block page_content %}
+<h1>{{ _("Privacy consents") }}</h1>
+{% if not can_decide %}
+<p class="alert alert-info">{{ _("Use your own authenticated account to manage consent.") }}</p>
+{% endif %}
+{% for item in consents %}
+<section class="mb-4" aria-labelledby="heading-{{ loop.index }}">
+	<h2 id="heading-{{ loop.index }}">{{ item.purpose | e }}</h2>
+	<p>{{ _("Version {0}").format(item.revision) | e }}</p>
+	<div class="mb-3" style="white-space: pre-wrap">{{ item.terms | e }}</div>
+	<p>
+		{% if item.action == "accept" %}{{ _("Consent given") }}
+		{% elif item.action == "withdraw" %}{{ _("Consent withdrawn") }}
+		{% else %}{{ _("Awaiting your decision") }}{% endif %}
+	</p>
+	{% if can_decide %}
+	<p class="alert alert-warning d-none" role="alert">
+		{{ _("Your decision could not be saved.") }} <a href="/privacy-consents">{{ _("Reload the terms") }}</a>
+	</p>
+	<button class="btn {{ 'btn-secondary' if item.action == 'accept' else 'btn-primary' }}" type="button"
+		data-policy="{{ item.policy | e }}" data-version="{{ item.version | e }}"
+		data-revision="{{ item.decision_revision | e }}" data-action="{{ 'withdraw' if item.action == 'accept' else 'accept' }}">
+		{{ _("Withdraw consent") if item.action == "accept" else _("Give consent") }}
+	</button>
+	{% endif %}
+</section>
+{% else %}
+<p>{{ _("No published consent terms apply to your account.") }}</p>
+{% endfor %}
+{% if show_downloads %}<p><a href="/personal-data-downloads">{{ _("Download my personal data") }}</a></p>{% endif %}
+<p><a href="/me">{{ _("My Account") }}</a></p>
+{% endblock %}

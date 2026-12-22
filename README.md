@@ -22,15 +22,10 @@
 
 # Dinext Common
 
-`dinext_common` is the shared Frappe application for the Dinext platform. It is installed
-into an existing [Bench](https://github.com/frappe/bench) with Frappe and ERPNext and
-centralizes platform-wide branding, site settings, reusable
-Desk behavior, configurable workspace hubs, the What's New feed, on-demand
-frontend libraries and the data cleanup subsystem.
+`dinext_common` is the shared Frappe application of the Dinext platform. It installs in an existing [Bench](https://github.com/frappe/bench) with Frappe and ERPNext and centralizes branding, site settings, reusable Desk behavior, configurable workspace hubs, the What's New feed, on-demand frontend libraries, data cleanup and the shared parallel Workflow approval engine.
 
 The application is installed on multiple sites together with other Dinext applications.
-Domain applications (`dinext_*`) consume its API and assets;
-`dinext_common` itself does not seed domain hub cards.
+Domain applications (`dinext_*`) consume its API and assets and provide their own dashboard widgets.
 
 ## Contents
 
@@ -38,6 +33,12 @@ Domain applications (`dinext_*`) consume its API and assets;
 - [Features](#-features)
 - [Installation](#-installation)
 - [Usage](#-usage)
+  - [Corporate Portal](#corporate-portal)
+  - [Organization chart in Dinext Portal](#organization-chart-in-dinext-portal)
+  - [My Company](#my-company)
+  - [Dinext Dashboard](#dinext-dashboard)
+  - [Portal data sources](#portal-data-sources)
+  - [Desk attendance](#desk-attendance)
 - [Technologies](#-technologies)
 - [Configuration](#-configuration)
 - [Requirements](#-requirements)
@@ -53,10 +54,9 @@ Domain applications (`dinext_*`) consume its API and assets;
 In practice, the application does the following:
 
 - applies shared site configuration through fixtures: `Website Settings`,
-  `Navbar Settings`, `Web Page`, `Data Cleanup Rules`, `Server Script`,
-  `Custom HTML Block`;
+  `Navbar Settings`, `Web Page`, `Data Cleanup Rules`, `Server Script`.
 - includes shared Desk assets from `hooks.py`;
-- curates the workspace menu: `Dinext` and `Settings` roots, hubs with cards,
+- curates the workspace menu: `Dinext` and `Settings` roots, dashboards with cards,
   page lists and personal DocType lists;
 - publishes and synchronizes the `Dinext News Feed` for Desk What's New;
 - provides the standard site theme and Dinext branding assets;
@@ -64,13 +64,15 @@ In practice, the application does the following:
   load on demand;
 - provides a Desk tool for previewing and analyzing fixtures across all
   installed applications.
+- provides the task-based parallel Workflow engine, My Approvals and standard Workflow RPC overrides.
+- provides the Information Security workspace and configurable site audit.
 
 Functionality is divided among applications in the Dinext ecosystem:
 
 | Application | Responsibility |
 | --- | --- |
-| `dinext_common` | Branding, Desk UX, workspace menus and hubs, News Feed, Fixture Analysis, data cleanup, shared JS/CSS, Dinext chart of accounts template. |
-| Domain applications (`dinext_projects`, etc.) | Their own DocTypes, workspaces and hub cards. Register contributions through `dinext_common.setup.hub_catalog`. |
+| `dinext_common` | Branding, Desk UX, workspace menus and dashboards, News Feed, Fixture Analysis, data cleanup, shared JS/CSS, Dinext chart of accounts template.  Shared parallel Workflow approval and My Approvals. |
+| Domain applications (`dinext_projects`, etc.) | Their own DocTypes, workspaces and dashboard widgets. Register contributions through `dinext_dashboard_providers`. |
 | ERPNext | Required dependency (`required_apps`). Chart of Accounts and Company are overridden only for the `Dinext` template. |
 
 This README is the entry point for installation and maintenance. Common Dinext agent rules
@@ -82,8 +84,7 @@ are not copied here: see [AGENTS.md](AGENTS.md).
   `website_context` in `dinext_common/hooks.py`.
 - Site configuration through fixtures: `Website Settings`, `Navbar Settings`,
   `Data Cleanup Rules`, homepage content, enabled `Server Script`,
-  `Client Script`, `Custom Field` records in the `Dinext Common` module, `Custom HTML Block`
-  (`Dinext Hub`, `Dinext Settings Hub`), `Holiday List` «Праздники и выходные РФ» (Russian Public Holidays and Weekends).
+  `Client Script`, `Custom Field` records in the `Dinext Common` module, `Holiday List` «Праздники и выходные РФ» (Russian Public Holidays and Weekends).
 - Desk workspace curation:
   - public root workspaces `Dinext` and `Settings`;
   - hiding public workspaces that do not belong to `dinext_*` modules;
@@ -91,13 +92,12 @@ are not copied here: see [AGENTS.md](AGENTS.md).
     (including Workspace Manager) and is not a landing page: `/app/home` → `/app/dinext`;
   - nesting `Users`, `Tools`, `Integrations`, `Build`, `Website` under `Settings`;
   - assigning `Dinext` as `default_workspace` for new users.
-- **Dinext Hub** on the `Dinext` workspace: navigation cards, **Frequent
-  Pages** / **Recent Pages** lists above sections, and compact personal lists of
-  DocType (quick create, assigned, liked, attention).
-- **Settings Hub** on the `Settings` workspace (`System Manager` /
-  `Workspace Manager` roles): child workspaces and Configuration cards.
+- [**Dinext Dashboard**](docs/dashboard.md) provides personal and shared pages, a widget
+  catalog, navigation cards, page history, quick actions and personal lists.
+- [**Information Security**](#information-security) workspace for audit journals,
+  deletion snapshots, account and permission administration, and audit policy.
 - Registration of cards, section limits and DocType contributions from domain applications
-  through `dinext_common.setup.hub_catalog`.
+  through `dinext_dashboard_providers`.
 - **Dinext News Feed**: publisher DocType, guest API and daily synchronization
   of the local `Changelog Feed`; the standard weekly Frappe changelog fetch
   is disabled.
@@ -119,8 +119,11 @@ are not copied here: see [AGENTS.md](AGENTS.md).
   child rule tables.
 - **Dinext** chart of accounts template: overrides of `Company` and ERPNext methods
   for CoA selection.
+- Shared `workflow_approval.js` and `workflow_approval.css` provide the parallel approval Desk gate when `enable_parallel_workflow_approval` is enabled in boot.
+- Parallel Workflow supports `Any` / `All` / `Minimum`, the `Workflow Task` queue, bulk actions, signed email and terminal-round retention. My Approvals opens at `/app/my-approvals`; the engine is off until enabled in `site_config`.
 
 ## 🚀 Installation
+
 
 The application is installed into an existing Bench with Frappe and ERPNext. Use
 the actual Git URL and branch of your distribution.
@@ -143,9 +146,7 @@ After installation (`after_install`) and every migration (`after_migrate`), the 
 also:
 
 - calls `configure_workspace_menu()` — creates/updates the `Dinext` and
-  `Settings` roots, nests child Settings workspaces, attaches the hubs' Custom HTML
-  Blocks, creates standard `Dinext Workspace Settings` records
-  (`Dinext`, `Settings`), migrates legacy `Настройки` → `Settings`;
+  `Settings` roots, nests Settings workspaces and migrates `Настройки` to `Settings`.
 - runs `setup_dinext_news_feed()` — disables the built-in Frappe changelog
   fetch and synchronizes What's New.
 
@@ -204,6 +205,67 @@ The application adds shared behavior to all Desk sessions:
 For the `Project` DocType, `sticky-datatable.js` provides a virtualized
 table with pinned rows, based on `frappe-datatable.min.js` and `hyperlist.js`.
 
+### Corporate Portal
+
+Open **Settings → Corporate Portal** as a System Manager or Workspace Manager. **Cabinets** links to **My Cabinet**, **My Team** and **My Company**. Employee directory, search and attendance cards appear according to the installed features and your permissions.
+
+Choose **Edit Shared Dashboard** from the workspace menu to arrange cards, add permitted links or widgets, set their roles or disable them. Open the corresponding cabinet to edit its own layout. The [Dashboard guide](docs/dashboard.md) covers shared layouts, personal copies and the widget catalog.
+
+### Organization chart in Dinext Portal
+
+Open `/app/dinext-org-chart` in Desk. The chart shows ERPNext companies, branches and departments, with employee portraits, designations and reporting lines from `Employee.reports_to`.
+
+- Use the multi-select filters for company, branch, department, designation and employee. The level selector controls which types of cards appear.
+- Choose **Copy Chart Link** from the page menu to share the current filters, levels and orientation. Each viewer sees records according to their permissions.
+- Expand branches, pan and zoom with the toolbar and miniature navigator, or download the current view as a PNG.
+
+System Managers can open **Dinext Organization Chart Settings** to use a readable staff directory. The directory must link to `Employee`. Map its display name, designation and photo fields as needed. With the directory field empty, the chart uses the standard Employee permissions.
+
+### Employee and manager cabinets
+
+Open **My Cabinet** or **My Team** from the Desk sidebar. The Dinext Portal Workspaces provide separate widgets for personal payroll, leave, training and Helpdesk requests, and for team leave, approvals, goals and feedback.
+
+Both default desktop layouts start with a full-width profile. **My Cabinet** then shows your main goal and task deadlines. **My Team** places **Team Today** beside absence approvals and 360° feedback. Both pages show utilization next to working hours when available. The utilization chart starts with the selected reporting month. On a phone, the cards stack. Add **My Approvals**, **Team Calendar**, or **Salary Slips** from the widget catalog.
+
+Workspace roles control who can open each cabinet. The team timeline shows approved HRMS leave for permitted reports. To include a site leave plan, select an optional **Leave Plan DocType** with an Employee link and From Date and To Date fields in the timeline widget. Use the widget editor to set periods, leave types or saved calendar views. To add a service catalog, choose its Workspace in a cabinet action widget or add a **Navigation Card**.
+
+**My Cabinet** shows leave balances and the next approved absence, quarterly earnings, training, calendar events and requests. When Energy Points are enabled, the balance comes from the Frappe profile. Monthly change, weekly activity and recent achievements use readable entries in `Energy Point Log`. Select any **My Calendar** row to open the event. Readers can view its details in a dialog if their Desk role lacks the Event form route. The widget respects Event permissions and recurrence rules. Set the category, period and record limit in the widget. **My Requests** uses the colors configured in `HD Ticket Status` for ticket rows and counts.
+
+In **My Team**, **Absence Approvals** combines pending leave decisions from Dinext Workflow and HRMS and counts each document once. Feedback has its own queue. **Team Today** shows team size, current absences and the busiest leave date. Each permitted team member appears once with a photo, available work details and approved leave. Return dates use the employee's holiday list when available. The record limit and leave window are configurable. The separate leave timeline starts at four weeks and switches to a year. Training and employee events use the viewer's team scope and existing permissions.
+
+Use the Dashboard editor to change titles, descriptions, visibility, sources, periods and layout. Cards set to **Fit Height to Content** grow with the data they display. Saved positions and sizes take precedence. The following apps contribute widgets through `dinext_dashboard_providers` when installed together with a compatible version of Dinext Common.
+
+| App | Widgets and source records |
+| --- | --- |
+| Dinext Goals | Personal goal, tree and team risks from `Dinext Goal` |
+| Dinext Timesheets | Working time and utilization from `Worker`, `Worker Utilization Table` and `User Timesheet`. Only approved timesheets contribute to actual utilization. |
+| Dinext Project Workload Assignment | Weekly capacity and forecast from Projects Workload Report |
+| Dinext Projects | Upcoming and overdue `Task` and `Issue` assignments from `ToDo` |
+
+### My Company
+
+Open **My Company** in the Desk sidebar for company news, the organization chart and employee events. **Company News** uses **Bento Grid** with size **S** and shows available covers, subtitles and ratings. Pinned articles appear first. **Fit Height to Content** lets the feed grow as you scroll. On a wide screen, the organization chart sits above employee occasions to the right of the feed. Enable **All News** in the widget settings to offer a link to Corporate News.
+
+1. A Workspace Manager can edit the shared dashboard. Add **Navigation Card** widgets for your document library, calendar and support channels. Select or enter a destination that readers can access. In the news widget, leave **Number of Records** blank to load more articles as you scroll. Set a limit to show a fixed number. You can also select a category or change the layout.
+2. Add **Birthdays**, **Work Anniversaries** or **New Colleagues** from the widget catalog. A System Manager with shared layout edit access can open each widget's settings to enable it, select audience roles and set **Days to Show** from 1 to 366. New instances start disabled with a 30-day period. For birthdays, select a published **Birthday Consent Policy**. A birthday appears when the employee has accepted that policy.
+3. Add **Upcoming Company Events** from the My Company catalog and select an Event category. The widget starts with up to six public occurrences within 30 days. Viewers need read access to `Event`. Links appear when they can open `Event` in Desk. Use the same category for a separate calendar shortcut.
+
+### Portal data sources
+
+| Workspace | Standard personnel records | Other sources |
+| --- | --- | --- |
+| My Company | ERPNext `Employee` supplies the reporting hierarchy and dates for birthdays, work anniversaries and new colleagues. `Company`, `Branch`, `Department` and `Designation` supply organization labels. | Dinext `Corporate News` and `Corporate News Category` supply publications. Frappe `Event` supplies calendar events. Dinext consent records govern birthday publication. An optional staff directory linked to `Employee` supplies display fields and directory access. |
+| My Team | ERPNext `Employee` supplies the team hierarchy. HRMS uses `Leave Application` for approved leave and the decision queue, `Goal` and `Appraisal` for performance, and `Employee Performance Feedback` for the feedback queue. | A configured leave plan can supply planned absences. Frappe `Calendar View` supplies the selected saved calendar. **My Approvals** opens Dinext Workflow approvals. |
+| My Cabinet | ERPNext `Employee` supplies the profile. HRMS uses `Salary Slip`, `Leave Application`, `Leave Type`, `Leave Allocation` and `Leave Ledger Entry` for payroll and leave, and `Training Event` and `Training Event Employee` for training. | Frappe Helpdesk `HD Ticket` supplies requests when Helpdesk is installed. Optional service links point to the Workspace chosen in the widget. |
+
+On sites with the optional Staff Records integration enabled, planned absences and training certificates can also use `Event` and `Document` records linked to the standard employee.
+
+### Desk attendance
+
+1. As a System Manager, open **Desk Attendance Settings** from **Corporate Portal → Analytics**. **Tracked Workspaces** starts with the available public **My Company**, **My Team** and **My Cabinet** pages. Select any public Workspace you want to track.
+2. Set **Statistics Time Zone** before the first visit and turn on **Collect Workspace Visits**. Collection starts disabled.
+3. The **Desk Attendance** and **Workspace Popularity** reports open with a seven-day period and offer standard date filters. Their chart widgets include links to the reports. Set the chart's **Report** field to a permitted saved attendance report to use its saved filters. Use the standard **Dashboard Chart** widget for other chart sources.
+
 ### Workspace sidebar hover-expand
 
 The feature is **enabled** by default. Disable it through the site's `site_config.json`:
@@ -233,180 +295,225 @@ unsaved document, Frappe continues to hide it until Save.
 
 The standard Frappe overlay remains at mobile widths.
 
-### Dinext Hub and Settings Hub
+### Dinext Dashboard
 
-The `Dinext` workspace displays **Dinext Hub**, while the
-`Settings` workspace displays **Dinext Settings Hub**. Both blocks are thin adapters: HTML sets
-`data-settings-name`, the script loads
-`/assets/dinext_common/js/workspace_hub.js` and calls
-`dinext_common.workspace_hub.mount(root_element)`. Styles are injected into the shadow
-root from `/assets/dinext_common/css/workspace_hub.css`. The blocks are attached during
-`configure_workspace_menu()` on install and migrate.
+Click the Dashboard icon on Dinext, Settings or Information Security and choose **Customize for Me**.
+On other Workspaces the owner of a private page or a Workspace Manager for a public page can
+choose **Enable Dashboard** to copy the blocks and their settings once. Desk retains the original
+Workspace and controls access. Data and permissions stay current. Use **Edit Shared Dashboard**
+for defaults and **New Dashboard** to create a personal page or copy the current one.
 
-Administrators configure hub content through named **Dinext Workspace Settings** DocType
-records (write access: `System Manager` /
-`Workspace Manager`; hub reading is available to Desk User if the record has no
-restricting `roles`):
+Use **Preview** in the Widget Catalog to see a widget before adding it. The dashboard, editor
+and preview follow the active Desk theme without a reload. A Number Card uses its selected
+dashboard background or adapts the background of its source card to the active theme.
 
-| Field / table | Purpose |
+The widget title and icon share one line and stay visible when you scroll within a
+fixed-height widget. Hover over a shortened title to read it in full. The chart menu remains
+accessible in a compact tile. To clear an appearance setting, choose its blank option in
+**Appearance** and save the widget.
+
+Turn on **Fit Height to Content** in the layout settings to grow and shrink a widget as
+its content changes. New sections fit their contents by default. A fixed-height section
+scrolls when a child exceeds the space available. Positioned widgets use the same grid
+in the editor and in view mode at the same window width.
+
+Workspace Managers and System Managers with write access to an active shared Workspace
+can independently restrict layout changes, widget additions, and widget removal in
+**Dashboard Restrictions**.
+
+System Managers can use **Export Dashboard** and **Import Dashboard** to transfer saved layouts
+and selected dependencies in JSON. Preview checks access and lists missing or differing dependencies.
+Existing records retain their local settings. Workspace management permissions still apply.
+[See the provider example and user guide](docs/dashboard.md).
+
+Workspace controls page access. In **Edit Shared Dashboard**, open a widget to limit
+its visibility by role or disable it. Disabled widgets remain available in the shared
+editor. For a combined list, select one or more DocTypes and use the Frappe filter
+controls for each source.
+
+Applications can supply cards and lists through `sources` in `dinext_dashboard_providers`.
+This leaves each application's own Workspace opt-in. Update all providers and back up the
+site before migrating. See the [dashboard guide](docs/dashboard.md) for upgrade details.
+
+### Information Security
+
+Open **Information Security** at `/app/information-security`. The workspace
+provides these tools.
+
+- **Application Audit Journal** records sign-in attempts, access to protected
+  documents, and file and report delivery for events covered by the audit policy.
+  Use session and request IDs to find related events.
+- **Administrative Audit Journal** records changes to accounts, roles, access
+  rules and security settings. It shows who performed the operation and the
+  recorded field changes.
+- **Deletion Snapshots** opens preserved documents and their version history
+  for document types selected in the site policy.
+- **Audit Export** downloads filtered events as JSON. **Audit Rotation** shows
+  the state of journal generations and requests archival through a configured adapter.
+- **Information Security Metrics** summarizes sign-ins and personal data
+  disclosures. An auditor with export access can download Excel or use the
+  authenticated aggregate API.
+
+Choose **Open Context** in either journal to see the identities, request
+provenance, outcome code and export metadata recorded for an event. Filter by
+subject, target, trace or gateway request ID to find related events. The
+same filters and recorded context are available in authorized JSON exports.
+
+Assign one or more of the four standard roles directly or through Frappe Role
+Profiles. Each role opens the workspace.
+
+| Role | Access |
 | --- | --- |
-| `settings_name` | Unique record key (`Dinext`, `Settings`, or another application's key). The document name matches the key. |
-| `show_frequent_pages` / `show_recent_pages` | **Page Lists** section checkboxes (enabled by default). On the **`Settings`** record, both flags are forcibly disabled during configuration. |
-| `roles` | When specified, the hub API returns the catalog only to users holding one of these roles. For `Settings`, defaults are `System Manager`, `Workspace Manager`. |
-| `items` (`Dinext Workspace Settings Item`) | Navigation cards: section, type (`Workspace` / `DocType` / `Report` / `Page` / `URL`), target, label, description, icon, enabled, optional `required_role`. |
-| `sections` (`Dinext Workspace Settings Section`) | Personal list limit (`list_limit`, default **5**) and maximum card columns (`card_columns`, default **4**; the seeded `Settings` record has **3** / **3** for Workspaces and `card_columns` **5** for Configuration). When there are fewer cards than the limit, the row fills the width. Registration does not overwrite previously saved rows. |
-| `doctype_items` (`Dinext Workspace Settings DocType`) | DocType contributions to a section: quick create, assigned, liked, attention, JSON `attention_filter` and shared JSON `list_filter` for assigned/liked. |
+| `Information Security Auditor` | Read both audit journals and view deletion snapshots. |
+| `Information Security Policy Manager` | Manage audit, consent, personal data sources and incompatible role pairs. View integrity status. |
+| `Information Security Archive Operator` | View journal generation status and request archival. |
+| `Information Security Audit Exporter` | Export events from a journal the user currently has permission to read. |
 
-Standard records created by `dinext_common`:
+Standard Frappe permissions apply to the linked account, role and permissions
+tools. Layout editing uses the native `System Manager` and `Workspace Manager`
+roles.
 
-- **`Dinext`** — the Dinext Hub catalog. Domain applications register
-  cards here through `register_hub_*` (the default name).
-- **`Settings`** — the Settings Hub catalog: Workspaces (`Users`, `Tools`,
-  `Integrations`, `Build`, `Website`) and Configuration sections (five Frappe core
-  Singles: System Settings, Session Default Settings, Document Naming
-  Settings, Log Settings, Global Search Settings). Frequent Pages and Recent
-  Pages are disabled on this record.
+Enable auditing in **Information Security Settings** and choose the audit
+scope, external event sources, retention, archiving and integrity checks for
+the site. Set snapshot retention separately. The settings and their table rows
+include English and Russian instructions with examples. For instance, add a
+`Task` read rule or select `first_name` in a personal data source. Use
+**Workspace Layout** to reorder or hide cards and add site-specific links
+through Desk.
 
-Another application can:
+Configure **Personal Data Sources** to select documents, subject links and
+individual fields included in a personal JSON download. In Desk, open
+**My Personal Data** from the user menu to give or withdraw consent, review
+the history and terms of your decisions, and request or download your JSON.
+Website Users manage consents and downloads from the account sidebar.
+Enable privacy controls and managed downloads independently in
+**Information Security Settings**. The standard Frappe form at
+`/request-data` uses email delivery while managed downloads are disabled.
+When managed downloads are enabled, the form tells users where to request
+their private JSON.
 
-- add rows to `Dinext` or `Settings` without a new Custom HTML Block —
-  the corresponding hub will pick them up;
-- create its own named record; displaying it on a Workspace
-  requires a thin Custom HTML Block with `data-settings-name="<name>"` and a widget in
-  `Workspace.content`.
+Create a **Privacy Consent Policy** with a key such as `portal-profile`. In a
+**Privacy Consent Version**, select the policy, enter the purpose and terms,
+and select the audience roles and **Privacy Resources**. Save the draft and
+submit it to publish. To change the terms, publish a new version under the
+same policy key. The policy shows the current version and its revision number.
+The next protected request uses the current decision. Add
+**Incompatible Roles** to prevent the same user from receiving both roles
+in a pair.
 
-**Shared API** (`dinext_common.workspace_hub.get_workspace_hub(settings_name)`):
+Once configured, the HTTPS collector receives the complete audit event.
+Its identifier, schema version and investigation context are also available in
+the audit journal export and archive.
 
-- returns only enabled cards for the selected record that are accessible to the current
-  user under record roles, `required_role` and target permissions;
-- root fields: `show_frequent_pages`, `show_recent_pages`, `page_list_limit`
-  (currently **5**);
-- each section can show compact personal lists:
-  - **Quick Create** — if the user has `create` permission (buttons, not list rows);
-  - **Assigned** — open `ToDo` records assigned to the user, followed by an optional
-    `list_filter`;
-  - **Liked** — documents with `_liked_by` and the same optional `list_filter`;
-  - **Attention** — `frappe.get_list` using the JSON `attention_filter` (an empty filter means all
-    accessible documents within the limit). `list_filter` does not apply to Attention.
+[Information Security setup and integration guide](docs/information-security.md)
 
-Page lists are **rendered by the client**, not the API:
+### News and Articles
 
-| List | Source | Behavior |
-| --- | --- | --- |
-| Frequent Pages | `frappe.boot.frequently_visited_links` | Up to `page_list_limit` useful routes. |
-| Recent Pages | Session `frappe.route_history` | Newest first, no duplicates, excluding the current workspace page. |
+Open **News and Articles** in Desk to manage your own publications as an author,
+review your categories as a category owner or see all material as Administrator.
+Readers use the **Published Articles** widget on any dashboard. Select a category
+and optionally set **Number of Records**. Leave it blank to load available
+publications as the reader scrolls. Pinned items come first, followed by the
+most recent available publications. Changing this widget preserves the sidebar.
 
-The client renders Frequent Pages and Recent Pages as **two rows of pills**
-(icon + text; hover outlines use Desk CSS variables). **Recent Pages** is
-at the top, **Frequent Pages** below. The Workspace icon comes from
-`frappe.boot.allowed_workspaces` (not `frappe.workspaces`, where the
-`icon` field disappears after opening a Workspace). A Workspace pill shows only the workspace
-name, without the word Workspace. A Form pill shows the document's `title_field`
-or `name` according to its Naming Rule, without a DocType prefix; full context remains in the
-tooltip. Lists include `Form` / `List` / `Tree` / `Workspaces` /
-`query-report` routes. `setup-wizard`, `social`, `recorder` and
-`new-*` forms are skipped. Empty groups are hidden. Returning to Workspaces without a full
-reload refreshes the hub through `frappe.router.on("change")`. Lists do not
-persist across a full Desk reload beyond the data available in boot and the session.
+In the widget settings, turn **Show Cover Image**, **Show Subtitle** and
+**Show Ratings** on independently. The rating summary shows the number of
+ratings the current user can see and the average on a five-point scale.
+Choose **List**, **Equal Cards**, **Masonry**, **Bento Grid** or
+**Editorial Grid**. Card sizes **S**, **M** and **L** adjust how many cards fit
+across the widget. Bento repeats groups of large and small cards. Editorial
+highlights the first publication. Existing widgets start in List with the
+optional display fields off. The dashboard loads assets for the layouts it uses.
+Click anywhere on the row or card to open the article. Pins and urgency use
+icons. The article's optional **Background Color** applies to its row or card.
 
-A **Report** card opens as
-`/app/query-report/{urlencoded report name}` (not a slug); otherwise Desk looks up
-the Report document by slug and cannot find `Task Epic Burndown`.
+A System Manager maintains **Publication Kind** and **Corporate News Category**.
+A fresh installation with empty catalogs adds these entries once.
 
-`get_dinext_hub` and `get_settings_hub` are backward-compatible wrappers for the
-`Dinext` and `Settings` records.
+| Catalog | Starting entries |
+| --- | --- |
+| News categories | Company and Strategy, People and Culture, Policies and Processes, Benefits and Support, Learning and Development, Workplace and Services, Company Events |
+| Publication kinds | News, Article, Announcement, Instruction |
 
-Whitelisted hub methods:
+Starter categories are disabled. Select a user in **Category Owner** and enable
+the category when it is ready. The default workflow assigns reviews to that
+user. Edit the displayed name to rename an entry while retaining its links.
+Desk displays the starter labels in the viewer's language. Add local names and
+translations with the standard catalog and **Translation** records. Disabling
+an entry removes it from new selections and preserves saved publication links.
+Upgrades preserve both catalogs. The publication kind is optional.
+In **Publication Settings**, select the active workflow's draft, revision and
+review states and the expiry warning interval (seven days by default).
+Dashboard layout changes survive upgrades.
 
-- `dinext_common.workspace_hub.get_workspace_hub`
-- `dinext_common.workspace_hub.get_dinext_hub`
-- `dinext_common.workspace_hub.get_settings_hub`
+**Editorial Plan** shows deadlines, scheduled, current and withdrawn items.
+Select a period and group releases by day, week, month, category or kind.
+**Publication Analytics** counts eligible comments, ratings and confirmed
+Desk openings for the selected period. **Popular Articles** ranks by openings
+when collection is enabled and by visible comments otherwise.
+**Categories Without Publications** checks overlap with actual publication
+intervals. Only category owners and Administrator can check coverage.
+Incomplete history is flagged. Approval history, duration, deadline and
+delivery links follow their own permissions.
 
-There is no Recently Opened column by DocType: Frappe does not store Form routes in the
-`Route History` DocType. The `show_recently_opened` field and child DocType were removed.
+**Record article openings** is off by default. Review data collection and
+retention before enabling it. A visible article visit records the signed-in
+user and article in View Log. Cached returns count again. Background loads
+and comment refreshes do not. View Log retention limits the history available.
+Missing collection data does not mean zero readers.
 
-### Registering Hub cards from domain applications
+### Corporate News in Desk
 
-Domain applications (`dinext_*`) register their cards and lists from
-`after_install` / `after_migrate`. `dinext_common` does **not** seed domain
-cards — their owning apps add them.
+The **Dinext Portal** module includes Corporate News, categories, publication
+ratings, urgent announcement settings and the delayed delivery queue. To manage
+search languages and providers, open **Global Search Settings → Fuzzy Search
+Settings**.
 
-```python
-from dinext_common.setup.hub_catalog import (
-	register_hub_doctype_items,
-	register_hub_items,
-	register_hub_sections,
-	relocate_hub_item_section,
-)
+Open **Corporate News** in Desk. Submitted articles open in reading mode for every
+user who can access them. The title, formatted text and publication date appear
+above the comments and rating actions on the original Desk route. The native menu
+and workflow actions follow the user's permissions on the article. Sites with
+Frappe Comment Xt also show threaded replies, mentions and comment visibility.
 
-register_hub_items(
-	[
-		{
-			"section": "My Work",
-			"element_type": "Workspace",
-			"target": "Мои задачи",
-			"label": "My Tasks",
-			"description": "Personal dashboard for assigned work.",
-			"icon": "assign",
-			"enabled": 1,
-		}
-	],
-	source_app="dinext_projects",
-)
+The first installation publishes **Getting started with Dinext** in its own
+**Getting Started with Dinext** category. Readers with standard news access can
+open the article from the news list or a published-articles widget. The article
+uses Russian on Russian-language sites and English on other sites. It includes
+two packaged images and links to the Dinext guides on `docs.dinext.ru`.
+The first setup wizard applies the selected language and time zone to the stock
+article. Administrator is the initial category owner. Upgrades retain the
+article and category settings.
 
-register_hub_sections(
-	[{"section": "My Work", "list_limit": 5}],
-	source_app="dinext_projects",
-)
+While editing a draft, add an optional **Subtitle** and attach a **Cover Image**.
+The reading view places them above the article body. The private attachment is
+available to users who can read the article.
 
-register_hub_doctype_items(
-	[
-		{
-			"section": "My Work",
-			"document_type": "Task",
-			"show_quick_create": 1,
-			"show_assigned": 1,
-			"show_liked": 1,
-			"show_attention": 1,
-			"attention_filter": '[["status","=","Open"]]',
-			"list_filter": '[["type","!=","Issue"]]',
-		}
-	],
-	source_app="dinext_projects",
-)
-```
+1. Assign **Corporate News Author** and **Corporate News Reader** to the people
+   who need them. Set reader access for your audience roles in Role Permission
+   Manager. The automatic **Desk User** grant supports scoped editorial access.
+2. In **Corporate News Category**, assign the owner in **Category Owner**.
+   The stock workflow routes approvals to the assigned Desk user. Administrator
+   can send their own drafts through the same workflow. The owner can return
+   an article with a reason, approve and submit it, or cancel a submitted
+   article to withdraw it. If the owner changes during review, the workflow
+   opens a task for the new approver and records the previous task as cancelled.
+3. Leave **Company** blank for an article available to eligible readers across
+   companies. Choose a company to limit it to readers with permission for that
+   company. Set **Publish From**, an optional **Publish Until**, and **Rating
+   Visibility** in the draft. A submitted article becomes available when its
+   period starts. The end time is exclusive. Leave it empty for a permanent
+   article. Updates preserve custom workflows and search settings.
+4. For urgent news, select the Corporate News fields and an optional Custom
+   System Notification in **Desk Announcement Settings**. Match priority
+   against the stored value `Urgent`. If needed, map the urgent audience and
+   end date separately from ordinary article access.
 
-Idempotency contract:
-
-- cards: the `(element_type, target)` key — existing rows retain
-  administrator edits (label, description, icon, section, enabled, role);
-  an empty icon may be backfilled;
-- sections: the `section` key — administrator `list_limit` and `card_columns` values
-  are not overwritten;
-- DocType contributions: the `(section, document_type, source_app)` key — a nonempty
-  `list_filter` and other administrator flags are not overwritten; an empty
-  `list_filter` is populated from registration; `show_assigned` and
-  `show_quick_create` are enabled in one direction (`0` → `1`), never disabled;
-- unknown keys, such as legacy `show_recently_opened` / `recent`,
-  are ignored;
-- `relocate_hub_item_section(...)` changes only the `section` of an existing
-  card;
-- all `register_hub_*` methods accept `settings_name` (default `"Dinext"`);
-  deduplication keys apply within the selected record.
-
-Dinext Hub catalog rules:
-
-- **Project Management** — DocType lists contain only `Project` and
-  `Project Portfolio` (Task and Issue remain in My Work). Both contributions
-  enable Assigned and Quick Create. Gantt registers the
-  Task Epic Burndown report card and does not register Task in this section.
-- Standard `list_filter` (open work, not Attention): Task —
-  `type != Issue` and `status not in Completed/Cancelled`; Issue —
-  `status in Open/Replied/On Hold`; Project — `status not in
-  Completed/Cancelled`; Project Portfolio — `status = Активный` (Active).
-- **Scope & Governance** is not populated: `dinext_project_scope`,
-  `dinext_risk_management` and `dinext_project_stage_gate` no longer
-  register cards. Registration does not delete rows already stored.
+**Ratings and reviews** below the article shows the average and recent reviews
+the current reader can see. Use **Rate publication** or **Edit review** to save
+a rating and optional feedback in a Desk dialog. A public rating is visible to
+readers of the article. A private rating is visible to the evaluator, the
+article author, the current category owner and Administrator. Comment visibility
+is configured per comment.
 
 ### Dinext News Feed / What's New
 
@@ -509,6 +616,8 @@ Rule types:
 - `Workflow Cleanup Rule`: by age, optionally by reference DocType and
   workflow status.
 
+The workflow cleanup job removes eligible terminal approval rounds, then old `Workflow Process` records and obsolete `Workflow Document Context` records. The last process and the context of a live document are kept so the workflow engine can resume automatic transitions.
+
 The application also installs enabled Server Scripts from fixtures:
 
 - `Data Cleanup Daily` — daily `Scheduler Event`;
@@ -523,6 +632,87 @@ The application also installs enabled Server Scripts from fixtures:
 one long-running cleanup job in `long` for each enabled
 category. Cleanup scripts delete matching records in batches with periodic
 commit.
+
+### Parallel Workflow approval
+
+The shared engine lives in `dinext_common.workflow_approval` and is enabled by default. Set `enable_parallel_workflow_approval` to `0` in the site's `site_config.json` to use standard Frappe Workflow. Desk uses the effective server setting.
+
+Workflow Transition can select candidates from the allowed role, a User link, a User Group, a child table or an installed application source. The role, condition and source access still apply. To choose a group, the workflow editor needs Frappe read access to User Group. A new Minimum transition uses a strict quorum. Existing transitions keep their effective quorum until edited. Use **Recheck Eligibility Before Voting** in Workflow to apply current eligibility before each new vote.
+
+Several Workflows may be active for one document type. A positive unique `custom_selection_order` and `custom_activation_condition` select the first matching definition. The first accepted action pins the process to that definition. A terminal state completes the process. Scenario routing can prepare a new instance when the same definition still matches. Use a condition that checks the document state to end the scenario after approval. In native mode, a Workflow with an empty activation condition keeps the stored state on later saves. Each document keeps its own process history.
+
+When the flag is enabled:
+
+- Outgoing Workflow transitions with `Any` / `All` / `Minimum` policies create a `Workflow Task` round with a snapshot of eligible approvers.
+- Votes, bulk actions and finalization use overrides for `frappe.model.workflow.apply_workflow`, `bulk_workflow_approval`, `get_transitions` and `get_common_transition_actions`.
+- Signed-link confirmation uses `dinext_common.workflow_approval.signed_links`.
+
+The **My Approvals** workspace (`/app/my-approvals`) contains `My open approvals`, `Новые сегодня` (New today), `My completed approvals` and `Автоматически выполнено за 30 дней` (Automatically completed in 30 days), the `Pending approvals by document type` chart based on `My Approvals`, and links to `My Approvals`, `My Approval History` and `Approval Monitoring`. Its monitoring section includes open rounds, errors, longest waits and manual decisions in the last 30 days; charts include `Open tasks by approver`, `Open task age by approver`, `Open rounds by document type` and `Approval duration by document type`, with links to `Approval Load` and `Approval Duration`. Monitoring figures include only observable Workflows and readable source documents. `ensure_workflow_approval_desk_records` creates cards, charts, the workspace and Email Templates on migration. The `dinext_dashboard.registry.standard_pages` provider contributes the card.
+
+Reports in the Dinext Common module:
+
+- `My Approvals` — personal queue;
+- `My Approval History` — decision history;
+- `Approval Monitoring` — round monitoring for authorized roles;
+- `Approval Load` — open assignments by approver;
+- `Approval Duration` — manual approval duration and open rounds by group.
+
+Key whitelisted methods in `dinext_common.workflow_approval.api`:
+
+- `apply_workflow`, `vote`, `bulk_vote`, `bulk_task_vote`,
+  `bulk_workflow_approval`;
+- `get_my_queue`, `get_my_history`, `get_source_approval_history`,
+  `get_pending_approvers`, `get_transitions`, `get_common_transition_actions`;
+- `open_approval_count`, `new_approval_count`, `completed_approval_count`,
+  `automatic_approval_count`, `attention_approval_count`,
+  `get_approval_dashboard`, `get_legacy_number_card_result`,
+  `open_control_round_count`, `attention_control_round_count`,
+  `longest_control_wait`, `control_decision_count`,
+  `get_monitored_tasks`;
+- `reset_round`, `retry_finalization` (System Manager).
+
+Default Email Templates, used when no applicable custom template is configured:
+
+- `Dinext Workflow Action`
+- `Dinext Workflow Correction`
+- `Dinext Workflow Digest`
+- `Dinext Timesheet Workflow Digest` (provided by `dinext_timesheets`)
+- `Dinext Timesheet Workflow Correction` (provided by `dinext_timesheets`)
+- `Dinext Workflow Deadline Digest`
+- `Dinext Timesheet Workflow Deadline Digest` (provided by `dinext_timesheets`)
+
+Domain applications integrate through `workflow_approval_lock_dependencies`, `workflow_approval_pending_approvers`, `workflow_approval_vote_completed` and `workflow_approval_digest_item`. AFL form behavior belongs to `dinext_projects`; User Timesheet position actions are orchestrated by `dinext_timesheets.workflow_approval`.
+
+The `cutover_parallel_workflow_approvals` patch runs when `site_config` contains `run_parallel_workflow_cutover`. It records completion and preserves the site's workflow mode.
+
+### Workflow email profiles, deadlines and discipline
+
+`Send Email Alert` is the Workflow-wide master switch. Each state's `Send Email On State` independently permits delivery. An untouched state inherits the complete Workflow email profile. Changing mode, schedule, template or PDF creates a state override from the current inherited profile; **Use Workflow settings** restores inheritance without changing that state's permission flag. The form identifies inherited and state-owned settings. State overrides, including explicitly disabled grouping, take priority over Workflow defaults.
+
+With `Group Workflow Action Emails`, configure a positive Hours/Days interval and a digest template. Days accepts multiple normalized local times, such as `08:00, 17:00`; Hours hides times. Without grouping, `Next Action Email Template` and optional PDF are available in **Workflow Approval Email**. Individual mail contains one personalized task with its permitted next actions; digests are separated by Workflow, state and recipient. Dispatch rechecks user activation, source/parent read access, Workflow subscription and current transition `Send Email To Creator` flags by UUID. Creator filtering never changes voting rights. Schedule changes re-anchor future delivery; retries and existing Email Queue entries protect against duplicate formation.
+
+The seven standard templates are `Dinext Workflow Digest`, `Dinext Workflow Action`, `Dinext Workflow Correction`, `Dinext Timesheet Workflow Digest`, `Dinext Timesheet Workflow Correction`, `Dinext Workflow Deadline Digest` and `Dinext Timesheet Workflow Deadline Digest`. Known stock versions are upgraded while customer edits are preserved. Subjects/body use the recipient's language with system fallback, business document titles and human names. A compact header, spaced content/actions and a full-width footer provide the Dinext logo, website and notification-settings links while retaining account signatures. Equivalent Any/threshold-one choices offered through multiple roles become one email button; distinct conditions, destinations and voting semantics stay separate.
+
+Correction mail shows the entry transition's author/comment and document link, with no transition buttons. Ordinary Timesheet digests retain authors, parent timesheets, canonical position numbers, **project — task — role**, and pending hours. Each position's total is followed by its nonzero dated hours/comments, for example `Hours: 8 (2 h — testing, 3.5 h — development, 2.5 h — documentation)`. Links lead to the parent timesheet. Manager overdue digests show only parent timesheets, responsible approvers and overdue information, with no positions, author sections or action buttons. Signed links open a preview; POST confirmation enforces live required-comment rules and single-use commands.
+
+Mandatory-target transitions may configure a positive deadline in Hours/Days, a user/role recipient, template and immediate or scheduled escalation. `workflow_deadline_extensions` adds DocType-specific interval, sending-cadence and recipient providers. `dinext_projects` supplies **Working Days** from the approver's Worker holiday calendar and the current **Worker Group Manager**. A short working date counts as one working day; this is a date-based policy. The approved UTP default is **3 Working Days**, with manager digests at `08:00, 17:00`. It is distinct from 24 working hours.
+
+`Approval Deadline Discipline` reports due-date cohorts; errors/unknown history do not improve percentages, and no observations produce a translated empty result. My Approvals includes deadline cards and a standard chart. `dinext_timesheets` owns submission/approval discipline and My Timesheets deadline controls. All rows and figures enforce source/task access. Standard diagnostic text is translated when displayed, preserving stored history.
+
+Task delivery snapshots retain the Action's delivery identity/state for projection recovery. Reconciliation repairs missing open ToDo/Action records without resetting an existing delivery decision. Migration copies legacy Action state; if both a legacy Action and its delivery evidence are already missing, historical immediate delivery remains explicitly unknown and is not invented. Future digest slots can include the restored current task. Retention is available only to System Manager, requires POST remotely, and preserves active work and reused history. A rejected removed-action vote does not commit the caller's unrelated transaction.
+
+### Workflow checks and acceptance scope
+
+Run server regressions on a dedicated local test site, for example:
+
+```bash
+bench --site your-test-site.local run-tests --module dinext_common.tests.test_workflow_standards
+bench --site your-test-site.local run-tests --module dinext_common.tests.test_workflow_approval_desk
+bench --site your-test-site.local run-tests --module dinext_common.tests.test_workflow_deadline_integration
+bench --site your-test-site.local run-ui-tests dinext_common --headless
+```
+
+UI acceptance covers Russian/English/system language, light/dark themes and mobile widths. The 11 November email acceptance confirmed 345 server tests, 6 Cypress scenarios and 14 selected SMTP messages by exact IMAP Message-ID; those figures belong to that recorded code revision, not every later commit. This audit records its own regression results separately in central `dinext-docs` under `process/development-management/acceptance/`. Actual installed Windows Outlook rendering remains unverified because the supported Windows bridge is unavailable; native MIME and browser checks cover the shared table row and footer width.
 
 ### On-demand libraries
 
@@ -574,6 +764,48 @@ CoA selection substitute the **Dinext** template from
 `dinext_common/setup/data/coa_importer_template.xlsx` if the company is not
 copying the chart of accounts from an existing company.
 
+### Search in Desk
+
+Open **Global Search Settings → Fuzzy Search Settings** as a System Manager.
+Keep the searchable document types in Global Search Settings. Set **In Global
+Search** on the fields to include and use **Title Field** for the form title.
+Desk checks the current record, child rows and readable fields before displaying
+a hit. It uses Frappe's full-text index. There is no separate source list.
+
+1. Enable fuzzy search and select active languages from **Language**. Russian
+   uses the pymorphy3 dictionary. Other languages use available Whoosh stemmers
+   or standard search. For multiple languages Desk selects compatible profiles
+   locally by script and Lingua. Quoted phrases and identifiers stay literal.
+2. Use **Related Terms** for alternative text queries. Enable installed
+   **Search Providers** individually. New providers start disabled. Review
+   their descriptions before enabling an external model. Only a submitted
+   query goes to confirmed providers, once per search. Typing and paging stay
+   local. Results marked **By meaning** supplement the ordinary results.
+3. Save, then use **Refresh Status** to see the provider state. **Rebuild Index**
+   queues text indexing. Keep the long queue worker running.
+
+Apps register Python methods with `portal_search_providers`. Each entry in
+`portal_search_provider_info` identifies a method, label, application, mode,
+description, optional health method and optional `confirmed` flag. Providers
+enforce their own record and field permissions. Use `portal_search_rebuilders`
+for asynchronous index updates when the active language set changes.
+
+### Timed Desk announcements
+
+Set the publication window in the source DocType's permissions for both lists
+and individual records. Include the start and exclude the end. A blank end
+keeps an item published. Limit editorial exceptions to the intended owners.
+Check existing shares before enabling timed publications.
+
+In **Desk Announcement Settings**, map the source, headline, urgency, optional
+state, publication dates, urgency end, role and company. The banner disappears
+at the earlier end. Desk updates open tabs via Realtime and polls every 30 seconds.
+To deliver bell alerts, select an enabled **Notification** with event **Custom**,
+channel **System Notification** and type **Alert**. Configure its recipients.
+The short worker handles immediate delivery after commit. The scheduler checks
+**Desk Announcement Delivery** every minute for due and failed items. Delivery
+checks access again and stores a receipt per recipient to prevent duplicate alerts.
+
 ## 📦 Technologies
 
 - **Backend:** Python 3.10+, Frappe Framework, ERPNext.
@@ -593,24 +825,21 @@ Key hooks and settings:
 
 - `app_logo_url = "/assets/dinext_common/images/DI_SQ_NBG.png"`
 - `app_icon = "/assets/dinext_common/images/DINEXT_FAVICON.ico"`
-- `website_context` sets the favicon and splash image for the public website
-- `app_include_css` includes `common.css` and `workspace_sidebar_hover.css`
-- `app_include_js` includes shared Desk scripts globally (including
-  `workspace_slug_redirects.js` and `workspace_sidebar_hover.js`)
-- `extend_bootinfo = ["dinext_common.boot.extend_bootinfo"]` passes the
-  `dinext_workspace_sidebar_hover_expand` flag from `site_config` to Desk and removes
-  `Home` from `allowed_workspaces`
+- `website_context` provides the public website favicon and splash image.
+- `app_include_css` loads `common.css`, `workspace_sidebar_hover.css` and `workflow_approval.css`.
+- `app_include_js` loads shared Desk scripts globally, including `workspace_slug_redirects.js`, `workspace_sidebar_hover.js` and `workflow_approval.js`.
+- `extend_bootinfo = ["dinext_common.boot.extend_bootinfo"]` passes `dinext_workspace_sidebar_hover_expand` and `enable_parallel_workflow_approval` to Desk and removes `Home` from `allowed_workspaces`.
 - `after_install = "dinext_common.install.after_install"`
-- `after_migrate` — news feed setup and `configure_workspace_menu`
-- `doc_events.User.after_insert` →
-  `dinext_common.setup.workspace.set_default_workspace_for_new_user`
-- `scheduler_events.daily` →
-  `dinext_common.changelog_feed.sync_dinext_news_feed`
+- `after_migrate` configures the news feed and workspace menu and ensures approval metadata and Desk records.
+- `doc_events.User.after_insert` calls `dinext_common.setup.workspace.set_default_workspace_for_new_user`.
+- The daily scheduler calls `dinext_common.changelog_feed.sync_dinext_news_feed`.
+- The `* * * * *` cron dispatches ordinary and deadline notifications and repairs pending finalizations.
 - `get_changelog_feed = "dinext_common.changelog_feed.get_feed"`
-- `doctype_js = {"Project": "public/js/sticky-datatable.js"}`
-- `has_permission` for `Dinext Workspace Settings`
-- `override_doctype_class` / `override_whitelisted_methods` for the Dinext CoA and
-  the `Home` filter in `get_workspace_sidebar_items`
+- `doctype_js` scopes Project, Workflow, Workflow Action and Notification Settings scripts to their forms.
+- `has_permission` / `permission_query_conditions` protect `Workflow Task` and `Workflow Action`.
+- Workflow validation invokes `workflow_approval.metadata.validate_workflow_doc`; source document lifecycle hooks reconcile approval rounds.
+- Overrides cover the Dinext chart of accounts, the workspace sidebar and Workflow RPCs, including signed `apply_action` / `confirm_action`.
+- Migration patches are registered in `dinext_common/patches.txt`, including initial approval setup, assignee migration and guarded cutover.
 
 `site_config.json` options:
 
@@ -618,18 +847,15 @@ Key hooks and settings:
 {
   "dinext_workspace_sidebar_hover_expand": 1,
   "dinext_news_feed_url": "https://docs.dinext.ru",
-  "dinext_hidden_apps": ["erpnext", "hrms"]
+  "dinext_hidden_apps": ["erpnext", "hrms"],
+  "enable_parallel_workflow_approval": 1
 }
 ```
 
-- `dinext_workspace_sidebar_hover_expand` — enable/disable sidebar hover expansion
-  (enabled by default);
-- `dinext_news_feed_url` — base URL publisher News Feed; trailing slash
-  is trimmed; an empty value means `https://docs.dinext.ru`.
-- `dinext_hidden_apps` — the complete list of app names hidden on the
-  `/apps` page and in the app list API. If the key is absent,
-  `erpnext` and `hrms` are hidden; `[]` hides no applications. The name
-  corresponds to `app_name`, for example `crm`, rather than the tile's visible title.
+- `dinext_workspace_sidebar_hover_expand` enables sidebar hover expansion; it defaults to enabled.
+- `dinext_news_feed_url` is the News Feed publisher base URL. The trailing slash is removed; an empty value means `https://docs.dinext.ru`.
+- `dinext_hidden_apps` is the complete list of application names hidden from `/apps` and its API. With no key, `erpnext` and `hrms` are hidden; `[]` hides none. Use `app_name`, such as `crm`, rather than a tile's visible title.
+- `enable_parallel_workflow_approval` is enabled by default. Set it to `0` with `bench --site your-site.local set-config enable_parallel_workflow_approval 0 --parse` to select standard Frappe Workflow on that site. Clear the site cache and refresh Desk after changing it.
 
 After changing `dinext_hidden_apps`, run
 `bench --site your-site.local migrate` — this assigns `dinext_common`
@@ -650,7 +876,6 @@ Fixtures exported by the application:
 - `Client Script` records filtered by the `Dinext Common` module
 - `Server Script` records filtered by the `Dinext Common` module and `disabled = 0`
 - `Custom Field` records filtered by the `Dinext Common` module
-- `Custom HTML Block` records named `Dinext Hub`, `Dinext Settings Hub`
 - `Holiday List` named `Праздники и выходные РФ`
 
 Fixture behavior:
@@ -661,8 +886,6 @@ Fixture behavior:
 - `Navbar Settings` sets the logo and menu items: `Documentation`, `About`,
   `Мои замещения` (My Delegations);
 - `Web Page` publishes the dynamic homepage at the `homepage` route;
-- `Custom HTML Block` provides thin adapters for the Dinext / Settings hubs
-  (`data-settings-name` + `frappe.require` of the shared renderer);
 - `Data Cleanup Rules` is supplied with default retention rules: 90 days
   for version, communication, event, file and workflow, and 45 days for
   specialized comment rules.
@@ -685,6 +908,10 @@ export fixtures:
 ```bash
 bench --site your-site.local export-fixtures
 ```
+
+### Workflow integration references
+
+The Workflow integration is registered through `scheduler_events.daily`, `scheduler_events.cron`, `doc_events.Workflow.validate` and `doc_events["*"]`. Cron calls `workflow_approval.notifications.dispatch_due_notifications`, `workflow_approval.deadlines.delivery.dispatch_due_deadlines` and `workflow_approval.finalization.repair_pending_finalizations`. Project's existing scoped asset is `doctype_js = {"Project": "public/js/sticky-datatable.js"}`; other form-specific hooks are listed in `hooks.py`. Workspace sidebar overrides include `get_workspace_sidebar_items`. Initial migrations include `patches/v1_0/generalize_parallel_workflow_approvals.py`, `migrate_workflow_approval_assignees_v2.py` and `cutover_parallel_workflow_approvals.py`; the full list is `dinext_common/patches.txt`. Run `clear-cache` after updates. Workspace/report definitions live in `dinext_common/dinext_common/workspace/my_approvals/` and `dinext_common/dinext_common/report/my_approvals/`, with `my_approval_history/` and `approval_monitoring/`.
 
 ## ✅ Requirements
 
@@ -732,8 +959,7 @@ npm run test:dinext-table
 npm run test:form-conflict-merge
 ```
 
-Python tests for workspaces, news feed, boot, CoA and Fixture Analysis are in
-`dinext_common/tests/`.
+Python tests for workspaces, the news feed, boot, chart of accounts, Fixture Analysis and `workflow_approval` live in `dinext_common/tests/`.
 
 ## 📄 Documentation
 
@@ -743,15 +969,10 @@ Python tests for workspaces, news feed, boot, CoA and Fixture Analysis are in
 - Installation and post-install: `dinext_common/install.py`
 - Bootinfo Desk: `dinext_common/boot.py`
 - Workspace curation: `dinext_common/setup/workspace.py`
-- Hub registration from domain apps: `dinext_common/setup/hub_catalog.py`
-- Hub APIs: `dinext_common/workspace_hub.py`,
-  `dinext_common/workspace_hub_lists.py`,
-  `dinext_common/workspace_hub_models.py`
+- `dinext_common/dinext_dashboard/registry.py` — `dinext_dashboard_providers`
 - News Feed publisher/consumer: `dinext_common/changelog_feed.py`
-- Hub settings DocType:
-  `dinext_common/dinext_common/doctype/dinext_workspace_settings/`
 - News DocType: `dinext_common/dinext_common/doctype/dinext_news_feed/`
-- Hub Custom HTML Blocks: `dinext_common/fixtures/custom_html_block.json`
+- [Dinext Dashboard](docs/dashboard.md)
 - Fixture Analysis Desk page:
   `dinext_common/dinext_common/page/fixture_analysis/`
 - Backend Fixture Analysis: `dinext_common/dinext_common/fixture_analysis/`
@@ -762,6 +983,9 @@ Python tests for workspaces, news feed, boot, CoA and Fixture Analysis are in
 - DinextTable: `dinext_common/public/js/table/README.md`
 - Translations: `dinext_common/translations/ru.csv`
 - Tests: `dinext_common/tests/`
+- Parallel approval: `dinext_common/workflow_approval/`.
+- Approval Desk script: `dinext_common/public/js/workflow_approval.js`.
+- Approval workspace and reports: `dinext_common/dinext_common/workspace/` and `dinext_common/dinext_common/report/`.
 
 ## 📝 Changelog
 
@@ -770,9 +994,11 @@ log is in the specific branch's Git history.
 
 ### 2026-09-10
 
-- Workspaces section seed for the `Settings` record: `list_limit` 3 and `card_columns` 3;
-  Configuration remains at `card_columns` 5. Existing rows are not
-  overwritten.
+- The Settings Workspaces section defaults to `list_limit` 3 and `card_columns` 3; Configuration retains `card_columns` 5. Existing rows are preserved.
+- The shared `dinext_common.workflow_approval` engine adds Workflow Task rounds, Workflow RPC overrides, signed email, cron notifications and finalization repair.
+- My Approvals includes queue/history cards and `My Approvals`, `My Approval History`, `Approval Monitoring` reports.
+- `enable_parallel_workflow_approval` is exposed through site configuration and boot; `cleanup_workflow_approval_rounds` retains terminal audit rounds according to explicit rules.
+- AFL domain UX belongs to `dinext_projects`; UT orchestration belongs to `dinext_timesheets`.
 
 ### 2026-08-14
 
@@ -821,38 +1047,41 @@ log is in the specific branch's Git history.
 
 ```text
 dinext_common/
-├── AGENTS.md                         # Agent instructions
-├── README.md                         # This document
+├── AGENTS.md                         # Navigation stub → central dinext-docs
+├── README.md                         # English documentation; full Russian version in README.ru.md
 ├── license.txt                       # GPL-3 license
-├── pyproject.toml                    # Package metadata, Python and ruff
-├── package.json                      # JS test npm scripts
+├── pyproject.toml                    # Package metadata, Python and Ruff
+├── package.json                      # JavaScript test scripts
 ├── .pre-commit-config.yaml           # Local checks
-├── openspec/config.yaml              # OpenSpec configuration
+├── openspec/config.yaml              # Pointer to the dinext-docs Store
 ├── scripts/                          # Form Conflict Merge scenarios
 └── dinext_common/
     ├── hooks.py                      # App configuration, fixtures, Desk hooks
     ├── install.py                    # after_install
     ├── boot.py                       # Desk bootinfo
     ├── changelog_feed.py             # News Feed publisher/consumer
-    ├── workspace_hub.py              # Whitelisted hub API
-    ├── workspace_hub_lists.py        # Personal DocType lists
-    ├── workspace_hub_models.py       # TypedDict hub payload
+    ├── workflow_approval/            # Engine, API, notifications, retention
+    ├── dinext_dashboard/             # Layouts, catalog, providers and migrations
     ├── fixture_analysis_api.py       # Whitelisted API Fixture Analysis
-    ├── modules.txt                   # Desk module name
+    ├── modules.txt                   # Desk module names
+    ├── dinext_portal/                # Organization chart Page and settings
+    ├── portal/                       # Shared portal APIs and organization chart logic
     ├── patches.txt                   # Migration patch list
-    ├── patches/                      # Single → named settings migration
+    ├── patches/                      # Workspace settings and Workflow approval
     ├── fixtures/                     # Exported Frappe metadata
     ├── translations/ru.csv           # Russian translations
-    ├── public/css/                   # Shared styles, hub, sidebar, AG Grid
-    ├── public/js/                    # Desk JS, hub, table, FCM, charts
+    ├── public/css/                   # Shared styles, sidebar and AG Grid
+    ├── public/js/                    # Desk JS, dashboards, tables, FCM and charts
+    ├── public/scss/                  # Dashboard styles
     ├── public/images/                # Dinext branding
-    ├── setup/                        # Workspace menu, hub catalog, CoA
+    ├── setup/                        # Workspace menu, CoA
     ├── tests/                        # Python tests
     └── dinext_common/
         ├── doctype/                  # Settings, News Feed, cleanup, Workflow Task
         ├── fixture_analysis/         # Fixture discovery and diff
         ├── page/fixture_analysis/    # Desk Page
-        ├── workspace/                # Dinext, Settings
+        ├── report/                   # My Approvals, history, monitoring
+        ├── workspace/                # Dinext, Settings and My Approvals
         └── website_theme/            # Dinext Theme
 ```
 
@@ -862,24 +1091,22 @@ Main components:
   hooks, install/migrate, news feed, Project JS, branding paths.
 - `dinext_common/install.py` — post-install: news feed + configure workspace
   menu.
-- `dinext_common/setup/workspace.py` — workspace menu curation and connection of
-  hub blocks.
-- `dinext_common/setup/hub_catalog.py` — registration of cards/sections/DocType contributions.
+- `dinext_common/setup/workspace.py` — Workspace menu, dashboard flags and navigation defaults.
 - `dinext_common/setup/company.py` and `chart_of_accounts.py` — Dinext CoA template.
-- `dinext_common/public/js/workspace_hub.js` — shared hub renderer, including
-  page lists.
+- `dinext_common/dinext_dashboard/` — API, Workspace, catalog.
+- `dinext_common/public/js/dashboard/` — GridStack, Desk.
 - `dinext_common/public/js/table/` — DinextTable core.
 - `dinext_common/public/js/form_conflict_merge/` — form conflict merging.
 - `openspec/config.yaml` — Store pointer; does not duplicate specs/changes.
+- `dinext_common/workflow_approval/` owns the engine, API, permissions, notifications, signed links, retention and migration.
+- `dinext_common/public/js/workflow_approval.js` provides the shared approval Desk gate.
+- `openspec/config.yaml` points to the central Store; specs/changes are not duplicated here.
 
 Generated `public/dist/` assets are not included in the current structure description.
 
 ## 🔗 Interaction diagram
 
-Bench loads `hooks.py`. Fixtures form site metadata, while `after_install`
-and `after_migrate` configure the workspace menu and News Feed. Domain applications
-register hub cards in named settings records. The hub renderer
-adds page lists from boot and session route history.
+Bench loads `hooks.py`. Fixtures form site metadata; `after_install` and `after_migrate` configure the workspace menu and News Feed. Domain applications register cards in named settings records. The hub renderer adds page lists from boot and session route history. When `enable_parallel_workflow_approval` is enabled, Desk and Workflow RPCs use `dinext_common.workflow_approval`.
 
 ### Installation and migration
 
@@ -891,7 +1118,7 @@ flowchart LR
   fixtures --> website["Website Settings"]
   fixtures --> navbar["Navbar Settings"]
   fixtures --> homepage["Web Page"]
-  fixtures --> hubBlocks["Custom HTML Blocks"]
+  migrate --> dashboard["Dinext Dashboard"]
   fixtures --> cleanupRules["Data Cleanup Rules"]
   fixtures --> serverScripts["Server Scripts"]
   installApp --> afterInstall["after_install"]
@@ -904,22 +1131,18 @@ flowchart LR
   build --> assets["Desk and website assets ready"]
 ```
 
-### Dinext Hub
+### Dinext Dashboard
 
 ```mermaid
 flowchart LR
   install["after_install / after_migrate"] --> configure["configure_workspace_menu"]
-  configure --> settings["Dinext Workspace Settings"]
-  domainApps["domain apps hub_catalog"] --> settings
-  settings --> hubApi["get_workspace_hub"]
-  hubApi --> cards["permission-filtered cards"]
-  hubApi --> lists["personal DocType lists"]
-  hubApi --> flags["page-list flags"]
-  cards --> deskHub["Hub renderer"]
-  lists --> deskHub
-  flags --> deskHub
-  boot["frequently_visited_links"] --> deskHub
-  history["route_history"] --> deskHub
+  configure --> workspace["Workspace"]
+  domainApps["dinext_dashboard_providers"] --> api["dinext_dashboard.api.get_dashboard"]
+  workspace --> api
+  presets["Layouts and presets"] --> api
+  api --> cards["Permission-filtered cards and lists"]
+  cards --> desk["Dinext Dashboard"]
+  history["Desk history"] --> api
 ```
 
 ### Dinext News Feed
@@ -947,6 +1170,25 @@ flowchart LR
   detail --> fieldDiff["Field and text diff"]
   detail --> openForm["Open in System if record is in database"]
 ```
+
+### Parallel approval
+
+```mermaid
+flowchart LR
+  sourceDoc[Source document] --> lifecycle[lifecycle hooks]
+  lifecycle --> engine[workflow_approval.engine]
+  deskJs[workflow_approval.js] --> applyRpc[apply_workflow / vote]
+  applyRpc --> engine
+  engine --> tasks[Workflow Task rounds]
+  tasks --> desk[Workspace My Approvals]
+  engine --> mail[Workflow Action email]
+  domainHooks[workflow_approval_* hooks] --> engine
+  dailyCleanup[Data Cleanup Daily] --> workflowWorker[Data Cleanup Workflow]
+  workflowWorker --> retention[cleanup_workflow_approval_rounds]
+  retention --> tasks
+```
+
+Source documents and Desk actions create or close `Workflow Task` rounds. The workspace and reports read the queue through the API. Domain applications add locking, pending-approver and digest adapters through hooks. Retention removes only terminal rounds permitted by `Workflow Cleanup Rule`.
 
 ### Daily cleanup
 

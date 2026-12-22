@@ -120,7 +120,7 @@
 "Show Attention","Показывать требующие внимания",""
 "Attention Filter","Фильтр внимания",""
 "List Filter","Фильтр выборки",""
-"Standard Frappe filter JSON array, for example [[\"status\",\"=\",\"Open\"]]","Стандартный JSON-массив фильтров Frappe, например [[\"status\",\"=\",\"Open\"]]",""
+"Standard Frappe filter JSON array, for example [[""status"",""="",""Open""]]","Стандартный JSON-массив фильтров Frappe, например [[""status"",""="",""Open""]]",""
 "My Items","Мои элементы",""
 "Quick Create","Быстрое создание",""
 "Assigned to Me","Назначенные мне",""
@@ -225,3 +225,1558 @@
 "Plan","План",""
 "Tasks","Задачи",""
 "Public","Общее пространство","Workspace Category"
+"Apply","Выполнить",""
+"Apply {0}","Выполнить: {0}",""
+"Applying workflow action…","Выполняется действие согласования…",""
+"Comment","Комментарий",""
+"Comment required for {0}","Для действия «{0}» требуется комментарий",""
+"Completed At","Выполнено",""
+"Created","Создано",""
+"Document","Документ",""
+"Failed","Ошибки",""
+"Loading…","Загрузка…",""
+"Monitoring","Мониторинг",""
+"My approval history","Моя история согласований",""
+"My approval queue","Моя очередь согласований",""
+"My Approval History","История согласований",""
+"Approval Monitoring","Мониторинг согласований",""
+"Approval Load","Нагрузка согласующих",""
+"Approval Duration","Сроки согласований",""
+"Select an approval report source for this chart.","Выберите источник отчёта по согласованиям для этого графика.",""
+"Select a source with a matching approval report.","Выберите источник, которому соответствует отчёт по согласованиям.",""
+"Open tasks by approver","Открытые задачи по согласующим",""
+"Open task age by approver","Возраст открытых задач по согласующим",""
+"Open rounds by document type","Открытые раунды по видам документов",""
+"Approval duration by document type","Срок согласования по видам документов",""
+"Open count","Число открытых",""
+"Open age","Возраст открытых",""
+"Open rounds","Открытые раунды",""
+"Completed duration","Срок завершения",""
+"Open tasks","Открытые задачи",""
+"Approver","Согласующий",""
+"Group By","Группировка",""
+"Group","Группа",""
+"Manual Decisions","Ручные решения",""
+"Automatic Decisions","Автоматические решения",""
+"Average age (hours)","Средний возраст (часы)",""
+"Maximum age (hours)","Максимальный возраст (часы)",""
+"Average duration (hours)","Средний срок (часы)",""
+"Maximum duration (hours)","Максимальный срок (часы)",""
+"Oldest Document","Самый старый документ",""
+"Maximum","Максимум",""
+"Attention","Сбои",""
+"Round Status","Статус раунда",""
+"My approvals requiring attention","Согласования, требующие внимания",""
+"My completed approvals","Мои выполненные согласования",""
+"My open approvals","Мои активные согласования",""
+"No pending approvals","Нет ожидающих согласований",""
+"Pending","Ожидают",""
+"Pending approvers","Ожидаются согласования от",""
+"Approval round needs a rebuild","Раунд согласования требует пересборки",""
+"Votes that will be carried","Голоса, которые будут перенесены",""
+"Votes that will be dropped","Голоса, которые не будут перенесены",""
+"Approval round reset by {0}: {1}. Carried: {2}. Dropped: {3}.","Раунд согласования пересобран пользователем {0}: {1}. Перенесены: {2}. Сняты: {3}.",""
+"{0} voted {1}","{0} проголосовал {1}",""
+"Could not load approval status","Не удалось загрузить статус согласования",""
+"Reset round","Пересобрать раунд",""
+"Pending approvals by document type","Ожидающие согласования по типам документов",""
+"Result","Результат",""
+"State","Статус",""
+"Succeeded","Успешно",""
+"Task","Задача согласования",""
+"Workflow result","Результат согласования",""
+"Workflow action recorded","Решение по согласованию сохранено",""
+"Action","Действие",""
+"Apply selected","Выполнить для выбранных",""
+"Apply selected approvals","Выполнить выбранные согласования",""
+"Available Actions","Доступные действия",""
+"Created Today","Создано сегодня",""
+"Open source document","Открыть исходный документ",""
+"Select at least one approval","Выберите хотя бы одно согласование",""
+"Selected approvals have no common action","У выбранных согласований нет общего действия",""
+"Transition UUID","UUID перехода",""
+"Workflow operation accepted","Операция согласования принята",""
+"Source document deleted","Исходный документ удалён",""
+My Approvals,Мои согласования,
+Approval Control,Контроль,
+Awaiting My Decision,Ожидают моего решения,
+New Approvals Today,Новые сегодня,
+My Decisions in the Last 30 Days,Мои решения за 30 дней,
+Automatic Decisions in the Last 30 Days,Автоматически выполнено за 30 дней,
+Open Approval Rounds,Открытые раунды,
+Approval Issues,Сбои,
+Longest Approval Wait,Самое долгое ожидание,
+Decisions in the Last 30 Days,Решений за 30 дней,
+My Approval Queue,Моя очередь,
+"Personal queue, history and approval monitoring.","Персональная очередь, история и контроль согласований.",
+Age (days),Возраст (дней),
+Age (hours),Возраст (часов),
+Active Tasks,Активные задачи,
+Completion Source,Способ завершения,
+Pending Approvers,Ожидаемые согласующие,
+Reused From,Повторно использовано из,
+Succeeded: {0}; failed: {1},Успешно: {0}. Ошибок: {1},
+From Date,Дата начала,
+To Date,Дата окончания,
+Workflow,Процесс согласования,
+Progress,Прогресс,
+Created On,Создано за дату,
+Completed Since,Завершено с,
+Minimum Age (days),Минимальный возраст (дней),
+"Rebuild all","Пересобрать все",""
+"Rebuilding…","Пересборка…",""
+"Rebuild approval rounds","Пересборка согласования",""
+"Approval round","Раунд согласования",""
+"Some approvals could not be rebuilt","Не удалось пересобрать часть согласований",""
+"Approval rounds need a rebuild: {0}","Требуется пересборка раундов согласования: {0}",""
+"Select between 1 and 500 approval rounds to rebuild","Выберите от 1 до 500 раундов согласования для пересборки",""
+"Approval needs rebuilding","Нужна пересборка согласования",""
+Draft,Черновик
+Editing,Редактирование
+Pending Approval,На согласовании
+Approved,Согласовано
+Rejected,Отклонено
+Submit for Approval,Передать на согласование
+Approve,Согласовать
+Reject,Отклонить
+Stop Workflow,Остановить согласование
+Edit,Редактировать
+Approval Content Snapshot,Снимок данных для согласования
+Fields Excluded from Snapshot,"Поля, исключаемые из снимка"
+Field Path,Поле
+Row {0}: select a field to exclude from the snapshot.,"Строка {0}: выберите поле, исключаемое из снимка."
+Row {0}: field path {1} is not available for {2}.,Строка {0}: поле {1} недоступно для типа документа {2}.
+Row {0}: field path {1} is duplicated.,Строка {0}: поле {1} указано повторно.
+"Loading workflow actions…","Загружаются действия согласования…",""
+"Could not load workflow actions","Не удалось загрузить действия согласования",""
+"No common workflow actions","Для выбранных документов нет общих действий согласования",""
+"Processed {0} of {1}","Обработано {0} из {1}",""
+"Applying: {0}","Обработка: {0}","Workflow"
+"Action expected from: {0}","Ожидается действие от: {0}",""
+"The workflow result could not be confirmed","Не удалось подтвердить результат согласования",""
+"The background workflow operation failed","Фоновая операция согласования завершилась с ошибкой",""
+"Could not reload the workflow document","Не удалось обновить документ согласования",""
+Digest Send Times,Время отправки сводок,
+"Recipient-local times, for example: 08:00, 17:00","Время получателя, например: 08:00, 17:00",
+Email Settings Source,Источник настроек рассылки,
+Override Workflow Email Settings,Переопределить настройки рассылки Workflow,
+From Workflow,Из Workflow,
+State settings,Настройки состояния,
+Use Workflow Settings,Использовать настройки Workflow,
+Digest times must be comma-separated HH:MM values,Укажите время сводок в формате ЧЧ:ММ через запятую,
+Approval required,Требуется согласование,
+Correction required,Требуется исправление,
+Timesheet correction required,Требуется исправление таймшита,
+Timesheets awaiting approval,Таймшиты на согласовании,
+position(s),позиций,
+Notification Suppressed,Уведомление пропущено,
+Email Profile Version,Версия настроек рассылки,
+Workflow email settings migration,Перенос настроек рассылки Workflow,
+Automatic workflow transition,Автоматический переход процесса,
+Open document,Открыть документ,
+Position,Позиция,
+Workflow state can only be changed through an active Workflow Task,Состояние процесса можно изменить только через действующую задачу согласования
+Workflow approval is stalled for {0},Согласование {0} остановлено
+Specify the transition UUID. More than one workflow action matches.,Укажите UUID перехода: найдено несколько подходящих действий процесса.
+Workflow action is not available for this task,Это действие процесса недоступно для задачи
+Workflow Task does not exist,Задача согласования не существует
+Only the snapshotted approver can complete this task,"Выполнить задачу может только согласующий, указанный в снимке"
+The snapshotted approver is disabled,"Согласующий, указанный в снимке, отключён"
+An active delegation is required to vote on behalf of another user.,Для голосования от имени другого пользователя нужно действующее замещение.
+Workflow Task is no longer active,Задача согласования больше не действует
+The source document has no active Workflow,У исходного документа нет действующего процесса
+The source workflow state has changed,Состояние процесса исходного документа изменилось
+Workflow transition configuration changed,Настройки перехода процесса изменились
+Reached transition has no completed approver,"У перехода, достигшего порога, нет проголосовавшего согласующего"
+Workflow core did not create the expected Submission Queue,Механизм процесса не создал ожидаемую очередь проведения
+Domain transition has no eligible actor,Нет пользователя с правом выполнить переход
+The requested domain transition is not permitted,Запрошенный переход запрещён
+Workflow approval round manifest is invalid,Манифест раунда согласования некорректен
+Workflow transition has no eligible approvers,Нет согласующих с правом выполнить переход
+Source workflow state changed,Состояние процесса исходного документа изменилось
+{0} voted {1}{2},{0} выбрал(а) {1}{2}
+Workflow approval is stalled because no action can reach its threshold.,Согласование остановлено: ни одно действие не может набрать нужное число голосов.
+Workflow core validation rejected the winning transition,"Проверка процесса отклонила переход, набравший нужное число голосов"
+Workflow finalization failed and requires a manager rebuild.,Не удалось завершить согласование. Требуется пересоздание раунда администратором.
+Source content changed,Содержимое исходного документа изменилось
+{0} automatically reused action {1},{0}: действие {1} зачтено автоматически
+Another transition reached its threshold,Другой переход набрал нужное число голосов
+No unique configured domain transition from {0} to {1},Не найден единственный настроенный переход из {0} в {1}
+Workflow Action is no longer open,Действие процесса уже закрыто
+This approval link belongs to another user,Эта ссылка согласования предназначена другому пользователю
+This approval command is expired or was already used.,Срок действия команды согласования истёк или она уже использована.
+The referenced document is no longer available.,Указанный документ больше недоступен.
+Apply workflow action {0}?,Выполнить действие процесса {0}?
+Document was modified after the email was sent.,Документ изменён после отправки письма.
+Pending workflow approvals,Ожидающие согласования
+Workflow digest is {0} bytes; configured maximum is {1},Размер сводки согласований — {0} байт; допустимый максимум — {1}
+Workflow approval for {0},Согласование {0}
+Finalizing round no longer has a reached transition,В завершаемом раунде больше нет перехода с нужным числом голосов
+Source document was deleted during finalization,Исходный документ удалён во время завершения согласования
+none,нет
+This workflow operation requires POST,Для этой операции процесса требуется POST-запрос
+System Manager role is required,Требуется роль системного администратора
+No unique active Workflow Task is available for this action,Для этого действия не найдена единственная действующая задача согласования
+A persisted source document is required,Сначала сохраните исходный документ
+Bulk approval supports at most 500 documents,За один раз можно согласовать не более 500 документов
+Bulk approval payload is too large,Объём данных массового согласования слишком велик
+Bulk approval supports at most 500 tasks,За один раз можно обработать не более 500 задач согласования
+Bulk approval only supports up to 500 documents.,За один раз можно согласовать не более 500 документов.
+Expected a source type and a list of document names,Укажите тип исходных документов и список их имён
+Approval round does not exist,Раунд согласования не существует
+Approval round cannot be reset,Этот раунд согласования нельзя пересоздать
+{0} Reset by {1}: {2},{0} Пересоздал(а) {1}: {2}
+Finalization is not failed,Завершение согласования не находится в состоянии ошибки
+"Card filters require doc, state, and route","Для фильтров карточки требуются doc, state и route"
+Expected a JSON list,Ожидается список в формате JSON
+Each bulk item must be an object,Каждый элемент массовой операции должен быть объектом
+Task and transition are required,Укажите задачу и переход
+No active Workflow Task,Нет действующей задачи согласования
+Approval round reset by {0}: {1},Раунд согласования пересоздал(а) {0}: {1}
+Approval finalization retried by {0},Повторное завершение согласования запустил(а) {0}
+The workflow item could not be processed,Не удалось обработать элемент процесса
+Stalled,Остановлен
+Conflicted,Конфликт
+Pending Approver,Ожидаемый согласующий
+Minimum Age (hours),Минимальное время ожидания (часы)
+Signed Link,По подписанной ссылке
+Bulk,Массовое действие
+Automatic Unchanged,Автоматически: без изменений
+Finalizing,Завершается
+Transitioned,Переход выполнен
+Finalization Status,Статус завершения
+Not Required,Не требуется
+Approval Round ID,Идентификатор раунда согласования
+Source Snapshot,Снимок исходного документа
+Source Created At,Дата создания исходного документа
+Source Title,Заголовок исходного документа
+Source Owner,Автор исходного документа
+Source Deleted At,Дата удаления исходного документа
+Transition Semantic Hash,Хеш настроек перехода
+Approval Policy,Правило согласования
+Any,Любой
+Required Approvals,Требуемое число согласований
+Carried,Перенесено
+Reused From Workflow Task,Исходная задача повторно зачтённого решения
+Cancelled At,Дата отмены
+Cancellation Reason,Причина отмены
+Content Fingerprint,Отпечаток содержимого
+Entry Fingerprint,Отпечаток при входе
+Entry Fingerprint Version,Версия отпечатка при входе
+Content Fingerprint Version,Версия отпечатка содержимого
+Technical,Технические данные
+Round Manifest,Манифест раунда
+Failure Metadata,Сведения об ошибке
+Correlation ID,Идентификатор связи
+All Users,Все пользователи
+Transition Row,Строка перехода
+Allowed Role,Разрешённая роль
+Comment Is Required,Комментарий обязателен
+Auto Complete Unchanged,Автозачёт без изменений
+Eligible Approvers,Допущенные согласующие
+Workflow Task can only be created by the approval engine,Задачу согласования может создать только механизм согласования
+Workflow Task is an immutable approval audit record,Задача согласования — неизменяемая запись журнала согласования
+Workflow Task can only be deleted by configured retention,Задачу согласования можно удалить только по настроенным правилам хранения
+A comment is required for this workflow action,Для этого действия процесса требуется комментарий
+Workflow comments cannot exceed 4000 characters,Комментарий процесса не может превышать 4000 символов
+Manual,Вручную,Approval completion source
+Bulk,Массовое действие,Approval completion source
+Signed Link,По подписанной ссылке,Approval completion source
+Automatic Unchanged,Автоматически: без изменений,Approval completion source
+Carried,Перенесено,Approval completion source
+Update Dinext Platform to support final permission query conditions before reading Workflow Tasks.,Для просмотра задач согласования обновите Dinext Platform до версии с поддержкой итоговых условий доступа.
+Workflow comments cannot exceed {0} characters,Комментарий процесса не может превышать {0} символов
+Sent by,Отправлено
+Notification settings,Настройки уведомлений
+Workflow mail recipient authorization could not be verified.,Не удалось подтвердить права получателя письма согласования.
+SMTP connection lost. Delivery is uncertain. A retry may deliver a duplicate with the same Message-ID.,Соединение SMTP прервалось. Доставка могла состояться. Повторная отправка может доставить копию с тем же Message-ID.
+Former user,Бывший пользователь
+Approval deadline exceeded,Нарушен срок согласования
+Please review the comment and correct the document.,Прочитайте комментарий и исправьте документ.
+A document is awaiting your decision.,Документ ожидает вашего решения.
+The following documents are still awaiting a decision.,Эти документы всё ещё ожидают решения.
+Review the documents below. Each action applies to its own document.,Рассмотрите документы ниже. Каждое действие относится к своему документу.
+Overdue hours,Часы просрочки
+Positions,Позиции
+Timesheets,Таймшиты
+Documents,Документы
+Timesheet,Таймшит
+Deadline,Срок
+Approval Deadline,Срок согласования
+Enable Approval Deadline,Контролировать срок согласования
+Deadline Interval,Величина срока
+Deadline Interval Type,Единица срока
+Deadline Recipient Type,Способ определения получателя
+Deadline Recipient,Получатель уведомления
+Deadline Recipient Role,Роль получателя уведомления
+Deadline Notification Mode,Режим уведомления о просрочке
+Deadline Email Template,Шаблон уведомления о просрочке
+Deadline Digest Interval Type,Единица интервала сводки просрочек
+Deadline Digest Interval,Интервал сводки просрочек
+Deadline Digest Send Times,Время отправки сводки просрочек
+Deadline Schedule Anchor,Начало отсчёта расписания просрочек
+Immediate,Отдельное письмо
+Digest,Сводка
+Working Days,Рабочие дни
+Worker Group Manager,Руководитель группы сотрудника
+Approval deadlines require a mandatory target state,Срок согласования можно задать только для обязательного целевого состояния
+Deadline recipient is required,Укажите получателя уведомления о просрочке
+Deadline recipient role is required,Укажите роль получателя уведомления о просрочке
+Choose an immediate notification or digest,Выберите отдельное письмо или сводку
+Deadline interval must be positive,Величина срока должна быть больше нуля
+Deadline interval must be a positive whole number,Величина срока должна быть целым числом больше нуля
+Original assignment time is unknown,Исходное время назначения неизвестно
+Deadline policy snapshot is missing,Не сохранены исходные настройки срока
+Deadline extension must return a timezone-aware datetime,Расчёт срока должен вернуть дату и время с часовым поясом
+Approval Deadline Discipline,Дисциплина согласования
+Optional Transitions,Не обязательные переходы
+Overdue Approval Assignments,Просроченные согласования
+On-time Approvals,Согласования в срок
+Approvals Completed Late,Согласования с опозданием
+Approval Deadline Errors,Ошибки расчёта сроков
+Approval Deadline Discipline Trend,Динамика дисциплины согласования
+On Time,В срок
+Completed Late,С опозданием
+Unknown,Нет достоверных данных
+Assignments,Назначения
+"On-time approvals, %","Согласования в срок, %"
+Assigned At,Назначено
+Decision At,Решение принято
+"Delay, hours","Опоздание, ч"
+Deadline Calculation Error,Ошибка расчёта срока
+No observations,Нет наблюдений
+Not specified,Не указано
+Detail,Подробно
+Timesheet Deadline Discipline,Дисциплина таймшитов
+On-time Timesheet Submissions,"Таймшиты, отправленные в срок"
+On-time Timesheet Approvals,"Таймшиты, согласованные в срок"
+Overdue Timesheet Approvals,Таймшиты с просроченным согласованием
+Overdue Timesheet Positions,Просроченные позиции таймшитов
+Timesheet Hours Awaiting Approval,Часы таймшитов на согласовании
+Submission Deadline,Срок отправки
+First Complete Submission,Первая полная отправка
+Submission Discipline,Дисциплина отправки
+Resubmissions,Повторные отправки
+Overdue Positions,Просроченные позиции
+Worker calendar does not cover the deadline start,Календарь сотрудника не охватывает дату назначения
+Worker calendar does not cover the deadline,Календарь сотрудника не охватывает срок согласования
+Worker is missing for user {0},Для пользователя {0} не найдена карточка сотрудника
+Worker holiday calendar is missing,В карточке сотрудника не указан календарь
+Worker calendar does not cover the notification schedule,Календарь сотрудника не охватывает расписание уведомлений
+Workflow Approval Email,Письма процесса согласования
+Deadline Assignment,Назначение с контролем срока
+Original Assignment,Исходное назначение
+Deadline Start,Начало отсчёта срока
+Deadline Transition,Переход с контролем срока
+Deadline Timezone,Часовой пояс срока
+Deadline Policy Snapshot,Исходные настройки срока
+Responsible approver,Согласующий
+Earliest missed deadline,Самый ранний нарушенный срок
+Workflow Scenario,Сценарий согласования,
+Selection Order,Порядок выбора,
+Activation Condition,Условие запуска,
+Active workflows are selected by their activation conditions and selection order.,Активные Workflow выбираются по условиям запуска и порядку выбора.,
+"The matching Workflow with the lowest number is selected. Numbers must be unique within the document type, including inactive Workflows.","Выбирается подходящий Workflow с наименьшим номером. Номер должен быть уникальным для DocType, включая неактивные схемы.",
+Safe Python expression using doc. Leave blank to always match. A running process keeps its Workflow until completion.,Безопасное Python-выражение с переменной doc. Пустое условие выполняется всегда. Запущенный процесс сохраняет свою схему до завершения.,
+Workflow Process,Процесс согласования,
+Workflow Document Context,Контекст согласования документа,
+Process Status,Состояние процесса,
+Prepared,Подготовлен,
+Running,Выполняется,
+Completed,Завершён,
+Archived,В архиве,
+Initial State,Начальное состояние,
+Current State,Текущее состояние,
+Started At,Начало,
+Started By,Запустил,
+Workflow Definition Revision,Версия настройки Workflow,
+Workflow Selection Error,Ошибка выбора Workflow,
+Invalid Workflow,Некорректная схема Workflow,
+Workflow setup failed,Ошибка настройки Workflow,
+Workflow process records can only be changed by the Workflow engine,Записи процессов согласования изменяет только движок Workflow,
+Another Workflow scenario was selected before the first action,До первого действия выбрана другая схема согласования,
+The Workflow Task belongs to another document instance,Задача Workflow относится к другому экземпляру документа,
+The Workflow process has changed. Refresh the document before acting.,Процесс согласования изменился. Обновите документ перед выполнением действия.,
+The Workflow process is no longer active,Процесс согласования уже не активен,
+Workflow process identity changed during completion,При завершении изменился идентификатор процесса согласования,
+Workflow {0} has no initial state,В Workflow {0} не задано начальное состояние,
+Workflow {0} cannot start in state {1} with document status {2},Workflow {0} нельзя запустить в состоянии {1} при docstatus {2},
+Several legacy Workflow processes exist for {0} {1},Для документа {0} {1} обнаружено несколько прежних процессов Workflow,
+Cannot evaluate the activation condition for Workflow {0}: {1},Не удалось вычислить условие запуска Workflow {0}: {1},
+Workflow selection order must be a positive integer,Порядок выбора Workflow должен быть положительным целым числом,
+Workflow selection order {0} is already used by {1},Порядок выбора Workflow {0} уже используется схемой {1},
+Invalid Workflow activation condition: {0},Некорректное условие запуска Workflow: {0},
+No matching Workflow for this document,Для этого документа не найден подходящий процесс согласования,
+"Each Workflow target must specify document, Workflow, process, task and transition","Для каждой цели необходимо указать документ, Workflow, процесс, задачу и переход",
+Workflow targets do not match the selected documents,Цели Workflow не соответствуют выбранным документам,
+The Workflow target no longer matches the selected document,Цель Workflow уже не соответствует выбранному документу,
+Automatic Workflow processing paused at the cascade limit. A new user action is required.,Автоматическая обработка Workflow приостановлена после достижения лимита переходов. Требуется новое действие пользователя.,
+The document creation timestamp cannot be changed during Workflow processing,Во время обработки Workflow нельзя изменять время создания документа,
+Finish the active Workflow processes before merging documents,Перед объединением документов завершите активные процессы Workflow,
+Automatic Workflow processing paused. A new user action is required.,Автоматическая обработка Workflow приостановлена. Требуется новое действие пользователя.,
+Unknown deadline interval: {0},Неизвестный интервал дедлайна: {0}
+Unknown deadline recipient type: {0},Неизвестный тип получателя уведомления о сроке: {0}
+Unknown deadline sending interval: {0},Неизвестный интервал отправки уведомлений о сроке: {0}
+Duplicate workflow deadline extension: {0},Повторное расширение дедлайна процесса: {0}
+Notification Delivery Snapshot,Снимок доставки уведомления
+Workflow notification history is incomplete,История доставки уведомлений процесса неполная
+Delivery evidence is missing for {0} legacy tasks; historical immediate mail was skipped.,Для прежних заданий ({0}) нет сведений о доставке; исторические отдельные письма не отправлялись.
+Digest send time is required for daily delivery,Укажите время отправки ежедневной сводки
+Workflow Request Receipt,Результат запроса Workflow,
+This Workflow request was already used with different parameters,Этот запрос Workflow уже выполнен с другими параметрами,
+The Workflow request has expired. Refresh the document before acting.,Срок хранения результата запроса Workflow истёк. Обновите документ перед действием.,
+"Could not open an approval round for {0} {1} in Workflow {2} at {3}. No eligible approvers for {4}.","Не удалось открыть раунд согласования для {0} {1} в процессе {2} на этапе «{3}». Нет согласующих для переходов {4}.",""
+"{0} → {1} (role {2})","{0} → {1} (роль {2})","Workflow"
+"Workflow action was not applied","Действие согласования не выполнено",""
+"Workflow action queued","Действие поставлено в очередь",""
+"Workflow status has changed","Состояние согласования изменилось",""
+"Workflow action could not finish","Действие согласования не завершилось",""
+"Workflow action is still queued. Reload to check its status.","Действие ещё в очереди. Обновите страницу, чтобы проверить состояние.",""
+"Some workflow actions are still queued. Open the document to check its status.","Некоторые действия ещё в очереди. Откройте документ, чтобы проверить его состояние.",""
+"This approval action is no longer available.","Это действие согласования больше недоступно.",""
+"Workflow confirmation unavailable","Подтверждение согласования временно недоступно",""
+"Please try this approval action again in a moment.","Повторите действие через некоторое время.",""
+"Invalid document revision","Не удалось определить версию документа",""
+"The document has changed. Refresh it before confirming your decision.","Документ изменился. Обновите его перед подтверждением решения.",""
+"The approval rules have changed. Refresh the document before confirming.","Правила согласования изменились. Обновите документ перед подтверждением.",""
+"The workflow document is no longer available","Документ согласования больше недоступен",""
+"The workflow is busy. Refresh the document and try the action again.","Согласование занято другим запросом. Обновите документ и повторите действие.",""
+"The vote will be recorded when background submission completes.","Голос будет записан после завершения фонового проведения.",""
+The background submission no longer has an active job.,Фоновое проведение больше не связано с активным заданием.
+Opening workflow action,Открывается действие согласования
+Enable JavaScript to open the approval preview.,Включите JavaScript для предпросмотра решения.
+Performed By,Выполнил
+Acted As,От чьего имени
+{0} voted {1} on behalf of {2}{3},{0} выполнил действие {1} от имени {2}{3}
+{0} was recorded for {1} via an email link{2},Действие {0} записано за {1} по ссылке из письма{2}
+This Workflow request belongs to another performer,Этот запрос Workflow выполнил другой пользователь
+Workflow diagram,Схема процесса,
+Completed on time,Выполнено в срок,
+Completed after deadline,Выполнено с опозданием,
+Completed without deadline assessment,Выполнено без оценки срока,
+Waiting past deadline,Просрочено,
+Waiting,Ожидает выполнения,
+Current status,Текущий статус,
+{0} of {1} tasks completed,Выполнено задач: {0} из {1},
+No tasks in this status,В этом статусе нет задач,
+Via a hidden status,Через скрытый статус,
+All,Все,Workflow approval policy
+Any,Любой,Workflow approval policy
+Minimum {0},Минимум {0},Workflow approval policy
+Deadline could not be calculated,Не удалось рассчитать срок,
+On behalf of {0},От имени {0},
+Responsible,Ответственный,
+Decision,Решение,
+Decision date,Дата решения,
+Round status,Статус раунда,
+No decisions in this round,В этом раунде пока нет решений,
+Loading workflow diagram…,Загрузка схемы процесса…,
+No active workflow process,Нет активного процесса согласования,
+Could not load the workflow diagram,Не удалось загрузить схему процесса,
+Workflow route,Маршрут согласования,
+Route {0},Маршрут {0},
+Open workflow settings,Открыть настройку Workflow,
+The workflow process changed. Select a status again.,Процесс изменился. Выберите статус ещё раз.,
+Current status: {0},Текущий статус: {0},
+No visible workflow statuses,Нет статусов для отображения,
+You need permission to monitor this Workflow to select a status and view tasks and history.,"Для выбора статуса, просмотра задач и истории нужно право мониторинга этого Workflow.",
+Loading approval history…,Загрузка истории согласования…,
+Current approval tasks,Текущие задачи согласования,
+No current approval tasks,Нет текущих задач согласования,
+Current round,Текущий раунд,
+Previous round,Предыдущий раунд,
+Earlier round {0},Более ранний раунд {0},
+Approval rounds,Раунды согласования,
+No approval rounds,Нет раундов согласования,
+Show older rounds,Показать более ранние раунды,
+Could not load approval history,Не удалось загрузить историю согласования,
+Invalid workflow history page,Неверная страница истории согласования,
+Entered States,Пройденные статусы,
+Retry,Повторить,
+Information Security,Информационная безопасность
+Information Security Hub,Навигация по информационной безопасности
+Information Security Settings,Настройки информационной безопасности
+Information Security Auditor,Аудитор информационной безопасности
+Information Security Policy Manager,Управление политикой аудита ИБ
+Information Security Archive Operator,Архивирование журнала аудита
+Information Security Audit Exporter,Экспорт событий аудита
+Audit Journals,Журналы аудита
+Accounts and Permissions,Учётные записи и права
+Security Policies,Политики безопасности
+Storage and Delivery,Хранение и доставка
+Application Audit Journal,Прикладной журнал аудита
+Administrative Audit Journal,Административный журнал аудита
+Application Audit Event,Событие прикладного аудита
+Administrative Audit Event,Событие административного аудита
+Deletion Snapshots,Снимки удалённых документов
+Audit Export,Экспорт журнала
+Audit Rotation,Архивирование журнала
+Workspace Layout,Настройка рабочего места
+Role Profiles,Профили ролей
+Permission Inspector,Проверка прав доступа
+Investigate application activity and access decisions.,Поиск событий приложения и решений о доступе.
+"Review changes to accounts, permissions and security settings.","Просмотр изменений учётных записей, прав и настроек безопасности."
+Open a preserved document and its version history by snapshot ID.,Просмотр удалённого документа и истории его изменений по идентификатору снимка.
+"Configure audit coverage, sources, retention and integrity checks.","Настройка области аудита, источников, сроков хранения и контроля целостности."
+"Edit the sections, order and visibility of workspace cards.","Настройка разделов, порядка и видимости карточек."
+Download an authorized selection of audit events.,Скачивание событий аудита в пределах выданных прав.
+Check journal storage and request archival of a generation.,Проверка состояния журнала и запрос архивирования поколения.
+"Review sign-in attempts, access denials and file downloads. Find related events by session or request.","Просматривайте попытки входа, отказы в доступе и скачивание файлов. Находите связанные события по сеансу или запросу."
+"Review changes to accounts, roles, permissions and security settings. See who made each change and which fields changed.","Просматривайте изменения учётных записей, ролей, прав и настроек ИБ. Проверяйте, кто выполнил операцию и какие поля изменились."
+Open a saved copy of a deleted document and its version history. Find the snapshot ID in the deletion event.,Откройте копию удалённого документа и историю его версий. Идентификатор снимка указан в событии удаления.
+Check whether an account is active and which roles or role profile are assigned. Enable or disable accounts.,"Проверяйте, активна ли учётная запись и какие роли или профиль ей назначены. Включайте или отключайте учётные записи."
+Create and manage roles. Check which roles are active and which grant access to Desk.,"Создавайте и настраивайте роли. Проверяйте, какие роли активны и какие дают доступ к Desk."
+Group roles into a profile so you can assign the same set of roles to multiple users.,Соберите роли в профиль и используйте его для назначения одинакового набора ролей нескольким пользователям.
+Restrict a user's access to records by linked values such as company or project.,"Ограничивайте доступ пользователя к документам по связанным значениям, например по компании или проекту."
+"Set what each role can do for a document type, including reading, creating, editing and deleting records.","Укажите, какие действия роль разрешает для типа документа, включая чтение, создание, изменение и удаление записей."
+Check a user's permission for a document type or a specific record. See how the system made its access decision.,"Проверьте, есть ли у пользователя нужное право для типа документа или конкретной записи. Посмотрите результат и детали проверки."
+List the records of a selected document type that a user can access. Show their permissions for each record.,"Получите список записей выбранного типа документа, доступных пользователю. Посмотрите его права на каждую запись."
+"Choose what to audit, which sources can send events and how long to keep records. Configure journal integrity checks.","Выберите, какие действия записывать в аудит, от каких источников принимать события и сколько хранить записи. Настройте проверку целостности."
+"Manage site-wide sign-in options, session timeouts, password rules and two-factor authentication.","Настраивайте параметры входа, длительность сеансов, требования к паролям и двухфакторную аутентификацию для всего сайта."
+"Arrange cards into sections, set their order and choose which to show. Add links to forms, pages and reports.","Распределяйте карточки по разделам, задавайте порядок и видимость. Добавляйте ссылки на формы, страницы и отчёты."
+"Filter events in an available journal by date, actor or event type. Download the results as JSON.","Отберите события доступного журнала по периоду, пользователю или типу события. Скачайте результаты в JSON."
+"Check the current journal generation, request archival and track whether the archive was confirmed.","Проверьте состояние текущего поколения журнала, запросите архивирование и отследите подтверждение архива."
+Occurred At (UTC),Время события (UTC)
+Outcome,Результат
+Actor,Исполнитель
+Target Type,Тип объекта
+Target Name,Объект
+Session ID,Идентификатор сеанса
+Request ID,Идентификатор запроса
+Event ID,Идентификатор события
+Investigation Context,Контекст расследования
+Open Context,Открыть контекст
+Open Context for event {0},Открыть контекст события {0}
+Investigation context is unavailable for this event.,Для этого события контекст расследования недоступен.
+Subject Type,Тип субъекта
+Subject ID,ID субъекта
+Target ID,ID объекта
+Initiator ID,ID инициатора
+Effective User ID,ID эффективного пользователя
+Reporter ID,ID отправителя
+Authentication Method,Способ аутентификации
+HTTP Method,Метод HTTP
+Request Route,Маршрут запроса
+HTTP Status,Статус HTTP
+Result Code,Код результата
+Peer IP Address,IP-адрес узла соединения
+Client IP Address,IP-адрес клиента
+Destination IP Address,IP-адрес назначения
+Trace ID,ID трассировки
+Gateway Request ID,ID запроса шлюза
+Export Format,Формат экспорта
+Exported Row Count,Число выгруженных строк
+Selection ID,ID выборки
+Audit Entity Identity,Идентификатор сущности аудита
+Entity ID,ID сущности
+Generation,Поколение
+Snapshot ID,Идентификатор снимка
+First Page,Первая страница
+Next Page,Следующая страница
+Audit Journal,Журнал аудита
+No audit events match these filters.,По этим фильтрам события аудита не найдены.
+Audit events downloaded: {0},Скачано событий аудита — {0}
+Download Next Page,Скачать следующую страницу
+Download JSON,Скачать JSON
+Archive Receipt,Подтверждение архива
+Archive Digest,Контрольная сумма архива
+Request Rotation,Запросить архивирование
+Open Snapshot,Открыть снимок
+Denied,Отказано
+Sealed,Закрыто
+Event Count,Число событий
+Archived Generation,Архивное поколение
+Archive Event Count Mismatch,Число событий в архиве не совпадает
+Archive Unavailable,Архив недоступен
+Archive Confirmation Pending,Ожидается подтверждение архива
+Archive Adapter Missing,Адаптер архива не настроен
+Security audit is temporarily unavailable.,Аудит безопасности временно недоступен.
+User is being signed in. Try deletion again.,Пользователь сейчас входит в систему. Повторите удаление.
+End the active sessions before deleting this user.,Завершите активные сеансы этого пользователя перед удалением.
+User is unavailable for sign-in.,Вход для этого пользователя сейчас недоступен.
+Security snapshots are maintained by the audit service.,Снимками объектов управляет служба аудита.
+Audit event details are too large.,Превышен объём сведений о событии аудита.
+Invalid audit changes.,Некорректные изменения в событии аудита.
+Invalid audit count.,Некорректное число событий аудита.
+Invalid audit event details.,Некорректные сведения о событии аудита.
+Invalid audit event source.,Некорректный источник события аудита.
+Invalid audit event.,Некорректное событие аудита.
+Invalid audit investigation context.,Некорректный контекст расследования.
+Invalid audit context filter.,Некорректный фильтр по контексту расследования.
+Invalid audit identifier.,Некорректный идентификатор аудита.
+Invalid audit stream.,Некорректный поток аудита.
+Invalid audit text value.,Некорректное текстовое значение для аудита.
+Invalid audit timestamp.,Некорректное время события аудита.
+Invalid integrity components.,Некорректный перечень компонентов контроля целостности.
+Too many audit change values.,Слишком много значений в изменении.
+Unexpected audit change field.,Поле изменения отсутствует в разрешённом составе.
+Unexpected audit event detail.,Реквизит события отсутствует в разрешённом составе.
+Unknown audit event kind.,Тип события аудита не зарегистрирован.
+The output operation has no confirmed delivery.,Выдача результата для этой операции ещё не подтверждена.
+This source cannot submit the audit event.,У источника нет права передать это событие.
+Audit storage is unavailable.,Хранилище аудита недоступно.
+Conflicting audit event identifier.,С этим идентификатором уже зарегистрировано другое событие.
+Invalid audit journal cursor.,Некорректный указатель страницы журнала.
+Invalid audit journal filters.,Некорректные фильтры журнала.
+Invalid audit journal page size.,Некорректный размер страницы журнала.
+Unknown audit journal stream.,Поток журнала не зарегистрирован.
+Configure a registered audit archive adapter before rotating a journal.,Перед архивированием выберите зарегистрированный адаптер архива.
+The audit snapshot does not exist.,Снимок в архиве не найден.
+You do not have permission for this audit operation.,У вас нет права на эту операцию с аудитом.
+Audit read and export permission are required for the selected journal.,Для выбранного журнала нужны права чтения и экспорта.
+An audit reserve entry has an invalid identifier.,У резервной записи аудита некорректный идентификатор.
+Audit session correlation is unavailable.,Связь событий аудита с сеансом недоступна.
+Audit storage and reserve are unavailable.,Хранилище и резерв аудита недоступны.
+The audit identifier already belongs to an observation.,Идентификатор аудита уже связан с наблюдением.
+An audit generation must allow between 2 and 50000 events.,Поколение журнала должно вмещать от 2 до 50 000 событий.
+An audit source needs at least one event kind.,Добавьте источнику хотя бы один разрешённый тип события.
+Audit retention must be between 1 and 36500 days.,Укажите срок хранения аудита от 1 до 36 500 дней.
+Audit scope target does not exist.,Объект области аудита не найден.
+Duplicate audit scope rule.,Такое правило охвата аудита уже есть.
+Integrity checks must be 5 to 10080 minutes apart.,Укажите интервал контроля целостности от 5 до 10 080 минут.
+Invalid audit configuration values.,Некорректные значения настроек аудита.
+Invalid audit scope operation.,Операция недоступна для настройки охвата.
+Invalid audit scope target kind.,Недопустимый вид объекта области аудита.
+Invalid or duplicate audit source.,Источник аудита некорректен или уже добавлен.
+Invalid or duplicate client audit event kind.,Некорректный или повторный клиентский тип события.
+Select a registered integrity verifier.,Выберите зарегистрированный адаптер контроля целостности.
+Select an application or an audit scope target.,Выберите приложение или объект области аудита.
+Select at least one registered integrity component.,Выберите хотя бы один зарегистрированный компонент.
+The audit adapter is unavailable or ambiguous.,Адаптер аудита недоступен или зарегистрирован неоднозначно.
+The audit scope application is not installed.,"Приложение, указанное в области аудита, не установлено."
+The audit scope target belongs to another application.,Объект области аудита относится к другому приложению.
+Too many audit configuration rows.,Слишком много строк в настройках аудита.
+Audit Enabled,Включить аудит
+Audit Scope,Область аудита
+Archive DocTypes,Типы документов для архивирования
+External Sources,Внешние источники
+Retention (Days),Срок хранения в днях
+Generation Limit,Лимит событий в поколении
+Archive Adapter,Адаптер архива
+Collector Adapter,Адаптер сборщика
+Integrity Adapter,Адаптер контроля целостности
+Integrity Components,Контролируемые компоненты
+Integrity Interval (Minutes),Интервал контроля в минутах
+This document type cannot be preserved in the audit archive.,Этот тип документов нельзя сохранять в архиве аудита.
+Audit Event Intake,Очередь событий аудита
+Audit Journal Generation,Поколение журнала аудита
+Audit Journal State,Состояние журнала аудита
+Information Security Archive Type,Тип архивируемых документов ИБ
+Information Security Event Type,Тип событий ИБ
+Information Security Scope,Область аудита ИБ
+Information Security Source,Источник аудита ИБ
+Enable Information Security Audit,Включить аудит информационной безопасности
+Protected Access Rules,Правила аудита доступа
+Preserve Deletions For,Сохранять историю при удалении документов
+Client Event Types,Типы клиентских событий
+External Audit Sources,Внешние источники аудита
+Retention Days,Срок хранения в днях
+Snapshot Retention Days,Срок хранения снимков (дни)
+Set to 0 to keep deletion snapshots indefinitely.,"Укажите 0, чтобы хранить снимки удалённых документов бессрочно."
+Snapshot retention must be a whole number between 0 and 36500 days.,Срок хранения снимков должен быть целым числом от 0 до 36500 дней.
+Archive Adapter Revision,Версия настройки адаптера архива
+Maximum Events Per Generation,Лимит событий в одном поколении
+Integrity Verifier,Адаптер проверки целостности
+Integrity Check Interval (Minutes),Интервал проверки целостности в минутах
+Waiting for the first integrity check.,Ожидается первая проверка целостности.
+The integrity check failed on {0}.,Проверка целостности завершилась с ошибкой ({0}).
+The integrity check succeeded on {0}.,Проверка целостности прошла успешно ({0}).
+Open the Information Security workspace to use this audit operation.,Откройте рабочее место «Информационная безопасность» для выполнения этой операции аудита.
+Information Security Snapshot,Снимок удалённого документа
+Document Created At,Дата и время создания документа
+Deleted At,Дата и время удаления
+Deleted By,Кто удалил
+Snapshot,Снимок
+Versions,Версии
+History,История
+Target Kind,Вид объекта
+Source ID,Идентификатор источника
+Integration User,Пользователь интеграции
+Allowed Event Kinds,Разрешённые типы событий
+Client Event Kind,Тип клиентского события
+Allowed Detail Fields,Разрешённые реквизиты
+Received At (UTC),Время приёма (UTC)
+Accepted At (UTC),Время постановки в очередь (UTC)
+Collected At (UTC),Время доставки сборщику (UTC)
+Opened At (UTC),Время открытия (UTC)
+Sealed At (UTC),Время закрытия (UTC)
+Last Event At (UTC),Время последнего события (UTC)
+Archived At (UTC),Время архивирования (UTC)
+Checked At (UTC),Время проверки (UTC)
+Event Kind,Тип события
+Source,Источник
+Session Reference,Идентификатор сеанса аудита
+Request Reference,Идентификатор запроса
+Workstation ID,Идентификатор рабочего места
+External Event ID,Внешний идентификатор события
+Schema Version,Версия схемы
+Source Timestamp,Время передано источником
+Journal Generation,Поколение журнала
+Event Sequence,Порядковый номер события
+Site,Сайт
+Installation ID,Идентификатор экземпляра
+Source Node,Узел приёма
+Application Version,Версия приложения
+Journal Stream,Поток журнала
+Event Fingerprint,Контрольная сумма события
+Processing Status,Состояние обработки
+Generation Number,Номер поколения
+Rotation Reason,Причина смены поколения
+Requested By,Инициатор запроса
+Application,Приложение
+Operation,Операция
+read,Чтение
+write,Изменение
+create,Создание
+delete,Удаление
+execute,Выполнение
+export,Экспорт
+report,Запуск отчёта
+Role,Роль
+Target Name is only available for DocType rules.,Имя документа можно указать только в правиле для типа документов.
+Invalid audit record.,Некорректная запись аудита.
+The selected audit page contains invalid records.,Выбранная страница журнала аудита содержит некорректные записи.
+The audit journal skipped invalid records on this page.,На этой странице журнала аудита пропущены некорректные записи.
+Invalid Records in Sealed Generation,Некорректные записи в закрытом поколении
+External Retry Identity,Идентификаторы для сверки повторной отправки
+Privacy and Role Policy,Политика обработки ПДн и назначения ролей
+Audit Policy,Политика аудита
+Enable Privacy Controls,Включить управление согласиями и аудит ПДн
+Apply published consent policies and classify access to configured privacy resources.,Применяйте опубликованные условия согласия и классифицируйте доступ к настроенным ресурсам с ПДн.
+Enable Managed Personal Data Downloads,Включить управляемую выгрузку персональных данных
+Require an authenticated subject and use the configured Personal Data Sources for JSON requests.,Выгрузка JSON доступна вошедшему пользователю и использует настроенные источники ПДн.
+Incompatible Roles,Несовместимые роли
+Information Security Role Conflict,Пара несовместимых ролей
+First Role,Первая роль
+Second Role,Вторая роль
+Change incompatible roles through Information Security Settings.,Меняйте несовместимые роли через настройки информационной безопасности.
+Select two different assignable roles.,Выберите две разные назначаемые роли.
+The incompatible role pair is already configured.,Эта пара несовместимых ролей уже настроена.
+Roles {0} and {1} cannot be assigned together for {2}.,Роли {0} и {1} нельзя назначить одновременно для {2}.
+Personal Data Source,Источник персональных данных
+Personal Data Sources,Источники персональных данных
+Personal Data Source Field,Поле источника персональных данных
+Personal Data Downloads,Выгрузки персональных данных
+Personal Data Export Status,Статус выгрузки персональных данных
+Personal Data Export Policy Digest,Контрольная сумма политики выгрузки ПДн
+Personal Data Export File,Файл выгрузки персональных данных
+Personal Data Export Resources,Ресурсы выгрузки персональных данных
+Source DocType,Тип документа источника
+Source Title,Название источника
+Subject Relationship,Связь с субъектом данных
+User record,Запись пользователя
+Direct User link,Прямая связь с пользователем
+Intermediate link,Связь через другой документ
+Subject Link Field,Поле связи с субъектом данных
+Intermediate DocType,Тип связанного документа
+Intermediate User Link Field,Поле связи с пользователем в связанном документе
+Allow Subject Access to Level Zero Fields,Разрешить субъекту выгрузку полей уровня 0
+Allow the linked user to download the selected level zero fields without DocType read access.,Связанный пользователь сможет получить выбранные поля уровня 0 без права читать документы этого типа.
+Allowed Fields,Разрешённые поля
+Allowed Field,Разрешённое поле
+Edit the source title to rename a personal data source.,"Чтобы переименовать источник ПДн, измените его название."
+Use the generated personal data source identifier.,"Используйте идентификатор источника ПДн, который назначила система."
+"Review the DocType, user links and allowed fields in Personal Data Source.","Проверьте тип документа, связи с пользователем и разрешённые поля в источнике ПДн."
+The personal data export exceeds the configured size limit.,Выгрузка персональных данных превышает допустимый размер.
+Request a new personal data export.,Запросите новую выгрузку персональных данных.
+Export this protected list without background delivery.,Выгрузите защищённый список без фоновой доставки.
+Request a JSON copy of your personal data. Return to this page to download the file when it is ready.,"Запросите копию своих персональных данных в JSON. Когда файл будет готов, скачайте его на этой странице."
+Download JSON,Скачать JSON
+Download my personal data,Выгрузить мои персональные данные
+Requested On,Время запроса
+Privacy Resource,Ресурс с персональными данными
+Privacy Resources,Ресурсы с персональными данными
+Resource Identifier,Идентификатор ресурса
+Protect Native Document Access,Защитить штатный доступ к документам
+Website Route,Маршрут сайта
+Enter an exact website path or use {name} for one record segment.,Введите точный путь на сайте или используйте {name} для одного сегмента с именем записи.
+Enter an absolute website route with at most one {name} segment.,Введите абсолютный маршрут сайта с одним сегментом {name} или без него.
+Registered Server Method,Зарегистрированный серверный метод
+Website or Method Operation,Операция на сайте или в методе
+"Select a document type channel, website route or registered method.","Выберите штатный доступ к типу документов, маршрут сайта или зарегистрированный метод."
+Select an installed whitelisted server method.,"Выберите серверный метод установленного приложения, доступный через API."
+Use a permanent lowercase identifier for this privacy resource.,Введите постоянный идентификатор ресурса строчными буквами.
+Make existing attachments private before protecting this document type.,Сделайте существующие вложения приватными перед защитой этого типа документов.
+Attachments to this protected document type must be private.,Вложения защищённого типа документов должны быть приватными.
+Invalid privacy resource.,Некорректный ресурс с персональными данными.
+Privacy Consent Policy,Политика согласия
+Privacy Consent Policies,Политики согласия
+Privacy Consent Version,Версия согласия
+Privacy Consent Versions,Версии согласия
+Privacy Consent Role,Роль в политике согласия
+Privacy Consent Resource,Ресурс в политике согласия
+Privacy Consent Decision,Решение о согласии
+Privacy consents,Согласия на обработку ПДн
+Manage consents,Управлять согласиями
+Don't remind me again,Больше не напоминать
+Could not load privacy consents.,Не удалось загрузить согласия.
+Could not save the reminder setting.,Не удалось сохранить настройку напоминания.
+Consent policy,Политика согласия
+Consent action,Действие с согласием
+Consent version,Версия согласия
+Consent withdrawn,Согласие отозвано
+Consent given,Согласие дано
+Decision revision,Номер решения
+Audience roles,Роли пользователей
+Protected resources,Защищённые ресурсы
+Policy key,Идентификатор политики
+"Use a stable lowercase key, such as portal-services.",Введите постоянный идентификатор строчными буквами. Пример — portal-services.
+Published version,Опубликованная версия
+Published revision,Номер опубликованной версии
+Processing purpose,Цель обработки
+Full consent terms,Полный текст условий
+Awaiting your decision,Ожидается ваше решение
+Give consent,Дать согласие
+Withdraw consent,Отозвать согласие
+accept,Дать согласие
+withdraw,Отозвать согласие
+Reload the terms,Обновить условия
+Version {0},Версия {0}
+No published consent terms apply to your account.,Для вашей учётной записи нет опубликованных условий согласия.
+Save the draft before publishing consent terms.,Сохраните черновик перед публикацией условий согласия.
+A new policy version is available. Reload the terms.,Опубликована новая версия политики. Обновите условия.
+The consent decision changed. Reload the terms before continuing.,Решение о согласии изменилось. Обновите условия перед продолжением.
+Your decision could not be saved.,Не удалось сохранить ваше решение.
+This privacy record is immutable.,Эту запись об обработке ПДн нельзя изменить.
+Invalid consent decision.,Некорректное решение о согласии.
+The account identity could not be verified.,Не удалось подтвердить учётную запись.
+Use your own authenticated account to manage consent.,Войдите в свою учётную запись для управления согласием.
+Select distinct audience roles and protected resources.,Выберите роли и защищённые ресурсы без повторов.
+"Enter a lowercase policy key with letters, numbers, hyphens or underscores.",Используйте в идентификаторе политики строчные буквы и цифры. Также допустимы дефисы и подчёркивания.
+Review your privacy consents at {0} before using this resource.,Откройте раздел {0} и проверьте свои согласия перед использованием ресурса.
+The Information Security Policy Manager role is required.,Требуется роль управления политикой информационной безопасности.
+Invalid personal data audit evidence.,Некорректные сведения об обращении к персональным данным.
+Data Owner ID,Идентификатор владельца данных
+Personal Data Disclosure,Выдача персональных данных
+Information Security Metrics,Показатели ИБ
+Completed Sign-in Attempts,Завершённые попытки входа
+Unsuccessful Sign-ins,Неуспешные попытки входа
+Denied Sign-ins,Отказы при входе
+Sign-in Processing Failures,Ошибки обработки входа
+Personal Data Disclosures,Выдачи персональных данных
+Events Awaiting Publication,События в очереди на публикацию
+Quarantined Events,События в карантине
+Download Metrics as Excel,Скачать показатели в Excel
+Indicator,Показатель
+Total,Итого
+Time Zone,Часовой пояс
+Select a valid date range of up to 366 days.,Выберите период до 366 дней включительно.
+Invalid security metrics filters.,Некорректные фильтры показателей ИБ.
+Dates use the site time zone {0}. Totals cover published events.,Даты указаны в часовом поясе сайта {0}. Итоги рассчитаны по опубликованным событиям.
+Totals may be incomplete because some events are quarantined.,Итоги могут быть неполными. Часть событий находится в карантине.
+Review totals for sign-ins and personal data disclosures. Download the summary in Excel with export access.,Смотрите итоги по входам и выдаче персональных данных. Для скачивания Excel нужно право экспорта.
+Select the records and fields a person can receive in a JSON download.,Выберите записи и поля для личной выгрузки в JSON.
+"Choose the Website, Desk and API operations covered by consent and personal data audit.","Выберите операции сайта, Desk и API, для которых действуют согласия и аудит персональных данных."
+Manage consent policies for selected audiences and resources.,Настройте политики согласия для выбранных ролей и ресурсов.
+Publish consent terms and require users to accept the current version.,Публикуйте условия согласия и запрашивайте у пользователей принятие действующей версии.
+"Enable recording of sign-ins, administrative changes and activity covered by the configured audit rules. For example, add a rule for reading Task, enable audit and open a test task to check the application journal.","Включите запись входов, административных изменений и действий, охваченных правилами аудита. Например, добавьте правило чтения Task, включите аудит и откройте тестовую задачу, чтобы проверить запись в прикладном журнале."
+"Set up personal data sources and privacy resources before activating consent or managed downloads. For example, link a portal profile to User and select first_name for the download.","Перед включением согласий или управляемой выгрузки настройте источники ПДн и ресурсы конфиденциальности. Например, свяжите профиль портала с User и выберите поле first_name для выгрузки."
+"Apply published consent policies to enabled privacy resources and classify protected access. System Users manage their consents in Desk and Website Users use their account page. For example, publish a policy for /me, then turn this on to require the applicable consent.","Применяйте опубликованные политики к включённым ресурсам и регистрируйте обращения. Системные пользователи управляют согласиями в Desk, пользователи сайта — в личном кабинете. Например, опубликуйте политику для /me и включите настройку, чтобы запрашивать согласие."
+"Let signed-in users request a private JSON in Desk or on the website. The native /request-data form directs users to their managed download channel while this is enabled. For example, enable a Personal Data Source for User with first_name to include the account's first name.","Вошедший пользователь может запросить приватный JSON в Desk или на сайте. Пока настройка включена, штатная форма /request-data подсказывает, где запросить управляемую выгрузку. Например, включите источник ПДн для User с полем first_name, чтобы добавить в выгрузку имя."
+"Add one pair per row. A new pair can be saved once existing users and role profiles satisfy it. For example, pair the site roles Report Author and Report Reviewer to prevent someone from holding both.","Добавляйте по одной паре в строку. Новую пару можно сохранить, когда назначения пользователей и профилей ей соответствуют. Например, объедините роли сайта «Автор отчёта» и «Проверяющий отчёт», чтобы одному человеку нельзя было назначить обе."
+"Set the scope of protected access, configure integrations and choose retention before enabling audit. For example, start with Task reads, 180 days of journal retention and a configured archive destination.","Перед включением аудита задайте область контроля доступа, настройте интеграции и выберите сроки хранения. Например, начните с чтения Task, 180 дней хранения журнала и настроенного места для архива."
+"Add a row for an operation to audit. For example, set Target Kind to DocType, Target Type to Task and Operation to read. Leave Target Name and Role empty to cover every task and all roles.","Добавьте строку для операции, которую требуется регистрировать. Например, выберите вид цели DocType, тип цели Task и операцию read. Оставьте имя цели и роль пустыми, чтобы включить все задачи и роли."
+"Select the document types whose records and available history should be preserved when deleted while audit is enabled. For example, add Note to keep a snapshot of a deleted note.","Выберите типы документов, для которых при удалении и включённом аудите нужно сохранять снимок и доступную историю. Например, добавьте Note, чтобы сохранить снимок удалённой заметки."
+"Declare event kinds that an external source can report. For example, add client.portal.profile_read and allow channel and operation on separate lines. Then grant that kind to the source that sends it.","Объявите виды событий, которые сможет передавать внешний источник. Например, добавьте client.portal.profile_read и разрешите поля channel и operation, каждое на отдельной строке. Затем разрешите этот вид событий у источника."
+"Bind each external reporter to its Frappe integration user and permitted event kinds. For example, register directory-sync with a dedicated account and allow identity.role for directory role changes.","Свяжите каждый внешний источник с учётной записью интеграции Frappe и разрешёнными видами событий. Например, зарегистрируйте directory-sync с отдельной учётной записью и разрешите identity.role для изменений ролей в каталоге."
+"Set 1 to 36500 days for local journal retention. For example, with 180 days, archived generations become eligible for removal 180 days after their last event, once configured collector delivery has completed.","Задайте срок хранения локального журнала от 1 до 36500 дней. Например, при 180 днях архивированное поколение можно удалить через 180 дней после последнего события, когда завершена доставка в настроенный коллектор."
+"Set 0 to keep deletion snapshots indefinitely, or enter 1 to 36500 days from deletion. For example, enter 90 to let maintenance remove snapshots older than 90 days.","Введите 0 для бессрочного хранения снимков удалённых документов или укажите срок от 1 до 36500 дней с даты удаления. Например, значение 90 позволяет фоновой очистке удалять снимки старше 90 дней."
+"Set a rotation threshold from 2 to 50000 events per journal generation. For example, with 5000 and a configured archive adapter, maintenance can close the generation when its event count reaches 5000.","Задайте порог ротации от 2 до 50000 событий на поколение журнала. Например, при значении 5000 и настроенном адаптере архивации обслуживание закрывает поколение по достижении 5000 событий."
+"Enter a registered archive adapter identifier. For example, use private_directory after setting information_security_archive_directory to an existing absolute directory outside the site. An empty value disables rotation.","Введите идентификатор зарегистрированного адаптера архивации. Например, укажите private_directory, предварительно задав в information_security_archive_directory абсолютный путь к существующему каталогу вне каталога сайта. Пустое значение отключает ротацию."
+"Enter a registered adapter to deliver events to an external collector. For example, use https_collector with information_security_collector_url set to https://collector.example.org/events. Leave the field empty to disable external delivery.","Введите идентификатор зарегистрированного адаптера для передачи событий во внешний коллектор. Например, укажите https_collector и задайте https://collector.example.org/events в information_security_collector_url. Пустое поле отключает внешнюю доставку."
+"Enter a registered verifier and select the components it checks. For example, use configured_files with file paths and expected SHA-256 checksums registered in information_security_integrity_files.","Введите идентификатор зарегистрированного средства проверки и выберите компоненты. Например, укажите configured_files и задайте пути к файлам и ожидаемые контрольные суммы SHA-256 в information_security_integrity_files."
+"Enter one identifier per line from the components approved for the selected verifier. For example, enter site-policy and proxy-config on separate lines after registering both in information_security_integrity_files for configured_files.","Укажите по одному идентификатору на строку из компонентов, доступных выбранному средству проверки. Например, введите site-policy и proxy-config на разных строках, предварительно зарегистрировав их в information_security_integrity_files для configured_files."
+"Enter 5 to 10080 minutes between checks by the selected verifier. For example, set 60 to let the maintenance job verify the selected components once per hour.","Задайте интервал между проверками от 5 до 10080 минут. Например, значение 60 позволяет фоновой задаче проверять выбранные компоненты раз в час."
+"Select a regular document type to preserve at deletion. For example, choose Note. Its saved snapshot includes the record and its available version history.","Выберите обычный тип документа, для которого нужен снимок при удалении. Например, для Note сохраняются сама запись и доступная история её версий."
+"Enter a unique lowercase identifier with the client. prefix. For example, use client.portal.profile_read to name a profile-read event reported by a portal.","Введите уникальный идентификатор в нижнем регистре с префиксом client. Например, назовите событие чтения профиля, которое отправляет портал, client.portal.profile_read."
+"Enter allowed field names one per line. The supported names are channel, device, directory, filename, format, mechanism, operation and phase. For example, enter channel and operation on separate lines for a profile-read event.","Вводите разрешённые имена полей по одному на строку. Поддерживаются channel, device, directory, filename, format, mechanism, operation и phase. Например, для чтения профиля введите channel и operation на разных строках."
+"Choose one site role. The rule treats both sides of a pair equally. For example, choose Report Author if the second role is Report Reviewer.","Выберите одну из ролей сайта. Пара учитывается в любом порядке. Например, выберите «Автор отчёта», если второй указана роль «Проверяющий отчёт»."
+"Choose the other assignable role. For example, choose Report Reviewer with Report Author to require different people for preparing and reviewing reports.","Выберите вторую назначаемую роль. Например, укажите «Проверяющий отчёт» в паре с «Автором отчёта», чтобы подготовкой и проверкой занимались разные люди."
+"Choose the kind of target to audit. For example, choose DocType for Task, Page for a Desk page, or Report for a report. Select the corresponding target in the next fields.","Выберите вид цели аудита. Например, укажите DocType для Task, Page для страницы Desk или Report для отчёта. Затем выберите нужную цель в следующих полях."
+"Narrow the rule to targets from an installed application. For example, choose erpnext to limit a DocType rule to ERPNext. Leave the field empty to choose a target from any installed app.","Ограничьте правило целями из установленного приложения. Например, выберите erpnext, чтобы правило для типов документов действовало в ERPNext. При пустом поле можно выбрать цель из любого установленного приложения."
+"Select the DocType, Page or Report for the chosen Target Kind. For example, choose Task for DocType. Set Application and leave this field empty to cover all targets of the chosen kind in that app.","Выберите тип документа, страницу или отчёт в соответствии с видом цели. Например, выберите Task для DocType. Чтобы охватить все цели выбранного вида в одном приложении, укажите приложение и оставьте это поле пустым."
+"Enter the exact record name for a DocType rule. For example, enter TASK-0001 to audit only that task. Leave the field empty to include all matching records.","В правиле для DocType введите точное имя записи. Например, укажите TASK-0001, чтобы регистрировать обращения только к этой задаче. Пустое поле охватывает все подходящие записи."
+"Select the operation to match. For example, choose read to audit opening a Task or list to audit reading its list. Leave the field empty to match every supported operation for the target.","Выберите операцию, к которой применяется правило. Например, укажите read для открытия Task или list для чтения списка задач. Пустое поле охватывает все поддерживаемые операции для выбранной цели."
+"Limit the rule to users with the selected role. For example, choose Project User for a Task rule that applies to project users. Leave the field empty to cover all roles.","Ограничьте правило пользователями с выбранной ролью. Например, выберите Project User для правила Task, которое применяется к участникам проектов. Пустое поле охватывает все роли."
+"Give the source a unique identifier of up to 48 characters. Start with a lowercase letter and use lowercase letters, digits, hyphens or underscores. For example, set directory-sync and send the same source_id with each event.","Задайте уникальный идентификатор источника длиной до 48 символов. Начните со строчной латинской буквы, далее используйте строчные латинские буквы, цифры, дефисы или подчёркивания. Например, задайте directory-sync и передавайте этот source_id с каждым событием."
+"Choose the dedicated Frappe user whose credentials authenticate the incoming events. For example, select audit-bridge@example.org for the account used by the integration.","Выберите отдельного пользователя Frappe, под учётной записью которого интеграция отправляет события. Например, укажите audit-bridge@example.org для учётной записи службы интеграции."
+"Enter at least one supported or registered event kind, one per line. For example, enter source.health and identity.role on separate lines to accept health and role events from this source.","Введите хотя бы один штатный или зарегистрированный вид событий, по одному на строку. Например, укажите source.health и identity.role на отдельных строках, чтобы принимать от этого источника сигналы о его состоянии и изменения ролей."
+"Optionally assign a fixed workstation identifier to events from this source. For example, enter workstation-07 so accepted events carry that identifier.","При необходимости укажите постоянный идентификатор рабочей станции для событий источника. Например, введите workstation-07, чтобы принятые события содержали этот идентификатор."
+"Enter a unique title that identifies this group of records in the download. For example, use Portal profile to label the User fields in the JSON.","Задайте уникальное название группы записей в выгрузке. Например, назовите источник «Профиль портала», чтобы под этим именем в JSON выводились поля User."
+"Include this source in new managed personal data downloads. For example, enable Portal profile after checking its relationship and selected fields.","Включите источник в новые управляемые выгрузки ПДн. Например, включите «Профиль портала» после проверки связи записи с пользователем и списка полей."
+"Select the DocType whose records contain the fields to include. For example, choose User for data from the account itself or Employee for data from employee records if that DocType is installed.","Выберите тип документа, в записях которого находятся нужные поля. Например, укажите User для данных учётной записи или Employee для данных сотрудников, если этот тип документа установлен."
+"Choose how a record belongs to the signed-in user. For example, choose User record for User, Direct User link for Employee.user_id, or Intermediate link for a training record linked to Employee and then User.","Укажите, как запись связана с вошедшим пользователем. Например, для User выберите запись пользователя, для Employee.user_id выберите прямую связь, а для записи об обучении со связью через Employee выберите промежуточную связь."
+"Select a Link field on the source DocType. For example, choose user_id for a direct Employee link to User, or employee for a training record that links to Employee.","Выберите поле типа Link в исходном типе документа. Например, для прямой связи Employee с User укажите user_id, а для записи об обучении со ссылкой на Employee укажите employee."
+"Select the DocType named by the source Link field when the relationship is indirect. For example, choose Employee when employee on the source record links to an employee.","Для промежуточной связи укажите тип документа, на который ссылается поле Link источника. Например, выберите Employee, если поле employee в исходной записи содержит ссылку на сотрудника."
+"Select the Link to User on the intermediate DocType. For example, choose user_id on Employee so a record linked to that employee belongs to the matching account.","Выберите поле Link на User в промежуточном типе документа. Например, для Employee укажите user_id, чтобы запись со ссылкой на сотрудника относилась к соответствующей учётной записи."
+"Allow the verified subject to download selected permission-level-zero fields even without read access to the DocType. For example, enable this for first_name if the portal user should receive that field from their own record.","Разрешите подтверждённому субъекту выгружать выбранные поля нулевого уровня прав, даже если у него нет права чтения типа документа. Например, включите настройку для first_name, если пользователь портала должен получить это поле из своей записи."
+"Add one supported field per row. For example, choose first_name and last_name on User to include those two values. The applicable Frappe permissions are checked again at download.","Добавьте по одному поддерживаемому полю в строку. Например, выберите first_name и last_name для User, чтобы выгрузка содержала имя и фамилию. При скачивании сервер снова проверяет применимые права Frappe."
+"Choose a field from the selected DocType. For example, choose first_name for User. Use one row per field to keep the export limited to the selected values.","Выберите поле из указанного типа документа. Например, для User укажите first_name. Каждое поле добавляйте отдельной строкой, чтобы выгрузка содержала только выбранные значения."
+"Enter a permanent lowercase key that consent versions and audit reports can refer to. For example, use portal-profile for the resource representing the account profile.","Введите постоянный идентификатор в нижнем регистре, по которому ресурс можно выбрать в версиях согласия и отчётах аудита. Например, задайте portal-profile для профиля учётной записи."
+"Include this resource in active privacy controls. With audit enabled, covered requests can also appear in the journal. For example, turn on portal-profile after verifying /me and assigning the resource to a published version.","Включите ресурс в правила конфиденциальности. При включённом аудите обращения к этому ресурсу могут попадать в журнал. Например, включите portal-profile после проверки /me и добавления ресурса в опубликованную версию согласия."
+"Select the source that defines the records, ownership and fields this resource covers. For example, choose Portal profile with DocType User when the resource shows account data.","Выберите источник, который определяет записи, их принадлежность и поля ресурса. Например, выберите «Профиль портала» с типом документа User для ресурса с данными учётной записи."
+"Cover standard Desk and REST access to the source DocType. For example, enable this for a Contact source to cover supported document operations. Attachments of the protected type must be private.","Включите контроль штатного доступа к исходному типу документа через Desk и REST. Например, для источника Contact настройка охватывает поддерживаемые операции с контактами. Вложения защищённого типа должны быть приватными."
+"Enter a website path starting with a slash. For example, use /me for an exact page or /portal/contact/{name} for one record segment. Select the corresponding Website or Method Operation.","Введите путь страницы сайта, начиная с косой черты. Например, укажите /me для точной страницы или /portal/contact/{name} для пути с одним сегментом имени записи. Затем выберите операцию страницы или метода."
+"Enter the full dotted name of an installed whitelisted method. For example, enter example_app.api.get_profile if your app exposes that method to return profile data.","Введите полное имя установленного метода, разрешённого для вызова через Frappe. Например, укажите example_app.api.get_profile, если приложение открывает этот метод для получения данных профиля."
+"Choose how to classify the Website route or registered method. For example, choose read for a profile page, list for a collection of records, or download for a file. Native document routes determine the operation from the request.","Выберите, как классифицировать маршрут сайта или зарегистрированный метод. Например, укажите read для страницы профиля, list для списка записей или download для файла. Для штатных маршрутов документов операция определяется по запросу."
+"Choose a stable lowercase key shared by all versions of the policy. For example, create portal-profile and select the same key when publishing new profile terms.","Задайте постоянный идентификатор в нижнем регистре для всех версий политики. Например, создайте portal-profile и выбирайте его при публикации новых условий для профиля."
+"Shows which published version is in effect. For example, submitting the second version of portal-profile makes that version appear here.","Здесь показана текущая опубликованная версия политики. Например, после публикации второй версии portal-profile в поле появится ссылка на неё."
+"Shows the sequence number of the current publication. For example, when the second version is published, this value becomes 2.","Здесь показан порядковый номер текущей публикации. Например, после публикации второй версии в поле появится число 2."
+"Select the policy this version belongs to. For example, choose portal-profile to publish revised profile terms under the same policy. Save the draft, then submit it to make the version current.","Выберите политику, к которой относится версия. Например, укажите portal-profile для публикации новых условий профиля в той же политике. Сохраните черновик и проведите документ, чтобы версия вступила в силу."
+"Frappe assigns this sequence number on publication. For example, the second published version of a policy receives the number 2.","Номер присваивается при публикации. Например, вторая опубликованная версия политики получает номер 2."
+"Briefly describe why the site processes the data. For example, enter Show account profile details so the person can identify the purpose before opening the full terms.","Кратко укажите, зачем сайт обрабатывает данные. Например, введите «Показывать сведения профиля», чтобы пользователь мог понять цель до чтения полного текста условий."
+"Enter the full text the user will read when deciding whether to give consent. For example, explain that the portal uses the person's name to display their profile and that consent can be withdrawn in their account.","Введите полный текст, который пользователь читает перед принятием решения. Например, объясните, что портал использует имя для отображения профиля, а отозвать согласие можно в личном кабинете."
+"Select the roles for which this version applies. A user is included if they have any selected role. For example, select Customer for a customer portal or All for all signed-in accounts.","Выберите роли, для которых действует эта версия. Пользователь входит в аудиторию при наличии любой из выбранных ролей. Например, укажите Customer для портала клиентов или All для всех вошедших пользователей."
+"Select the resources whose covered operations require this version of consent. For example, choose portal-profile to require consent for the configured profile access.","Укажите ресурсы, для защищённых операций с которыми требуется согласие с этой версией. Например, выберите portal-profile, чтобы запрашивать согласие для настроенного доступа к профилю."
+"Select an audience role. For example, add Customer to apply these terms to signed-in users with the Customer role.","Выберите роль аудитории. Например, добавьте Customer, чтобы эти условия применялись к вошедшим пользователям с ролью Customer."
+"Select a configured privacy resource. For example, add portal-profile to link these terms to the resource that covers profile access.","Выберите настроенный ресурс конфиденциальности. Например, добавьте portal-profile, чтобы связать эти условия с ресурсом, который охватывает доступ к профилю."
+"A policy key groups versions of the same consent. For example, select portal-profile in Privacy Consent Versions. Choose the audience and protected resources in each version, then publish it.","Ключ объединяет версии одной политики согласия. Например, ключ portal-profile выбирают в форме версии согласия. В версии укажите роли аудитории, выберите защищённые ресурсы и опубликуйте условия."
+My Personal Data,Мои персональные данные
+Consent History,История согласий
+Terms,Условия
+Load more,Загрузить ещё
+View terms,Посмотреть условия
+Personal data self-service is disabled.,Управление персональными данными отключено.
+You have no consent decisions yet.,У вас пока нет решений о согласии.
+You have no personal data requests yet.,У вас пока нет заявок на выгрузку персональных данных.
+Could not load consent history. Refresh the page to try again.,Не удалось загрузить историю согласий. Обновите страницу и попробуйте снова.
+Could not load personal data. Refresh the page to try again.,Не удалось загрузить персональные данные. Обновите страницу и попробуйте снова.
+Could not load the recorded consent terms.,Не удалось загрузить сохранённые условия согласия.
+Could not request a personal data export.,Не удалось запросить выгрузку персональных данных.
+Could not download the file. Refresh the list or request a new export.,Не удалось скачать файл. Обновите список или запросите новую выгрузку.
+Managed personal data downloads are available at {0}.,Управляемая выгрузка персональных данных доступна в разделе {0}.
+Invalid consent history cursor.,Некорректный указатель страницы истории согласий.
+Failed,Ошибка,Personal Data Export Status
+Queued,В очереди
+Ready,Готово
+Request Data,Запросить данные
+Download,Скачать
+Policy,Политика
+Date,Дата
+Refresh,Обновить
+No Data,Нет данных
+Log in,Войти
+Recheck Eligibility Before Voting,Повторно проверять полномочия перед голосованием,
+Approval Candidate Source,Источник согласующих,
+Approver User Field,Поле пользователя для согласования,
+Approver User Group,Группа пользователей для согласования,
+Registered Approval Source,Источник согласующих из приложения,
+When Too Few Approvers Are Available,При нехватке согласующих,
+User Field,Поле пользователя,
+User Group,Группа пользователей,
+Registered Source,Источник из приложения,
+Strict,Строгий минимум,
+Use Available Approvers,Достаточно доступных согласующих,
+Project Team,Команда проекта,
+Timesheet Participants,Участники табеля,
+Select a valid approval candidate source.,Выберите допустимый источник согласующих.,
+Select a field linked to User for this approval source.,Выберите поле со ссылкой на пользователя.,
+Select a User Group for this approval source.,Выберите группу пользователей.,
+Select an installed approval candidate source for this document type.,Выберите источник согласующих из установленного приложения для этого типа документов.,
+"{0}: {1} required, {2} available.","{0}: требуется {1}, доступно {2}.",
+You no longer meet the requirements for this Workflow vote.,Ваши текущие полномочия не позволяют проголосовать в этом процессе.,
+"The assigned user's current role, condition and source must still qualify when they vote.","Перед голосом система повторно проверяет роль согласующего, условие перехода и источник согласующих.",
+Strict keeps the configured minimum. An empty setting on an existing transition uses available approvers.,Строгий режим сохраняет заданный минимум. При пустом значении в существующем переходе учитывается число доступных согласующих.,
+Website theme compilation failed.,Не удалось скомпилировать тему сайта.,
+Dismiss announcement,Закрыть объявление
+Portal Search Settings,Настройки морфологии глобального поиска
+Desk Announcement Settings,Настройки срочных объявлений
+Enable Live Announcements,Обновлять срочные объявления
+Enable Portal Search,Учитывать словоформы в глобальном поиске
+Language Profile,Языковой профиль
+Indexed Fields,Индексируемые поля
+Enabled Search Providers,Подключённые источники поиска
+Related Terms,Связанные понятия
+Portal search index queued,Переиндексация глобального поиска поставлена в очередь
+Headline Field,Поле заголовка
+Urgency Field,Поле срочности
+Urgency Value,Значение срочности
+Publication Field,Поле публикации
+Publication Value,Значение публикации
+Publish From Field,Поле начала публикации
+Publish Until Field,Поле окончания публикации
+Required Reader Role,Обязательная роль читателя
+Audience Role Field,Поле роли аудитории
+Company Field,Поле компании
+Organization Chart,Оргструктура
+Dinext Portal,Портал Dinext
+Department,Подразделение,Organization Chart
+Designation,Должность,Organization Chart
+Fit to Screen,Вписать целиком,Organization Chart
+Expand All,Развернуть все ветви,Organization Chart
+Collapse All,Свернуть все ветви,Organization Chart
+Zoom In,Увеличить масштаб,Organization Chart
+Zoom Out,Уменьшить масштаб,Organization Chart
+Dinext Organization Chart Settings,Настройки оргсхемы Dinext
+Corporate Portal,Корп. портал
+Cabinets,Кабинеты
+Employees,Сотрудники
+Search,Поиск
+Global Search Settings,Настройки глобального поиска
+Analytics,Аналитика
+Reports,Отчёты
+"Manage cabinets, the employee directory, search and Desk analytics.","Управление кабинетами, справочником сотрудников, поиском и аналитикой Desk."
+"Your requests, approvals, earnings and training.","Ваши обращения, согласования, доход и обучение."
+"Team leave, requests and goals.","Отпуска, заявки и цели команды."
+"Company news, colleague events and the organization chart.","Новости компании, события коллег и оргструктура."
+"Configure the directory sources, visible fields and employee access.","Настройте источники справочника, видимые поля и доступ сотрудников."
+Browse teams and find employees in the organization directory.,Просматривайте команды и находите сотрудников в оргструктуре.
+"Choose tracked workspaces and the statistics time zone.","Выберите рабочие пространства и часовой пояс статистики."
+Choose which document types appear in Desk search.,Выберите типы документов для поиска в Desk.
+Configure language profiles and providers for fuzzy matching.,Настройте языковые профили и провайдеры нечёткого поиска.
+Shows whether visit collection is active for the selected workspaces.,Показывает состояние сбора посещений для выбранных рабочих мест.
+Unique users who visited a tracked workspace today.,Уникальные пользователи в отслеживаемых рабочих местах за сегодня.
+Unique users who visited a tracked workspace in the last seven days.,Уникальные пользователи в отслеживаемых рабочих местах за семь дней.
+Daily unique visitors in tracked workspaces over the last seven days.,Уникальные посетители рабочих мест по дням за последние семь дней.
+Visits and unique visitors by workspace over the last seven days.,Посещения и уникальные посетители по рабочим местам за последние семь дней.
+Desk report chart,График отчёта Desk
+Open report,Открыть отчёт
+Open report {0},Открыть отчёт «{0}»
+No workspace visits in this period.,За этот период посещений рабочих мест нет.
+Open the report to view this chart.,Откройте отчёт для просмотра графика.
+Organization Chart Settings,Настройки оргсхемы
+Directory Document Type,Тип документа справочника
+Leave empty to use the standard Employee access.,Оставьте поле пустым для использования штатных прав на карточки сотрудников.
+Employee Link Field,Поле связи с сотрудником
+Display Name Field,Поле имени сотрудника
+Designation Field,Поле должности
+Photo Field,Поле фотографии
+Chart Levels,Уровни оргсхемы
+Copy Chart Link,Копировать ссылку на оргсхему
+Select at least one chart level,Выберите хотя бы один уровень оргсхемы
+Unable to load the organization chart.,Не удалось загрузить оргсхему.
+Reporting Level: {0},Уровень подчинения {0}
+Level {0},Уровень {0}
+Open Employee Card,Открыть карточку сотрудника
+Management Chain,Цепочка руководителей
+Direct Reports,Прямые подчинённые
+The directory field must link to Employee.,Выберите поле со ссылкой на карточку сотрудника.
+Expected a list of values.,Ожидается список значений.
+Invalid organization chart filter.,Некорректный фильтр оргсхемы.
+Invalid organization chart level.,Некорректный уровень оргсхемы.
+No matching records,Нет совпадений
+Fit to Screen,Вписать в экран
+Fit to Width,Вписать по ширине
+Fit to Height,Вписать по высоте
+Top to Bottom,Сверху вниз
+Left to Right,Слева направо
+Save as Image,Сохранить как изображение
+Selection from Link,Значение из ссылки
+Fuzzy Search Settings,Настройки нечёткого поиска
+Enable Fuzzy Search,Включить нечёткий поиск
+"Extend Desk search with language profiles, related terms and enabled providers.","Использовать языковые профили, связанные выражения и включённые провайдеры в поиске Desk."
+Language Profiles,Языковые профили
+Search Language Profile,Языковой профиль поиска
+Choose languages from Language. The search mode is selected automatically.,Выберите языки из справочника. Режим поиска определяется автоматически.
+Search Mode,Режим поиска
+Dictionary,По словарю
+Stemming,По основе слова
+Standard,Обычный поиск
+Search Providers,Поисковые провайдеры
+Search Provider,Поисковый провайдер
+Fuzzy Search Provider,Провайдер нечёткого поиска
+Provider ID,Идентификатор провайдера
+Select which installed providers can contribute to Desk. Local application settings are independent.,Выберите провайдеры для глобального поиска Desk. Настройки поиска внутри приложений сохраняются.
+Add an alternative search phrase for a query. Only text search uses these alternatives.,Задайте дополнительную фразу для запроса. Она используется только в текстовом поиске.
+Index Status,Состояние индекса
+Rebuild Index,Перестроить индекс
+Index Details,Сведения об индексе
+Last Text Index Build,Последняя сборка текстового индекса
+Rebuild searchable text in the background without running OCR or generating embeddings.,Перестроить текстовые индексы в фоне без повторного распознавания и создания векторов.
+Refresh Status,Обновить состояние
+Text index rebuild queued,Перестроение текстового индекса добавлено в очередь
+Save your changes before refreshing.,Сохраните изменения перед обновлением.
+Save your changes before rebuilding.,Сохраните изменения перед перестроением индекса.
+By meaning,По смыслу
+Select each installed search provider only once.,Каждый установленный провайдер можно выбрать только один раз.
+Select each language only once.,Каждый язык можно выбрать только один раз.
+Indexing,Идёт индексация
+Not Configured,Не настроен
+Unavailable,Недоступен
+Disabled,Отключён
+Publication End Field,Поле окончания публикации
+Urgency End Field,Поле окончания срочности
+Optional end of access to the publication. Urgency can expire earlier.,Необязательное поле конца публикации. Срок срочности может закончиться раньше.
+Choose a Custom system alert. Delivery starts at publication and respects the reader audience.,Выберите системное оповещение с событием «Пользовательское». Доставка начинается при публикации с учётом прав читателей.
+Select a Custom system notification of type Alert for the configured document type.,Выберите системное уведомление типа «Оповещение» с событием «Пользовательское» для заданного типа документа.
+The publication end must be later than its start.,Окончание публикации должно быть позже её начала.
+Access to timed publications is managed through roles.,Доступ к публикациям с заданным сроком определяется ролями.
+Desk Announcement Delivery,Доставка объявлений Desk
+Due At,Время доставки
+Attempts,Попытки
+Portal Search Term,Связанное выражение
+Related Query,Связанный запрос
+Recipient,Получатель
+Delivered,Доставлено
+Document Name,Имя документа
+Corporate News,Корпоративные новости
+Corporate News Category,Рубрика новостей
+Publication Rating,Оценка публикации
+Corporate News Author,Автор корпоративных новостей
+Corporate News Category Owner,Владелец рубрики новостей
+Corporate News Reader,Читатель корпоративных новостей
+Corporate News Approval,Согласование корпоративных новостей
+Headline,Заголовок
+News Category,Рубрика
+Category Name,Название рубрики
+Category Owner,Владелец рубрики
+Publish From,Публиковать с
+Publish Until,Публиковать до
+Show Urgent Banner Until,Показывать срочную плашку до
+Urgent Announcement Audience,Аудитория срочного объявления
+Pin in Section,Закрепить в разделе
+Article,Текст публикации
+Rating Visibility,Видимость оценок
+Search Terms,Поисковые слова
+Urgent,Срочно
+Normal,Обычно,Corporate News
+Urgent,Срочно,Corporate News
+Private,Скрытые,Corporate News
+Public,Публичные,Corporate News
+Publication,Публикация
+Feedback,Отзыв
+A submitted article becomes visible at this time.,В это время проведённая статья станет доступна сотрудникам.
+Leave blank to keep the article available indefinitely.,Оставьте пустым для бессрочной публикации.
+Optional role for the urgent banner and alert.,Необязательная роль получателей плашки и оповещения.
+Choose who may read ratings and feedback for this article.,"Укажите, кто сможет читать оценки и отзывы по этой статье."
+Pending News Approval,На согласовании
+News Revision Requested,На доработке
+News Approved,Согласовано
+Request News Approval,Отправить на согласование
+Return News for Revision,Вернуть на доработку
+Approve News,Согласовать
+Rate publication,Оценить
+View Ratings,Посмотреть оценки
+Published {0},Опубликовано {0}
+Everyone who can read the article can see your rating and feedback.,Вашу оценку и отзыв видят все читатели статьи.
+"Your rating and feedback are visible to you, the article author and the category owner.","Вашу оценку и отзыв видите вы, автор статьи и владелец рубрики."
+You can rate an available published article only.,Можно оценить только доступную опубликованную статью.
+The publication and evaluator of a saved rating cannot be changed.,Публикацию и автора сохранённой оценки изменить нельзя.
+You already rated this article. Open your rating to change it.,"Вы уже оценили эту статью. Чтобы изменить оценку, откройте свою запись."
+Manage access to news and ratings through role permissions.,Доступ к новостям и оценкам настраивается через права ролей.
+Return the news for revision before changing it.,"Чтобы изменить новость, сначала верните её на доработку."
+Select an active news category with an available owner before requesting approval.,Перед отправкой на согласование выберите действующую рубрику с активным владельцем.
+Only the current category owner can approve this news.,Согласовать новость может только действующий владелец рубрики.
+Submit this news using its approval workflow.,Проведите новость через согласование.
+Only the current category owner can withdraw this news.,Снять новость может только действующий владелец рубрики.
+Change the news state using its workflow.,Изменяйте состояние новости через маршрут согласования.
+Choose an enabled Desk user with the Corporate News Category Owner role.,Выберите активного пользователя Desk с ролью владельца рубрики новостей.
+You can only reply to a visible comment on this article.,Ответить можно только на доступный комментарий к этой статье.
+Select a valid comment visibility.,Выберите допустимую видимость комментария.
+You were mentioned in a news discussion.,Вас упомянули в обсуждении новости.
+Visible to everyone,Всем читателям,Corporate News Comment
+Visible to mentioned,Упомянутым,Corporate News Comment
+Visible to only you,Только мне,Corporate News Comment
+Comment Visibility,Видимость комментария,Corporate News Comment
+Replying to {0},Ответ для {0},Corporate News Comment
+You commented,Вы оставили комментарий,Corporate News Comment
+{0} commented,{0} оставил комментарий,Corporate News Comment
+Dinext Dashboard,Дашборд Dinext
+Dinext Dashboard Layout,Раскладка дашборда Dinext
+Dinext Widget Preset,Вариант виджета Dinext
+New Dashboard,Создать дашборд
+Enable Dashboard,Подключить дашборд
+Disable Dashboard,Отключить дашборд
+Copy Current Workspace,Скопировать текущее рабочее место
+Customize for Me,Настроить для себя
+Edit Shared Dashboard,Изменить общую страницу
+Workspace Settings,Настройки рабочего места
+Reset Dashboard,Сбросить раскладку
+Reset this layout to its defaults?,Вернуть исходную раскладку этой страницы?
+Reset Widget,Сбросить настройки виджета
+Add Widget,Добавить виджет
+Add Section,Добавить раздел
+Widget Catalog,Каталог виджетов
+Save to Catalog,Сохранить в каталог
+Unable to load the dashboard.,Не удалось загрузить дашборд.
+Unable to load widget.,Не удалось загрузить виджет.
+This dashboard changed. Reload it before saving.,Дашборд изменился. Обновите страницу перед сохранением.
+Duplicate dashboard definition {0},Повторное определение элемента дашборда {0}
+Accent,Акцент
+Background,Фон
+Appearance,Оформление
+Alignment,Выравнивание
+Density,Плотность
+Card Spacing,Интервал между карточками
+Height,Высота
+No results found,Ничего не найдено
+Inherit Spacing,Наследовать
+Use Theme Spacing,По теме
+Normal,Обычно,Card Spacing
+Normal,Обычно,Density
+Border,Рамка
+Compact,Компактно
+Spacious,Просторно
+Line,Линия
+Navigation Card,Карточка навигации
+Link Card,Карточка ссылок
+Quick List,Быстрый список
+Shortcut,Ярлык
+Number Card,Числовая карточка
+Dashboard Chart,Диаграмма дашборда
+Onboarding,Знакомство с системой
+Custom HTML Block,Пользовательский HTML-блок
+Spacer,Отступ
+Heading,Заголовок
+Paragraph,Абзац
+Configure,Настроить
+Scope User,Пользователь раскладки
+Definition,Определение
+Shared,Общие
+Private,Личные
+Preview,Предпросмотр
+Duplicate,Дублировать
+Columns,Колонки
+Layout,Раскладка
+Fit Height to Content,Высота по содержимому
+All applications,Все приложения
+All categories,Все категории
+Linked preset,Связанный вариант
+Saved to catalog,Сохранено в каталог
+Change Source,Изменить источник
+Current Source,Текущий источник
+Filter settings unavailable,Настройки фильтров недоступны
+No filters,Без фильтров
+Source record unavailable,Запись источника недоступна
+Keep the original source unless you select a new one.,Без выбора нового источника используется исходный.
+"One link per line. Use DocType|Task|Tasks, Report|Name or Page|Name.","По одной ссылке на строку. Формат — DocType|Task|Задачи, Report|Название или Page|Название."
+Invalid Workspace content,Некорректное содержимое рабочего места
+Dashboard cannot import Workspace blocks {0}.,Не удалось перенести в дашборд блоки рабочего места {0}.
+Export Dashboard,Экспортировать дашборд
+Import Dashboard,Импортировать дашборд
+Use existing,Использовать имеющийся объект
+Missing or inaccessible,Отсутствует или недоступен
+Local version differs,Местная версия отличается
+Reference only,Только ссылка
+Dashboard files must be at most 2 MB.,Размер файла дашборда не должен превышать 2 МБ.
+Save or cancel your changes first.,Сначала сохраните или отмените изменения.
+Only the saved shared layout is included. Personal changes and live data stay on this site.,В файл войдёт сохранённая общая раскладка. Личные изменения и данные виджетов останутся на сайте.
+The saved private dashboard will remain private after import.,Личный дашборд останется личным после импорта.
+Dependencies,Зависимости
+Include selected definitions. Other dependencies must already exist on the destination site.,"Отметьте настройки, которые нужно включить в файл. Остальные зависимости должны быть на целевом сайте."
+Replace current dashboard,Заменить текущий дашборд
+New dashboard title,Название нового дашборда
+Preview Import,Проверить перед импортом
+Dashboard JSON file,JSON-файл дашборда
+Invalid or unsupported dashboard file.,Файл дашборда повреждён или его формат не поддерживается.
+Replace the current dashboard layout? Workspace roles and personal changes will be kept.,Заменить раскладку текущего дашборда? Роли рабочего места и личные изменения сохранятся.
+Checking dependencies...,Проверяем зависимости…
+Widgets,Виджеты
+Resolve the dashboard import issues before continuing.,Перед импортом устраните указанные проблемы.
+Existing records will keep their local settings.,Имеющиеся записи сохранят свои настройки на этом сайте.
+Some dashboard sources are unavailable. Check widget access before exporting.,Некоторые источники недоступны. Перед экспортом проверьте доступ к виджетам.
+Shared and private dashboards cannot replace each other.,Общий дашборд нельзя заменить личным и наоборот.
+An application dashboard can only be restored from its own export.,"Для восстановления дашборда приложения выберите файл, экспортированный с этой же страницы."
+This Workspace already exists. Choose another title.,Рабочее место с таким названием уже существует. Выберите другое название.
+Confirm replacement of the current dashboard.,Подтвердите замену текущего дашборда.
+Widget Type,Тип виджета
+You do not have a role required by this dashboard.,"У вас нет ни одной из ролей, необходимых для этого дашборда."
+Dashboard Restrictions,Ограничения дашборда
+Prevent Layout Changes,Запретить изменение раскладки
+Prevent Adding Widgets,Запретить добавление виджетов
+Prevent Removing Widgets,Запретить удаление виджетов
+"Fix widget positions, sizes and sections. Users can still change content and appearance.","Положение, размеры и разделы фиксируются. Пользователи могут менять содержимое и оформление."
+Restrictions apply to personal views. Lifting a restriction restores the saved changes.,Ограничения действуют в личном виде страницы. После снятия запрета сохранённые изменения вернутся.
+Add DocType,Добавить тип документа
+Select a DocType for each source.,Выберите тип документа для каждого источника.
+Leave empty to use the Workspace permissions.,Оставьте поле пустым для использования прав рабочего места.
+Update these Workspace integrations before migration,Обновите эти интеграции с рабочими местами перед миграцией
+Missing Workspace for dashboard {0},Отсутствует рабочее место для дашборда {0}
+Unmatched dashboard source {0},Не найден дашборд для источника {0}
+Dashboard migration incomplete for {0},Перенос дашборда {0} не завершён
+"Workspace or provider catalog name, for example Dinext.","Имя рабочего места или каталога приложения, например Dinext.",""
+"Limit the catalog to these roles, for example Workspace Manager.","Доступ к каталогу только для выбранных ролей, например Workspace Manager.",""
+My Cabinet,Мой кабинет
+My Team,Моя команда
+My Company,Моя компания
+Company News,Новости компании
+Colleague Events,События коллег
+All News,Все новости
+Show All News Link,Показывать ссылку на все новости
+New Colleagues,Новые коллеги
+Show New Colleagues,Показывать новых коллег
+Look back from today. Choose between 1 and 366 days.,Выберите от 1 до 366 дней до сегодняшнего дня включительно.
+No new colleagues in this period,В этом периоде нет новых коллег
+Upcoming Events,Ближайшие события
+Upcoming Company Events,События компании
+Event Category,Категория события
+Only public events in this category are shown.,Показываются общедоступные события выбранной категории.
+No upcoming events in this period,В этом периоде нет ближайших событий
+Open Calendar,Открыть календарь
+Leave Company blank to publish for eligible readers across companies.,Оставьте поле «Компания» пустым для публикации среди читателей с правами доступа из всех компаний.
+Portal Employee Event Settings,Настройки событий сотрудников
+Birthdays,Дни рождения
+Work Anniversaries,Годовщины работы
+Show Birthdays,Показывать дни рождения
+Show Work Anniversaries,Показывать годовщины работы
+Audience Roles,Роли зрителей
+Days to Show,Дней для показа
+Birthday Consent Policy,Политика согласия на публикацию дня рождения
+Only active employees in the permitted directory are considered.,Отображаются только действующие сотрудники из доступного справочника.
+Select the roles allowed to see these events. An empty audience hides the widget.,Выберите роли для просмотра событий. Без выбранных ролей виджет скрыт.
+Include today. Choose between 1 and 366 days.,Выберите от 1 до 366 дней с учётом сегодняшнего дня.
+Use a separate published policy for sharing birthdays. Employees can revoke consent in My Personal Data.,Укажите отдельную опубликованную политику. Сотрудники могут отозвать согласие на странице «Мои персональные данные».
+Choose a period from 1 to 366 days.,Выберите период от 1 до 366 дней.
+Previous Audience,Прежняя аудитория
+The viewer must also have one of these roles. Changing Roles replaces this restriction.,Зрителю нужна также одна из этих ролей. Изменение поля «Роли» заменяет это ограничение.
+Invalid options in employee event settings.,Некорректные параметры виджета событий сотрудников.
+Enable privacy controls before publishing birthdays.,Перед публикацией дней рождения включите управление согласиями.
+Select a published birthday consent policy.,Выберите опубликованную политику согласия на публикацию дня рождения.
+No employee events in this period,В этом периоде нет событий сотрудников
+Selecting a new birthday policy requires access to published consent policies.,Для выбора новой политики требуется доступ к опубликованным политикам согласия.
+Employee Profile,Профиль сотрудника
+Cabinet Shortcut,Действие в кабинете
+Quarterly Earnings,Доход по кварталам
+Upcoming Training,Ближайшее обучение
+My Requests,Мои обращения
+Team Leave,Отпуска команды
+Awaiting Decision,Ожидают решения
+Team Goals,Цели команды
+360° Feedback,Обратная связь 360°
+Salary Slips,Расчётные листки
+Service Catalog,Каталог услуг
+Service Catalog Workspace,Рабочее пространство каталога услуг
+Saved Calendar,Сохранённый календарь
+Team Calendar,Календарь команды
+Request Leave,Взять отпуск
+New Leave Application,Новая заявка на отпуск
+Employee Appraisals,Оценки сотрудников
+Open,Открыто,Portal support ticket
+Replied,Получен ответ,Portal support ticket
+Resolved,Решено,Portal support ticket
+Closed,Закрыто,Portal support ticket
+Add Leave Plan,Добавить план
+Leave History,История отпусков
+Leave Calendar,График отпусков
+Training Schedule,Расписание обучения
+Completed Training,Пройденное обучение
+Training Certificates,Сертификаты
+Certificate,Сертификат
+Training Certificate,Сертификат обучения
+Show Training Certificates,Показывать сертификаты обучения
+No training certificates,Нет сертификатов обучения
+Could not upload the certificate.,Не удалось загрузить сертификат.
+Date of Issue,Дата выдачи
+Training Result,Результат обучения
+Download PDF,Скачать PDF
+Attach PDF,Прикрепить PDF
+All Requests,Все обращения
+Service Queue,Очередь службы
+Leave Plan DocType,Тип документа плана отпусков
+Planned Leave,План отпуска
+Planned Leave Calendar,Календарь планов
+Annual Leave Schedule,Годовой график отпусков
+Desk Attendance Workspace,Отслеживаемый раздел Desk
+Desk Attendance Settings,Настройки посещаемости Desk
+Desk Workspace Visit,Посещение раздела Desk
+Collect Workspace Visits,Собирать статистику посещаемости
+Record successful openings of the selected workspaces only.,Учитываются только успешные открытия выбранных разделов.
+Workspace,Рабочее пространство
+Tracked Workspaces,Отслеживаемые разделы
+Select the public Desk workspaces to count. An empty list disables collection.,Выберите общие разделы Desk. При пустом списке сбор отключён.
+Statistics Time Zone,Часовой пояс статистики
+Defaults to the site time zone. After the first visit this value is fixed.,По умолчанию используется часовой пояс сайта. После первого посещения его нельзя изменить.
+Visit Date,Дата посещения
+Visitor Reference,Идентификатор посетителя
+Choose a valid statistics time zone.,Выберите действующий часовой пояс статистики.
+The statistics time zone is fixed after the first visit.,После первого посещения часовой пояс статистики нельзя изменить.
+Select at least one public workspace.,Выберите хотя бы один общий раздел.
+Select a public workspace.,Выберите общий раздел.
+Invalid visit identifier.,Неверный идентификатор посещения.
+The end date must be on or after the start date.,Дата окончания не может быть раньше даты начала.
+Select up to 366 days for the attendance report.,Выберите не более 366 дней для отчёта о посещаемости.
+Collection is off. Only previously recorded visits are shown.,Сбор отключён. Показаны только ранее зарегистрированные посещения.
+Visits,Посещения
+Daily Active Users,Уникальные посетители за день
+Unique visitors in the seven days ending {0},Уникальные посетители за семь дней по {0} включительно
+Unique Visitors,Уникальные посетители
+Collection is on,Сбор включён
+Collection is off,Сбор отключён
+Desk Attendance,Посещаемость Desk
+Workspace Popularity,Популярность разделов
+Desk Collection Status,Состояние сбора статистики
+Desk Visitors Today,Посетители сегодня
+Desk Visitors Last Seven Days,Уникальные посетители за 7 дней
+All Goals,Все цели
+Open Feedback Queue,Открыть очередь отзывов
+Four Weeks,Четыре недели
+Previous Year,Предыдущий год
+Next Year,Следующий год
+Previous Period,Предыдущий период
+Next Period,Следующий период
+No submitted salary slips,Нет проведённых расчётных листков
+No team leave in this period,В этот период отпусков команды нет
+No leave allocation in this year,На этот год отпуск не начислен
+No upcoming sessions,Нет предстоящих занятий
+No requests yet,Обращений пока нет
+No leave requests await a decision,Все заявки на отпуск рассмотрены
+No team goals,Нет назначенных целей
+{0} reviews to complete,Отзывов к заполнению — {0}
+No active employee dossier is linked to this account,К аккаунту не привязана карточка активного сотрудника
+This data source is unavailable,Источник данных недоступен
+Helpdesk is unavailable on this site,Helpdesk недоступен на этом сайте
+This action is unavailable,Действие недоступно
+Q1,I квартал
+Q2,II квартал
+Q3,III квартал
+Q4,IV квартал
+Planned,План
+Remaining Leave,Остаток отпуска
+Type a reply,Введите ответ
+Type a comment,Введите комментарий
+Add a reply...,Добавьте ответ…
+Edit your reply...,Измените ответ…
+Add Comment,Добавить комментарий
+Reply,Ответить
+Create Publication,Создать публикацию
+News and Articles,Новости и статьи
+Publication Kind,Вид публикации
+Kind Name,Название вида
+News,Новость,Publication Kind
+Article,Статья,Publication Kind
+Publication Settings,Настройки публикаций
+Expiry Warning (days),Предупреждать об окончании за (дней)
+Draft State,Состояние черновика
+Review State,Состояние согласования
+Revision State,Состояние доработки
+Record article openings,Регистрировать открытия статей
+Recording Since,Начало регистрации
+Store the signed-in reader and the publication in View Log on visible Desk visits.,При открытии статьи в Desk записывать пользователя и публикацию в журнал просмотров.
+Select an active publication kind.,Выберите действующий вид публикации.
+Select different workflow states for the editorial queues.,Выберите разные состояния маршрута для редакционных очередей.
+Published Articles,Опубликованные материалы
+Publication Count,Количество публикаций
+Publication Calendar,Календарь публикаций
+News Categories,Рубрики новостей
+My Publications,Мои публикации
+Editorial Queue,Редакционная очередь
+Editorial Links,Ссылки редакции
+Publication Trend,Динамика публикаций
+Reader Activity,Активность читателей
+Editorial Plan,Редакционный план
+Publication Analytics,Аналитика публикаций
+Categories Without Publications,Рубрики без публикаций
+Popular Articles,Популярные публикации
+Publications,Публикации
+Approvals,Согласования
+Analytics,Аналитика
+Settings,Настройки
+Drafts,Черновики
+For Revision,На доработке
+In Review,На согласовании
+Scheduled,Запланировано
+Expiring Soon,Истекает срок
+Published,Опубликовано
+Withdrawn,Снято с публикации
+Expired,Срок истёк
+Upcoming,Предстоящие события
+Show All,Показать все
+No matching publications,Подходящих публикаций нет
+No confirmed releases in this period,За этот период нет подтверждённых публикаций
+Ends {0},До {0}
+Pinned,Закреплено
+No publications,Нет публикаций
+Insufficient history,Недостаточно данных
+Last Publication,Последняя публикация
+Days Without Content,Дней без публикаций
+Openings,Открытия
+Unique Readers,Уникальные читатели
+Comments,Комментарии
+Ratings,Оценки
+Average Rating (1-5),Средняя оценка (1–5)
+Rank By,Упорядочить по
+Unspecified,Не указано
+Opening data is unavailable for this period.,Нет данных об открытиях за выбранный период.
+Opening data is available only since {0}.,Данные об открытиях доступны только с {0}.
+The end date must not precede the start date.,Дата окончания не может предшествовать дате начала.
+Select a period that has already started.,"Выберите период, который уже начался."
+Add a comment...,Добавьте комментарий…
+Type a reply...,Введите ответ…
+Type a comment...,Введите комментарий…
+Comment Visibility:,Видимость комментария
+Replying to {0},Ответ для {0}
+Add a reply,Добавьте ответ
+Number of Records,Количество записей
+Author,Автор
+Company,Организация
+Days,Дни
+Day,День
+Week,Неделя
+Month,Месяц
+Category Owner is required for an enabled category.,Для включённой рубрики укажите владельца.
+Company and Strategy,Компания и стратегия
+People and Culture,Команда и культура
+Policies and Processes,Правила и процессы
+Benefits and Support,Льготы и поддержка
+Learning and Development,Обучение и развитие
+Workplace and Services,Рабочая среда и сервисы
+Company Events,События
+Announcement,Объявление,Publication Kind
+Instruction,Инструкция,Publication Kind
+Select an active news category.,Выберите включённую рубрику новостей.
+Subtitle,Подзаголовок
+Cover Image,Обложка
+The cover is shared with readers who can open this article.,Обложку могут видеть пользователи с доступом к статье.
+Show Cover Image,Показывать обложку
+Show Subtitle,Показывать подзаголовок
+Publication Layout,Раскладка публикаций
+Card Size,Размер карточек
+Equal Cards,Одинаковые карточки
+Masonry,Кирпичная кладка
+Bento Grid,Сетка Bento
+Editorial Grid,Редакционная сетка
+A publication cover must remain a private attachment.,Обложка публикации должна оставаться приватным вложением.
+A publication cover must remain attached to its article.,Обложка должна оставаться прикреплённой к своей статье.
+Attach a valid image as the publication cover.,Для обложки прикрепите файл изображения.
+Attach a private cover image to this article.,Прикрепите приватное изображение обложки к этой статье.
+Background color for this publication in the news widget.,Цвет строки или карточки этой публикации в виджете новостей.
+Choose a background color in #RRGGBB format.,Выберите цвет фона в формате #RRGGBB.
+Invalid publication cursor.,Не удалось продолжить загрузку публикаций с указанной позиции.
+Show Ratings,Показывать оценки
+Leave blank to load publications as you scroll.,Оставьте поле пустым для подгрузки публикаций при прокрутке.
+Ratings and reviews,Оценки и отзывы
+Edit review,Изменить отзыв
+Rating,Оценка,Publication Rating
+Feedback,Отзыв,Publication Rating
+{0} out of 5,{0} из 5,Publication Rating
+{0} rating,{0} оценка
+{0} ratings,{0} оценки,few
+{0} ratings,{0} оценок
+No visible ratings yet,Доступных оценок пока нет
+More reviews,Ещё отзывы
+Select a rating.,Выберите оценку.
+Review saved.,Отзыв сохранён.
+Could not load reviews.,Не удалось загрузить отзывы.
+Unknown author,Автор неизвестен
+Invalid review position.,Не удалось определить следующую страницу отзывов.
+"Your rating and feedback are visible to you, the article author, the category owner and the Administrator.","Вашу оценку и отзыв видите вы, автор статьи, владелец рубрики и администратор."
+Getting Started with Dinext,Первые шаги
+Corporate Portal,Корпоративный портал
+Team Directory,Состав команды
+Team Training,Обучение команды
+Energy Points,Баллы активности
+Weeks to Show,Количество недель
+My Achievements,Мои достижения
+Team Today,Команда сегодня
+Points History,История баллов
+{0} this month,{0} за месяц
+Weekly change · {0} weeks,Изменение по неделям за {0} нед.
+No points recorded yet,Пока нет операций с баллами
+Pending decisions · {0},На согласовании · {0}
+Overdue · {0},Просрочено · {0}
+No decisions pending,Нет документов на согласование
+Due {0},Срок до {0}
+Team size · {0},В команде · {0}
+On leave · {0},В отпуске · {0}
+{0} people on leave on {1},Одновременно в отпуске {1} — {0} чел.
+No approved leave in this period,В этом периоде нет согласованных отпусков
+Through {0},По {0} включительно
+Half day · {0},Полдня · {0}
+{0} · Participants from the team: {1},{0} · Из команды участвуют {1} чел.
+Next leave · {0} – {1},Ближайший отпуск · {0} – {1}
+My Calendar,Мой календарь
+Back {0},Вернётся {0}
+Training Event,Мероприятие по обучению
+Q{0},{0} кв.
+Absence Approvals,Согласование отсутствий
+Only Leave Applications,Только заявления на отпуск

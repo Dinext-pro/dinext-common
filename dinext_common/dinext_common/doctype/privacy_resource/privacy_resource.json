@@ -1,0 +1,26 @@
+{
+ "doctype": "DocType",
+ "name": "Privacy Resource",
+ "module": "Dinext Common",
+ "engine": "InnoDB",
+ "autoname": "field:resource_key",
+ "naming_rule": "By fieldname",
+ "allow_rename": 0,
+ "field_order": ["resource_key", "enabled", "personal_data_source", "protect_native", "website_route", "rpc_method", "operation"],
+ "fields": [
+  {"fieldname": "resource_key", "label": "Resource Identifier", "fieldtype": "Data", "reqd": 1, "unique": 1, "set_only_once": 1, "in_list_view": 1, "description": "Enter a permanent lowercase key that consent versions and audit reports can refer to. For example, use portal-profile for the resource representing the account profile."},
+  {"fieldname": "enabled", "label": "Enabled", "fieldtype": "Check", "default": "0", "in_list_view": 1, "description": "Include this resource in active privacy controls. With audit enabled, covered requests can also appear in the journal. For example, turn on portal-profile after verifying /me and assigning the resource to a published version."},
+  {"fieldname": "personal_data_source", "label": "Personal Data Source", "fieldtype": "Link", "options": "Personal Data Source", "reqd": 1, "in_list_view": 1, "description": "Select the source that defines the records, ownership and fields this resource covers. For example, choose Portal profile with DocType User when the resource shows account data."},
+  {"fieldname": "protect_native", "label": "Protect Native Document Access", "fieldtype": "Check", "default": "1", "description": "Cover standard Desk and REST access to the source DocType. For example, enable this for a Contact source to cover supported document operations. Attachments of the protected type must be private."},
+  {"fieldname": "website_route", "label": "Website Route", "fieldtype": "Data", "description": "Enter a website path starting with a slash. For example, use /me for an exact page or /portal/contact/{name} for one record segment. Select the corresponding Website or Method Operation."},
+  {"fieldname": "rpc_method", "label": "Registered Server Method", "fieldtype": "Data", "description": "Enter the full dotted name of an installed whitelisted method. For example, enter example_app.api.get_profile if your app exposes that method to return profile data."},
+  {"fieldname": "operation", "label": "Website or Method Operation", "fieldtype": "Select", "options": "read\nlist\nwrite\nexecute\nprint\ndownload", "default": "read", "reqd": 1, "description": "Choose how to classify the Website route or registered method. For example, choose read for a profile page, list for a collection of records, or download for a file. Native document routes determine the operation from the request."}
+ ],
+ "permissions": [
+  {"role": "Information Security Policy Manager", "read": 1, "write": 1, "create": 1, "delete": 1},
+  {"role": "Information Security Auditor", "select": 1}
+ ],
+ "actions": [],
+ "links": [],
+ "states": []
+}

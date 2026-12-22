@@ -1,0 +1,50 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-16 01:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "scope_user",
+  "definition",
+  "title",
+  "roles"
+ ],
+ "fields": [
+  {
+   "fieldname": "scope_user",
+   "fieldtype": "Data",
+   "label": "Scope User",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "definition",
+   "fieldtype": "Code",
+   "label": "Definition",
+   "options": "JSON",
+   "reqd": 1
+  },
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "reqd": 1
+  },
+  {
+   "fieldname": "roles",
+   "fieldtype": "Table",
+   "label": "Roles",
+   "options": "Has Role"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-16 01:00:00.000000",
+ "module": "Dinext Dashboard",
+ "name": "Dinext Widget Preset",
+ "naming_rule": "Random",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

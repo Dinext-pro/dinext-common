@@ -7,8 +7,52 @@
 	width: 100%;
 }
 
+/* The native Number Card actions are bound to the links inside the menu rows. */
+.widget.number-widget-box .card-actions > .dropdown-menu > li.dropdown-item {
+	padding: 0 !important;
+}
+
+.widget.number-widget-box .card-actions > .dropdown-menu > li.dropdown-item > a[data-action] {
+	display: block;
+	padding: var(--dropdown-padding, var(--padding-sm));
+}
+
 /* Keep notification dropdown tabs (Уведомления / События / Новости) on one row */
 .notifications-list .notification-item-tabs .notifications-category {
 	white-space: nowrap;
 	margin-right: var(--margin-md);
+}
+
+/* Keep navbar dropdowns above the announcement. */
+.sticky-top > [data-dinext-live-announcement].announcement-widget {
+	z-index: -1;
+	background-color: var(--dx-announcement-bg, var(--subtle-fg)) !important;
+	background-color: var(--dx-announcement-bg, color-mix(in srgb, var(--subtle-fg) 68%, transparent)) !important;
+	color: var(--dx-announcement-fg, var(--text-color));
+	border-bottom: 1px solid var(--border-color);
+	border-radius: 0;
+	backdrop-filter: blur(12px);
+}
+
+[data-dinext-live-announcement] a {
+	color: var(--dx-announcement-fg, var(--text-color)) !important;
+	font-weight: var(--weight-medium);
+}
+
+[data-dinext-live-announcement] .btn {
+	flex: none;
+	color: var(--dx-announcement-fg, var(--text-muted));
+	background-color: transparent;
+}
+
+[data-dinext-live-announcement] .btn:hover {
+	background-color: var(--btn-default-hover-bg);
+}
+
+[data-announcement-tinted] .btn svg {
+	--icon-stroke: currentColor;
+}
+
+[data-announcement-tinted] .btn:hover {
+	background-color: color-mix(in srgb, currentColor 12%, transparent);
 }
