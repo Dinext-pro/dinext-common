@@ -167,7 +167,7 @@
 				size: "large",
 				fields: [{
 					fieldname: "rows", label: __("Checklist Items"), fieldtype: "Table",
-					options: itemType, in_place_edit: true, fields: safeGridFields(this.fields, false), data,
+					options: itemType, fields: safeGridFields(this.fields, false), data,
 					cannot_add_rows: !this.fields.some(field => field.fieldname === "subject" && !field.read_only),
 				}],
 				primary_action_label: __("Apply"),
