@@ -6,6 +6,20 @@ export function fitsContent(row, mobileFit = false) {
 	return row.auto_height ?? (row.kind === "section" ? !row.h : mobileFit);
 }
 
+// A card stretches to the tallest neighbour on its own line, never to a different row.
+export function cardRows(items, columns, gap, step) {
+	const rows = [];
+	let y = 0;
+	for (let i = 0; i < items.length; i += columns) {
+		const line = items.slice(i, i + columns);
+		const height = Math.max(...line.map((item) => item.height)) + gap;
+		const h = Math.max(1, Math.ceil(height / step));
+		for (const [x, { id }] of line.entries()) rows.push({ id, x, y, w: 1, h });
+		y += h;
+	}
+	return rows;
+}
+
 // GridStack is the interactive editor. Pack the desktop layout before mounting so
 // newly introduced widgets can never displace an explicitly placed personal widget.
 const defaults = {
@@ -60,6 +74,73 @@ export function pack(rows, columns = 12) {
 	return new Map(placed.map((item) => [item.id, item]));
 }
 
+// Use the same horizontal placements as the saved layout. A measured height
+// can only push later tiles down, including when the grid is static.
+export function stackGrowingRows(nodes) {
+	const placed = [];
+	for (const node of nodes.sort((left, right) => left.y - right.y || left.x - right.x)) {
+		for (const earlier of placed) {
+			if (node.x >= earlier.x + earlier.w || earlier.x >= node.x + node.w) continue;
+			node.y = Math.max(node.y, earlier.y + earlier.h);
+		}
+		placed.push(node);
+	}
+}
+
+// Preserve holes that were already empty in the configured grid. Only the union
+// of visible and filtered rectangles is available for GridStack to redistribute.
+function reservedGaps(areas, columns) {
+	const gaps = [];
+	const bottom = Math.max(...areas.map((area) => area.y + area.h));
+	for (let x = 0; x < columns; x++) {
+		let y = 0;
+		for (const area of areas) {
+			if (x < area.x || x >= area.x + area.w) continue;
+			if (area.y > y) gaps.push({ x, y, w: 1, h: area.y - y });
+			y = Math.max(y, area.y + area.h);
+		}
+		if (bottom > y) gaps.push({ x, y, w: 1, h: bottom - y });
+	}
+	return gaps;
+}
+
+export function fillVacancies(positions, vacancies, engine, rows) {
+	if (!vacancies.length) return positions;
+	const columns = engine.column;
+	const fixed = new Set(rows.filter((row) => row.kind === "spacer" || row.positioned).map((row) => row.id));
+	const nodes = [...positions.values()].map((node) => ({ ...node }));
+	const areas = [...nodes, ...vacancies].sort((a, b) => a.y - b.y || a.x - b.x);
+	const gaps = reservedGaps(areas, columns);
+	const start = (area) => area.y * columns + area.x;
+	let cursor = Math.min(...vacancies.map(start));
+	let bottom = 0;
+	for (const area of areas) {
+		// An entirely blank row separates independent layout groups.
+		if (area.y > bottom) cursor = Math.max(cursor, start(area));
+		bottom = Math.max(bottom, area.y + area.h);
+		if (area.id == null) continue;
+		if (!fixed.has(area.id) && cursor < start(area)) {
+			// The card can overlap its own old bounds, but no earlier or later card.
+			const obstacles = gaps.concat(nodes.filter((node) => node !== area));
+			const candidate = { w: area.w, h: area.h };
+			engine.findEmptyPosition(candidate, obstacles, columns, cursor);
+			// Keep a column together when only its neighbour changes height.
+			// Still lift within the column and close horizontal holes on the same line.
+			if (candidate.x !== area.x && candidate.y < area.y) {
+				let top = Math.ceil((cursor - area.x) / columns);
+				for (const other of obstacles) {
+					if (other.y >= area.y || other.x >= area.x + area.w || other.x + other.w <= area.x) continue;
+					top = Math.max(top, other.y + other.h);
+				}
+				if (candidate.y < top && top <= area.y) Object.assign(candidate, { x: area.x, y: top });
+			}
+			if (start(candidate) < start(area)) Object.assign(area, { x: candidate.x, y: candidate.y });
+		}
+		cursor = Math.max(cursor, start(area) + area.w);
+	}
+	return new Map(nodes.map((node) => [node.id, node]));
+}
+
 export function delta(original, values) {
 	return Object.fromEntries(
 		Object.entries(values).filter(
@@ -76,8 +157,8 @@ export function stage(pending, values) {
 
 export function template(row, includePosition = false) {
 	const {
-		data, id, changed, app, settings, source_settings, can_reset, positioned, legacy_roles, x, y, h, w, parent,
-		auto_height, ...config
+		data, id, changed, app, settings, source_settings, can_reset, positioned, legacy_roles, unavailable, stacked, x, y, h, w, parent,
+		auto_height, inherit_spacing, ...config
 	} = row;
 	if (!includePosition) return config;
 	return auto_height == null

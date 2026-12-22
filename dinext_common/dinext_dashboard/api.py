@@ -37,15 +37,25 @@ def import_dashboard(workspace, package, revision, title=None, replace=0, confir
 
 @frappe.whitelist()
 def get_dashboard(
-	workspace, shared=0, recent_routes=None, patch=None, reset=0, include_records=0, include_source_settings=0
+	workspace,
+	shared=0,
+	recent_routes=None,
+	patch=None,
+	reset=0,
+	include_records=0,
+	include_source_settings=0,
+	include_published_content=0,
 ):
+	changes = frappe.parse_json(patch) if patch else {}
+	reset = cint(reset)
 	context = Dashboard(
 		workspace,
 		shared=cint(shared),
 		recent=recent_routes,
 		include_source_settings=cint(include_source_settings),
+		include_published_content=bool(cint(include_published_content) and not changes and not reset),
 	)
-	result = context.describe(frappe.parse_json(patch) if patch else {}, cint(reset))
+	result = context.describe(changes, reset)
 	if cint(include_records) and not context.restrictions.lock_add:
 		result["records"] = list(context.records.entries())
 	return result

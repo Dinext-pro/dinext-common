@@ -25,6 +25,7 @@ class Dashboard {
 		if (!editing) this.setSidebarEditing(false);
 		this.editing = editing;
 		this.shared = shared;
+		this.positioning = false;
 		this.patch = {};
 		this.reset = false;
 		this.entries = null;
@@ -44,6 +45,7 @@ class Dashboard {
 				patch: this.patch,
 				include_records: Number(initial && this.editing),
 				include_source_settings: Number(this.editing),
+				include_published_content: Number(initial && this.shared),
 				reset: Number(this.reset),
 			});
 		} catch (error) {

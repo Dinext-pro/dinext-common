@@ -62,7 +62,10 @@ const select = (fieldname, label, options) => ({
 	fieldname,
 	label: __(label),
 	fieldtype: "Select",
-	options: options.map((value) => ({ value, label: value ? __(frappe.unscrub(value)) : "" })),
+	options: options.map((value) => ({
+		value,
+		label: value === "normal" ? __("Normal", null, "Density") : value ? __(frappe.unscrub(value)) : "",
+	})),
 });
 const field = (fieldname, label, fieldtype = "Data", props = {}) => ({
 	fieldname,
@@ -160,14 +163,14 @@ export function configure(
 	{ preset = false, catalogDialog, primaryActionLabel } = {}
 ) {
 	const kind = row.kind;
-	const type = editor.result.types[kind];
+	const type = editor.result.types[kind] || {};
 	const layoutLocked = editor.result.restrictions.lock_layout;
 	const heightMode = !preset && !layoutLocked && kind !== "spacer";
 	const appearance = editor.result.appearance;
 	const shared = editor.shared && !preset;
 	const manageVisibility = shared && kind !== "section" && (!type.shared_settings || type.can_configure);
 	const multiple =
-		["assigned", "attention", "liked"].includes(kind) &&
+		!row.unavailable && ["assigned", "attention", "liked"].includes(kind) &&
 		(row.list_sources || (shared && !row.ref));
 	const targetType = multiple
 		? null
@@ -196,7 +199,7 @@ export function configure(
 		}));
 	}
 	let readSources;
-	const custom = type.shared_settings && !manageVisibility ? [] : type.fields || [];
+	const custom = row.unavailable || (type.shared_settings && !manageVisibility) ? [] : type.fields || [];
 	let dialog;
 	let group;
 	const filterable =
@@ -223,7 +226,7 @@ export function configure(
 		"paragraph",
 		...(targetType ? [kind] : []),
 	];
-	const canChangeSource = row.ref && !row.target && sourceTypes.includes(kind);
+	const canChangeSource = !row.unavailable && row.ref && !row.target && sourceTypes.includes(kind);
 	if (row.source_settings) fields.push(field("current_source", "", "HTML"));
 	if (canChangeSource) {
 		fields.push(
@@ -233,7 +236,7 @@ export function configure(
 		);
 	}
 	const sourceStart = fields.length;
-	if (!row.ref || row.target || sourceTypes.includes(kind)) {
+	if (!row.unavailable && (!row.ref || row.target || sourceTypes.includes(kind))) {
 		if (["navigation", "shortcut"].includes(kind)) {
 			initial.target_type ||= "DocType";
 			fields.push({
@@ -316,7 +319,19 @@ export function configure(
 			},
 		];
 	}
-	if (kind === "section" && !layoutLocked) fields.push(field("columns", "Columns", "Int"));
+	if (kind === "section" && !layoutLocked) {
+		fields.push(field("columns", "Columns", "Int"));
+		const spacing = field("spacing", "Card Spacing", "Select", {
+			options: [
+				{ value: "inherit", label: shared || !row.id ? __("Use Theme Spacing") : __("Inherit Spacing") },
+				{ value: "compact", label: __("Compact") },
+				{ value: "normal", label: __("Normal", null, "Card Spacing") },
+				{ value: "spacious", label: __("Spacious") },
+			],
+		});
+		initial.spacing = row.inherit_spacing ? "inherit" : row.spacing || "inherit";
+		fields.push(spacing);
+	}
 	if (custom.length) {
 		const options = JSON.parse(row.options || "{}");
 		for (const df of custom) {
@@ -375,7 +390,7 @@ export function configure(
 		}
 	}
 	dialog = transientDialog({
-		title: __(type.label),
+		title: __(type.label || row.title || kind),
 		fields,
 		size: "large",
 		primary_action_label: primaryActionLabel || (catalogDialog ? __("Add Widget") : __("Apply")),
@@ -441,8 +456,11 @@ export function configure(
 				}
 			}
 			// Dialog omits empty fields. Persist an explicit reset to the theme default.
-			for (const key of Object.keys(appearance)) values[key] ??= "";
+			for (const key of Object.keys(appearance)) {
+				if (key !== "spacing") values[key] ??= "";
+			}
 			const diff = delta({ ...initial, target: row.target }, values);
+			if (diff.spacing === "inherit") diff.spacing = null;
 			if (heightMode && "h" in diff) diff.auto_height = false;
 			if (values.target && values.target_type && !row.target_type)
 				diff.target_type = values.target_type;

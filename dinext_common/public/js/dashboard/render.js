@@ -1,6 +1,8 @@
 import { bindTour } from "./tour";
 import { GridStack } from "gridstack";
-import { fitDefaultRows, pack, delta, catalogExcludedKinds, fitsContent, mobileQuery } from "./layout.mjs";
+import {
+	fitDefaultRows, pack, delta, catalogExcludedKinds, fitsContent, mobileQuery, stackGrowingRows, fillVacancies, cardRows,
+} from "./layout.mjs";
 import { make_icon, mountWidgetHeading, navigation, sectionAnchors, clear_tour_anchors } from "./navigation";
 
 const nav = ["navigation", "create", "recent", "frequent", "assigned", "liked", "attention"];
@@ -87,8 +89,16 @@ export class View {
 		this.disposers = [];
 		this.loading = [];
 		this.grids = new Map();
+		const theme = new MutationObserver(() => {
+			for (const grid of this.grids.keys()) {
+				grid.margin(this.gridMargin(grid.el));
+				this.scheduleHeight(grid);
+			}
+		});
+		theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style", "class"] });
+		this.disposers.push(() => theme.disconnect());
 		this.pendingHeights = new Set();
-		this.rows = !editing && result.fit_default_rows ? fitDefaultRows(result.widgets) : result.widgets;
+		this.rows = result.fit_default_rows ? fitDefaultRows(result.widgets) : result.widgets;
 		this.byId = new Map(this.rows.map((row) => [row.id, row]));
 		this.root = element("div", "dinext-workspace-hub");
 		this.root.classList.toggle("dx-mobile-fit", Boolean(result.mobile_fit_content));
@@ -121,7 +131,7 @@ export class View {
 	renderGroup(host, rows, section) {
 		if (!rows.length) return;
 		// Unmodified provider rows follow the tallest visible card. Saved geometry uses GridStack.
-		if (!section && this.rows !== this.result.widgets) {
+		if (!section && this.rows !== this.result.widgets && this.editor.positioning !== true) {
 			const grid = element("div", "dx-grid dx-reading-rows");
 			host.append(grid);
 			let cell;
@@ -135,91 +145,81 @@ export class View {
 				const body = element("div", "dx-body");
 				cell.append(content);
 				content.append(body);
+				if (this.editing) this.readingControls(content, row);
+				if (row.unavailable) content.style.minBlockSize = `${row.h * cellHeight}px`;
 				this.draw(body, row);
 			}
 			return;
 		}
 		if (!section && this.compactNavigation) return this.renderCompactNavigation(host);
+		if (this.editor.positioning === (section?.id || true)) return this.grid(host, rows, section);
+
 		const implicit = (row) => row.x == null && row.y == null && !row.h && row.auto_height !== false;
-		// Auto-height children in one unpositioned column need no placeholder rows.
-		if (
-			!this.editing && this.result.compact_cards && section?.columns === 1 &&
-			rows.every((row) => implicit(row) && fitsContent(row))
-		) {
+		if (!rows.every(implicit)) return this.grid(host, rows, section);
+		if (this.result.compact_cards && section?.columns === 1 && rows.every((row) => fitsContent(row))) {
 			const column = element("div", "dinext-workspace-hub__cards");
 			column.style.setProperty("--dinext-hub-card-columns", 1);
 			host.append(column);
-			for (const row of rows) this.draw(column, row);
+			for (const row of rows) this.flowTile(column, row);
 			return;
 		}
-		// Workspace columns wrap in document order and grow with their contents.
-		// Switch to fixed cells only for editing or an explicitly positioned layout.
-		if (
-			!this.editing &&
-			!section &&
-			rows.every((r) => this.result.types[r.kind]?.native && implicit(r))
-		) {
+		if (!section && rows.every((row) => this.result.types[row.kind]?.native)) {
 			const group = element("div", "row mx-n2");
 			host.append(group);
 			const positions = pack(rows);
 			for (const row of rows) {
 				const column = element("div", "p-2 col-sm-" + positions.get(row.id).w);
 				group.append(column);
-				this.draw(column, row);
+				this.flowTile(column, row);
 			}
 			return;
 		}
-		const automatic =
-			!this.editing &&
-			rows.every(
-				(r) =>
-					implicit(r) &&
-					(section
-						? nav.includes(r.kind) && !r.w
-						: r.kind === "section" || history.includes(r.kind)) &&
-					(!r.w || r.w === 12)
-			);
-		if (!automatic) {
-			this.grid(host, rows, section);
-			return;
-		}
-		if (!section) {
-			const pages = element(
-				"div",
-				"dinext-workspace-hub__personal dinext-workspace-hub__pages"
-			);
-			const group = element("div", "dinext-workspace-hub__page-rows");
-			pages.append(group);
+		if (!section && rows.every((row) => row.kind === "section" || history.includes(row.kind))) {
+			const group = element("div", "dx-grid dx-flow-sections");
+			const pages = element("div", "dinext-workspace-hub__page-rows");
+			host.append(group);
 			for (const row of rows) {
-				if (history.includes(row.kind)) this.draw(group, row);
-				else this.draw(host, row);
+				this.flowTile(history.includes(row.kind) ? pages : group, row);
 			}
-			if (group.childElementCount) host.prepend(pages);
+			if (pages.childElementCount) group.prepend(pages);
 			return;
 		}
-		const cards = element("div", "dinext-workspace-hub__cards");
+		if (!section || !rows.every((row) => nav.includes(row.kind) && !row.w))
+			return this.grid(host, rows, section);
+
+		const cards = rows.filter((row) => row.kind === "navigation");
+		if (cards.length) this.grid(host, cards, section, Math.min(section.columns || 4, cards.length), true);
 		const personal = element("div", "dinext-workspace-hub__personal");
 		const actions = element("div", "dinext-workspace-hub__create-buttons");
 		const groups = element("div", "dinext-workspace-hub__lists");
 		for (const row of rows) {
-			const target =
-				row.kind === "navigation" ? cards : row.kind === "create" ? actions : groups;
-			this.draw(target, row);
-		}
-		if (cards.childElementCount) {
-			cards.style.setProperty(
-				"--dinext-hub-card-columns",
-				Math.min(section.columns || 4, cards.childElementCount)
-			);
-			host.append(cards);
+			if (row.kind !== "navigation") this.flowTile(row.kind === "create" ? actions : groups, row);
 		}
 		if (actions.childElementCount) personal.append(actions);
 		if (groups.childElementCount) personal.append(groups);
 		if (personal.childElementCount) host.append(personal);
 	}
 
+	flowTile(host, row) {
+		const tile = element("div", "grid-stack-item dx-flow-tile dx-fit-mobile-height");
+		tile.setAttribute("gs-id", row.id);
+		tile.style.setProperty("--dx-span", row.w || 12);
+		tile.classList.toggle("dx-fit-height", fitsContent(row));
+		const content = element("div", "grid-stack-item-content");
+		const body = element("div", "dx-body");
+		content.append(body);
+		tile.append(content);
+		host.append(tile);
+		if (this.editing) this.readingControls(tile, row);
+		this.draw(body, row);
+		const empty = !body.childElementCount;
+		if (empty && !this.editing) tile.remove();
+		if (this.editing && (empty || row.unavailable || row.disabled))
+			tile.classList.add("dx-flow-placeholder");
+	}
+
 	watchCompactNavigation(rows) {
-		const positions = this.gridPositions(rows, 12);
+		const positions = this.project(this.gridPositions(rows, 12), rows, 12);
 		const ordered = [...positions.values()].sort((a, b) => a.y - b.y || a.x - b.x);
 		const leading = ordered.filter(({ y }) => y === ordered[0]?.y);
 		const byId = new Map(rows.map((row) => [row.id, row]));
@@ -281,16 +281,33 @@ export class View {
 		);
 	}
 
-	grid(host, rows, section, columns = section?.columns || 12) {
+	vacancies(rows) {
+		const parent = rows[0]?.parent || null;
+		return (this.result.vacancies || []).filter((slot) => slot.parent === parent);
+	}
+
+	project(positions, rows, columns, slots = this.vacancies(rows)) {
+		if (!slots.length) return positions;
+		return fillVacancies(positions, slots, new GridStack.Engine({ column: columns }), rows);
+	}
+
+	gridMargin(container) {
+		return parseFloat(getComputedStyle(container).columnGap) / 2;
+	}
+
+	grid(host, rows, section, columns = section?.columns || 12, automatic = false) {
 		const mobileFit = this.result.mobile_fit_content && window.matchMedia(mobileQuery).matches;
 		const movable = this.editing && !this.restrictions.lock_layout && !mobileFit;
 		const container = element("div", "grid-stack dx-grid");
-		host.append(container);
+		container.classList.toggle("dx-auto-cards", automatic);
+		const frame = section ? element("div", "dx-section-grid") : host;
+		if (section) host.append(frame);
+		frame.append(container);
 		const grid = GridStack.init(
 			{
 				column: columns,
 				cellHeight,
-				margin: 6,
+				margin: this.gridMargin(container),
 				float: true,
 				animate: false,
 				rtl: getComputedStyle(container).direction === "rtl",
@@ -300,54 +317,120 @@ export class View {
 				columnOpts: {
 					columnMax: columns,
 					layout: "list",
-					breakpoints: [{ w: 600, c: 1 }],
+					breakpointForWindow: automatic,
+					breakpoints: automatic
+						? [{ w: 480, c: 1 }, { w: 768, c: Math.min(columns, 2) }]
+						: [{ w: 600, c: 1 }],
 				},
 			},
 			container
 		);
 		this.disposers.push(() => grid.destroy(false));
-		const positions = this.gridPositions(rows, columns);
+		const positions = automatic
+			? pack(rows.map((row) => ({ ...row, w: 1, h: 1 })), columns)
+			: this.gridPositions(rows, columns);
+		const slots = automatic ? [] : this.vacancies(rows);
+		const visible = this.project(positions, rows, columns, slots);
 		const contentTiles = new Map();
-		const state = { columns, positions, contentTiles, nested: Boolean(section) };
+		const state = { columns, positions, rows, slots, contentTiles, nested: Boolean(section), automatic, folded: false };
 		this.grids.set(grid, state);
 		grid.batchUpdate();
 		for (const row of rows) {
 			const definition = this.byId.get(row.id);
-			const contentHeight = fitsContent(definition);
+			const contentHeight = !definition.unavailable && fitsContent(definition);
 			const outer = element("div", "grid-stack-item");
 			const content = element("div", "grid-stack-item-content");
 			const body = element("div", "dx-body");
 			outer.classList.toggle("dx-fit-height", contentHeight);
-			outer.classList.toggle("dx-fit-mobile-height", fitsContent(definition, true));
+			outer.classList.toggle("dx-fit-mobile-height", !definition.unavailable && fitsContent(definition, true));
 			outer.classList.toggle("dx-tile-editing", this.editing);
 			if (movable && contentHeight) outer.setAttribute("gs-resize-handles", grid.opts.rtl ? "w" : "e");
 			if (this.editing) outer.append(this.controls(row, movable));
 			outer.append(content);
 			content.append(body);
 			container.append(outer);
-			grid.makeWidget(outer, { ...positions.get(row.id) });
+			grid.makeWidget(outer, { ...visible.get(row.id) });
 			this.draw(body, row);
-			if (contentHeight) contentTiles.set(row.id, { outer, content, body });
+			if (automatic || contentHeight) contentTiles.set(row.id, { outer, content, body, contentHeight });
 		}
 		grid.batchUpdate(false);
 		if (contentTiles.size) {
 			// Reserve only the top cell of a growing widget. Reuse pack so a shared
 			// shortcut cannot reclaim a personal position when the feed changes height.
-			state.positions = pack(
-				rows.map((row) => contentTiles.has(row.id) ? { ...row, h: 1 } : row),
-				columns
-			);
+			if (!automatic && !slots.length) {
+				state.positions = pack(rows.map((row) => contentTiles.has(row.id) ? { ...row, h: 1 } : row), columns);
+			}
 			const observe = new ResizeObserver(() => this.scheduleHeight(grid));
 			observe.observe(container);
-			for (const { body } of contentTiles.values()) observe.observe(body);
+			for (const { body } of contentTiles.values()) {
+				observe.observe(body);
+				const label = body.querySelector(".dinext-workspace-hub__card-body");
+				if (automatic && label) observe.observe(label);
+			}
 			this.disposers.push(() => observe.disconnect());
 		}
 		if (movable) {
+			// A responsive projection has no writable desktop coordinates.
+			const syncGestures = () => {
+				const folded = grid.getColumn() !== columns;
+				if (state.folded === folded) return;
+				state.folded = folded;
+				grid.enableMove(!folded, false);
+				grid.enableResize(!folded, false);
+				for (const handle of container.querySelectorAll(".dx-move")) {
+					if (handle.closest(".grid-stack") === container) handle.hidden = folded;
+				}
+			};
+			const viewport = new ResizeObserver(syncGestures);
+			viewport.observe(container);
+			if (automatic) viewport.observe(document.documentElement);
+			syncGestures();
+			this.disposers.push(() => viewport.disconnect());
 			// GridStack dispatches nested drag and resize events on the root grid.
 			if (!grid.parentGridNode) {
 				grid.on("dragstart resizestart", (_event, el) => this.startGesture(el.gridstackNode.grid));
 				grid.on("dragstop resizestop", (_event, el) => this.finishGesture(el.gridstackNode.grid));
 			}
+		}
+	}
+
+	readingControls(tile, row) {
+		const controls = this.controls(row, false);
+		tile.classList.add("dx-reading-tile");
+		tile.append(controls);
+		if (this.restrictions.lock_layout) return;
+		const move = button("Move", null, "es-line-drag");
+		move.classList.add("dx-move");
+		move.onmousedown = (event) => this.positionReadingTile(row.id, event);
+		move.onkeydown = (event) => {
+			if (event.key.startsWith("Arrow")) this.positionReadingTile(row.id, event);
+		};
+		controls.prepend(move);
+		const resize = element("div", "dx-reading-resize");
+		resize.onmousedown = (event) => this.positionReadingTile(row.id, event, true);
+		tile.append(resize);
+	}
+
+	positionReadingTile(id, event, resize = false) {
+		if (event.type === "mousedown" && event.button !== 0) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const { editor } = this;
+		editor.positioning = this.byId.get(id).parent || true;
+		editor.render();
+		const item = editor.view.root.querySelector(`[gs-id="${CSS.escape(id)}"]`);
+		const handle = resize
+			? item?.querySelector(":scope > .ui-resizable-se, :scope > .ui-resizable-w, :scope > .ui-resizable-e")
+			: item?.querySelector(".dx-move");
+		if (!handle) return;
+		if (event.type === "keydown") {
+			handle.focus();
+			handle.dispatchEvent(new KeyboardEvent(event.type, { key: event.key, shiftKey: event.shiftKey, bubbles: true }));
+		} else {
+			handle.dispatchEvent(new MouseEvent(event.type, {
+				bubbles: true, cancelable: true, button: event.button, buttons: event.buttons,
+				clientX: event.clientX, clientY: event.clientY, view: window,
+			}));
 		}
 	}
 
@@ -367,14 +450,32 @@ export class View {
 
 	resizeContent(grid) {
 		const state = this.grids.get(grid);
-		if (!grid.el?.isConnected || !grid.el.clientWidth) return;
+		if (!grid.el?.isConnected || !grid.el.clientWidth || !state.contentTiles.size) return;
 		if (this.result.mobile_fit_content && window.matchMedia(mobileQuery).matches) {
 			// The phone layout uses natural row heights and theme spacing.
 			state.lastFit = null;
 			return;
 		}
+		if (state.automatic) {
+			const gap = parseFloat(getComputedStyle(grid.el).columnGap);
+			const items = Array.from(state.contentTiles, ([id, { body }]) => {
+				const card = body.firstElementChild;
+				const label = card.querySelector(".dinext-workspace-hub__card-body");
+				if (!label) return { id, height: cellHeight };
+				const css = getComputedStyle(card);
+				const height = label.getBoundingClientRect().height + parseFloat(css.paddingBlockStart)
+					+ parseFloat(css.paddingBlockEnd) + parseFloat(css.borderTopWidth) + parseFloat(css.borderBottomWidth);
+				return { id, height };
+			});
+			const nodes = cardRows(items, grid.getColumn(), gap, cellHeight);
+			const key = JSON.stringify(nodes);
+			if (state.lastFit === key) return;
+			state.lastFit = key;
+			grid.load(nodes, false);
+			return;
+		}
 		const gridCellHeight = grid.getCellHeight(true);
-		const nodes = [...state.positions.values()].map((position) => {
+		let nodes = [...state.positions.values()].map((position) => {
 			const tile = state.contentTiles.get(position.id);
 			if (!tile?.body.clientWidth) return { ...position };
 			const { outer, content, body } = tile;
@@ -385,6 +486,19 @@ export class View {
 			const h = Math.max(1, Math.ceil((pixels + inset) / gridCellHeight));
 			return { ...position, h };
 		});
+		if (state.slots.length) {
+			// Always start from the configured geometry. A shorter measured card
+			// releases the rest of its original area as well as the filtered tiles.
+			const released = [...state.slots];
+			for (const node of nodes) {
+				const original = state.positions.get(node.id);
+				if (node.h < original.h)
+					released.push({ x: node.x, y: node.y + node.h, w: node.w, h: original.h - node.h });
+			}
+			stackGrowingRows(nodes);
+			const measured = new Map(nodes.map((node) => [node.id, node]));
+			nodes = [...this.project(measured, state.rows, state.columns, released).values()];
+		}
 		if (grid.getColumn() === 1 && state.columns > 1) {
 			let y = 0;
 			nodes.sort((a, b) => a.y - b.y || a.x - b.x);
@@ -392,6 +506,8 @@ export class View {
 				Object.assign(node, { x: 0, y, w: 1 });
 				y += node.h;
 			}
+		} else if (!state.slots.length) {
+			stackGrowingRows(nodes);
 		}
 		const key = JSON.stringify(nodes);
 		if (state.lastFit === key) return;
@@ -412,16 +528,28 @@ export class View {
 	}
 
 	record(grid, before) {
-		const { columns, positions, contentTiles } = this.grids.get(grid);
+		const state = this.grids.get(grid);
+		const { columns, positions, contentTiles } = state;
 		if (grid.getColumn() !== columns) return;
 		for (const { id, x, y, w, h } of grid.engine.nodes) {
 			const original = before.get(id);
 			if (!original) continue;
 			const diff = delta(original, { x, y, w, h });
-			if (contentTiles.has(id)) delete diff.h;
+			if (contentTiles.get(id)?.contentHeight) delete diff.h;
 			if (Object.keys(diff).length) {
+				if (state.automatic) {
+					state.automatic = false;
+					for (const [key, tile] of contentTiles) {
+						positions.set(key, { id: key, ...before.get(key) });
+						if (!tile.contentHeight) contentTiles.delete(key);
+					}
+				}
 				if ("x" in diff || "y" in diff) Object.assign(diff, { x, y });
 				this.editor.stage(id, diff);
+				if (state.slots.length && "x" in diff) {
+					// Keep an explicit gesture in the displayed grid on subsequent measurements.
+					state.rows = state.rows.map((row) => row.id === id ? { ...row, positioned: true } : row);
+				}
 				positions.set(id, { ...positions.get(id), ...diff });
 			}
 		}
@@ -439,7 +567,7 @@ export class View {
 			const dx = Number(event.key === "ArrowRight") - Number(event.key === "ArrowLeft");
 			const dy = Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
 			const { x, y, w, h } = node;
-			const fit = this.grids.get(grid).contentTiles.has(node.id);
+			const fit = this.grids.get(grid).contentTiles.get(node.id)?.contentHeight;
 			const size = fit ? { w: w + dx } : { w: w + dx, h: h + dy };
 			this.startGesture(grid);
 			grid.update(node.el, event.shiftKey ? size : { x: x + dx, y: y + dy });
@@ -464,18 +592,20 @@ export class View {
 		controls.append(
 			element(
 				"span",
-				section ? "dx-controls-title sr-only" : "dx-controls-title ellipsis mr-auto",
+				section && !row.unavailable && !row.disabled
+					? "dx-controls-title sr-only"
+					: "dx-controls-title ellipsis mr-auto",
 				row.disabled ? __("Disabled") + " · " + __(row.title) : __(row.title)
 			),
 			button("Edit", () => this.editor.edit(row), "es-line-edit")
 		);
 		if (section && !fixedSection && !lock_add)
 			controls.append(button("Add Widget", () => this.editor.catalog(row.id), "es-line-add"));
-		if (!lock_add && !fixedSection && canAddKind)
+		if (!row.unavailable && !lock_add && !fixedSection && canAddKind)
 			controls.append(
 				button("Duplicate", () => this.editor.duplicate(row), "es-line-duplicate")
 			);
-		if (canAddKind && !catalogExcludedKinds.has(row.kind))
+		if (!row.unavailable && canAddKind && !catalogExcludedKinds.has(row.kind))
 			controls.append(
 				button("Save to Catalog", () => this.editor.savePreset(row), "es-line-star")
 			);
@@ -490,6 +620,10 @@ export class View {
 
 	draw(host, row) {
 		const { kind, data, title } = row;
+		if (row.unavailable || row.disabled) {
+			host.append(decorate(element("div", "dx-unavailable"), row));
+			return;
+		}
 		if (nav.includes(kind)) {
 			const node = navigation(row, this.result.landmarks);
 			if (node) {
@@ -504,13 +638,14 @@ export class View {
 				}
 				if (lists.includes(kind) || kind === "create") node.dataset.list = "";
 				host.append(decorate(node, row));
-			} else if (this.editing || !row.ref) {
+			} else if (!host.closest(".dx-flow-tile") && (this.editing || !row.ref)) {
 				host.append(decorate(element("div", "text-muted", __("No Data")), row));
 			}
 			return;
 		}
 		if (kind === "section") {
 			const section = decorate(element("section", "dinext-workspace-hub__section"), row);
+			if (row.spacing) section.dataset.spacing = row.spacing;
 			section.dataset.dinextSection = data.section || title;
 			const header = element("h3", "", title);
 			section.append(header);

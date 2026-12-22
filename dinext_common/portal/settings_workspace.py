@@ -71,8 +71,8 @@ def sections():
 	return items
 
 
-def controls(report_names):
-	if "System Manager" not in frappe.get_roles():
+def controls(report_names, *, layout_only=False):
+	if not layout_only and "System Manager" not in frappe.get_roles():
 		return []
 	parent = "section-" + stable(PORTAL, ANALYTICS)
 	widgets = []
@@ -136,7 +136,15 @@ def load_chart(workspace, options):
 def provider():
 	items = sections()
 	names = report_names()
-	widgets = controls(names)
+	roles = frappe.get_roles()
+	layout_only = "Workspace Manager" in roles and "System Manager" not in roles
+	layout_reports = (
+		[name for name in DEFAULT_REPORTS if frappe.db.exists("Report", {
+			"name": name, "ref_doctype": VISIT_DOCTYPE, "disabled": 0,
+			"is_standard": "Yes", "report_type": "Script Report",
+		})] if layout_only else names
+	)
+	widgets = controls(layout_reports, layout_only=layout_only)
 	settings = next((item for item in items if item["section"] == ANALYTICS), None)
 	patches = [
 		{
@@ -144,6 +152,14 @@ def provider():
 			"values": {"w": 12, "h": 3},
 		}
 	] if settings else []
+	section_defaults = [
+		{"section": ANALYTICS, "card_columns": 12},
+		{"section": "Employees", "w": 6},
+		{"section": "Search", "w": 6},
+	]
+	available = {item["section"] for item in items}
+	if widgets:
+		available.add(ANALYTICS)
 	types = {
 		CHART_KIND: {
 			"label": _("Desk report chart"),
@@ -158,7 +174,7 @@ def provider():
 				],
 			}],
 		},
-	} if names else {}
+	} if layout_reports else {}
 	return {
 		"patches": patches,
 		"types": types,
@@ -180,7 +196,7 @@ def provider():
 			)]},
 			PORTAL: {
 				"items": items,
-				"sections": [{"section": ANALYTICS, "card_columns": 12}] if settings or widgets else [],
+				"sections": [section for section in section_defaults if section["section"] in available],
 			},
 		},
 	}

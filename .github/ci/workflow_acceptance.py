@@ -58,6 +58,7 @@ SPECS = {
         "desk_attendance.js",
         "dashboard_layout.js",
         "dinext_dashboard.js",
+        "dashboard_layout_modes.js",
         "dashboard_workspace_menu.js",
         "portal_cabinets.js",
         "portal_record_actions.js",
