@@ -21,6 +21,17 @@ FORK = {'own': False, 'branches': ['dinext/main/v3'], 'legacy_branches': ['main/
 
 
 class PolicyTests(unittest.TestCase):
+    def test_document_management_uses_the_supported_v15_integration_line(self):
+        registry = json.loads(Path(__file__).with_name('development-repositories.json').read_text())
+        policy = registry['frappe-document-management']
+        validate_route(pr('dinext/feature/z9603-document-management', 'dinext/main/v15'), policy, False)
+        with self.assertRaises(Rejected):
+            validate_route(pr('dinext/feature/z9603-document-management', 'main'), policy, False)
+        self.assertEqual(
+            set(policy['executed_checks']),
+            {'App unit tests', 'Compatibility acceptance', 'Cypress acceptance'},
+        )
+
     def test_project_integration_requires_server_and_desktop_contract_checks(self):
         registry = json.loads(Path(__file__).with_name('development-repositories.json').read_text())
         integration = registry.get('dinext-ms-project')

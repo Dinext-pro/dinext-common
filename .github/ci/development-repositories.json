@@ -384,6 +384,19 @@
     "frontend_tests": false,
     "executed_checks": []
   },
+  "frappe-document-management": {
+    "own": false,
+    "branches": [
+      "dinext/main/v15"
+    ],
+    "mode": "repository",
+    "frontend_tests": false,
+    "executed_checks": [
+      "App unit tests",
+      "Compatibility acceptance",
+      "Cypress acceptance"
+    ]
+  },
   "dinext-helpdesk": {
     "own": false,
     "branches": [
