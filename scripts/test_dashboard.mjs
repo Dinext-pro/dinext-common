@@ -180,14 +180,21 @@ test("default layouts can fill hidden rows on both sides of an unoccupied band",
 	const result = fillVacancies(pack(spaced), slots, engine, spaced, { preserveGaps: false });
 	assert.equal(result.get("space").y, 28);
 	assert.ok(result.get("wide").y >= spacer.y + spacer.h);
+});
 
-	const differentBands = [rows[0], { ...rows[1], y: 13 }, { ...rows[2], y: 33 }];
-	const otherSlots = [
+test("a saved layout reuses the gap between filtered tiles in one column", () => {
+	const rows = [
+		{ id: "top", x: 0, y: 0, w: 12, h: 2 },
+		{ id: "short", x: 7, y: 13, w: 5, h: 4 },
+		{ id: "wide", x: 0, y: 33, w: 12, h: 10 },
+	];
+	const slots = [
 		{ x: 0, y: 2, w: 7, h: 12 }, { x: 7, y: 2, w: 5, h: 11 },
 		{ x: 0, y: 17, w: 7, h: 16 }, { x: 7, y: 17, w: 5, h: 16 },
 	];
-	const other = fillVacancies(pack(differentBands), otherSlots, engine, differentBands, { preserveGaps: false });
-	assert.equal(other.get("wide").y, 6);
+	assert.equal(project(rows, slots).get("wide").y, 6);
+	const measured = slots.map((slot, index) => index === 0 ? { ...slot, measured: true } : slot);
+	assert.equal(project(rows, measured).get("wide").y, 17);
 });
 
 test("partial moves preserve unrelated gaps, explicit spacers and a later manual position", () => {

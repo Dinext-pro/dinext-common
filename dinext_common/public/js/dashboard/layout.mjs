@@ -87,17 +87,23 @@ export function stackGrowingRows(nodes) {
 	}
 }
 
-// Preserve holes that were already empty in the configured grid. Only the union
-// of visible and filtered rectangles is available for GridStack to redistribute.
+// Reserve empty areas that are independent of the filtered tiles.
 function reservedGaps(areas, columns) {
 	const gaps = [];
 	const bottom = Math.max(...areas.map((area) => area.y + area.h));
 	for (let x = 0; x < columns; x++) {
 		let y = 0;
+		let precedingHidden = false;
 		for (const area of areas) {
 			if (x < area.x || x >= area.x + area.w) continue;
-			if (area.y > y) gaps.push({ x, y, w: 1, h: area.y - y });
-			y = Math.max(y, area.y + area.h);
+			const hidden = area.id == null && !area.measured;
+			// A gap between two filtered tiles belongs to the space they free.
+			if (area.y > y && !(precedingHidden && hidden)) gaps.push({ x, y, w: 1, h: area.y - y });
+			const end = area.y + area.h;
+			if (end >= y) {
+				precedingHidden = hidden && (end > y || precedingHidden);
+				y = end;
+			}
 		}
 		if (bottom > y) gaps.push({ x, y, w: 1, h: bottom - y });
 	}
