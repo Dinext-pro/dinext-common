@@ -67,6 +67,14 @@ describe("Dashboard layout across modes", () => {
 		});
 	}
 
+	function checkSectionWidth(root, id) {
+		const section = root.querySelector(tile(id));
+		const tileContent = section.closest(".grid-stack-item-content");
+		for (const row of [tileContent, ...section.querySelectorAll(".grid-stack-item-content")]) {
+			expect(row.scrollWidth, "section or card content width").to.be.at.most(row.clientWidth + 1);
+		}
+	}
+
 	function restrictedRow() {
 		return {
 			"user-before": { kind: "header", title: "Before fixture", x: 0, y: 0, w: 4, h: 4 },
@@ -96,6 +104,8 @@ describe("Dashboard layout across modes", () => {
 			const actual = boxes($root, geometry);
 			const [, analyticsTop, , analyticsHeight] = actual[0];
 			expect(actual[1][1], "next section starts below Analytics").to.be.at.least(analyticsTop + analyticsHeight - 1);
+			checkSectionWidth($root, "analytics");
+			checkSectionWidth($root, "employees");
 			if (baseline) expect(actual, "dashboard geometry").to.deep.eq(baseline);
 		});
 		const growPlot = () => {
@@ -117,6 +127,26 @@ describe("Dashboard layout across modes", () => {
 				}
 			});
 		}
+		cy.document().then((document) => { document.documentElement.dir = "ltr"; });
+		openDashboard();
+		cy.get(tile("metric")).then(([widget]) => {
+			const document = widget.ownerDocument;
+			const scrollport = document.createElement("div");
+			scrollport.style.overflowX = "auto";
+			const table = scrollport.appendChild(document.createElement("table"));
+			table.style.minWidth = `${widget.clientWidth + 100}px`;
+			const row = table.insertRow();
+			row.insertCell().textContent = "First column";
+			const last = row.insertCell();
+			last.textContent = "Last column";
+			last.style.textAlign = "right";
+			widget.append(scrollport);
+			expect(scrollport.scrollWidth).to.be.greaterThan(scrollport.clientWidth);
+			scrollport.scrollLeft = scrollport.scrollWidth;
+			expect(scrollport.scrollLeft).to.be.greaterThan(0);
+			expect(last.getBoundingClientRect().right).to.be.at.most(scrollport.getBoundingClientRect().right + 1);
+			scrollport.remove();
+		});
 	});
 
 	it("fits automatic cards in every mode and resets just the personal spacing", () => {
@@ -139,6 +169,7 @@ describe("Dashboard layout across modes", () => {
 				expect(first[2]).to.be.closeTo(second[2], 1);
 				expect(Math.abs(second[0] - first[0]) - first[2]).to.be.closeTo(gap, 1);
 				expect(first[2] + second[2] + gap).to.be.closeTo(section[2], 2);
+				checkSectionWidth(root, "links");
 			});
 		};
 		measure("--margin-xs").then(([root]) => {
@@ -168,6 +199,7 @@ describe("Dashboard layout across modes", () => {
 		edit("Customize for Me");
 		cy.viewport(420, 850);
 		cy.get(tile("start")).closest(".grid-stack-item").find(".dx-move").should("not.be.visible");
+		cy.get(dashboard).should(([root]) => checkSectionWidth(root, "links"));
 		cy.viewport(1440, 900);
 		cy.get(tile("start")).closest(".grid-stack-item").find(".dx-move").should("be.visible");
 		measure("--margin-xs");
@@ -178,6 +210,53 @@ describe("Dashboard layout across modes", () => {
 				spacing: "compact", inherit_spacing: true, columns: 5,
 			});
 		});
+	});
+
+	it("keeps empty and disabled widget settings in their own areas", () => {
+		cy.viewport(1440, 900);
+		open();
+		saveLayout({
+			"user-group": { kind: "section", title: "Lists fixture", columns: 5 },
+			"user-link": {
+				kind: "navigation", title: "Visible fixture", parent: "user-group",
+				target_type: "URL", target: "https://example.test",
+			},
+			"user-empty": {
+				kind: "liked", title: "Empty list fixture", parent: "user-group",
+				list_sources: [{ doctype: "Note", filters: [["Note", "name", "=", fixture.tag]] }],
+			},
+			"user-disabled": {
+				kind: "navigation", title: "Disabled link fixture", parent: "user-group", disabled: true,
+				target_type: "URL", target: "https://example.test",
+			},
+		});
+		const editedTile = (name) => `${dashboard} [gs-id="user-${name}"]`;
+		cy.get(tile("link")).should("be.visible");
+		cy.get(editedTile("empty")).should("not.exist");
+		cy.get(editedTile("disabled")).should("not.exist");
+		for (const mode of ["Edit Shared Dashboard", "Customize for Me"]) {
+			edit(mode);
+			cy.get(".dx-toolbar").should("not.contain.text", "Empty Widgets");
+			if (mode === "Edit Shared Dashboard") {
+				cy.get(editedTile("disabled")).within(() => {
+					cy.get(".dx-unavailable").should("exist");
+					cy.get("a").should("not.exist");
+					cy.get('button[aria-label="Edit"]').should("be.visible");
+				});
+			} else {
+				cy.get(editedTile("disabled")).should("not.exist");
+			}
+			cy.get(editedTile("empty")).within(() => {
+				cy.contains(".dx-controls-title", "Empty list fixture").should("be.visible");
+				cy.get('button[aria-label="Edit"]').click();
+			});
+			cy.get('.modal.show [data-fieldname="title"] input').should("have.value", "Empty list fixture");
+			cy.get(".modal.show .btn-modal-close").click();
+			cy.get(".modal.show").should("not.exist");
+			cy.get('.dx-toolbar button[aria-label="Cancel"]').click();
+			cy.get(".dx-toolbar").should("not.exist");
+			cy.get(editedTile("empty")).should("not.exist");
+		}
 	});
 
 	it("offers restricted widget settings without fetching or rendering its content", () => {

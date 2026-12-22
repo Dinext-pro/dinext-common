@@ -212,21 +212,10 @@ export class View {
 		host.append(tile);
 		if (this.editing) this.readingControls(tile, row);
 		this.draw(body, row);
-		if (!body.childElementCount) {
-			tile.remove();
-			if (this.editing) this.emptyWidget(row);
-		}
-	}
-
-	// Empty feeds keep their settings accessible without occupying a row in the dashboard.
-	emptyWidget(row) {
-		if (!this.emptyWidgets) {
-			const menu = element("details", "dx-empty-widgets");
-			this.emptyWidgets = element("div", "dx-empty-list");
-			menu.append(element("summary", "btn btn-default btn-sm", __("Empty Widgets")), this.emptyWidgets);
-			this.host.querySelector(".dx-toolbar").append(menu);
-		}
-		this.emptyWidgets.append(this.controls(row, false));
+		const empty = !body.childElementCount;
+		if (empty && !this.editing) tile.remove();
+		if (this.editing && (empty || row.unavailable || row.disabled))
+			tile.classList.add("dx-flow-placeholder");
 	}
 
 	watchCompactNavigation(rows) {
@@ -308,7 +297,9 @@ export class View {
 		const movable = this.editing && !this.restrictions.lock_layout && !mobileFit;
 		const container = element("div", "grid-stack dx-grid");
 		container.classList.toggle("dx-auto-cards", automatic);
-		host.append(container);
+		const frame = section ? element("div", "dx-section-grid") : host;
+		if (section) host.append(frame);
+		frame.append(container);
 		const grid = GridStack.init(
 			{
 				column: columns,
@@ -582,7 +573,9 @@ export class View {
 		controls.append(
 			element(
 				"span",
-				section ? "dx-controls-title sr-only" : "dx-controls-title ellipsis mr-auto",
+				section && !row.unavailable && !row.disabled
+					? "dx-controls-title sr-only"
+					: "dx-controls-title ellipsis mr-auto",
 				row.disabled ? __("Disabled") + " · " + __(row.title) : __(row.title)
 			),
 			button("Edit", () => this.editor.edit(row), "es-line-edit")
@@ -608,7 +601,7 @@ export class View {
 
 	draw(host, row) {
 		const { kind, data, title } = row;
-		if (row.unavailable) {
+		if (row.unavailable || row.disabled) {
 			host.append(decorate(element("div", "dx-unavailable"), row));
 			return;
 		}

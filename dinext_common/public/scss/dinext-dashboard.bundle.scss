@@ -334,25 +334,6 @@
 	margin-bottom: var(--margin-sm);
 	flex-wrap: wrap;
 }
-.dx-empty-widgets {
-	position: relative;
-	.dx-empty-list {
-		position: absolute;
-		inset-inline-end: 0;
-		margin-top: var(--margin-xs);
-		padding: var(--padding-xs);
-		width: min(24rem, 85vw);
-		max-height: 50vh;
-		overflow-y: auto;
-		border: 1px solid var(--border-color);
-		border-radius: var(--border-radius-md);
-		background: var(--card-bg);
-	}
-	.dx-empty-list > .dx-controls {
-		position: static;
-		pointer-events: auto;
-	}
-}
 .dx-controls {
 	position: absolute;
 	inset-inline: var(--gs-item-margin-left, 0);
@@ -414,6 +395,19 @@
 	visibility: hidden;
 }
 
+.dx-flow-placeholder > .dx-controls {
+	position: static;
+	border-radius: var(--border-radius-md);
+}
+.dx-flow-placeholder:has(> .dx-reading-resize) > .dx-controls {
+	padding-inline-end: calc(18px + var(--padding-xs));
+}
+
+// The grid extends by half the gap at each edge to align the cards with the section.
+.dx-section-grid {
+	overflow-x: clip;
+}
+
 .dx-grid {
 	column-gap: var(--dx-gap);
 	&.grid-stack {
@@ -433,7 +427,7 @@
 		outline-offset: -1px;
 		border-radius: var(--border-radius-md);
 	}
-	.grid-stack-item.dx-fit-height > .grid-stack-item-content {
+	&.grid-stack > .grid-stack-item.dx-fit-height > .grid-stack-item-content {
 		overflow-y: hidden;
 
 		> .dx-body {
