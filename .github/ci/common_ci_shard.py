@@ -9,7 +9,7 @@ import sys
 
 from common_acceptance_fixture import prepare_acceptance_fixture, restore_acceptance_fixture
 from common_bench import APP, BENCH, SITE, candidate_sha, restore, verify_disposable_environment
-from parallel_ci import allocate
+from parallel_ci import BROWSER_GROUPS, allocate
 from workflow_acceptance import DEPENDENCIES, ENGINE_SETTING, NATIVE_SPECS, SERVER_TESTS, SPECS
 from workflow_acceptance import run_browser, run_server
 
@@ -39,7 +39,7 @@ def workflow_browser(bench, index, artifacts):
     suites += [(APP, True, spec) for spec in NATIVE_SPECS[APP]]
     weights = {suite: WEIGHTS["browser"].get(suite[2], 20) for suite in suites}
     grouped = defaultdict(list)
-    for app, native, spec in allocate(suites, weights, 8)[index]:
+    for app, native, spec in allocate(suites, weights, BROWSER_GROUPS)[index]:
         grouped[app, native].append(spec)
     if not grouped:
         raise RuntimeError("The assigned Cypress group contains no specs")

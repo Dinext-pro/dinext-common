@@ -123,6 +123,10 @@ jobs:
             group: 6
           - suite: browser
             group: 7
+          - suite: browser
+            group: 8
+          - suite: browser
+            group: 9
           - suite: server
             group: 0
           - suite: server
