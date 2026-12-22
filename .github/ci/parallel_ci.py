@@ -11,6 +11,7 @@ import sys
 from xml.etree import ElementTree
 
 IMAGE_REPOSITORY = "ghcr.io/dinext-pro/common-ci-bench"
+BROWSER_GROUPS = 10
 IMAGE_INPUTS = (
     ".github/dinext-ci.json",
     ".github/workflows/common-ci-image.yml",
@@ -18,7 +19,6 @@ IMAGE_INPUTS = (
     ".github/ci/bench_tests.py",
     ".github/ci/common_bench.py",
     ".github/ci/common-bench.Dockerfile",
-    ".github/ci/parallel_ci.py",
     "package.json",
     "pyproject.toml",
     "yarn.lock",
@@ -149,7 +149,7 @@ def main():
                 print(f'{profile}={images.get(profile, "")}', file=output)
         print("Using prepared Bench images" if images else "Using fresh Bench setup")
     elif sys.argv[1] == "verify":
-        modes = {"unit": {"unit": 4}, "acceptance": {"browser": 8, "server": 3}}
+        modes = {"unit": {"unit": 4}, "acceptance": {"browser": BROWSER_GROUPS, "server": 3}}
         verify_groups(Path(sys.argv[3]), modes[sys.argv[2]], os.environ["GITHUB_SHA"])
     else:
         raise SystemExit("Expected key, resolve or verify")

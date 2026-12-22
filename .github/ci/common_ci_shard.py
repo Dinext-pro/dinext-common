@@ -7,8 +7,9 @@ from pathlib import Path
 import subprocess
 import sys
 
+from common_acceptance_fixture import prepare_acceptance_fixture, restore_acceptance_fixture
 from common_bench import APP, BENCH, SITE, candidate_sha, restore, verify_disposable_environment
-from parallel_ci import allocate
+from parallel_ci import BROWSER_GROUPS, allocate
 from workflow_acceptance import DEPENDENCIES, ENGINE_SETTING, NATIVE_SPECS, SERVER_TESTS, SPECS
 from workflow_acceptance import run_browser, run_server
 
@@ -38,7 +39,7 @@ def workflow_browser(bench, index, artifacts):
     suites += [(APP, True, spec) for spec in NATIVE_SPECS[APP]]
     weights = {suite: WEIGHTS["browser"].get(suite[2], 20) for suite in suites}
     grouped = defaultdict(list)
-    for app, native, spec in allocate(suites, weights, 8)[index]:
+    for app, native, spec in allocate(suites, weights, BROWSER_GROUPS)[index]:
         grouped[app, native].append(spec)
     if not grouped:
         raise RuntimeError("The assigned Cypress group contains no specs")
@@ -59,13 +60,20 @@ def main():
     source = Path(source).resolve()
     artifacts = Path(output).resolve()
     artifacts.mkdir(parents=True, exist_ok=True)
+    if suite == "prepare-acceptance":
+        prepare_acceptance_fixture(source, artifacts)
+        return
     sha = candidate_sha(source)
     profile = "unit" if suite == "unit" else "acceptance"
     tested = {"sha": sha, "suite": suite, "group": int(index)}
     (artifacts / "revisions.json").write_text(
         json.dumps(tested | {"dependencies": DEPENDENCIES}, indent=2) + "\n"
     )
-    bench = restore(source, profile)
+    fixture = os.environ.get("COMMON_CI_ACCEPTANCE_SITE")
+    if fixture and profile == "acceptance":
+        bench = restore_acceptance_fixture(source, Path(fixture))
+    else:
+        bench = restore(source, profile)
     if suite == "unit":
         bench.run(
             BENCH / "env/bin/python", SUPPORT / "common_unit_shard.py", SITE, index,

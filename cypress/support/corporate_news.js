@@ -19,10 +19,7 @@ export function corporateNewsSite() {
 		cy.login(fixture.users[user], fixture.password);
 	}
 
-	function openDesk(path) {
-		cy.visit(path, { retryOnStatusCodeFailure: true });
-		cy.window().its("frappe.csrf_token").should("be.a", "string").and("not.eq", "None");
-		cy.window().its("frappe.session.user").should("not.eq", "Guest");
+	function dismissKanbanNotices() {
 		cy.window().then((win) => {
 			const dismissKanbanNotice = () => {
 				const dialog = win.frappe.msg_dialog;
@@ -34,6 +31,13 @@ export function corporateNewsSite() {
 				.on("shown.bs.modal.corporateNews", dismissKanbanNotice);
 			dismissKanbanNotice();
 		});
+	}
+
+	function openDesk(path) {
+		cy.visit(path, { retryOnStatusCodeFailure: true });
+		cy.window().its("frappe.csrf_token").should("be.a", "string").and("not.eq", "None");
+		cy.window().its("frappe.session.user").should("not.eq", "Guest");
+		dismissKanbanNotices();
 	}
 
 	function openArticle(key) {
@@ -56,5 +60,5 @@ export function corporateNewsSite() {
 		cy.window().its("cur_frm.doc.workflow_state").should("eq", fixture.transitions[kind].state);
 	}
 
-	return { fixture, login, openDesk, openArticle, chooseAction, expectTransition };
+	return { fixture, login, openDesk, openArticle, chooseAction, expectTransition, dismissKanbanNotices };
 }
