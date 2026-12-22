@@ -237,6 +237,7 @@ def seed():
 		},
 		"audience_role": f"Закрытая рассылка {tag}",
 		"kanban_role": f"Corporate News fixture board reader {tag}",
+		"report_role": f"Corporate News fixture approvals reader {tag}",
 		"category": None,
 		"notification": f"Изменение графика обслуживания {tag}",
 		"articles": {},
@@ -271,9 +272,12 @@ def _seed(fixture, company, password):
 	kanban_role = fixture["kanban_role"]
 	_new("Role", role_name=kanban_role, desk_access=1)
 	_grant_fixture_read("Kanban Board", role=kanban_role)
+	report_role = fixture["report_role"]
+	_new("Role", role_name=report_role, desk_access=1)
+	_grant_fixture_read("Report", role=report_role, reports=("My Approvals",))
 	for key, label, roles in (
 		("author", "Ксения Воронцова", [AUTHOR, READER]),
-		("owner", "Мария Филатова", [READER]),
+		("owner", "Мария Филатова", [READER, report_role]),
 		("reader", "Анна Савина", [READER, fixture["audience_role"]]),
 		("other", "Михаил Серов", [READER]),
 		("ru", "Павел Поляков", [READER]),
@@ -552,12 +556,13 @@ def cleanup():
 			frappe.delete_doc("Contact", contact, ignore_permissions=True)
 		frappe.delete_doc_if_exists("User", email, force=True)
 	frappe.delete_doc_if_exists("Role", fixture["audience_role"], force=True)
-	if kanban_role := fixture.get("kanban_role"):
-		for table in ("DocPerm", "Custom DocPerm", "DocType Permission Condition"):
-			frappe.db.delete(table, {"role": kanban_role})
-		frappe.delete_doc_if_exists("Role", kanban_role, force=True)
-		frappe.clear_cache(doctype="Kanban Board")
-		frappe.cache.delete_value("doctype_permission_map")
+	for key, doctype in (("kanban_role", "Kanban Board"), ("report_role", "Report")):
+		if role := fixture.get(key):
+			for table in ("DocPerm", "Custom DocPerm", "DocType Permission Condition"):
+				frappe.db.delete(table, {"role": role})
+			frappe.delete_doc_if_exists("Role", role, force=True)
+			frappe.clear_cache(doctype=doctype)
+			frappe.cache.delete_value("doctype_permission_map")
 	frappe.db.commit()
 	_fixture_path().unlink(missing_ok=True)
 	frappe.cache.delete_value(FIXTURE_KEY)
