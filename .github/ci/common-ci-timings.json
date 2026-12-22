@@ -1,7 +1,7 @@
 {
   "browser": {
     "approval_deadline_chart.js": 22.1,
-    "corporate_news.js": 162.4,
+    "corporate_news.js": 164.5,
     "corporate_news_presentation.js": 72.3,
     "dashboard_layout.js": 116.0,
     "dashboard_workspace_menu.js": 43.1,
@@ -33,7 +33,7 @@
     "workspace_hub_access.js": 68.8,
     "workspace_sidebar_desk.js": 5.7
   },
-  "source": "Dinext-pro/dinext-common Actions runs 50921837786 and 50924411721, larger observed JUnit seconds. Privacy core budget uses the lock-wait proof in run 50929871221",
+  "source": "Dinext-pro/dinext-common Actions runs 50921837786 and 50924411721, larger observed JUnit seconds. Privacy core budget uses the lock-wait proof in run 50929871221. New Corporate News case uses run 50922068088",
   "unit": {
     "dinext_common/dinext_common/doctype/data_cleanup_rules/test_data_cleanup_rules.py": 3.2,
     "dinext_common/dinext_common/doctype/workflow_deadline_delivery/test_workflow_deadline_delivery.py": 0.3,
