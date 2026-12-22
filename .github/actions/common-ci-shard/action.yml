@@ -32,11 +32,6 @@ runs:
           --tmpfs /var/lib/mysql:rw,size=1g --env MARIADB_ROOT_PASSWORD=ci --env MARIADB_ROOT_HOST=% \
           mariadb:10.6 --innodb-buffer-pool-size=512M --innodb-flush-log-at-trx-commit=2 --innodb-lock-wait-timeout=5
         docker run --detach --name common-ci-redis --publish 127.0.0.1:6379:6379 redis:7-alpine
-        fixture_args=()
-        if [[ "$USE_ACCEPTANCE_FIXTURE" = true ]]; then
-          gh run download "$GITHUB_RUN_ID" --name common-ci-acceptance-fixture --dir "$RUNNER_TEMP/common-ci-fixture"
-          fixture_args=(--env COMMON_CI_ACCEPTANCE_SITE=/fixture --volume "$RUNNER_TEMP/common-ci-fixture:/fixture:ro")
-        fi
         for try in {1..60}; do
           if docker exec common-ci-mariadb mariadb-admin ping --host=127.0.0.1 --password=ci --silent \
             && docker exec common-ci-redis redis-cli ping; then
@@ -50,6 +45,16 @@ runs:
           sleep 1
         done
         wait "$bench_pull"
+        fixture_args=()
+        if [[ "$USE_ACCEPTANCE_FIXTURE" = true ]]; then
+          echo "Waiting for the synthetic database while this runner has the Bench image ready"
+          while ! count=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+              -f name=common-ci-acceptance-fixture -f per_page=1 --jq '.total_count') || [[ "$count" != 1 ]]; do
+            sleep 20
+          done
+          gh run download "$GITHUB_RUN_ID" --name common-ci-acceptance-fixture --dir "$RUNNER_TEMP/common-ci-fixture"
+          fixture_args=(--env COMMON_CI_ACCEPTANCE_SITE=/fixture --volume "$RUNNER_TEMP/common-ci-fixture:/fixture:ro")
+        fi
         docker run --rm --network host --shm-size 1g -e GITHUB_SHA \
           --volume "$GITHUB_WORKSPACE:/source:ro" \
           --volume "$RUNNER_TEMP/common-ci-results:/reports" \

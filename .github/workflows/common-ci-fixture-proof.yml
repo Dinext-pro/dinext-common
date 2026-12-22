@@ -24,7 +24,6 @@ jobs:
   browser:
     if: github.repository == 'Dinext-pro/dinext-common' && github.actor_id == '132717451'
     name: Browser group on a separate restore
-    needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
