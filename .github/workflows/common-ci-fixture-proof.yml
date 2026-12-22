@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/common-ci-shard
         with:
-          image: ${{ fromJSON(vars.DINEXT_COMMON_CI_IMAGES).acceptance }}
+          image: ghcr.io/dinext-pro/common-ci-bench@sha256:01ee3699e507190245beb68e69af436a8abbc4e0062a958b3686cb3fba35e998
           suite: prepare-acceptance
           group: 0
   browser:
@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/common-ci-shard
         with:
-          image: ${{ fromJSON(vars.DINEXT_COMMON_CI_IMAGES).acceptance }}
+          image: ghcr.io/dinext-pro/common-ci-bench@sha256:01ee3699e507190245beb68e69af436a8abbc4e0062a958b3686cb3fba35e998
           suite: browser
-          group: 4
+          group: 1
           use-acceptance-fixture: 'true'
