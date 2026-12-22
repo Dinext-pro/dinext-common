@@ -18,6 +18,7 @@ from PIL import Image
 from dinext_common.portal import announcements, delivery
 from dinext_common.portal.news import ARTICLE, AUTHOR, CATEGORY, RATING, READER
 from dinext_common.portal.news_setup import REQUEST
+from dinext_common.tests.approval_audit_ui import _grant_fixture_read
 from dinext_common.tests.ui_test_helpers import _delete_tasks_for
 from dinext_common.workflow_approval.api import apply_workflow
 
@@ -235,6 +236,7 @@ def seed():
 			for role in ("author", "owner", "reader", "other", "ru", "catalog-en", "catalog-ru")
 		},
 		"audience_role": f"Закрытая рассылка {tag}",
+		"kanban_role": f"Corporate News fixture board reader {tag}",
 		"category": None,
 		"notification": f"Изменение графика обслуживания {tag}",
 		"articles": {},
@@ -265,6 +267,10 @@ def seed():
 def _seed(fixture, company, password):
 	tag = fixture["tag"]
 	_new("Role", role_name=fixture["audience_role"], desk_access=1)
+	# The native list queries Kanban Board while opening the sidebar.
+	kanban_role = fixture["kanban_role"]
+	_new("Role", role_name=kanban_role, desk_access=1)
+	_grant_fixture_read("Kanban Board", role=kanban_role)
 	for key, label, roles in (
 		("author", "Ксения Воронцова", [AUTHOR, READER]),
 		("owner", "Мария Филатова", [READER]),
@@ -275,7 +281,7 @@ def _seed(fixture, company, password):
 		("catalog-ru", "Валерия Орлова", ["System Manager"]),
 	):
 		language = "ru" if key in {"ru", "catalog-ru"} else "en"
-		_create_user(fixture["users"][key], password, label, roles, company, language)
+		_create_user(fixture["users"][key], password, label, [*roles, kanban_role], company, language)
 	fixture["labels"] = {
 		"category_en": f"Office services {tag}",
 		"category_ru": f"Офисные сервисы {tag}",
@@ -546,6 +552,12 @@ def cleanup():
 			frappe.delete_doc("Contact", contact, ignore_permissions=True)
 		frappe.delete_doc_if_exists("User", email, force=True)
 	frappe.delete_doc_if_exists("Role", fixture["audience_role"], force=True)
+	if kanban_role := fixture.get("kanban_role"):
+		for table in ("DocPerm", "Custom DocPerm", "DocType Permission Condition"):
+			frappe.db.delete(table, {"role": kanban_role})
+		frappe.delete_doc_if_exists("Role", kanban_role, force=True)
+		frappe.clear_cache(doctype="Kanban Board")
+		frappe.cache.delete_value("doctype_permission_map")
 	frappe.db.commit()
 	_fixture_path().unlink(missing_ok=True)
 	frappe.cache.delete_value(FIXTURE_KEY)
