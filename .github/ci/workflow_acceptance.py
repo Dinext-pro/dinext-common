@@ -48,6 +48,7 @@ SPECS = {
         "workflow_deadline_delivery_retention.js",
         "my_approvals_workspace.js",
         "infosec_workspace.js",
+        "infosec_workspace_settings.js",
         "infosec_audit.js",
         "infosec_privacy.js",
         "infosec_privacy_consent.js",
@@ -55,12 +56,15 @@ SPECS = {
         "workspace_sidebar_desk.js",
         "workspace_hub_access.js",
         "desk_attendance.js",
+        "dashboard_layout.js",
         "dinext_dashboard.js",
+        "dashboard_workspace_menu.js",
         "portal_cabinets.js",
         "portal_record_actions.js",
         "portal_desk.js",
         "organization_chart.js",
         "corporate_news.js",
+        "corporate_news_presentation.js",
         "my_company.js",
     ),
     "dinext_timesheets": (
@@ -223,9 +227,11 @@ def configure_runner(support, config, common_sha):
     return runner
 
 
-def run_server(bench, app, artifacts):
+def run_server(bench, app, artifacts, *, selected=None):
     failures = []
     for module, tests in SERVER_TESTS[app].items():
+        if selected is not None and module not in selected:
+            continue
         report = artifacts / f"server-{module}.xml"
         qualified = module if module.startswith(f"{app}.") else f"{app}.tests.{module}"
         result = subprocess.run([
@@ -243,7 +249,7 @@ def run_server(bench, app, artifacts):
     return failures
 
 
-def run_browser(bench, app, artifacts, *, native=False):
+def run_browser(bench, app, artifacts, *, native=False, selected=None):
     env = os.environ | {
         "DEV_SERVER": "1",
         "FRAPPE_SITE": SITE,
@@ -252,7 +258,7 @@ def run_browser(bench, app, artifacts, *, native=False):
     }
     env.pop("CYPRESS_RECORD_KEY", None)
     # Clear old screenshots from the test checkout and preserve this run's evidence.
-    specs = NATIVE_SPECS[app] if native else SPECS[app]
+    specs = selected if selected is not None else (NATIVE_SPECS[app] if native else SPECS[app])
     spec_paths = [f"cypress/integration/{spec}" for spec in specs]
     batches = [spec_paths]
     if app == "dinext_common" and not native:
@@ -312,10 +318,15 @@ def run_browser(bench, app, artifacts, *, native=False):
     for run in runs:
         run.check_returncode()
     report_paths = list(artifacts.glob(report_prefix + "*.xml"))
-    if len(report_paths) < len(spec_paths):
-        raise RuntimeError("Cypress did not report every selected spec")
-    for path in report_paths:
-        check_report(path, reject_skipped=True)
+    if selected is not None:
+        from parallel_ci import browser_reports
+
+        browser_reports(report_paths, spec_paths)
+    else:
+        if len(report_paths) < len(spec_paths):
+            raise RuntimeError("Cypress did not report every selected spec")
+        for path in report_paths:
+            check_report(path, reject_skipped=True)
 
 
 def check_report(path, *, reject_skipped=False):

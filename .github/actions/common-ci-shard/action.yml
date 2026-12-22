@@ -1,0 +1,93 @@
+name: Common CI group
+description: Run one test group in an isolated prepared Bench and retain its reports
+inputs:
+  image:
+    required: true
+  suite:
+    required: true
+  group:
+    required: true
+  use-acceptance-fixture:
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Prepare or test the exact PR revision
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        SUITE: ${{ inputs.suite }}
+        GROUP: ${{ inputs.group }}
+        USE_ACCEPTANCE_FIXTURE: ${{ inputs.use-acceptance-fixture }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        mkdir -p "$RUNNER_TEMP/common-ci-results"
+        printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        # Initialize the disposable database while the registry serves the Bench layers.
+        docker pull "$IMAGE" &
+        bench_pull=$!
+        trap 'docker rm --force common-ci-mariadb common-ci-redis >/dev/null 2>&1 || true' EXIT
+        # Bound row-lock waits in this disposable database.
+        docker run --detach --name common-ci-mariadb --publish 127.0.0.1:3306:3306 \
+          --tmpfs /var/lib/mysql:rw,size=1g --env MARIADB_ROOT_PASSWORD=ci --env MARIADB_ROOT_HOST=% \
+          mariadb:10.6 --innodb-buffer-pool-size=512M --innodb-flush-log-at-trx-commit=2 --innodb-lock-wait-timeout=5
+        docker run --detach --name common-ci-redis --publish 127.0.0.1:6379:6379 redis:7-alpine
+        for try in {1..60}; do
+          if docker exec common-ci-mariadb mariadb-admin ping --host=127.0.0.1 --password=ci --silent \
+            && docker exec common-ci-redis redis-cli ping; then
+            break
+          fi
+          if [[ "$try" = 60 ]]; then
+            docker logs common-ci-mariadb
+            docker logs common-ci-redis
+            exit 1
+          fi
+          sleep 1
+        done
+        wait "$bench_pull"
+        fixture_args=()
+        if [[ "$USE_ACCEPTANCE_FIXTURE" = true ]]; then
+          echo "Waiting for the synthetic database with the Bench image ready"
+          run_api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          next_setup_check=$SECONDS
+          until count=$(gh api --method GET "$run_api/artifacts" \
+              -f name=common-ci-acceptance-fixture -f per_page=1 --jq '.total_count') && [[ "$count" = 1 ]]; do
+            if (( SECONDS >= next_setup_check )); then
+              if result=$(gh api "$run_api/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+                  --jq '.jobs[] | select(.name == "Acceptance / Prepare acceptance site" and .status == "completed") | .conclusion') \
+                  && [[ -n "$result" && "$result" != success ]]; then
+                echo "The acceptance site preparation ended with $result"
+                exit 1
+              fi
+              next_setup_check=$((SECONDS + 60))
+            fi
+            sleep 20
+          done
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name common-ci-acceptance-fixture --dir "$RUNNER_TEMP/common-ci-fixture"
+          fixture_args=(--env COMMON_CI_ACCEPTANCE_SITE=/fixture --volume "$RUNNER_TEMP/common-ci-fixture:/fixture:ro")
+        fi
+        docker run --rm --network host --shm-size 1g -e GITHUB_SHA \
+          --volume "$GITHUB_WORKSPACE:/source:ro" \
+          --volume "$RUNNER_TEMP/common-ci-results:/reports" \
+          "${fixture_args[@]}" \
+          "$IMAGE" python /source/.github/ci/common_ci_shard.py /source "$SUITE" "$GROUP" /reports
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always() && inputs.suite != 'prepare-acceptance'
+      with:
+        name: common-ci-${{ inputs.suite }}-${{ inputs.group }}-attempt-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/common-ci-results/
+        if-no-files-found: error
+        retention-days: 14
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: inputs.suite == 'prepare-acceptance'
+      with:
+        name: common-ci-acceptance-fixture
+        path: |
+          ${{ runner.temp }}/common-ci-results/acceptance.sql.gz
+          ${{ runner.temp }}/common-ci-results/acceptance-*.tgz
+          ${{ runner.temp }}/common-ci-results/acceptance-revision.json
+        if-no-files-found: error
+        overwrite: true
+        compression-level: 0
+        retention-days: 14

@@ -1,0 +1,107 @@
+name: Prepare Common CI images
+on:
+  push:
+    branches: [develop]
+    paths:
+      - .github/workflows/common-ci-image.yml
+      - .github/dinext-ci.json
+      - .github/ci/public-apps.json
+      - .github/ci/bench_tests.py
+      - .github/ci/common_bench.py
+      - .github/ci/common-bench.Dockerfile
+      - .github/ci/parallel_ci.py
+      - package.json
+      - pyproject.toml
+      - yarn.lock
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: common-ci-images-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  prepare:
+    name: Bench image (${{ matrix.profile }})
+    if: github.repository == 'Dinext-pro/dinext-common' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: unit
+            python: '3.11'
+            node: '20'
+          - profile: acceptance
+            python: '3.12'
+            node: '22'
+    services:
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MYSQL_ROOT_PASSWORD: ci
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost -pci" --health-interval=10s --health-timeout=5s --health-retries=12
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build and restore the isolated site
+        env:
+          PROFILE: ${{ matrix.profile }}
+          PYTHON_VERSION: ${{ matrix.python }}
+          NODE_VERSION: ${{ matrix.node }}
+        run: |
+          set -euo pipefail
+          key=$(python3 .github/ci/parallel_ci.py key)
+          repo=ghcr.io/dinext-pro/common-ci-bench
+          image="$repo:${PROFILE}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker build --build-arg "PYTHON_VERSION=$PYTHON_VERSION" --build-arg "NODE_VERSION=$NODE_VERSION" \
+            --file .github/ci/common-bench.Dockerfile --tag common-ci-toolchain .github/ci
+          container=$(docker create --network host -e GITHUB_SHA --volume "$GITHUB_WORKSPACE:/source:ro" \
+            common-ci-toolchain python /source/.github/ci/common_bench.py prepare /source "$PROFILE")
+          trap 'docker rm "$container" >/dev/null' EXIT
+          docker start --attach "$container"
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$container")" = 0
+          docker commit \
+            --change 'LABEL org.opencontainers.image.source=https://github.com/Dinext-pro/dinext-common' \
+            --change "LABEL org.dinext.ci.key=$key org.dinext.ci.profile=$PROFILE" "$container" "$image"
+          docker image inspect "$image" --format 'Prepared image size in bytes {{.Size}}'
+          docker run --rm --network host -e GITHUB_SHA --volume "$GITHUB_WORKSPACE:/source:ro" \
+            "$image" python /source/.github/ci/common_bench.py restore /source "$PROFILE"
+          {
+            echo "COMMON_IMAGE_KEY=$key"
+            echo "COMMON_IMAGE=$image"
+          } >> "$GITHUB_ENV"
+      - name: Publish the verified Bench image
+        env:
+          PROFILE: ${{ matrix.profile }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$COMMON_IMAGE"
+          repository=ghcr.io/dinext-pro/common-ci-bench
+          reference=$(docker image inspect "$COMMON_IMAGE" --format '{{range .RepoDigests}}{{println .}}{{end}}' \
+            | grep -E "^${repository}@sha256:[a-f0-9]{64}$")
+          python3 - "$COMMON_IMAGE_KEY" "$PROFILE" "$reference" > "$RUNNER_TEMP/$PROFILE.json" <<'PY'
+          import json
+          import sys
+          key, profile, reference = sys.argv[1:]
+          print(json.dumps({"key": key, profile: reference}, indent=2))
+          PY
+          cat "$RUNNER_TEMP/$PROFILE.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: common-ci-image-${{ matrix.profile }}
+          path: ${{ runner.temp }}/${{ matrix.profile }}.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
