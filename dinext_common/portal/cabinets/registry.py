@@ -39,31 +39,32 @@ def insight(label, loader, *fields):
 	}
 
 
-def action(key, what, title, x):
-	return tile(key, "portal_action", x, 0, 3, 2, title=title, options=json.dumps({"action": what}))
+def preset(title, kind, **settings):
+	title = _(title)
+	return {
+		"title": title,
+		"app": "dinext_common",
+		"definition": {"kind": kind, "title": title, **settings},
+	}
 
 
-def shortcut(key, target_type, target, title, x, view="List"):
-	return tile(key, "shortcut", x, 0, 3, 2, target_type=target_type, target=target, title=title, view=view)
-
-
-def move(page, key, x, y, width, height):
-	"""Only position optional widgets contributed by installed providers."""
+def move(page, key, x, y, width, height, **settings):
+	"""Apply portal defaults to widgets contributed by installed providers."""
 	return {
 		"page": page,
 		"action": "move",
 		"id": key,
-		"values": {"x": x, "y": y, "w": width, "h": height},
+		"values": {"x": x, "y": y, "w": width, "h": height, **settings},
 	}
 
 
-def page(icon, role, widgets):
+def page(icon, role, widgets, *, catalog_defaults):
 	role = role if frappe.db.exists("Role", role) else "System Manager"
 	return {
 		"workspace": {"module": "Dinext Portal", "icon": icon, "roles": [{"role": role}]},
 		"widgets": widgets,
 		"mobile_fit_content": True,
-		"fit_default_rows": True,
+		"catalog_defaults": catalog_defaults,
 	}
 
 
@@ -73,19 +74,61 @@ def provider():
 	year = field("year", "Year", "Int")
 	items = field("items", "Number of Records", "Int")
 	calendar = field("calendar_view", "Saved Calendar", "Link", options="Calendar View")
+	energy_options = json.dumps({"weeks": 4})
+	leave_options = json.dumps({"range": "weeks"})
+	utilization_options = json.dumps({"months": 1})
+	team_utilization_options = json.dumps({"months": 1, "items": 8, "show_chart": 1, "show_details": 1})
+	workload_options = json.dumps(
+		{
+			"weeks": 4,
+			"items": 6,
+			"view": "heatmap",
+			"only_overloaded": 0,
+			"show_utilization": 1,
+			"open_report": 1,
+		}
+	)
 	return {
 		# Apply the page layout after the domain apps supply their cards.
 		"priority": 90,
 		"patches": [
-			move(CABINET, "cabinet-goal", 0, 2, 4, 7),
-			move(CABINET, "cabinet-deadlines", 4, 2, 4, 7),
-			move(CABINET, "cabinet-utilization", 0, 9, 6, 13),
-			move(CABINET, "cabinet-time", 6, 9, 6, 8),
-			move(TEAM, "team-goals", 0, 14, 7, 10),
-			move(TEAM, "team-utilization", 0, 35, 7, 13),
-			move(TEAM, "team-time", 7, 35, 5, 13),
-			move(TEAM, "team-workload", 0, 48, 12, 14),
+			move(CABINET, "cabinet-goal", 0, 2, 6, 9),
+			move(
+				CABINET,
+				"cabinet-deadlines",
+				6,
+				2,
+				6,
+				9,
+				auto_height=False,
+				options=json.dumps({"days": 7, "items": 8}),
+			),
+			move(CABINET, "cabinet-utilization", 0, 11, 6, 10, options=utilization_options),
+			move(CABINET, "cabinet-time", 6, 11, 6, 10),
+			move(TEAM, "team-goals", 0, 14, 7, 13),
+			move(TEAM, "team-utilization", 0, 45, 7, 13, options=team_utilization_options),
+			move(
+				TEAM,
+				"team-time",
+				7,
+				45,
+				5,
+				13,
+				options=json.dumps({"items": 10, "show_chart": 1, "show_details": 1}),
+			),
+			move(TEAM, "team-workload", 0, 58, 12, 10, auto_height=True, options=workload_options),
 		],
+		"presets": {
+			"cabinet-payroll": preset(
+				"Salary Slips", "portal_action", options=json.dumps({"action": "payroll"})
+			),
+			"team-approvals-link": preset(
+				"My Approvals", "shortcut", target_type="URL", target="/app/my-approvals", view="List"
+			),
+			"team-calendar": preset(
+				"Team Calendar", "portal_action", options=json.dumps({"action": "calendar"})
+			),
+		},
 		"types": {
 			**widget_types(),
 			"portal_profile": widget_type("Employee Profile", "personal_profile"),
@@ -113,7 +156,8 @@ def provider():
 				calendar,
 			),
 			"portal_training": widget_type(
-				"Upcoming Training", "training",
+				"Upcoming Training",
+				"training",
 				field("show_certificates", "Show Training Certificates", "Check", default=1),
 			),
 			"portal_requests": widget_type("My Requests", "helpdesk_tickets", items),
@@ -147,27 +191,69 @@ def provider():
 				"user",
 				"Employee",
 				[
-					tile("cabinet-profile", "portal_profile", 0, 0, 6, 2),
-					shortcut(
-						"cabinet-leave", "DocType", "Leave Application", "New Leave Application", 6, "New"
+					tile("cabinet-profile", "portal_profile", 0, 0, 12, 2, auto_height=True),
+					tile("cabinet-balance", "portal_balance", 0, 21, 6, 6, title="Remaining Leave"),
+					tile("cabinet-earnings", "portal_earnings", 6, 21, 6, 8, title="Quarterly Earnings"),
+					tile(
+						"cabinet-leave",
+						"shortcut",
+						0,
+						27,
+						6,
+						2,
+						title="New Leave Application",
+						target_type="DocType",
+						target="Leave Application",
+						view="New",
+						accent="green",
+						align="center",
+						border="line",
+						icon="arrow-right",
 					),
-					action("cabinet-payroll", "payroll", "Salary Slips", 9),
-					tile("cabinet-energy", "portal_energy", 8, 2, 4, 7, title="Energy Points"),
-					tile("cabinet-training", "portal_training", 6, 17, 6, 5, title="Upcoming Training"),
-					tile("cabinet-events", "portal_my_events", 0, 22, 4, 9, title="My Calendar"),
-					tile("cabinet-requests", "portal_requests", 4, 22, 4, 9, title="My Requests"),
-					tile("cabinet-achievements", "portal_achievements", 8, 22, 4, 9, title="My Achievements"),
-					tile("cabinet-balance", "portal_balance", 0, 31, 6, 9, title="Remaining Leave"),
-					tile("cabinet-earnings", "portal_earnings", 6, 31, 6, 9, title="Quarterly Earnings"),
+					tile(
+						"cabinet-training",
+						"portal_training",
+						0,
+						29,
+						6,
+						5,
+						title="Upcoming Training",
+						background="cyan",
+					),
+					tile(
+						"cabinet-requests",
+						"portal_requests",
+						6,
+						29,
+						6,
+						9,
+						title="My Requests",
+						auto_height=True,
+						options=json.dumps({"items": 15}),
+					),
+					tile("cabinet-events", "portal_my_events", 0, 34, 6, 9, title="My Calendar"),
+					tile(
+						"cabinet-energy",
+						"portal_energy",
+						0,
+						43,
+						6,
+						7,
+						title="Energy Points",
+						options=energy_options,
+					),
+					tile("cabinet-achievements", "portal_achievements", 6, 43, 6, 9, title="My Achievements"),
 				],
+				catalog_defaults={
+					"portal_energy": {"options": energy_options},
+					"timesheets_personal_utilization": {"options": utilization_options},
+				},
 			),
 			TEAM: page(
 				"users",
 				"Leave Approver",
 				[
-					tile("team-profile", "portal_profile", 0, 0, 6, 2),
-					shortcut("team-approvals-link", "URL", "/app/my-approvals", "My Approvals", 6),
-					action("team-calendar", "calendar", "Team Calendar", 9),
+					tile("team-profile", "portal_profile", 0, 0, 12, 2, auto_height=True),
 					tile(
 						"team-directory",
 						"portal_team_directory",
@@ -176,7 +262,8 @@ def provider():
 						7,
 						12,
 						title="Team Today",
-						options=json.dumps({"items": 6}),
+						auto_height=True,
+						options=json.dumps({"items": 6, "days": 28}),
 					),
 					tile(
 						"team-approvals",
@@ -186,22 +273,58 @@ def provider():
 						5,
 						8,
 						title="Absence Approvals",
-						options=json.dumps({"leave_only": 1}),
+						auto_height=True,
+						background="orange",
+						options=json.dumps({"items": 7, "leave_only": 1}),
 					),
-					tile("team-feedback", "portal_feedback", 7, 10, 5, 4, title="360° Feedback"),
-					tile("team-goals", "portal_goals", 0, 14, 7, 10, title="Team Goals"),
-					tile("team-training", "portal_team_training", 7, 14, 5, 10, title="Team Training"),
+					tile(
+						"team-feedback",
+						"portal_feedback",
+						7,
+						11,
+						5,
+						4,
+						title="360° Feedback",
+						background="cyan",
+					),
+					tile(
+						"team-goals",
+						"portal_goals",
+						0,
+						14,
+						7,
+						13,
+						title="Team Goals",
+						auto_height=True,
+						options=json.dumps({"items": 5}),
+					),
+					tile(
+						"team-training",
+						"portal_team_training",
+						7,
+						15,
+						5,
+						13,
+						title="Team Training",
+						auto_height=True,
+						options=json.dumps({"items": 8}),
+					),
 					tile(
 						"team-leave",
 						"portal_team_leave",
 						0,
-						24,
+						35,
 						12,
-						11,
+						10,
 						title="Team Leave",
-						options=json.dumps({"range": "weeks"}),
+						options=leave_options,
 					),
 				],
+				catalog_defaults={
+					"portal_team_leave": {"options": leave_options},
+					"team_workload": {"options": workload_options},
+					"timesheets_team_utilization": {"options": team_utilization_options},
+				},
 			),
 		},
 	}

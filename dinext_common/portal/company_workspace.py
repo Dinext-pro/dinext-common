@@ -81,15 +81,22 @@ def page():
 		"workspace": {"module": "Dinext Portal", "icon": "organization", "roles": [{"role": "Desk User"}]},
 		"mobile_navigation_columns": 2,
 		"mobile_fit_content": True,
-		"fit_default_rows": True,
 		"compact_cards": True,
+		"catalog_defaults": {
+			UPCOMING: {
+				"title": _("Upcoming Company Events"),
+				"border": "line",
+				"auto_height": True,
+				"options": json.dumps({"days": 30, "items": 6}),
+			},
+		},
 		"widgets": [
 			tile(
 				"company-org-chart",
 				"navigation",
+				8,
 				0,
-				0,
-				3,
+				4,
 				2,
 				title="Organization Chart",
 				target_type="Page",
@@ -101,16 +108,17 @@ def page():
 				"company-news",
 				"news_published",
 				0,
-				2,
+				0,
 				8,
 				12,
 				title="Company News",
 				auto_height=True,
 				options=json.dumps(
 					{
-						"show_all": 1,
+						"show_all": 0,
 						"show_image": 1,
 						"show_subtitle": 1,
+						"show_ratings": 1,
 						"display_mode": "bento",
 						"card_size": "S",
 					}
