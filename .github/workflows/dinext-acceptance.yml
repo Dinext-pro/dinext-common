@@ -56,13 +56,15 @@ jobs:
         with:
           node-version: '22'
       - name: Run Workflow client tests
-        run: node --test scripts/test_*.mjs
+        run: |
+          npm install --global yarn@1.22.22
+          yarn install --frozen-lockfile --ignore-scripts
+          node --test scripts/test_*.mjs
       - name: Install isolated test tools
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq mariadb-client libmariadb-dev libmariadb-dev-compat libxml2-dev libxslt1-dev libffi-dev libjpeg-dev zlib1g-dev redis-tools xvfb xauth libgtk-3-0t64 libgbm1 libnss3 libasound2t64 libxss1 libxtst6 libatk-bridge2.0-0t64 libnotify4
           python -m pip install frappe-bench==5.31.0
-          npm install --global yarn@1.22.22
           sudo install -d -o "$(id -un)" -g "$(id -gn)" /home/frappe
           ln -s "$RUNNER_TEMP/dinext-test-bench" /home/frappe/frappe-bench
       - name: Run server and browser acceptance

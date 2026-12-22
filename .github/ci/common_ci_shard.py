@@ -102,7 +102,12 @@ def run_workflow_group(bench, source, suite, index, artifacts):
 
     if suite == "server":
         if index == 0:
-            bench.run("node", "--test", *sorted(source.glob("scripts/test_*.mjs")), cwd=source)
+            # The read-only source mount has no node_modules. Bench has the same
+            # candidate revision checked out with its locked JS dependencies.
+            tests = sorted(path.relative_to(source) for path in source.glob("scripts/test_*.mjs"))
+            if not tests:
+                raise RuntimeError("No Workflow client tests found")
+            bench.run("node", "--test", *tests, cwd=BENCH / "apps" / APP)
         workflow_server(index, artifacts)
     elif suite == "browser":
         os.environ["DEV_SERVER"] = "1"
