@@ -807,3 +807,25 @@ for _event in ("on_submit", "before_cancel"):
 		_staff_records + "sync_leave_application",
 	]
 override_whitelisted_methods["frappe.desk.doctype.event.event.get_events"] = _staff_records + "calendar_events"
+
+# Checklists are opt-in per document type. The form adapter loads the editor as needed.
+app_include_js.append("/assets/dinext_common/js/checklist_form.js")
+after_migrate.append("dinext_common.checklists.schema.after_migrate")
+after_sync.append("dinext_common.checklists.schema.after_migrate")
+
+checklist_excluded_doctypes = ["DocType", "Custom Field", "Property Setter", "Checklist Template", "Checklist Event"]
+_checklist_events = doc_events.setdefault("*", {})
+for _event, _handler in (
+	("validate", "model.validate"),
+	("before_update_after_submit", "model.validate"),
+	("before_cancel", "model.validate"),
+	("on_update", "events.record"),
+	("on_update_after_submit", "events.record"),
+	("after_rename", "events.rename"),
+	("after_delete", "events.delete"),
+):
+	_handlers = _checklist_events.get(_event, [])
+	_checklist_events[_event] = [
+		*([_handlers] if isinstance(_handlers, str) else _handlers),
+		"dinext_common.checklists." + _handler,
+	]

@@ -1214,3 +1214,13 @@ flowchart LR
 ## 📜 License
 
 GNU GPL v3. See [license.txt](license.txt) for the license text.
+
+## Document checklists
+
+A System Manager selects supported document types in **Checklist Settings**. The initial selection is empty. Disable a type to prevent new checklists while retaining existing lists and their history.
+
+On a saved document, open the form menu and choose **Add Checklist**. Enter a unique name for this document or copy an active **Checklist Template**. The **Checklists** tab shows the overall progress and a section for each list. Open **Edit Checklist Items** to update the standard child table, then save the document. To see who checked or unchecked an item and when, choose **Checklist History** from the form menu.
+
+A template with no applicable document types can be used on any enabled type. System Managers and users with **Checklist Template Manager** maintain templates. Use **Customize Form** on **Document Checklist Item** to define additional fields. Keep permissions and required defaults consistent across forms and allow post-submit updates for fields that users need to edit on submitted documents.
+
+Viewing requires Read on the document. Editing a submitted document also requires the standard Frappe Submit permission. Cancelled documents allow viewing. The progress count sums the items across all lists. An empty list has zero items, and deleting a list keeps its recorded completion events.

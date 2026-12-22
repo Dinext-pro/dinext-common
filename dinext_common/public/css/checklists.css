@@ -1,0 +1,23 @@
+.dinext-checklist-editor .dinext-checklist-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--margin-xs);
+	margin-block: var(--margin-sm);
+}
+
+.dinext-checklist-section {
+	padding-block: var(--padding-sm);
+	border-top: 1px solid var(--border-color);
+}
+
+.dinext-checklist-section > summary {
+	font-weight: var(--weight-semibold);
+	overflow-wrap: anywhere;
+}
+
+.dinext-checklist-history li {
+	padding-block: var(--padding-sm);
+	border-bottom: 1px solid var(--border-color);
+	overflow-wrap: anywhere;
+}
