@@ -7,15 +7,18 @@ inputs:
     required: true
   group:
     required: true
+  use-acceptance-fixture:
+    default: 'false'
 runs:
   using: composite
   steps:
-    - name: Run tests on the exact PR revision
+    - name: Prepare or test the exact PR revision
       shell: bash
       env:
         IMAGE: ${{ inputs.image }}
         SUITE: ${{ inputs.suite }}
         GROUP: ${{ inputs.group }}
+        USE_ACCEPTANCE_FIXTURE: ${{ inputs.use-acceptance-fixture }}
         GH_TOKEN: ${{ github.token }}
       run: |
         mkdir -p "$RUNNER_TEMP/common-ci-results"
@@ -29,6 +32,11 @@ runs:
           --tmpfs /var/lib/mysql:rw,size=1g --env MARIADB_ROOT_PASSWORD=ci --env MARIADB_ROOT_HOST=% \
           mariadb:10.6 --innodb-buffer-pool-size=512M --innodb-flush-log-at-trx-commit=2 --innodb-lock-wait-timeout=5
         docker run --detach --name common-ci-redis --publish 127.0.0.1:6379:6379 redis:7-alpine
+        fixture_args=()
+        if [[ "$USE_ACCEPTANCE_FIXTURE" = true ]]; then
+          gh run download "$GITHUB_RUN_ID" --name common-ci-acceptance-fixture --dir "$RUNNER_TEMP/common-ci-fixture"
+          fixture_args=(--env COMMON_CI_ACCEPTANCE_SITE=/fixture --volume "$RUNNER_TEMP/common-ci-fixture:/fixture:ro")
+        fi
         for try in {1..60}; do
           if docker exec common-ci-mariadb mariadb-admin ping --host=127.0.0.1 --password=ci --silent \
             && docker exec common-ci-redis redis-cli ping; then
@@ -45,11 +53,24 @@ runs:
         docker run --rm --network host --shm-size 1g -e GITHUB_SHA \
           --volume "$GITHUB_WORKSPACE:/source:ro" \
           --volume "$RUNNER_TEMP/common-ci-results:/reports" \
+          "${fixture_args[@]}" \
           "$IMAGE" python /source/.github/ci/common_ci_shard.py /source "$SUITE" "$GROUP" /reports
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      if: always()
+      if: always() && inputs.suite != 'prepare-acceptance'
       with:
         name: common-ci-${{ inputs.suite }}-${{ inputs.group }}-attempt-${{ github.run_attempt }}
         path: ${{ runner.temp }}/common-ci-results/
         if-no-files-found: error
+        retention-days: 14
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: inputs.suite == 'prepare-acceptance'
+      with:
+        name: common-ci-acceptance-fixture
+        path: |
+          ${{ runner.temp }}/common-ci-results/acceptance.sql.gz
+          ${{ runner.temp }}/common-ci-results/acceptance-*.tgz
+          ${{ runner.temp }}/common-ci-results/acceptance-revision.json
+        if-no-files-found: error
+        overwrite: true
+        compression-level: 0
         retention-days: 14

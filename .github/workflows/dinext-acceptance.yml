@@ -76,14 +76,33 @@ jobs:
             ${{ runner.temp }}/workflow-acceptance/
           if-no-files-found: error
           retention-days: 14
+  prepare-acceptance:
+    name: Prepare acceptance site
+    if: inputs.common_ci_image != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/common-ci-shard
+        with:
+          image: ${{ inputs.common_ci_image }}
+          suite: prepare-acceptance
+          group: 0
   acceptance-group:
     name: Workflow ${{ matrix.suite }} group ${{ matrix.group }}
     if: inputs.common_ci_image != ''
+    needs: prepare-acceptance
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
       packages: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -119,6 +138,7 @@ jobs:
           image: ${{ inputs.common_ci_image }}
           suite: ${{ matrix.suite }}
           group: ${{ matrix.group }}
+          use-acceptance-fixture: 'true'
   cypress:
     name: Cypress acceptance
     if: always()
