@@ -184,6 +184,22 @@ test("a growing neighbour does not swap columns when a hidden band is removed", 
 	}
 });
 
+test("a filtered action closes only its own column after a whole band disappears", () => {
+	const slots = [
+		{ x: 0, y: 0, w: 3, h: 5 }, { x: 3, y: 0, w: 3, h: 5 },
+		{ x: 0, y: 8, w: 3, h: 1 },
+	];
+	const rows = [
+		{ id: "left", x: 0, y: 5, w: 3, h: 3 }, { id: "right", x: 3, y: 5, w: 3, h: 4 },
+		{ id: "next", x: 0, y: 9, w: 3, h: 2 }, { id: "list", x: 3, y: 9, w: 3, h: 4 },
+		{ id: "last", x: 0, y: 11, w: 3, h: 6 },
+	];
+	const result = project(rows, slots, 6);
+	assert.deepEqual(rows.map(({ id }) => [result.get(id).x, result.get(id).y]), [
+		[0, 0], [3, 0], [0, 3], [3, 4], [0, 5],
+	]);
+});
+
 test("a vacancy cannot erase a deliberate gap in another column or below a group", () => {
 	const rows = [
 		{ id: "right", x: 3, y: 1, w: 3, h: 2 },

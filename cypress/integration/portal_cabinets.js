@@ -99,6 +99,7 @@ describe("Dinext Portal cabinets", () => {
 		cy.viewport(1440, 960);
 		as("employee", "/app/my-cabinet");
 		cy.get('[data-widget-id="cabinet-events"] a time').should("exist");
+		cy.get('[data-widget-id="cabinet-leave"]').should("be.visible");
 		cy.get(cabinetGrid).should(($grid) => {
 			const calendar = $grid.find('[data-widget-id="cabinet-events"] .portal-cabinet-panel')[0];
 			const requests = $grid.find(widget("cabinet-requests"))[0];
@@ -161,6 +162,16 @@ describe("Dinext Portal cabinets", () => {
 				});
 				cy.get(`${cabinetGrid} .portal-cabinet-links .btn`).last().scrollIntoView().should("be.visible");
 			}
+			// Initialising in phone mode must not cache the mobile gap for the desktop grid.
+			cy.reload();
+			cy.get(widget(last)).should("exist");
+			cy.viewport(1440, 960);
+			cy.get(cabinetGrid).should(([grid]) => {
+				const content = grid.querySelector(":scope > .grid-stack-item > .grid-stack-item-content");
+				const style = getComputedStyle(content);
+				const inset = parseFloat(style.top) + parseFloat(style.bottom);
+				expect(inset, "desktop gap after mobile load").to.be.closeTo(parseFloat(getComputedStyle(grid).columnGap), 1);
+			});
 		}
 	});
 

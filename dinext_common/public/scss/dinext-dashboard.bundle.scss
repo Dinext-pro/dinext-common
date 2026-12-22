@@ -145,7 +145,8 @@
 	.dx-mobile-fit .dx-grid {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: var(--margin-md);
+		// GridStack reads column-gap for the desktop grid, even on first load on a phone.
+		row-gap: var(--margin-md);
 		// GridStack writes cell and container dimensions inline.
 		height: auto !important;
 		min-height: 0 !important;
@@ -160,8 +161,7 @@
 			width: auto !important;
 			// The CSS grid already supplies the gap. Keep the visible height of
 			// fixed cards without adding GridStack's insets to both neighbours.
-			height: calc(var(--gs-cell-height) * var(--gs-h, 1)
-				- var(--gs-item-margin-top, 0px) - var(--gs-item-margin-bottom, 0px)) !important;
+			height: calc(var(--gs-cell-height) * var(--gs-h, 1) - var(--margin-md)) !important;
 			min-width: 0;
 			order: calc(var(--gs-columns, 1) * var(--gs-y, 0) + var(--gs-x, 0));
 

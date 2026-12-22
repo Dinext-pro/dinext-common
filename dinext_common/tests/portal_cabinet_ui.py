@@ -62,8 +62,8 @@ def seed(portal_records=False):
 				role=role,
 				permlevel=0,
 				read=1,
-				# Frappe only includes Event in the native Desk routes with create or write permission.
-				create=int(doctype == "Event"),
+				# Native Event routes and the cabinet's New Leave Application shortcut need create access.
+				create=int(doctype == "Event" or (doctype == "Leave Application" and not portal_records)),
 				if_owner=int(doctype == "Event"),
 			).db_insert()
 
