@@ -104,19 +104,19 @@ function reservedGaps(areas, columns) {
 	return gaps;
 }
 
-export function fillVacancies(positions, vacancies, engine, rows) {
+export function fillVacancies(positions, vacancies, engine, rows, { preserveGaps = true } = {}) {
 	if (!vacancies.length) return positions;
 	const columns = engine.column;
 	const fixed = new Set(rows.filter((row) => row.kind === "spacer" || row.positioned).map((row) => row.id));
 	const nodes = [...positions.values()].map((node) => ({ ...node }));
 	const areas = [...nodes, ...vacancies].sort((a, b) => a.y - b.y || a.x - b.x);
-	const gaps = reservedGaps(areas, columns);
+	const gaps = preserveGaps ? reservedGaps(areas, columns) : [];
 	const start = (area) => area.y * columns + area.x;
 	let cursor = Math.min(...vacancies.map(start));
 	let bottom = 0;
 	for (const area of areas) {
 		// An entirely blank row separates independent layout groups.
-		if (area.y > bottom) cursor = Math.max(cursor, start(area));
+		if (preserveGaps && area.y > bottom) cursor = Math.max(cursor, start(area));
 		bottom = Math.max(bottom, area.y + area.h);
 		if (area.id == null) continue;
 		if (!fixed.has(area.id) && cursor < start(area)) {

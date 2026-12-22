@@ -402,6 +402,12 @@ class Dashboard:
 		vacancies = []
 		layer, widgets = self.apply(patch, reset, None if self.shared else vacancies)
 		page_settings = self.registry.pages.get(self.page.name, {})
+		default_geometry = not any(
+			{"x", "y", "w", "h", "parent", "auto_height"}.intersection(change)
+			for changes in (layer, layouts.changes(self.shared_layouts.get(self.page.name)))
+			for change in changes.values()
+			if change
+		)
 		return {
 			"widgets": list(widgets.values()),
 			"vacancies": vacancies,
@@ -415,13 +421,8 @@ class Dashboard:
 			"mobile_navigation_columns": page_settings.get("mobile_navigation_columns"),
 			"mobile_fit_content": bool(page_settings.get("mobile_fit_content")),
 			"compact_cards": bool(page_settings.get("compact_cards")),
-			"fit_default_rows": bool(page_settings.get("fit_default_rows"))
-			and not any(
-				{"x", "y", "w", "h", "parent", "auto_height"}.intersection(change)
-				for changes in (layer, layouts.changes(self.shared_layouts.get(self.page.name)))
-				for change in changes.values()
-				if change
-			),
+			"fit_default_rows": bool(page_settings.get("fit_default_rows") and default_geometry),
+			"compact_default_gaps": bool(page_settings.get("compact_default_gaps") and default_geometry),
 			"changed": bool(layer),
 			"public": self.page.public,
 			"types": self.types(),

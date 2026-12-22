@@ -2,7 +2,7 @@
 
 import json
 from unittest import TestCase
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import frappe
@@ -15,7 +15,7 @@ from dinext_common.dinext_dashboard.providers.navigation import (
 	definitions,
 	navigation_widgets,
 )
-from dinext_common.dinext_dashboard.registry import Registry, standard_pages
+from dinext_common.dinext_dashboard.registry import Registry, registry, standard_pages
 from dinext_common.tests.workspace_hub_access_ui import grant_workspace_manager, seed
 
 
@@ -121,6 +121,20 @@ class TestSharedSources(FrappeTestCase):
 	def save(self, patch):
 		current = api.get_dashboard(self.page, shared=1)
 		api.save_layout(self.page, current["revision"], patch, shared=1)
+
+	def test_default_gap_compaction_preserves_saved_arrangements(self):
+		providers = registry()
+		providers.pages[self.page] = {"compact_default_gaps": True}
+		with patch("dinext_common.dinext_dashboard.composition.registry", return_value=providers):
+			self.save({"user-heading": {"kind": "header", "title": "Heading"}})
+			self.assertTrue(api.get_dashboard(self.page)["compact_default_gaps"])
+			current = api.get_dashboard(self.page)
+			draft = api.get_dashboard(self.page, patch={"user-heading": {"x": 1}})
+			self.assertFalse(draft["compact_default_gaps"])
+			api.save_layout(self.page, current["revision"], {"user-heading": {"y": 5}})
+			self.assertFalse(api.get_dashboard(self.page)["compact_default_gaps"])
+			self.save({"user-heading": {"y": 3}})
+			self.assertFalse(api.get_dashboard(self.page, reset=1)["compact_default_gaps"])
 
 	def test_section_spacing_inherits_and_resets_only_the_selected_field(self):
 		self.save({

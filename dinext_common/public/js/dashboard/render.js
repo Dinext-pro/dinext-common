@@ -288,7 +288,9 @@ export class View {
 
 	project(positions, rows, columns, slots = this.vacancies(rows)) {
 		if (!slots.length) return positions;
-		return fillVacancies(positions, slots, new GridStack.Engine({ column: columns }), rows);
+		return fillVacancies(positions, slots, new GridStack.Engine({ column: columns }), rows, {
+			preserveGaps: !this.result.compact_default_gaps,
+		});
 	}
 
 	gridMargin(container) {
