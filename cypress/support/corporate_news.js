@@ -1,3 +1,5 @@
+import { dismissKanbanNotices } from "./desk-notices";
+
 const readerMode = ".page-container.dinext-news-reader:visible";
 const articleBody = `${readerMode} [data-fieldname="article"] .control-value:visible`;
 const actionsMenu = ".page-head:visible .actions-btn-group";
@@ -17,20 +19,6 @@ export function corporateNewsSite() {
 
 	function login(user) {
 		cy.login(fixture.users[user], fixture.password);
-	}
-
-	function dismissKanbanNotices() {
-		cy.window().then((win) => {
-			const dismissKanbanNotice = () => {
-				const dialog = win.frappe.msg_dialog;
-				if (dialog?.$wrapper?.is(":visible") && /Kanban Board|Доска Канбан|Канбан-доска/i.test(dialog.msg_area?.text())) {
-					dialog.hide();
-				}
-			};
-			win.$(win.document).off("shown.bs.modal.corporateNews")
-				.on("shown.bs.modal.corporateNews", dismissKanbanNotice);
-			dismissKanbanNotice();
-		});
 	}
 
 	function openDesk(path) {

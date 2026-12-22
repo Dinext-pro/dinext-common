@@ -1,3 +1,5 @@
+import { dismissKanbanNotices } from "../support/desk-notices";
+
 const api = "dinext_common.dinext_dashboard.api.";
 const dashboard = ".dinext-dashboard .dinext-workspace-hub";
 const tile = (id) => `[data-widget-id="user-${id}"]`;
@@ -231,6 +233,8 @@ describe("Dashboard layout across modes", () => {
 			},
 		});
 		const editedTile = (name) => `${dashboard} [gs-id="user-${name}"]`;
+		const form = '.modal.show:has([data-fieldname="title"])';
+		dismissKanbanNotices();
 		cy.get(tile("link")).should("be.visible");
 		cy.get(editedTile("empty")).should("not.exist");
 		cy.get(editedTile("disabled")).should("not.exist");
@@ -250,9 +254,14 @@ describe("Dashboard layout across modes", () => {
 				cy.contains(".dx-controls-title", "Empty list fixture").should("be.visible");
 				cy.get('button[aria-label="Edit"]').click();
 			});
-			cy.get('.modal.show [data-fieldname="title"] input').should("have.value", "Empty list fixture");
-			cy.get(".modal.show .btn-modal-close").click();
-			cy.get(".modal.show").should("not.exist");
+			cy.get(form).should(([modal]) => {
+				const { frappe } = modal.ownerDocument.defaultView;
+				expect(frappe.ui.open_dialogs.some((dialog) => dialog.$wrapper[0] === modal),
+					"widget dialog completed its opening transition").to.eq(true);
+			});
+			cy.get(`${form} [data-fieldname="title"] input`).should("have.value", "Empty list fixture");
+			cy.get(`${form} .btn-modal-close`).click();
+			cy.get(form).should("not.exist");
 			cy.get('.dx-toolbar button[aria-label="Cancel"]').click();
 			cy.get(".dx-toolbar").should("not.exist");
 			cy.get(editedTile("empty")).should("not.exist");

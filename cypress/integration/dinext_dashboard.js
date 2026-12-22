@@ -915,10 +915,15 @@ describe("Dinext Dashboard", { scrollBehavior: "center" }, () => {
 					});
 				cy.get(".dinext-dashboard .dinext-workspace-hub__card").should("have.length", cards.length);
 				menu("Customize for Me");
+				cy.contains(".dx-toolbar strong", "Customize for Me").should("be.visible");
 				cy.get(".dx-grid .dx-grid").first().should("be.visible");
 				cy.get(".dinext-dashboard .dinext-workspace-hub__card").should("have.length", cards.length);
 				cy.get(".dx-grid .dx-grid .grid-stack-item")
 					.first()
+					.should(($item) => {
+						expect($item.find(".dx-move"), "drag handle in the editor").to.be.visible;
+						expect($item.find(".ui-resizable-se"), "resize handle in the editor").to.be.visible;
+					})
 					.then(($item) => {
 						const item = $item[0];
 						item.scrollIntoView({ block: "center" });
