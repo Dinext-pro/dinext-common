@@ -20,7 +20,7 @@ describe("Records in standard Desk workspaces", () => {
 
 	function certificateSetting(visible) {
 		const group = "#page-Workspaces .inner-group-button:has(.dx-dashboard-menu)";
-		cy.get(group + " button").should("be.visible").click();
+		cy.get(group + " button").click({ scrollBehavior: "center" });
 		cy.contains(group + " .dropdown-menu.show .dropdown-item", "Customize for Me").click();
 		const edit = '[data-widget-id="cabinet-training"] .dx-controls [aria-label="Edit"]';
 		cy.get(edit).then(([$button]) => $button.scrollIntoView({ block: "center" }));
@@ -34,19 +34,20 @@ describe("Records in standard Desk workspaces", () => {
 		else cy.get(field).uncheck();
 		cy.contains(modal + " .modal-footer .btn-primary", "Apply").click({ scrollBehavior: "center" });
 		cy.get(modal).should("not.exist");
-		cy.contains(".dx-toolbar button", "Save").should("be.visible").click({ scrollBehavior: false });
+		cy.contains(".dx-toolbar button", "Save").click({ scrollBehavior: "center" });
 		cy.get(".dx-toolbar").should("not.exist");
 	}
 
 	it("stores both customer settings for certificates in the existing dashboard", () => {
 		open("employee", "my-cabinet");
-		cy.contains(training + " button", "Training Certificates").should("be.visible");
+		const scroll = { offset: { top: -120, left: 0 } };
+		cy.contains(training + " button", "Training Certificates").scrollIntoView(scroll).should("be.visible");
 		certificateSetting(false);
-		cy.get(training).should("be.visible").and("not.contain.text", "Training Certificates");
+		cy.get(training).scrollIntoView(scroll).should("be.visible").and("not.contain.text", "Training Certificates");
 		cy.reload();
-		cy.get(training).should("be.visible").and("not.contain.text", "Training Certificates");
+		cy.get(training).scrollIntoView(scroll).should("be.visible").and("not.contain.text", "Training Certificates");
 		certificateSetting(true);
-		cy.contains(training + " button", "Training Certificates").should("be.visible");
+		cy.contains(training + " button", "Training Certificates").scrollIntoView(scroll).should("be.visible");
 	});
 
 	it("offers the protected PDF in the training widget and rejects an unavailable record", () => {

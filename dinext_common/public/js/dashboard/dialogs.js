@@ -175,7 +175,10 @@ export function configure(
 		  (["quick_list", "assigned", "liked", "create", "attention"].includes(kind)
 				? "DocType"
 				: null);
-	const fields = [field("title", "Title"), field("description", "Description", "Small Text")];
+	const fields = [
+		field("title", "Title", "Data", { placeholder: type.defaults?.title }),
+		field("description", "Description", "Small Text"),
+	];
 	const initial = { ...row };
 	if (manageVisibility) {
 		initial.disabled = Boolean(row.disabled ?? type.shared_settings);
@@ -515,14 +518,18 @@ function windowedCatalog(host, card) {
 export function catalog(editor, parent) {
 	const types = Object.entries(editor.result.types)
 		.filter(([kind]) => editor.canAddKind(kind))
-		.map(([kind, spec]) => ({
-			...spec,
-			title: __(spec.label),
-			category: __("Create New"),
-			kind,
-			definition: { kind },
-			generic: true,
-		}));
+		.map(([kind, spec]) => {
+			// The default title is translated for each viewer until an editor supplies a title.
+			const { title, ...defaults } = spec.defaults ?? {};
+			return {
+				...spec,
+				title: title ?? __(spec.label),
+				category: __("Create New"),
+				kind,
+				definition: { ...defaults, kind },
+				generic: true,
+			};
+		});
 	const dialog = transientDialog({
 		title: __("Widget Catalog"),
 		size: "large",

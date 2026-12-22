@@ -225,7 +225,7 @@ System Managers can open **Dinext Organization Chart Settings** to use a readabl
 
 Open **My Cabinet** or **My Team** from the Desk sidebar. The Dinext Portal Workspaces provide separate widgets for personal payroll, leave, training and Helpdesk requests, and for team leave, approvals, goals and feedback.
 
-In the default desktop layout, **My Cabinet** puts your main goal, tasks and available Energy Points first. **My Team** places **Team Today** beside absence approvals and 360° feedback. Both pages show utilization next to working hours when available. On a phone, the quick actions share a row and the cards stack below them.
+Both default desktop layouts start with a full-width profile. **My Cabinet** then shows your main goal and task deadlines. **My Team** places **Team Today** beside absence approvals and 360° feedback. Both pages show utilization next to working hours when available. The utilization chart starts with the selected reporting month. On a phone, the cards stack. Add **My Approvals**, **Team Calendar**, or **Salary Slips** from the widget catalog.
 
 Workspace roles control who can open each cabinet. The team timeline shows approved HRMS leave for permitted reports. To include a site leave plan, select an optional **Leave Plan DocType** with an Employee link and From Date and To Date fields in the timeline widget. Use the widget editor to set periods, leave types or saved calendar views. To add a service catalog, choose its Workspace in a cabinet action widget or add a **Navigation Card**.
 
@@ -233,7 +233,7 @@ Workspace roles control who can open each cabinet. The team timeline shows appro
 
 In **My Team**, **Absence Approvals** combines pending leave decisions from Dinext Workflow and HRMS and counts each document once. Feedback has its own queue. **Team Today** shows team size, current absences and the busiest leave date. Each permitted team member appears once with a photo, available work details and approved leave. Return dates use the employee's holiday list when available. The record limit and leave window are configurable. The separate leave timeline starts at four weeks and switches to a year. Training and employee events use the viewer's team scope and existing permissions.
 
-Use the Dashboard editor to change titles, descriptions, visibility, sources, periods and layout. Standard rows expand to fit available widgets. Saved positions and sizes take precedence. The following apps contribute widgets through `dinext_dashboard_providers` when installed together with a compatible version of Dinext Common.
+Use the Dashboard editor to change titles, descriptions, visibility, sources, periods and layout. Cards set to **Fit Height to Content** grow with the data they display. Saved positions and sizes take precedence. The following apps contribute widgets through `dinext_dashboard_providers` when installed together with a compatible version of Dinext Common.
 
 | App | Widgets and source records |
 | --- | --- |
@@ -244,11 +244,11 @@ Use the Dashboard editor to change titles, descriptions, visibility, sources, pe
 
 ### My Company
 
-Open **My Company** in the Desk sidebar for company news, the organization chart and employee events. Pinned articles appear first. **Company News** uses **Bento Grid** with size **S**. Each card shows the cover and subtitle when available. **Fit Height to Content** lets the feed grow as you scroll. **All News** opens Corporate News.
+Open **My Company** in the Desk sidebar for company news, the organization chart and employee events. **Company News** uses **Bento Grid** with size **S** and shows available covers, subtitles and ratings. Pinned articles appear first. **Fit Height to Content** lets the feed grow as you scroll. On a wide screen, the organization chart sits above employee occasions to the right of the feed. Enable **All News** in the widget settings to offer a link to Corporate News.
 
-1. A Workspace Manager can edit the shared dashboard. Add **Navigation Card** widgets beside **Organization Chart** for your document library, calendar and support channels. Select or enter a destination that readers can access. In the news widget, leave **Number of Records** blank to load more articles as you scroll. Set a limit to show a fixed number. You can also select a category, change the layout or hide **All News**.
+1. A Workspace Manager can edit the shared dashboard. Add **Navigation Card** widgets for your document library, calendar and support channels. Select or enter a destination that readers can access. In the news widget, leave **Number of Records** blank to load more articles as you scroll. Set a limit to show a fixed number. You can also select a category or change the layout.
 2. Add **Birthdays**, **Work Anniversaries** or **New Colleagues** from the widget catalog. A System Manager with shared layout edit access can open each widget's settings to enable it, select audience roles and set **Days to Show** from 1 to 366. New instances start disabled with a 30-day period. For birthdays, select a published **Birthday Consent Policy**. A birthday appears when the employee has accepted that policy.
-3. The **Upcoming Events** widget is available to users with read access to `Event`. Select an Event category in the widget editor. The widget shows the next three public occurrences within 30 days by default. Links appear when the viewer can open `Event` in Desk. Use the same category for a separate calendar shortcut.
+3. Add **Upcoming Company Events** from the My Company catalog and select an Event category. The widget starts with up to six public occurrences within 30 days. Viewers need read access to `Event`. Links appear when they can open `Event` in Desk. Use the same category for a separate calendar shortcut.
 
 ### Portal data sources
 

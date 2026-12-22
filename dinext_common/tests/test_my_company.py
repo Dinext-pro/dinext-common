@@ -20,7 +20,6 @@ class TestMyCompany(FrappeTestCase):
 		registered = registry.registry()
 		widgets = {row["id"]: row for row in registered.pages[page.name]["widgets"]}
 		self.assertEqual(widgets["company-org-chart"]["target"], "dinext-org-chart")
-		self.assertTrue(loads(widgets["company-news"]["options"])["show_all"])
 		for kind in (company.UPCOMING, "portal_new_colleagues"):
 			self.assertIn(kind, registered.types)
 			self.assertNotIn(kind, {row["kind"] for row in widgets.values()})
@@ -40,8 +39,17 @@ class TestMyCompany(FrappeTestCase):
 		feed = widgets["company-news"]
 		options = loads(feed["options"])
 		self.assertTrue(feed["auto_height"])
-		self.assertTrue(options["show_image"] and options["show_subtitle"] and options["show_all"])
+		self.assertTrue(options["show_image"] and options["show_subtitle"] and options["show_ratings"])
+		self.assertFalse(options["show_all"])
 		self.assertEqual((options["display_mode"], options["card_size"]), ("bento", "S"))
+		chart = widgets["company-org-chart"]
+		self.assertEqual(
+			(feed["x"], feed["y"], feed["w"], chart["x"], chart["y"], chart["w"]), (0, 0, 8, 8, 0, 4)
+		)
+		upcoming = page["catalog_defaults"][company.UPCOMING]
+		self.assertEqual(loads(upcoming["options"]), {"days": 30, "items": 6})
+		self.assertTrue(upcoming["auto_height"])
+		self.assertEqual(upcoming["border"], "line")
 		self.assertNotIn("items", options)
 		self.assertNotIn("limit", feed)
 		for row in widgets.values():

@@ -1,5 +1,6 @@
 import sys
 from datetime import date
+from json import loads
 from types import ModuleType
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -16,13 +17,20 @@ from dinext_common.portal.cabinets.registry import CABINET, TEAM, provider
 
 class TestPortalCabinets(FrappeTestCase):
 	def test_configuration_has_stable_independent_widgets(self):
-		pages = provider()["pages"]
+		config = provider()
+		pages = config["pages"]
 		for name in (CABINET, TEAM):
 			page = pages[name]
 			self.assertEqual(page["workspace"]["module"], "Dinext Portal")
 			keys = [item["id"] for item in page["widgets"]]
 			self.assertEqual(len(keys), len(set(keys)))
 			self.assertTrue(page["workspace"]["roles"])
+			self.assertFalse(set(keys) & config["presets"].keys())
+		self.assertEqual(set(config["presets"]), {"cabinet-payroll", "team-approvals-link", "team-calendar"})
+		self.assertEqual(loads(pages[CABINET]["catalog_defaults"]["portal_energy"]["options"]), {"weeks": 4})
+		self.assertEqual(
+			loads(pages[TEAM]["catalog_defaults"]["portal_team_leave"]["options"]), {"range": "weeks"}
+		)
 
 	def test_standard_positions_only_move_available_cards_before_saved_overrides(self):
 		config = provider()
