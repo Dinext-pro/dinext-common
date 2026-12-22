@@ -1,0 +1,22 @@
+name: Measure Common unit server group 1
+on:
+  push:
+    branches: [feature/common-ci-unit-probe]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  unit:
+    if: github.repository == 'Dinext-pro/dinext-common' && github.actor_id == '132717451'
+    name: Measure the same unit group on an independent runner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/common-ci-shard
+        with:
+          image: ghcr.io/dinext-pro/common-ci-bench@sha256:61085f7802e71105e0d7d2874e9e49f8c0d9fc2d6ef75e3931272889a2eef933
+          suite: unit
+          group: 1
