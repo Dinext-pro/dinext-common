@@ -200,6 +200,21 @@ test("a filtered action closes only its own column after a whole band disappears
 	]);
 });
 
+test("a shorter card's released space does not pull a later card out of its column", () => {
+	const rows = [
+		{ id: "wide", x: 0, y: 0, w: 7, h: 6 },
+		{ id: "queue", x: 7, y: 0, w: 5, h: 5 },
+		{ id: "feedback", x: 7, y: 9, w: 5, h: 4 },
+		{ id: "below", x: 0, y: 12, w: 7, h: 3 },
+	];
+	const slots = [
+		{ x: 0, y: 6, w: 7, h: 6 },
+		{ x: 7, y: 5, w: 5, h: 3 },
+		{ x: 7, y: 13, w: 5, h: 12 },
+	];
+	assert.deepEqual(project(rows, slots).get("feedback"), rows[2]);
+});
+
 test("a vacancy cannot erase a deliberate gap in another column or below a group", () => {
 	const rows = [
 		{ id: "right", x: 3, y: 1, w: 3, h: 2 },

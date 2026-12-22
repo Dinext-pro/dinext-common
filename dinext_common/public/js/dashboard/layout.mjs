@@ -124,15 +124,15 @@ export function fillVacancies(positions, vacancies, engine, rows) {
 			const obstacles = gaps.concat(nodes.filter((node) => node !== area));
 			const candidate = { w: area.w, h: area.h };
 			engine.findEmptyPosition(candidate, obstacles, columns, cursor);
-			// Prefer lifting in place over switching columns as a neighbour grows
-			// or shrinks. Still close horizontal holes on the same line.
+			// Keep a column together when only its neighbour changes height.
+			// Still lift within the column and close horizontal holes on the same line.
 			if (candidate.x !== area.x && candidate.y < area.y) {
 				let top = Math.ceil((cursor - area.x) / columns);
 				for (const other of obstacles) {
 					if (other.y >= area.y || other.x >= area.x + area.w || other.x + other.w <= area.x) continue;
 					top = Math.max(top, other.y + other.h);
 				}
-				if (candidate.y < top && top < area.y) Object.assign(candidate, { x: area.x, y: top });
+				if (candidate.y < top && top <= area.y) Object.assign(candidate, { x: area.x, y: top });
 			}
 			if (start(candidate) < start(area)) Object.assign(area, { x: candidate.x, y: candidate.y });
 		}

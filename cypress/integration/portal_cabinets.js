@@ -99,7 +99,7 @@ describe("Dinext Portal cabinets", () => {
 		cy.viewport(1440, 960);
 		as("employee", "/app/my-cabinet");
 		cy.get('[data-widget-id="cabinet-events"] a time').should("exist");
-		cy.get('[data-widget-id="cabinet-leave"]').should("be.visible");
+		cy.get('[data-widget-id="cabinet-leave"]').scrollIntoView().should("be.visible");
 		cy.get(cabinetGrid).should(($grid) => {
 			const calendar = $grid.find('[data-widget-id="cabinet-events"] .portal-cabinet-panel')[0];
 			const requests = $grid.find(widget("cabinet-requests"))[0];
