@@ -282,7 +282,7 @@ class Dashboard {
 
 	async add(entry, parent, dialog) {
 		const def = entry.definition;
-		const resolved = entry.generic ? { kind: def.kind } : await this.resolve(def, true);
+		const resolved = entry.generic ? def : await this.resolve(def, true);
 		if (resolved.kind === "section") parent = "";
 		configure(
 			this,

@@ -1,105 +1,145 @@
-"""Build an isolated bench from public code and run the owning app's tests."""
+"""Build an isolated Bench from public code and run the owning app's tests."""
+
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
-support = Path(__file__).resolve().parent
-source = Path(sys.argv[1]).resolve()
-config = json.loads((source / '.github/dinext-ci.json').read_text())
-catalog = json.loads((support / 'public-apps.json').read_text())
-app = config['app']
-assert app in catalog
-bench = Path(os.environ['RUNNER_TEMP']) / 'dinext-test-bench'
-assert not bench.exists(), 'Each CI run requires a fresh bench'
-site = 'ci.test'
+SUPPORT = Path(__file__).resolve().parent
+SITE = "ci.test"
 
-def run(*args, cwd=None, timeout=1800):
-    print('+', ' '.join(str(x) for x in args), flush=True)
-    subprocess.run([str(x) for x in args], cwd=cwd or bench, check=True, timeout=timeout)
 
-def dependency_order(name, active=None, done=None):
-    active = set() if active is None else active
-    done = [] if done is None else done
-    if name in done:
-        return done
-    if name in active:
-        raise RuntimeError('Dependency cycle: ' + name)
-    active.add(name)
-    for dependency in catalog[name].get('dependencies', []) + catalog[name].get('test_dependencies', []):
-        dependency_order(dependency, active, done)
-    active.remove(name)
-    done.append(name)
-    return done
+def dependency_order(catalog, config):
+    active = set()
+    order = []
 
-order = dependency_order(app)
-for post in config.get('post_install', []):
-    dependency_order(post, done=order)
-if config['mode'] == 'platform-smoke':
-    dependency_order('erpnext', done=order)
-def pinned_checkout(name):
-    spec = catalog[name]
-    destination = Path(os.environ['RUNNER_TEMP']) / 'dinext-ci-inputs' / name
-    destination.mkdir(parents=True)
-    run('git', 'init', str(destination), cwd=destination.parent)
-    revision = spec.get('ci_sha') or spec['branch']
-    run('git', 'fetch', '--no-tags', '--depth=1', spec['repository'], revision, cwd=destination)
-    run('git', 'checkout', '--detach', 'FETCH_HEAD', cwd=destination)
-    run('git', 'update-ref', 'refs/heads/dinext-ci-pinned', 'HEAD', cwd=destination)
-    return destination
+    def add(name):
+        if name in order:
+            return
+        if name in active:
+            raise RuntimeError(f"Dependency cycle: {name}")
+        active.add(name)
+        app = catalog[name]
+        for dependency in app.get("dependencies", []) + app.get("test_dependencies", []):
+            add(dependency)
+        active.remove(name)
+        order.append(name)
 
-framework_source = source if app == 'frappe' else pinned_checkout('frappe')
-run('git', 'update-ref', 'refs/heads/dinext-ci-input', 'HEAD', cwd=framework_source)
-arguments = ['bench', 'init', str(bench), '--frappe-path', str(framework_source),
-    '--frappe-branch', 'dinext-ci-input',
-    '--skip-assets', '--skip-redis-config-generation', '--python', sys.executable]
-run(*arguments, cwd=bench.parent)
-common = bench / 'sites/common_site_config.json'
-settings = json.loads(common.read_text())
-settings.update({'db_host': '127.0.0.1', 'db_port': 3306,
-    'redis_cache': 'redis://127.0.0.1:6379/0', 'redis_queue': 'redis://127.0.0.1:6379/1',
-    'redis_socketio': 'redis://127.0.0.1:6379/2', 'server_script_enabled': 1,
-    'pause_scheduler': 1, 'mute_emails': True})
-common.write_text(json.dumps(settings))
-for name in order:
-    if name == 'frappe':
-        continue
-    # Keep the tested app at its exact PR merge commit. Dependencies use the
-    # original GitLab CI's pinned revisions, translated through sanitized SHA maps.
-    location = source if name == app else pinned_checkout(name)
-    run('bench', 'get-app', '--skip-assets', name, str(location))
-run(bench / 'env/bin/python', '-m', 'pip', 'install', 'unittest-xml-reporting~=3.2.0')
-run('bench', 'setup', 'requirements', '--dev')
-run('bench', 'new-site', site, '--db-host', '127.0.0.1', '--no-mariadb-socket',
-    '--mariadb-root-password', 'ci', '--admin-password', 'ci-admin')
-for name in order:
-    if name != 'frappe':
-        run('bench', '--site', site, 'execute', 'frappe.cache_manager.clear_global_cache')
-        run('bench', '--site', site, 'install-app', name)
-run('bench', '--site', site, 'set-config', 'allow_tests', 'true')
-run('bench', '--site', site, 'migrate')
-run('bench', 'build')
-run('bench', '--site', site, 'execute', 'frappe.ping')
-if config['mode'] == 'platform-smoke':
-    print('Platform pair installed and offline smoke passed.', flush=True)
-else:
-    run(bench / 'env/bin/python', support / 'site_seed.py', site, cwd=bench / 'sites')
-    report = Path(os.environ['RUNNER_TEMP']) / (app + '-unit.xml')
-    arguments = ['bench', '--site', site, 'run-tests', '--app', app, '--junit-xml-output=' + str(report)]
-    if config.get('skip_test_records'):
-        arguments.append('--skip-test-records')
-    run(*arguments)
-    assert report.is_file(), 'Unit runner did not produce a JUnit report'
+    add(config["app"])
+    for name in config.get("post_install", []):
+        add(name)
+    if config["mode"] == "platform-smoke":
+        add("erpnext")
+    return order
+
+
+class Bench:
+    def __init__(self, path, inputs):
+        self.path = path
+        self.inputs = inputs
+
+    def run(self, *args, cwd=None, timeout=1800):
+        print("+", " ".join(map(str, args)), flush=True)
+        subprocess.run(args, cwd=cwd or self.path, check=True, timeout=timeout)
+
+    def pinned_checkout(self, name, spec):
+        destination = self.inputs / name
+        destination.mkdir(parents=True)
+        self.run("git", "init", destination, cwd=self.inputs)
+        revision = spec.get("ci_sha") or spec["branch"]
+        self.run("git", "fetch", "--no-tags", "--depth=1", spec["repository"], revision, cwd=destination)
+        self.run("git", "checkout", "--detach", "FETCH_HEAD", cwd=destination)
+        self.run("git", "update-ref", "refs/heads/dinext-ci-pinned", "HEAD", cwd=destination)
+        return destination
+
+    def prepare_sources(self, source, app, catalog, order, *, settings=None):
+        if self.path.exists():
+            raise RuntimeError("Each CI run requires a fresh Bench")
+        framework = source if app == "frappe" else self.pinned_checkout("frappe", catalog["frappe"])
+        self.run("git", "update-ref", "refs/heads/dinext-ci-input", "HEAD", cwd=framework)
+        self.run(
+            "bench", "init", self.path, "--frappe-path", framework, "--frappe-branch", "dinext-ci-input",
+            "--skip-assets", "--skip-redis-config-generation", "--no-backups", "--python", sys.executable,
+            cwd=self.path.parent,
+        )
+        common = self.path / "sites/common_site_config.json"
+        config = json.loads(common.read_text())
+        config.update({
+            "db_host": "127.0.0.1", "db_port": 3306,
+            "redis_cache": "redis://127.0.0.1:6379/0", "redis_queue": "redis://127.0.0.1:6379/1",
+            "redis_socketio": "redis://127.0.0.1:6379/2", "server_script_enabled": 1,
+            "pause_scheduler": 1, "mute_emails": True,
+        })
+        config.update(settings or {})
+        common.write_text(json.dumps(config))
+        for name in order:
+            if name != "frappe":
+                location = source if name == app else self.pinned_checkout(name, catalog[name])
+                self.run("bench", "get-app", "--skip-assets", name, location)
+        self.run(self.path / "env/bin/python", "-m", "pip", "install", "unittest-xml-reporting~=3.2.0")
+        self.run("bench", "setup", "requirements", "--dev")
+
+    def site(self, *args):
+        self.run("bench", "--site", SITE, *args)
+
+    def new_site(self):
+        self.run(
+            "bench", "new-site", SITE, "--db-host", "127.0.0.1", "--no-mariadb-socket",
+            "--mariadb-root-password", "ci", "--admin-password", "ci-admin",
+        )
+
+    def install(self, order):
+        for name in order:
+            if name != "frappe":
+                self.site("execute", "frappe.cache_manager.clear_global_cache")
+                self.site("install-app", name)
+
+    def finish_setup(self, *, app=None):
+        self.site("set-config", "allow_tests", "true")
+        self.site("migrate")
+        self.run("bench", "build", *("--app", app) if app else ())
+        self.site("execute", "frappe.ping")
+
+    def seed_unit_site(self):
+        self.run(self.path / "env/bin/python", SUPPORT / "site_seed.py", SITE, cwd=self.path / "sites")
+
+
+def main():
+    source = Path(sys.argv[1]).resolve()
+    config = json.loads((source / ".github/dinext-ci.json").read_text())
+    catalog = json.loads((SUPPORT / "public-apps.json").read_text())
+    app = config["app"]
+    work = Path(os.environ["RUNNER_TEMP"])
+    bench = Bench(work / "dinext-test-bench", work / "dinext-ci-inputs")
+    order = dependency_order(catalog, config)
+    bench.prepare_sources(source, app, catalog, order)
+    bench.new_site()
+    bench.install(order)
+    bench.finish_setup()
+    if config["mode"] == "platform-smoke":
+        print("Platform pair installed and offline smoke passed.", flush=True)
+        return
+
+    bench.seed_unit_site()
+    report = work / f"{app}-unit.xml"
+    arguments = ["run-tests", "--app", app, f"--junit-xml-output={report}"]
+    if config.get("skip_test_records"):
+        arguments.append("--skip-test-records")
+    bench.site(*arguments)
+    assert report.is_file(), "Unit runner did not produce a JUnit report"
     tree = ET.parse(report)
-    suites = list(tree.iter('testsuite'))
-    assert tree.getroot().tag in {'testsuite', 'testsuites'}, 'Invalid JUnit report root'
-    failures = sum(int(s.get('failures', 0)) + int(s.get('errors', 0)) for s in suites)
-    total = sum(int(s.get('tests', 0)) for s in suites)
-    assert not failures, f'{failures} unit failures/errors'
-    print(f'Unit tests complete: {total} tests.', flush=True)
-    if os.environ.get('GITHUB_STEP_SUMMARY'):
-        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
-            output.write(f'### App tests\n\n`{app}`: {total} tests; failures/errors: {failures}.\n')
+    suites = list(tree.iter("testsuite"))
+    assert tree.getroot().tag in {"testsuite", "testsuites"}, "Invalid JUnit report root"
+    failures = sum(int(s.get("failures", 0)) + int(s.get("errors", 0)) for s in suites)
+    total = sum(int(s.get("tests", 0)) for s in suites)
+    assert total and not failures, f"Unit tests reported {total} tests with {failures} failures/errors"
+    print(f"Unit tests complete: {total} tests.", flush=True)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
+            print(f"### App tests\n\n`{app}`: {total} tests; failures/errors: {failures}.", file=output)
+
+
+if __name__ == "__main__":
+    main()

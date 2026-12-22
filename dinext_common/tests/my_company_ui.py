@@ -11,10 +11,10 @@ from frappe.model import table_fields
 from frappe.utils import add_years, getdate, now_datetime
 from frappe.utils.global_search import delete_for_document
 
-from dinext_common.dinext_dashboard import layouts, shared_settings
+from dinext_common.dinext_dashboard import api, layouts, shared_settings
 from dinext_common.portal import announcements, company_workspace, editorial, news
 from dinext_common.tests import organization_chart_ui
-from dinext_common.tests.corporate_news_ui import SETTING_FIELDS, _allow_articles_in_search, _sync_search
+from dinext_common.tests.corporate_news_ui import SETTING_FIELDS, _allow_articles_in_search, _sync_search, _user_session
 from dinext_common.tests.portal_portrait_ui import attach_portrait
 
 
@@ -266,6 +266,18 @@ def seed():
 		organization_chart_ui.cleanup(run)
 		stage.unlink(missing_ok=True)
 		raise
+
+
+def reset_personal_layout(run):
+	organization_chart_ui.check_site()
+	if not snapshot_path(run).is_file():
+		raise frappe.PermissionError
+	with _user_session(f"organization-chart-{run}-restricted@example.invalid"):
+		workspace = company_workspace.WORKSPACE
+		revision = api.get_dashboard(workspace)["revision"]
+		api.save_layout(workspace, revision, {}, reset=1)
+	frappe.db.commit()
+	return True
 
 
 def hide_anniversaries(run):
