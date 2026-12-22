@@ -33,7 +33,7 @@
     "workspace_hub_access.js": 68.8,
     "workspace_sidebar_desk.js": 5.7
   },
-  "source": "Dinext-pro/dinext-common Actions runs 50921837786 and 50924411721, larger observed JUnit seconds",
+  "source": "Dinext-pro/dinext-common Actions runs 50921837786 and 50924411721, larger observed JUnit seconds. Privacy core budget uses the lock-wait proof in run 50929871221",
   "unit": {
     "dinext_common/dinext_common/doctype/data_cleanup_rules/test_data_cleanup_rules.py": 3.2,
     "dinext_common/dinext_common/doctype/workflow_deadline_delivery/test_workflow_deadline_delivery.py": 0.3,
@@ -72,7 +72,7 @@
     "dinext_common/tests/test_infosec_personal_data.py": 0.1,
     "dinext_common/tests/test_infosec_privacy_access.py": 0.0,
     "dinext_common/tests/test_infosec_privacy_consent.py": 3.7,
-    "dinext_common/tests/test_infosec_privacy_core.py": 301.0,
+    "dinext_common/tests/test_infosec_privacy_core.py": 15.0,
     "dinext_common/tests/test_infosec_privacy_export.py": 1.4,
     "dinext_common/tests/test_infosec_workspace.py": 0.6,
     "dinext_common/tests/test_my_approvals_audit.py": 0.0,
@@ -179,7 +179,7 @@
     "test_infosec_personal_data": 0.1,
     "test_infosec_privacy_access": 0.0,
     "test_infosec_privacy_consent": 5.7,
-    "test_infosec_privacy_core": 151.6,
+    "test_infosec_privacy_core": 15.0,
     "test_infosec_privacy_export": 1.4,
     "test_infosec_workspace": 0.7,
     "test_my_approvals_audit": 0.1,
