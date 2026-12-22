@@ -2,6 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { pack, delta, fitsContent, stage, template, fitDefaultRows, stackGrowingRows, fillVacancies, cardRows } from "../dinext_common/public/js/dashboard/layout.mjs";
 
+// GridStack's UMD entry point expects a browser global, even for its DOM-free engine.
+globalThis.self = globalThis;
+const { default: GridStack } = await import("gridstack/dist/gridstack-all.js");
+const project = (rows, slots, columns = 12) =>
+	fillVacancies(pack(rows, columns), slots, new GridStack.Engine({ column: columns }), rows);
+
 test("automatic heights follow the tallest card in each visible row and wrap without gaps", () => {
 	const cards = [54, 91, 48, 52, 81].map((height, id) => ({ id, height }));
 	const positions = (columns) => cardRows(cards, columns, 10, 32).map(({ x, y, h }) => [x, y, h]);
@@ -132,10 +138,60 @@ test("vacancies shift fitting widgets without widening or reordering them", () =
 		{ id: "last", x: 9, y: 0, w: 3, h: 2 },
 	];
 	const slots = [{ x: 3, y: 0, w: 3, h: 2 }];
-	const result = fillVacancies(pack(rows), slots, 12);
+	const result = project(rows, slots);
 	assert.deepEqual([...result.values()].map(({ x, w }) => [x, w]), [[0, 3], [3, 3], [6, 3]]);
 	assert.equal(rows[1].x, 6);
 	assert.equal(slots.length, 1);
+});
+
+test("a full-width tile can use adjacent vacancies and the previous tile's remaining space", () => {
+	const rows = [
+		{ id: "top", x: 0, y: 0, w: 12, h: 2 },
+		{ id: "short", x: 7, y: 10, w: 5, h: 4 },
+		{ id: "wide", x: 0, y: 27, w: 12, h: 10 },
+	];
+	const slots = [
+		{ x: 0, y: 2, w: 7, h: 12 }, { x: 7, y: 2, w: 5, h: 8 },
+		{ x: 0, y: 14, w: 7, h: 13 }, { x: 7, y: 14, w: 5, h: 13 },
+	];
+	const result = project(rows, slots);
+	assert.deepEqual(result.get("wide"), { id: "wide", x: 0, y: 6, w: 12, h: 10 });
+	assert.equal(rows[2].y, 27);
+});
+
+test("partial moves preserve unrelated gaps, explicit spacers and a later manual position", () => {
+	const rows = [
+		{ id: "first", x: 0, y: 5, w: 3, h: 2 },
+		{ id: "next", x: 0, y: 7, w: 3, h: 4 },
+		{ id: "space", kind: "spacer", x: 0, y: 11, w: 5, h: 2 },
+		{ id: "last", x: 2, y: 16, w: 3, h: 4, positioned: true },
+	];
+	const result = project(rows, [{ x: 0, y: 0, w: 3, h: 5 }], 5);
+	assert.deepEqual(rows.map(({ id }) => [result.get(id).x, result.get(id).y]), [[0, 0], [0, 2], [0, 11], [2, 16]]);
+});
+
+test("a growing neighbour does not swap columns when a hidden band is removed", () => {
+	const slots = [{ x: 0, y: 0, w: 6, h: 10 }, { x: 6, y: 0, w: 6, h: 10 }];
+	for (const h of [2, 9, 14]) {
+		const rows = [
+			{ id: "left", x: 0, y: 10, w: 6, h: 6 }, { id: "right", x: 6, y: 10, w: 6, h: 8 },
+			{ id: "button", x: 0, y: 16, w: 6, h: 2 },
+			{ id: "course", x: 0, y: 18, w: 6, h: 5 }, { id: "requests", x: 6, y: 18, w: 6, h },
+			{ id: "calendar", x: 0, y: 23, w: 6, h: 9 },
+		];
+		const result = project(rows, slots);
+		for (const row of rows) assert.deepEqual(result.get(row.id), { ...row, y: row.y - 10 });
+	}
+});
+
+test("a vacancy cannot erase a deliberate gap in another column or below a group", () => {
+	const rows = [
+		{ id: "right", x: 3, y: 1, w: 3, h: 2 },
+		{ id: "lower", x: 0, y: 7, w: 3, h: 1 },
+	];
+	const slots = [{ x: 0, y: 0, w: 2, h: 3 }];
+	assert.deepEqual([...project(rows, slots, 6).values()], rows);
+	assert.deepEqual([...project(rows, [], 6).values()], rows);
 });
 
 test("reset and edit keep only the explicit settings", () => {

@@ -88,6 +88,14 @@ describe("Dashboard layout across modes", () => {
 		};
 	}
 
+	function waitForDialog(selector) {
+		cy.get(selector).should(([modal]) => {
+			const { frappe } = modal.ownerDocument.defaultView;
+			expect(frappe.ui.open_dialogs.some((dialog) => dialog.$wrapper[0] === modal),
+				"dialog completed its opening transition").to.eq(true);
+		});
+	}
+
 	it("keeps adjacent sections separate in the runtime and both editors", () => {
 		cy.viewport(1440, 900);
 		open();
@@ -188,8 +196,10 @@ describe("Dashboard layout across modes", () => {
 		const change = (initial, next) => {
 			edit("Customize for Me");
 			cy.get(tile("links")).closest(".grid-stack-item").find('.dx-section-controls button[aria-label="Edit"]').click();
-			cy.get('.modal.show [data-fieldname="spacing"] select').should("have.value", initial).select(next);
-			cy.get(".modal.show .modal-footer .btn-primary").click();
+			const form = '.modal.show:has([data-fieldname="spacing"])';
+			waitForDialog(form);
+			cy.get(`${form} [data-fieldname="spacing"] select`).should("have.value", initial).select(next);
+			cy.get(`${form} .modal-footer .btn-primary`).click();
 			cy.get(".modal.show").should("not.exist");
 			cy.contains(".dx-toolbar button", "Save").click();
 			cy.get(".dx-toolbar").should("not.exist");
@@ -254,11 +264,7 @@ describe("Dashboard layout across modes", () => {
 				cy.contains(".dx-controls-title", "Empty list fixture").should("be.visible");
 				cy.get('button[aria-label="Edit"]').click();
 			});
-			cy.get(form).should(([modal]) => {
-				const { frappe } = modal.ownerDocument.defaultView;
-				expect(frappe.ui.open_dialogs.some((dialog) => dialog.$wrapper[0] === modal),
-					"widget dialog completed its opening transition").to.eq(true);
-			});
+			waitForDialog(form);
 			cy.get(`${form} [data-fieldname="title"] input`).should("have.value", "Empty list fixture");
 			cy.get(`${form} .btn-modal-close`).click();
 			cy.get(form).should("not.exist");
@@ -296,5 +302,95 @@ describe("Dashboard layout across modes", () => {
 		getLayout().its("widgets").should((rows) => {
 			expect(rows.find(({ id }) => id === "user-after")).to.include({ x: 8, y: 0, w: 4, h: 4 });
 		});
+	});
+
+	function card(x, y, w, h, options = {}) {
+		return { kind: "header", title: "Layout fixture", x, y, w, h, ...options };
+	}
+
+	function checkGaps(pairs) {
+		waitForLayout();
+		cy.get(dashboard).should(([root]) => {
+			const content = (id) => root.querySelector(tile(id)).closest(".grid-stack-item-content");
+			for (const [above, below] of pairs) {
+				const grid = content(below).closest(".grid-stack");
+				const gap = parseFloat(root.ownerDocument.defaultView.getComputedStyle(grid).columnGap);
+				const distance = content(below).getBoundingClientRect().top - content(above).getBoundingClientRect().bottom;
+				expect(distance, `gap from ${above} to ${below}`).to.be.closeTo(gap, 1);
+			}
+		});
+	}
+
+	it("reclaims adjacent hidden areas for a full-width card after reload and resize", () => {
+		cy.viewport(1470, 900);
+		open();
+		const hidden = { roles: [fixture.role] };
+		saveLayout({
+			"user-profile": card(0, 0, 12, 2),
+			"user-left": card(0, 2, 7, 12, hidden),
+			"user-right": card(7, 2, 5, 8, hidden),
+			"user-feedback": card(7, 10, 5, 4),
+			"user-goals": card(0, 14, 7, 13, hidden),
+			"user-hidden-training": card(7, 14, 5, 13, hidden),
+			"user-wide": card(0, 27, 12, 10),
+		});
+		const check = () => {
+			checkGaps([["profile", "feedback"], ["feedback", "wide"]]);
+			cy.get(tile("wide")).closest(".grid-stack-item").should(([el]) => {
+				expect(el.gridstackNode).to.include({ x: 0, y: 6, w: 12, h: 10 });
+			});
+		};
+		check();
+		cy.viewport(420, 850);
+		cy.get(tile("wide")).closest(".grid-stack").should("have.class", "gs-1");
+		cy.viewport(1470, 900);
+		check();
+		cy.reload();
+		check();
+		edit("Customize for Me");
+		check();
+		cy.get('.dx-toolbar button[aria-label="Cancel"]').click();
+		cy.get(".dx-toolbar").should("not.exist");
+		edit("Edit Shared Dashboard");
+		cy.get(tile("left")).should("have.class", "dx-unavailable");
+		cy.get(tile("wide")).closest(".grid-stack-item").should(([el]) => {
+			expect(el.gridstackNode).to.include({ x: 0, y: 27, w: 12, h: 10 });
+		});
+		cy.get('.dx-toolbar button[aria-label="Cancel"]').click();
+		cy.get(".dx-toolbar").should("not.exist");
+		check();
+		for (const shared of [0, 1]) {
+			getLayout(shared).its("widgets").should((rows) => {
+				expect(rows.find(({ id }) => id === "user-wide")).to.include({ x: 0, y: 27, w: 12, h: 10 });
+			});
+		}
+	});
+
+	it("reuses the remainder of hidden rows inside a section with mixed heights", () => {
+		cy.viewport(1470, 900);
+		open();
+		const child = (x, y, h, options) => card(x, y, 6, h, { parent: "user-columns", ...options });
+		const hidden = { roles: [fixture.role] };
+		saveLayout({
+			"user-columns": { kind: "section", title: "Column fixture", columns: 12, spacing: "compact" },
+			"user-hidden-a": child(0, 0, 10, hidden),
+			"user-hidden-b": child(6, 0, 10, hidden),
+			"user-balance": child(0, 10, 6),
+			"user-earnings": child(6, 10, 8),
+			"user-action": child(0, 16, 2),
+			"user-training": child(0, 18, 5),
+			"user-requests": child(6, 18, 9, { auto_height: true }),
+			"user-calendar": child(0, 23, 9),
+		});
+		const check = () => checkGaps([
+			["balance", "action"], ["action", "training"], ["earnings", "requests"], ["training", "calendar"],
+		]);
+		check();
+		cy.get(`${tile("requests")} h4`).then(([el]) => { el.style.height = "320px"; });
+		check();
+		cy.get(`${tile("requests")} h4`).then(([el]) => { el.style.removeProperty("height"); });
+		check();
+		edit("Customize for Me");
+		check();
 	});
 });

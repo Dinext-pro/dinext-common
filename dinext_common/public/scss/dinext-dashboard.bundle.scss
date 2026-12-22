@@ -146,18 +146,28 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--margin-md);
-		margin-inline: 0;
 		// GridStack writes cell and container dimensions inline.
 		height: auto !important;
 		min-height: 0 !important;
+
+		&.grid-stack {
+			margin-inline: 0;
+		}
 
 		> .grid-stack-item {
 			position: relative;
 			inset: auto !important;
 			width: auto !important;
-			height: calc(var(--gs-cell-height) * var(--gs-h, 1)) !important;
+			// The CSS grid already supplies the gap. Keep the visible height of
+			// fixed cards without adding GridStack's insets to both neighbours.
+			height: calc(var(--gs-cell-height) * var(--gs-h, 1)
+				- var(--gs-item-margin-top, 0px) - var(--gs-item-margin-bottom, 0px)) !important;
 			min-width: 0;
 			order: calc(var(--gs-columns, 1) * var(--gs-y, 0) + var(--gs-x, 0));
+
+			> .grid-stack-item-content {
+				inset: 0;
+			}
 
 			&:not(:has(> .grid-stack-item-content > .dx-body > *)) {
 				display: none;

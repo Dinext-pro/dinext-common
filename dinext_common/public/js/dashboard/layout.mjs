@@ -87,29 +87,58 @@ export function stackGrowingRows(nodes) {
 	}
 }
 
-export function fillVacancies(positions, vacancies, columns) {
-	const ordered = (a, b) => a.y - b.y || a.x - b.x;
-	const nodes = [...positions.values()].sort(ordered);
-	const slots = [...vacancies];
-	let previous;
-	for (const node of nodes) {
-		slots.sort(ordered);
-		const index = slots.findIndex((slot) => {
-			if (ordered(slot, node) >= 0 || (previous && ordered(slot, previous) <= 0)) return false;
-			if (node.w > slot.w || node.h > slot.h || slot.x + node.w > columns) return false;
-			return !nodes.some((other) => other !== node &&
-				slot.x < other.x + other.w && other.x < slot.x + node.w &&
-				slot.y < other.y + other.h && other.y < slot.y + node.h);
-		});
-		if (index >= 0) {
-			const [slot] = slots.splice(index, 1);
-			const { x, y, w, h } = node;
-			slots.push({ x, y, w, h });
-			Object.assign(node, { x: slot.x, y: slot.y });
+// Preserve holes that were already empty in the configured grid. Only the union
+// of visible and filtered rectangles is available for GridStack to redistribute.
+function reservedGaps(areas, columns) {
+	const gaps = [];
+	const bottom = Math.max(...areas.map((area) => area.y + area.h));
+	for (let x = 0; x < columns; x++) {
+		let y = 0;
+		for (const area of areas) {
+			if (x < area.x || x >= area.x + area.w) continue;
+			if (area.y > y) gaps.push({ x, y, w: 1, h: area.y - y });
+			y = Math.max(y, area.y + area.h);
 		}
-		previous = node;
+		if (bottom > y) gaps.push({ x, y, w: 1, h: bottom - y });
 	}
-	return positions;
+	return gaps;
+}
+
+export function fillVacancies(positions, vacancies, engine, rows) {
+	if (!vacancies.length) return positions;
+	const columns = engine.column;
+	const fixed = new Set(rows.filter((row) => row.kind === "spacer" || row.positioned).map((row) => row.id));
+	const nodes = [...positions.values()].map((node) => ({ ...node }));
+	const areas = [...nodes, ...vacancies].sort((a, b) => a.y - b.y || a.x - b.x);
+	const gaps = reservedGaps(areas, columns);
+	const start = (area) => area.y * columns + area.x;
+	let cursor = Math.min(...vacancies.map(start));
+	let bottom = 0;
+	for (const area of areas) {
+		// An entirely blank row separates independent layout groups.
+		if (area.y > bottom) cursor = Math.max(cursor, start(area));
+		bottom = Math.max(bottom, area.y + area.h);
+		if (area.id == null) continue;
+		if (!fixed.has(area.id) && cursor < start(area)) {
+			// The card can overlap its own old bounds, but no earlier or later card.
+			const obstacles = gaps.concat(nodes.filter((node) => node !== area));
+			const candidate = { w: area.w, h: area.h };
+			engine.findEmptyPosition(candidate, obstacles, columns, cursor);
+			// Prefer lifting in place over switching columns as a neighbour grows
+			// or shrinks. Still close horizontal holes on the same line.
+			if (candidate.x !== area.x && candidate.y < area.y) {
+				let top = Math.ceil((cursor - area.x) / columns);
+				for (const other of obstacles) {
+					if (other.y >= area.y || other.x >= area.x + area.w || other.x + other.w <= area.x) continue;
+					top = Math.max(top, other.y + other.h);
+				}
+				if (candidate.y < top && top < area.y) Object.assign(candidate, { x: area.x, y: top });
+			}
+			if (start(candidate) < start(area)) Object.assign(area, { x: candidate.x, y: candidate.y });
+		}
+		cursor = Math.max(cursor, start(area) + area.w);
+	}
+	return new Map(nodes.map((node) => [node.id, node]));
 }
 
 export function delta(original, values) {

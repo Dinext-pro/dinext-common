@@ -130,6 +130,16 @@ describe("Dinext Portal cabinets", () => {
 					const grid = $grid[0];
 					expect(grid.querySelector("[aria-busy=true]")).to.be.null;
 					expect(grid.scrollWidth).to.be.at.most(grid.clientWidth + 1);
+					const gap = parseFloat(getComputedStyle(grid).rowGap);
+					const cards = [...grid.querySelectorAll(":scope > .grid-stack-item > .grid-stack-item-content")]
+						.map((el) => el.getBoundingClientRect())
+						.filter((rect) => rect.height)
+						.sort((a, b) => a.top - b.top);
+					expect(cards.length).to.be.greaterThan(2);
+					for (const [index, card] of cards.entries()) {
+						expect(card.width, "mobile card width").to.be.closeTo(grid.clientWidth, 1);
+						if (index) expect(card.top - cards[index - 1].bottom, "mobile card gap").to.be.closeTo(gap, 1);
+					}
 					for (const action of grid.querySelectorAll(".portal-cabinet-action, .shortcut-widget-box")) {
 						expect(action.scrollWidth).to.be.at.most(action.clientWidth + 1);
 					}

@@ -219,7 +219,7 @@ export class View {
 	}
 
 	watchCompactNavigation(rows) {
-		const positions = this.gridPositions(rows, 12);
+		const positions = this.project(this.gridPositions(rows, 12), rows, 12);
 		const ordered = [...positions.values()].sort((a, b) => a.y - b.y || a.x - b.x);
 		const leading = ordered.filter(({ y }) => y === ordered[0]?.y);
 		const byId = new Map(rows.map((row) => [row.id, row]));
@@ -269,7 +269,7 @@ export class View {
 	}
 
 	gridPositions(rows, columns) {
-		const positions = pack(
+		return pack(
 			rows.map((row) => {
 				if (row.h || row.kind !== "section" || !fitsContent(row)) return row;
 				const children = this.rows.filter((r) => r.parent === row.id);
@@ -279,13 +279,16 @@ export class View {
 			}),
 			columns
 		);
-		return this.fillVacancies(positions, rows, columns);
 	}
 
-	fillVacancies(positions, rows, columns) {
+	vacancies(rows) {
 		const parent = rows[0]?.parent || null;
-		const slots = (this.result.vacancies || []).filter((slot) => slot.parent === parent);
-		return fillVacancies(positions, slots, columns);
+		return (this.result.vacancies || []).filter((slot) => slot.parent === parent);
+	}
+
+	project(positions, rows, columns, slots = this.vacancies(rows)) {
+		if (!slots.length) return positions;
+		return fillVacancies(positions, slots, new GridStack.Engine({ column: columns }), rows);
 	}
 
 	gridMargin(container) {
@@ -326,8 +329,10 @@ export class View {
 		const positions = automatic
 			? pack(rows.map((row) => ({ ...row, w: 1, h: 1 })), columns)
 			: this.gridPositions(rows, columns);
+		const slots = automatic ? [] : this.vacancies(rows);
+		const visible = this.project(positions, rows, columns, slots);
 		const contentTiles = new Map();
-		const state = { columns, positions, contentTiles, nested: Boolean(section), automatic, folded: false };
+		const state = { columns, positions, rows, slots, contentTiles, nested: Boolean(section), automatic, folded: false };
 		this.grids.set(grid, state);
 		grid.batchUpdate();
 		for (const row of rows) {
@@ -344,7 +349,7 @@ export class View {
 			outer.append(content);
 			content.append(body);
 			container.append(outer);
-			grid.makeWidget(outer, { ...positions.get(row.id) });
+			grid.makeWidget(outer, { ...visible.get(row.id) });
 			this.draw(body, row);
 			if (automatic || contentHeight) contentTiles.set(row.id, { outer, content, body, contentHeight });
 		}
@@ -352,11 +357,8 @@ export class View {
 		if (contentTiles.size) {
 			// Reserve only the top cell of a growing widget. Reuse pack so a shared
 			// shortcut cannot reclaim a personal position when the feed changes height.
-			if (!automatic) {
-				state.positions = this.fillVacancies(
-					pack(rows.map((row) => contentTiles.has(row.id) ? { ...row, h: 1 } : row), columns),
-					rows, columns
-				);
+			if (!automatic && !slots.length) {
+				state.positions = pack(rows.map((row) => contentTiles.has(row.id) ? { ...row, h: 1 } : row), columns);
 			}
 			const observe = new ResizeObserver(() => this.scheduleHeight(grid));
 			observe.observe(container);
@@ -473,7 +475,7 @@ export class View {
 			return;
 		}
 		const gridCellHeight = grid.getCellHeight(true);
-		const nodes = [...state.positions.values()].map((position) => {
+		let nodes = [...state.positions.values()].map((position) => {
 			const tile = state.contentTiles.get(position.id);
 			if (!tile?.body.clientWidth) return { ...position };
 			const { outer, content, body } = tile;
@@ -484,6 +486,19 @@ export class View {
 			const h = Math.max(1, Math.ceil((pixels + inset) / gridCellHeight));
 			return { ...position, h };
 		});
+		if (state.slots.length) {
+			// Always start from the configured geometry. A shorter measured card
+			// releases the rest of its original area as well as the filtered tiles.
+			const released = [...state.slots];
+			for (const node of nodes) {
+				const original = state.positions.get(node.id);
+				if (node.h < original.h)
+					released.push({ x: node.x, y: node.y + node.h, w: node.w, h: original.h - node.h });
+			}
+			stackGrowingRows(nodes);
+			const measured = new Map(nodes.map((node) => [node.id, node]));
+			nodes = [...this.project(measured, state.rows, state.columns, released).values()];
+		}
 		if (grid.getColumn() === 1 && state.columns > 1) {
 			let y = 0;
 			nodes.sort((a, b) => a.y - b.y || a.x - b.x);
@@ -491,7 +506,7 @@ export class View {
 				Object.assign(node, { x: 0, y, w: 1 });
 				y += node.h;
 			}
-		} else {
+		} else if (!state.slots.length) {
 			stackGrowingRows(nodes);
 		}
 		const key = JSON.stringify(nodes);
@@ -531,6 +546,10 @@ export class View {
 				}
 				if ("x" in diff || "y" in diff) Object.assign(diff, { x, y });
 				this.editor.stage(id, diff);
+				if (state.slots.length && "x" in diff) {
+					// Keep an explicit gesture in the displayed grid on subsequent measurements.
+					state.rows = state.rows.map((row) => row.id === id ? { ...row, positioned: true } : row);
+				}
 				positions.set(id, { ...positions.get(id), ...diff });
 			}
 		}
