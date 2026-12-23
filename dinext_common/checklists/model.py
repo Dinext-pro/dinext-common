@@ -58,19 +58,24 @@ def _workflow_allows_edit(doc):
 	return any(row.state == state and row.allow_edit in roles for row in workflow.states)
 
 
+def _has_permission(doc, right):
+	# A capability probe should not open an error dialog for read-only users.
+	return doc.flags.ignore_permissions or frappe.has_permission(doc.doctype, right, doc=doc)
+
+
 def rights(doc, *, enabled=None):
 	if not is_host(doc.meta):
 		return {"read": False, "edit": False, "add": False}
 	limits = policy(doc)
 	read = (
-		limits.get("read", True) and doc.has_permission("read") and _parent_field_access(doc, "read")
+		limits.get("read", True) and _has_permission(doc, "read") and _parent_field_access(doc, "read")
 	)
 	edit = bool(
 		read
 		and cint(doc.docstatus) < 2
 		and limits.get("edit", True)
-		and doc.has_permission("write")
-		and (cint(doc.docstatus) == 0 or doc.has_permission("submit"))
+		and _has_permission(doc, "write")
+		and (cint(doc.docstatus) == 0 or _has_permission(doc, "submit"))
 		and _parent_field_access(doc, "write")
 		and (limits.get("managed") or _workflow_allows_edit(doc))
 	)

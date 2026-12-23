@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 import frappe
+from frappe.share import add_docshare
 from frappe.tests.utils import FrappeTestCase
 
 from dinext_common.checklists import api, schema
@@ -213,6 +214,23 @@ class TestDocumentChecklists(FrappeTestCase):
 		frappe.set_user("Guest")
 		with self.assertRaises(frappe.PermissionError):
 			api.detail(self.doctype, self.doc.name)
+
+	def test_shared_reader_can_open_checklists_without_permission_dialogs(self):
+		self.add_list((1,))
+		reader = frappe.get_doc({
+			"doctype": "User", "email": f"checklist-reader-{uuid4().hex}@example.test",
+			"first_name": "Checklist QA Reader", "send_welcome_email": 0, "roles": [{"role": "Blogger"}],
+		}).insert().name
+		add_docshare(self.doctype, self.doc.name, user=reader, read=1, notify=0)
+		frappe.set_user(reader)
+		messages = list(frappe.message_log)
+		batch = api.board_summaries(self.doctype, [self.doc.name, self.fixture["second"]])
+		self.assertEqual(set(batch), {self.doc.name})
+		for summary in (batch[self.doc.name], self.detail()["summary"]):
+			self.assertEqual(summary["done"], 1)
+			self.assertFalse(summary["can_edit"])
+			self.assertFalse(summary["can_add"])
+		self.assertEqual(frappe.message_log, messages)
 
 	def test_failed_parent_validation_does_not_create_history(self):
 		self.add_list((0,))

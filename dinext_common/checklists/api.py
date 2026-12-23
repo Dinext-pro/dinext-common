@@ -201,14 +201,19 @@ def summaries(doctype, names, *, list_checked=False):
 		names = frappe.get_list(doctype, filters={"name": ["in", names]}, pluck="name", limit_page_length=0)
 	enabled = doctype in enabled_types()
 	records = frappe.get_all(doctype, filters={"name": ["in", names]}, fields=["*"], limit_page_length=0)
+	needs_full_document = (
+		doctype in frappe.get_hooks("has_permission", {})
+		or doctype in frappe.get_hooks("final_has_permission", {})
+	)
 	result = {}
 	for record in records:
 		if not enabled and not record.get(COUNT):
 			continue
-		doc = frappe.get_doc({"doctype": doctype, **record})
 		# Custom permission hooks can inspect native child fields.
-		if doctype in frappe.get_hooks("has_permission", {}):
+		if needs_full_document:
 			doc = frappe.get_doc(doctype, record.name)
+		else:
+			doc = frappe.get_doc({"doctype": doctype, **record})
 		access = rights(doc, enabled=enabled)
 		if access["read"]:
 			result[record.name] = summarize(doc, access)
