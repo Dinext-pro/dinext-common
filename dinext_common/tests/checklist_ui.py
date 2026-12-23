@@ -56,6 +56,7 @@ def seed():
 	cancelled = frappe.get_doc({"doctype": doctype, "subject": "Checklist QA cancelled"}).insert()
 	add_sample(doctype, cancelled.name)
 	cancelled.reload().submit().cancel()
+	frappe.clear_cache(user=frappe.session.user)
 	return {
 		"doctype": doctype, "first": first.name, "second": second.name, "sample": sample.name,
 		"template": template.name, "layout": layout.route, "cancelled": cancelled.name,

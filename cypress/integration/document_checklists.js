@@ -2,6 +2,8 @@ const api = '/api/method/dinext_common.checklists.api.'
 const menuItem = '[data-dinext-checklist-menu]'
 const tab = '[role="tab"][data-fieldname="dinext_checklist_tab"]'
 const editor = '.dinext-checklist-editor:visible'
+const summaryStatus = editor + ' .dinext-checklist-summary .indicator-pill'
+const visibleStatusField = '[data-fieldname="dinext_checklist_status"]:visible'
 
 describe('Document checklists', () => {
   let fixture
@@ -59,10 +61,11 @@ describe('Document checklists', () => {
     cy.get(menuItem).should('not.exist')
   })
 
-  it('adds a list using the document menu and displays the separate status field', () => {
+  it('adds a list using the document menu and displays its status beside progress', () => {
     first()
     add('Release QA')
-    cy.get('[data-fieldname="dinext_checklist_status"]:visible').should('contain.text', 'Checklist Status')
+    cy.get(visibleStatusField).should('not.exist')
+    cy.get(summaryStatus).should('have.length', 1).and('have.text', 'Not Started')
     save()
     detail().its('lists.0.title').should('eq', 'Release QA')
   })
@@ -75,6 +78,24 @@ describe('Document checklists', () => {
     detail(fixture.second).its('lists').should('have.length', 0)
   })
 
+  it('uses the saved progress when the completion column is hidden', () => {
+    cy.intercept('GET', '**/api/method/dinext_common.checklists.api.detail*', request => {
+      if (request.query.name !== fixture.sample) return
+      request.continue(response => {
+        const checklist = response.body.message
+        checklist.fields = checklist.fields.filter(field => field.fieldname !== 'completed')
+        for (const item of checklist.items) delete item.completed
+      })
+    })
+    sample()
+    cy.get(tab).click()
+    cy.get(visibleStatusField).should('not.exist')
+    cy.get(summaryStatus).should('have.length', 1).and('have.text', 'In Progress')
+    cy.get(editor).find('progress').should('have.attr', 'value', '2').and('have.attr', 'max', '3')
+    cy.contains(editor + ' summary', /^Release · 1\/2$/).should('be.visible')
+    cy.get(editor).find('[data-fieldname="completed"]').should('not.exist')
+  })
+
   it('keeps a plain DocType Layout intact and adds the tab only on the record with lists', () => {
     const openLayout = name => cy.openDesk('/app/' + fixture.layout + '/' + encodeURIComponent(name) + '?_lang=en')
 
@@ -83,6 +104,8 @@ describe('Document checklists', () => {
     cy.get('.form-layout:visible [data-fieldname="subject"] input').should('be.visible')
     cy.get(tab).click()
     cy.contains(editor + ' summary', /^Release ·/).should('be.visible')
+    cy.get(visibleStatusField).should('not.exist')
+    cy.get(summaryStatus).should('have.length', 1).and('have.text', 'In Progress')
     cy.get('[role="tab"][data-fieldname="__details"]:visible').click()
     cy.get('.form-layout:visible [data-fieldname="subject"] input').should('be.visible')
 
@@ -174,6 +197,7 @@ describe('Document checklists', () => {
   it('edits item cells inline and updates completion and progress before save', () => {
     sample()
     cy.get(tab).click()
+    cy.get(summaryStatus).should('have.text', 'In Progress')
     const row = () => cy.get(editor).find('details').first().find('.grid-body .grid-row').eq(1)
     row().find('.btn-open-row').should('be.visible')
     row().find('[data-fieldname="subject"] .static-area').click()
@@ -182,17 +206,19 @@ describe('Document checklists', () => {
     row().find('input[data-fieldname="completed"]:visible').should('be.enabled').check()
     row().should('have.class', 'dinext-checklist-completed')
     cy.get(editor).find('progress').should('have.attr', 'value', '3').and('have.attr', 'max', '3')
-    cy.get(editor).find('.dinext-checklist-summary .indicator-pill, .modal:visible').should('not.exist')
+    cy.get(visibleStatusField).should('not.exist')
+    cy.get(summaryStatus).should('have.length', 1).and('have.text', 'Completed')
+    cy.get('.modal:visible').should('not.exist')
     save()
-    detail(fixture.sample).its('summary.done').should('eq', 3)
+    detail(fixture.sample).its('summary').should('include', { done: 3, status: 'Completed' })
     detail(fixture.sample).its('items').should(items => {
       expect(items.some(item => item.subject === 'Review evidence' && item.completed === 1)).to.equal(true)
     })
   })
 
   it('adds and removes rows through accessible native grid icons', () => {
-    first()
-    cy.get(tab).click()
+    second()
+    add('Temporary QA')
     cy.get(editor).find('.grid-add-row').should('have.attr', 'aria-label', 'Add Row').click()
     const row = () => cy.get(editor).find('.grid-body .grid-row').first()
     row().find('textarea[data-fieldname="subject"]').should('be.focused').type('Temporary item').blur()
@@ -232,13 +258,15 @@ describe('Document checklists', () => {
     cy.contains(editor + ' summary', /^Access ·/).parent().should('not.have.attr', 'open')
   })
 
-  it('shows the progress, item strikethrough and icon actions in both themes', () => {
+  it('shows a single status, progress, item strikethrough and icon actions in both themes', () => {
     sample()
     cy.get(tab).click()
     cy.get(editor).find('progress').scrollIntoView({ offset: { top: -285, left: 0 } })
     for (const theme of ['light', 'dark']) {
       cy.window().then(win => win.frappe.ui.set_theme(theme))
       cy.get('html').should('have.attr', 'data-theme', theme)
+      cy.get(visibleStatusField).should('not.exist')
+      cy.get(summaryStatus).should('have.length', 1).and('be.visible')
       cy.get(editor).find('progress').should('be.visible')
       cy.get(editor).find('.dinext-checklist-completed [data-fieldname="subject"] .static-area:visible')
         .first().should('have.css', 'text-decoration-line', 'line-through')

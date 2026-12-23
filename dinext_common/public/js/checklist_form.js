@@ -59,10 +59,9 @@
 
 	function ensureTab(frm) {
 		const layout = frm.layout;
+		const control = frm.fields_dict[editorField];
 		let tab = checklistTab(frm);
-		if (tab && frm.fields_dict[editorField]?.tab === tab && frm.fields_dict[statusField]?.tab === tab) {
-			return tab;
-		}
+		if (tab && control?.tab === tab) return tab;
 
 		const previous = { current_tab: layout.current_tab, section: layout.section, column: layout.column };
 		if (!layout.tabs.length) {
@@ -71,9 +70,9 @@
 			layout.setup_tabbed_layout();
 			const details = layout.make_tab({ fieldname: "__details", fieldtype: "Tab Break", label: "Details" });
 			details.wrapper.append(sections);
-			for (const control of layout.fields_list) {
-				if (control.$wrapper?.[0] && details.wrapper[0].contains(control.$wrapper[0])) {
-					details.add_field(control);
+			for (const field of layout.fields_list) {
+				if (field.$wrapper?.[0] && details.wrapper[0].contains(field.$wrapper[0])) {
+					details.add_field(field);
 				}
 			}
 			details.set_active();
@@ -90,35 +89,24 @@
 			layout.current_tab = tab;
 			layout.make_section({ fieldtype: "Section Break" });
 		}
-		for (const df of [
-			field(statusField, "Data", "Checklist Status", { read_only: 1 }),
-			field(editorField, "HTML", "Checklists"),
-		]) {
-			const control = frm.fields_dict[df.fieldname];
-			if (!control) {
-				layout.make_field(df, undefined, true);
-			} else if (control.tab !== tab) {
-				if (!layout.column) layout.make_column();
-				control.$wrapper.appendTo(layout.column.form);
-				layout.section.add_field(control);
-				layout.column.add_field(control);
-				tab.add_field(control);
-			}
+		if (control) {
+			if (!layout.column) layout.make_column();
+			control.$wrapper.appendTo(layout.column.form);
+			layout.section.add_field(control);
+			layout.column.add_field(control);
+			tab.add_field(control);
+		} else {
+			layout.make_field(field(editorField, "HTML", "Checklists"), undefined, true);
 		}
 		Object.assign(layout, previous);
 		return tab;
 	}
 
-	function showTab(frm, lists, status, activate = false) {
+	function showTab(frm, lists, activate = false) {
 		const show = Boolean(lists.length);
 		const tab = show ? ensureTab(frm) : checklistTab(frm);
 		if (!tab) return;
 		const wasActive = tab.is_active();
-		if (show) {
-			const control = frm.fields_dict[statusField];
-			control.refresh();
-			control.set_input(__(status || "Not Started", null, "Checklist"));
-		}
 		if (Boolean(tab.df.hidden) === show || tab.hidden === show) {
 			tab.df = { ...tab.df, hidden: Number(!show) };
 			frm.layout.refresh_tabs();
@@ -147,7 +135,7 @@
 		frm.doc[statusField] = data.lists.length ? client.progress(data.items).status : null;
 		state.draft = true;
 		frm.dirty();
-		showTab(frm, data.lists, frm.doc[statusField], !hadLists);
+		showTab(frm, data.lists, !hadLists);
 	}
 
 	async function renderEditor(frm, state) {
@@ -156,7 +144,7 @@
 		let parent;
 		try {
 			const data = dataFor(frm, state);
-			showTab(frm, data.lists, state.draft && frm.is_dirty() ? frm.doc[statusField] : data.summary.status);
+			showTab(frm, data.lists);
 			if (!data.lists.length) return;
 			parent = frm.fields_dict[editorField].$wrapper;
 			if (!parent.children().length) {
@@ -166,8 +154,7 @@
 			if (!isCurrent(frm, state) || state.render !== render) return;
 			const latest = dataFor(frm, state);
 			if (latest.lists.length) {
-				new client.Editor(parent, state.target, latest,
-					changes => updatePreview(frm, state, client, changes), { showStatus: false });
+				new client.Editor(parent, state.target, latest, changes => updatePreview(frm, state, client, changes));
 			}
 		} catch (error) {
 			if (!isCurrent(frm, state) || state.render !== render) return;
@@ -222,6 +209,7 @@
 
 	async function refresh(frm) {
 		if (!frappe.meta.get_docfield(frm.doctype, listField) || !frappe.meta.get_docfield(frm.doctype, itemField)) return;
+		frm.set_df_property(statusField, "hidden", 1);
 		let state = formStates.get(frm);
 		if (!state || !isCurrent(frm, state)) {
 			const sameRecord = state?.target.name === frm.docname && !frm.is_new();

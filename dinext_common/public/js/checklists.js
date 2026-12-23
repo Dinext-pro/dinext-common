@@ -160,6 +160,8 @@
 			this.parent = $(parent);
 			this.target = target;
 			this.fields = detail.fields;
+			this.completionVisible = this.fields.some(field => field.fieldname === "completed");
+			this.savedSummary = detail.summary;
 			this.canEdit = detail.summary.can_edit;
 			this.canAdd = detail.summary.can_add;
 			this.showStatus = showStatus;
@@ -187,13 +189,17 @@
 		}
 
 		renderProgress() {
-			const summary = progress(this.data.items);
+			const summary = this.itemProgress(this.data.items, this.savedSummary);
 			this.progressControl.attr({
 				max: summary.total || 1, value: summary.done, "data-status": summary.status,
 				"aria-valuetext": countLabel(summary),
 			});
 			this.progressCount.text(countLabel(summary));
 			this.status?.text(statusLabel(summary.status));
+		}
+
+		itemProgress(items, saved) {
+			return !this.completionVisible && saved.done !== undefined ? saved : progress(items);
 		}
 
 		renderItems(section, list, count) {
@@ -237,7 +243,7 @@
 				});
 				if (!changed) return;
 				this.data.items = this.data.items.filter(item => item.checklist_key !== list.checklist_key).concat(updated);
-				count.text(countLabel(progress(updated)));
+				count.text(countLabel(this.itemProgress(updated, list)));
 				this.renderProgress();
 				this.onChange(this.data);
 			};
@@ -324,7 +330,7 @@
 					.prop("open", this.folded.get(list.checklist_key) ?? index === 0).appendTo(this.parent);
 				section.on("toggle", () => this.folded.set(list.checklist_key, section.prop("open")));
 				const heading = $("<summary>").text(`${list.title} · `).appendTo(section);
-				const count = $("<span>").text(countLabel(progress(rows))).appendTo(heading);
+				const count = $("<span>").text(countLabel(this.itemProgress(rows, list))).appendTo(heading);
 				const actions = $("<div>", { class: "dinext-checklist-actions" }).appendTo(section);
 				if (this.canEdit) {
 					iconAction(actions, __("Rename Checklist"), "edit", () => this.rename(list));
