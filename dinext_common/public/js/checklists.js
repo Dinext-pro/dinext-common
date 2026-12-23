@@ -215,7 +215,11 @@
 				for (const row of grid.grid_rows) {
 					row.wrapper.toggleClass("dinext-checklist-completed", Boolean(Number(row.doc.completed)));
 				}
-				if (!this.canEdit || !this.parent[0].contains(grid.wrapper[0])) return;
+				if (!this.canEdit) {
+					grid.toggle_checkboxes(false);
+					return;
+				}
+				if (!this.parent[0].contains(grid.wrapper[0])) return;
 				const current = items();
 				const values = grid.get_data();
 				let changed = current.length !== values.length;
@@ -245,6 +249,7 @@
 					label: __("Checklist Items"), options: itemType, data,
 					fields: safeGridFields(this.fields, !this.canEdit, refreshRows),
 					read_only: Number(!this.canEdit), cannot_delete_rows: Number(!this.canEdit),
+					in_place_edit: Number(!this.canEdit),
 					cannot_add_rows: Number(!this.canEdit || !editableFields.some(field => field.fieldname === "subject")),
 					on_add_row(index) {
 						const row = this.data[index - 1];

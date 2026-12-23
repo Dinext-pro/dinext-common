@@ -152,6 +152,13 @@ describe('Document checklists', () => {
     cy.get(tab).click()
     cy.contains(editor + ' summary', /^Release ·/).should('be.visible')
     cy.get(editor).find(icon('Rename Checklist') + ', .grid-add-row:visible').should('not.exist')
+    for (const theme of ['light', 'dark']) {
+      cy.window().then(win => win.frappe.ui.set_theme(theme))
+      cy.get('html').should('have.attr', 'data-theme', theme)
+      cy.get(editor).find('.btn-open-row').should('not.exist')
+      cy.get(editor).find('details[open] .grid-body [data-fieldname="completed"] input').should('have.length', 2)
+      cy.get(editor).find('input[type="checkbox"]').each(input => expect(input).to.be.disabled)
+    }
   })
 
   it('makes more than one named list available on the same document', () => {
@@ -168,10 +175,11 @@ describe('Document checklists', () => {
     sample()
     cy.get(tab).click()
     const row = () => cy.get(editor).find('details').first().find('.grid-body .grid-row').eq(1)
+    row().find('.btn-open-row').should('be.visible')
     row().find('[data-fieldname="subject"] .static-area').click()
     row().find('textarea[data-fieldname="subject"]:visible')
       .should('have.value', 'Sign acceptance').clear().type('Review evidence').blur()
-    row().find('input[data-fieldname="completed"]:visible').check()
+    row().find('input[data-fieldname="completed"]:visible').should('be.enabled').check()
     row().should('have.class', 'dinext-checklist-completed')
     cy.get(editor).find('progress').should('have.attr', 'value', '3').and('have.attr', 'max', '3')
     cy.get(editor).find('.dinext-checklist-summary .indicator-pill, .modal:visible').should('not.exist')
