@@ -31,7 +31,8 @@ describe('Document checklists', () => {
   }).its('body.message')
   const save = () => {
     cy.intercept('POST', '**/api/method/frappe.desk.form.save.savedocs*').as('saved')
-    cy.get('.page-actions .primary-action:visible').click()
+    cy.scrollTo('top')
+    cy.window().its('cur_frm.page.btn_primary').should('contain.text', 'Save').should('be.visible').click()
     cy.wait('@saved').its('response.statusCode').should('eq', 200)
   }
   const add = (title, viaMenu = true) => {
@@ -41,7 +42,7 @@ describe('Document checklists', () => {
     } else {
       cy.contains(editor + ' button', 'Add Checklist').click()
     }
-    prompt().find('input[data-fieldname="title"]').type(title)
+    prompt().find('input[data-fieldname="title"]').type(title).should('have.value', title)
     prompt().find('.modal-footer .btn-primary').click()
     cy.contains(editor + ' summary', title).should('be.visible')
   }
@@ -86,6 +87,7 @@ describe('Document checklists', () => {
     cy.get(tab).click()
     cy.contains(editor + ' details', 'Release').contains('button', 'Edit Checklist Items').click()
     prompt().find('.grid-row[data-idx="2"] .btn-open-row').click()
+    prompt().find('textarea[data-fieldname="subject"]:visible').should('have.value', 'Sign acceptance')
     prompt().find('input[data-fieldname="completed"]:visible').check()
     prompt().find('.grid-collapse-row:visible').click()
     prompt().find('.modal-footer .btn-primary').click()
@@ -98,6 +100,20 @@ describe('Document checklists', () => {
     add('Unsaved QA')
     detail(fixture.second).its('lists').should((lists) => {
       expect(lists.some(row => row.title === 'Unsaved QA')).to.eq(false)
+    })
+  })
+
+  it('copies items from a selected template', () => {
+    second()
+    cy.get('.menu-btn-group button[data-toggle="dropdown"]:visible').scrollIntoView().click()
+    cy.contains(menuItem, 'Add Checklist').click()
+    prompt().find('select[data-fieldname="template"]').select(fixture.template)
+    prompt().find('input[data-fieldname="title"]').should('have.value', fixture.template)
+    prompt().find('.modal-footer .btn-primary').click()
+    cy.contains(editor + ' summary', fixture.template).should('be.visible')
+    save()
+    detail(fixture.second).its('items').should((items) => {
+      expect(items.map(row => row.subject)).to.deep.equal(['Collect files', 'Sign acceptance'])
     })
   })
 
@@ -130,6 +146,6 @@ describe('Document checklists', () => {
     cy.get(tab).should('not.be.visible')
     cy.get('.menu-btn-group button[data-toggle="dropdown"]:visible').scrollIntoView().click()
     cy.contains(menuItem, 'Checklist History').click()
-    prompt().find('.dinext-checklist-history').should('contain.text', 'Sign acceptance')
+    prompt().find('.dinext-checklist-history').should('contain.text', 'Collect files')
   })
 })

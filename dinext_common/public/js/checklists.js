@@ -75,17 +75,17 @@
 		const templates = await get("templates", target);
 		const fields = [{ fieldname: "title", fieldtype: "Data", label: __("Checklist Name"), reqd: 1 }];
 		if (templates.length) {
-			fields.unshift({
-				fieldname: "template", fieldtype: "Autocomplete", label: __("Checklist Template"),
-				options: templates, only_select: 1,
+			fields.push({
+				fieldname: "template", fieldtype: "Select", label: __("Checklist Template"),
+				options: ["", ...templates.map(value => ({ value, label: frappe.utils.escape_html(value) }))],
+				onchange() {
+					const selected = this.get_value();
+					if (selected && !dialog.get_value("title")) dialog.set_value("title", selected);
+				},
 			});
-			fields[0].onchange = function () {
-				const selected = this.get_value();
-				if (selected && !dialog.get_value("title")) dialog.set_value("title", selected);
-			};
 		}
 		const dialog = actionDialog({
-			title: __("Add Checklist"), fields, primary_action_label: __("Add"),
+			title: __("Add Checklist"), fields, primary_action_label: __("Add"), animate: false,
 		}, async values => {
 			const result = await get("prepare_list", { ...target, ...values });
 			if (values.template) result.list.title = uniqueTitle(result.list.title, usedTitles);
@@ -135,6 +135,7 @@
 			this.fields = detail.fields;
 			this.canEdit = detail.summary.can_edit;
 			this.canAdd = detail.summary.can_add;
+			this.previewId = frappe.model.get_new_name(itemType);
 			this.data = {
 				lists: detail.lists.map(row => ({ ...row })),
 				items: detail.items.map(row => ({ ...row })),
@@ -158,10 +159,12 @@
 		}
 
 		editItems(list, items) {
+			const editId = frappe.model.get_new_name(itemType);
 			const data = items.map((row, i) => ({
-				...row, idx: i + 1, name: row.name || `checklist-row-${i}`,
+				...row, doctype: itemType, idx: i + 1, name: `${editId}-${i}`,
 			}));
-			const newRows = new Set(data.filter((row, i) => !items[i].name).map(row => row.name));
+			// Frappe caches field properties by row name, including read-only flags.
+			const names = new Map(data.map((row, i) => [row.name, items[i].name]));
 			const dialog = actionDialog({
 				title: __("Checklist Items"),
 				size: "large",
@@ -173,8 +176,8 @@
 				primary_action_label: __("Apply"),
 			}, values => {
 				const rows = (values.rows || []).map(row => {
-					const { idx, docstatus, __islocal, ...result } = row;
-					if (newRows.has(result.name) || __islocal) delete result.name;
+					const { name, idx, docstatus, __islocal, ...result } = row;
+					if (names.get(name)) result.name = names.get(name);
 					return { ...result, checklist_key: list.checklist_key };
 				});
 				const state = this.data.items.filter(row => row.checklist_key !== list.checklist_key);
@@ -241,7 +244,9 @@
 					df: {
 						fieldtype: "Table", fieldname: "checklist_items_preview", label: __("Checklist Items"),
 						options: itemType, read_only: 1, cannot_add_rows: 1, cannot_delete_rows: 1,
-						data: rows.map((row, i) => ({ ...row, idx: i + 1, name: row.name || `checklist-row-${i}` })),
+						data: rows.map((row, i) => ({
+							...row, doctype: itemType, idx: i + 1, name: `${this.previewId}-${index}-${i}`,
+						})),
 						fields: safeGridFields(this.fields, true),
 					},
 					render_input: true,
