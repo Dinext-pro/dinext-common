@@ -1,3 +1,4 @@
+from unittest.mock import patch
 from uuid import uuid4
 
 import frappe
@@ -65,6 +66,41 @@ class TestDocumentChecklists(FrappeTestCase):
 		order = [field.fieldname for field in frappe.get_meta(self.doctype).fields]
 		self.assertGreater(order.index(schema.TAB), order.index("stage"))
 		self.assertTrue(self.detail()["summary"]["can_add"])
+
+	def test_checklist_only_save_preserves_a_missing_parent_link(self):
+		missing_user = f"{uuid4().hex}@example.invalid"
+		frappe.db.set_value(self.doctype, self.doc.name, "reference_user", missing_user)
+		with self.assertRaises(frappe.LinkValidationError):
+			self.doc.reload().save()
+		frappe.clear_messages()
+
+		saved = self.add_list(marks=(1, 0))
+
+		self.assertEqual(saved["summary"]["status"], "In Progress")
+		self.assertEqual(frappe.db.get_value(self.doctype, self.doc.name, "reference_user"), missing_user)
+		events = api.history(self.doctype, self.doc.name)["events"]
+		self.assertEqual(len(events), 1)
+		self.assertEqual(events[0]["actor"], "Administrator")
+		with self.assertRaises(frappe.LinkValidationError):
+			self.doc.reload().save()
+		frappe.clear_messages()
+
+	def test_checklist_only_save_rejects_invalid_item_links(self):
+		missing_user = f"{uuid4().hex}@example.invalid"
+		frappe.db.set_value(self.doctype, self.doc.name, "reference_user", missing_user)
+		state = self.detail()
+		checklist, items = self.list_data("Release", (1,))
+		items[0]["subject"] = f"{uuid4().hex}@example.invalid"
+		# Exercise a configured Link in a real item row without altering the shared table schema.
+		subject = frappe.get_meta(schema.ITEM_TYPE).get_field("subject")
+		with patch.object(subject, "fieldtype", "Link"), patch.object(subject, "options", "User"):
+			with self.assertRaises(frappe.LinkValidationError) as error:
+				self.save(state, lists=[checklist], items=items)
+		self.assertIn(items[0]["subject"], str(error.exception))
+		self.assertNotIn(missing_user, str(error.exception))
+		frappe.clear_messages()
+		self.assertEqual(self.detail(), state)
+		self.assertFalse(api.history(self.doctype, self.doc.name)["events"])
 
 	def test_incompatible_types_are_rejected(self):
 		settings = frappe.get_single(schema.SETTINGS)

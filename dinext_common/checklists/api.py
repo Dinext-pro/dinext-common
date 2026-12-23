@@ -183,13 +183,47 @@ def apply_changes(doc, data):
 			row.idx = idx
 
 
+def _save_checklists(doc):
+	"""Allow checklist-only saves when an unchanged parent Link target is missing."""
+	get_invalid_links = doc.get_invalid_links
+
+	def check_links(*args, **kwargs):
+		previous = doc.get_doc_before_save()
+		if previous is None:
+			return get_invalid_links(*args, **kwargs)
+
+		link_values = {field.fieldname: doc.get(field.fieldname) for field in doc.meta.get_link_fields()}
+		invalid, cancelled = get_invalid_links(*args, **kwargs)
+
+		unresolved = []
+		for link in invalid:
+			fieldname, value, _message = link
+			if fieldname in link_values and previous.get(fieldname) == link_values[fieldname] == value:
+				# Native validation may clear the Link field when its target is missing.
+				doc.set(fieldname, value)
+			else:
+				unresolved.append(link)
+		return unresolved, cancelled
+
+	# Keep the filter on this parent instance so Frappe still validates every child row.
+	instance_check = vars(doc).get("get_invalid_links")
+	doc.get_invalid_links = check_links
+	try:
+		doc.save()
+	finally:
+		if instance_check is None:
+			vars(doc).pop("get_invalid_links", None)
+		else:
+			doc.get_invalid_links = instance_check
+
+
 @frappe.whitelist(methods=["POST"])
 def save(doctype: str, name: str, expected_modified: str, data):
 	with mutation_context(doctype, name):
 		doc = _require_saved(doctype, name, lock=True)
 		check_version(doc, expected_modified)
 		apply_changes(doc, data)
-		doc.save()
+		_save_checklists(doc)
 		return _detail(doc, rights(doc))
 
 

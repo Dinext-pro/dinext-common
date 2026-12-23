@@ -22,6 +22,7 @@ def seed():
 		"fields": [
 			{"fieldname": "subject", "label": "Subject", "fieldtype": "Data", "reqd": 1},
 			{"fieldname": "stage", "label": "Stage", "fieldtype": "Select", "options": "Open\nWorking", "default": "Open"},
+			{"fieldname": "reference_user", "label": "Reference User", "fieldtype": "Link", "options": "User"},
 		],
 		"permissions": [{"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "submit": 1, "cancel": 1}],
 	}).insert()
