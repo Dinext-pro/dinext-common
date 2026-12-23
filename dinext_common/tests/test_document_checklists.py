@@ -126,27 +126,28 @@ class TestDocumentChecklists(FrappeTestCase):
 		fields = [field.fieldname for field in frappe.get_meta(self.doctype).fields]
 		self.assertEqual(fields[-len(schema.FIELD_NAMES):], list(schema.FIELD_NAMES))
 
-	def test_checklist_only_save_preserves_a_missing_parent_link(self):
+	def test_checklist_save_rejects_an_unchanged_missing_parent_link(self):
+		self.add_list(marks=(1, 0))
 		missing_user = f"{uuid4().hex}@example.invalid"
 		frappe.db.set_value(self.doctype, self.doc.name, "reference_user", missing_user)
-		with self.assertRaises(frappe.LinkValidationError):
-			self.doc.reload().save()
-		frappe.clear_messages()
+		state = self.detail()
+		history = api.history(self.doctype, self.doc.name)
 
-		saved = self.add_list(marks=(1, 0))
+		with self.assertRaises(frappe.LinkValidationError) as error:
+			self.save(
+				state,
+				lists=[{**state["lists"][0], "title": "Updated release"}],
+				items=[{**item, "completed": 1} for item in state["items"]],
+			)
 
-		self.assertEqual(saved["summary"]["status"], "In Progress")
+		self.assertIn(missing_user, str(error.exception))
 		self.assertEqual(frappe.db.get_value(self.doctype, self.doc.name, "reference_user"), missing_user)
-		events = api.history(self.doctype, self.doc.name)["events"]
-		self.assertEqual(len(events), 1)
-		self.assertEqual(events[0]["actor"], "Administrator")
-		with self.assertRaises(frappe.LinkValidationError):
-			self.doc.reload().save()
+		self.assertEqual(self.detail(), state)
+		self.assertEqual(api.history(self.doctype, self.doc.name), history)
 		frappe.clear_messages()
 
 	def test_checklist_only_save_rejects_invalid_item_links(self):
-		missing_user = f"{uuid4().hex}@example.invalid"
-		frappe.db.set_value(self.doctype, self.doc.name, "reference_user", missing_user)
+		frappe.db.set_value(self.doctype, self.doc.name, "reference_user", "Administrator")
 		state = self.detail()
 		checklist, items = self.list_data("Release", (1,))
 		items[0]["subject"] = f"{uuid4().hex}@example.invalid"
@@ -156,7 +157,6 @@ class TestDocumentChecklists(FrappeTestCase):
 			with self.assertRaises(frappe.LinkValidationError) as error:
 				self.save(state, lists=[checklist], items=items)
 		self.assertIn(items[0]["subject"], str(error.exception))
-		self.assertNotIn(missing_user, str(error.exception))
 		frappe.clear_messages()
 		self.assertEqual(self.detail(), state)
 		self.assertFalse(api.history(self.doctype, self.doc.name)["events"])

@@ -282,6 +282,36 @@ describe('Document checklists', () => {
     }
   })
 
+  it('shows routine merge alerts only while the Desk form is active', () => {
+    sample()
+    let frm
+    let feedback
+    let showAlert
+    const serverChange = { applied_server: ['dinext_checklist_items'] }
+
+    cy.window().then(win => win.frappe.require('form-conflict-merge.bundle.js'))
+    cy.window().then(win => {
+      frm = win.cur_frm
+      feedback = win.dinext_common.formConflictMerge.__internals.UiFeedback
+      showAlert = cy.stub(win.frappe, 'show_alert')
+      feedback.show_realtime_alert({}, frm)
+      feedback.show_applied_alert(frm, serverChange)
+      expect(showAlert.args.map(args => args[0].indicator)).to.deep.equal(['orange', 'orange'])
+      showAlert.resetHistory()
+      win.frappe.set_route('List', fixture.doctype, 'List')
+    })
+    cy.window().should(win => {
+      expect(win.frappe.get_route()[0]).to.equal('List')
+      expect(win.$(frm.wrapper).is(':visible')).to.equal(false)
+    }).then(() => {
+      feedback.show_realtime_alert({}, frm)
+      feedback.show_applied_alert(frm, serverChange)
+      expect(showAlert).not.to.have.been.called
+      feedback.show_applied_alert(frm, { applied_conflicts: ['dinext_checklist_items'] })
+      expect(showAlert.firstCall.args[0].indicator).to.equal('red')
+    })
+  })
+
   it('keeps history available after deleting all lists', () => {
     sample()
     detail(fixture.sample).then(state => cy.call('dinext_common.checklists.api.save', {

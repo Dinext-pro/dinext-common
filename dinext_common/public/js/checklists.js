@@ -39,7 +39,8 @@
 	}
 
 	function showError(error) {
-		if (!error?._server_messages) {
+		const response = error?.responseJSON || error;
+		if (!response?._server_messages) {
 			frappe.show_alert({ message: __("Checklist changes could not be saved. Try again."), indicator: "red" });
 		}
 	}

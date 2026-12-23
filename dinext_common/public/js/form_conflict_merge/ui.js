@@ -429,7 +429,15 @@ export function show_docinfo_alert(changed_keys, cfg) {
 	show_fcm_alert(cfg, __("Document data updated: {0}", [changed_labels.join(", ")]), "orange");
 }
 
+function is_inactive_desk_form(frm) {
+	const $wrapper = get_form_wrapper(frm);
+	const page = $wrapper?.closest(".page-container")[0];
+	const active_page = frappe.container?.page;
+	return page && active_page && (page !== active_page || !$wrapper.is(":visible"));
+}
+
 export function show_realtime_alert(data, frm, cfg) {
+	if (is_inactive_desk_form(frm)) return;
 	cfg = cfg || {};
 	const prefix = format_modifier_prefix(data && data.modified_by);
 	show_fcm_alert(cfg, `${prefix}${__("Reconciling changes.")}`, "orange");
@@ -442,6 +450,7 @@ export function show_applied_alert(frm, analysis, cfg) {
 	const applied_server = analysis.applied_server || analysis.server_only || [];
 	const applied_conflicts = analysis.applied_conflicts || [];
 	if (!applied_server.length && !applied_conflicts.length) return;
+	if (!applied_conflicts.length && is_inactive_desk_form(frm)) return;
 
 	const prefix = format_modifier_prefix(analysis.server_modified_by);
 	const messages = [];
