@@ -34,7 +34,7 @@ describe('Document checklists', () => {
   }).its('body.message')
   const save = () => {
     cy.intercept('POST', '**/api/method/frappe.desk.form.save.savedocs*').as('saved')
-    cy.scrollTo('top')
+    cy.scrollTo('top', { ensureScrollable: false })
     cy.window().its('cur_frm.page.btn_primary').should('contain.text', 'Save').should('be.visible').click()
     cy.wait('@saved').its('response.statusCode').should('eq', 200)
   }
