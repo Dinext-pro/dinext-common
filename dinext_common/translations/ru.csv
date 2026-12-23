@@ -1797,6 +1797,7 @@ Checklist ID,Идентификатор чек-листа
 Checklist Item ID,Идентификатор пункта чек-листа
 Checklist Name,Название чек-листа
 Checklist Status,Статус чек-листов
+Checklist Progress,Прогресс чек-листов
 Checklist Count,Количество чек-листов
 Checklist Item,Пункт чек-листа
 Checklist Items,Пункты чек-листа
@@ -1825,6 +1826,7 @@ No checklists yet.,Чек-листов пока нет.
 No checklist history yet.,Записей об изменениях пока нет.
 No Checklist Items,В чек-листе пока нет пунктов
 Checklists could not be loaded.,Не удалось загрузить чек-листы.
+Loading Checklists…,Загрузка чек-листов…
 Checklist changes could not be saved. Try again.,Не удалось сохранить изменения чек-листа. Повторите попытку.
 Checklist history can only be recorded by the server.,События истории чек-листов записывает сервер.
 Document type {0} is listed more than once.,Тип документа «{0}» указан несколько раз.

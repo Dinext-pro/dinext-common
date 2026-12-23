@@ -5,6 +5,7 @@
 	const api = "dinext_common.checklists.api.";
 	const itemType = "Document Checklist Item";
 	const layoutFields = new Set(["Section Break", "Column Break"]);
+	const loadItemMeta = () => frappe.model.with_doctype(itemType);
 
 	async function get(method, args) {
 		const response = await frappe.call({ method: api + method, type: "GET", args });
@@ -118,9 +119,35 @@
 			.text(label).appendTo(parent).on("click", handler);
 	}
 
-	function safeGridFields(fields, readOnly) {
+	function buttonIcon(button, label, icon) {
+		button.addClass("btn-icon dinext-checklist-icon").attr({ "aria-label": label, title: label })
+			.html(frappe.utils.icon(icon, "sm")).find("svg").attr("aria-hidden", "true");
+		return button;
+	}
+
+	function iconAction(parent, label, icon, handler) {
+		const button = $("<button>", { type: "button", class: "btn btn-default btn-xs" });
+		return buttonIcon(button, label, icon).appendTo(parent).on("click", handler);
+	}
+
+	function useGridIcons(wrapper) {
+		for (const [selector, icon, label] of [
+			[".grid-add-row, .grid-add-multiple-rows", "add"],
+			[".grid-remove-rows, .grid-remove-all-rows", "delete"],
+			[".grid-download", "down-arrow"], [".grid-upload", "upload"],
+			[".grid-collapse-row", "down", __("Close")], [".grid-delete-row", "delete", __("Delete")],
+		]) {
+			wrapper.find(selector).not(".dinext-checklist-icon").each((_index, element) => {
+				const button = $(element);
+				buttonIcon(button, label || button.text().trim(), icon);
+			});
+		}
+	}
+
+	function safeGridFields(fields, readOnly, onChange) {
 		return fields.map(field => {
 			const result = { ...field, read_only: readOnly ? 1 : field.read_only };
+			if (!result.read_only && !layoutFields.has(field.fieldtype)) result.onchange = onChange;
 			if (["Data", "Small Text", "Text", "Long Text"].includes(result.fieldtype)) {
 				result.formatter = value => frappe.utils.escape_html(String(value ?? ""));
 			}
@@ -129,13 +156,14 @@
 	}
 
 	class Editor {
-		constructor(parent, target, detail, onChange) {
+		constructor(parent, target, detail, onChange, { showStatus = true, showAdd = true } = {}) {
 			this.parent = $(parent);
 			this.target = target;
 			this.fields = detail.fields;
 			this.canEdit = detail.summary.can_edit;
 			this.canAdd = detail.summary.can_add;
-			this.previewId = frappe.model.get_new_name(itemType);
+			this.showStatus = showStatus;
+			this.showAdd = showAdd;
 			this.data = {
 				lists: detail.lists.map(row => ({ ...row })),
 				items: detail.items.map(row => ({ ...row })),
@@ -158,33 +186,88 @@
 			}).catch(showError);
 		}
 
-		editItems(list, items) {
-			const editId = frappe.model.get_new_name(itemType);
-			const data = items.map((row, i) => ({
-				...row, doctype: itemType, idx: i + 1, name: `${editId}-${i}`,
-			}));
-			// Frappe caches field properties by row name, including read-only flags.
-			const names = new Map(data.map((row, i) => [row.name, items[i].name]));
-			const dialog = actionDialog({
-				title: __("Checklist Items"),
-				size: "large",
-				fields: [{
-					fieldname: "rows", label: __("Checklist Items"), fieldtype: "Table",
-					options: itemType, fields: safeGridFields(this.fields, false), data,
-					cannot_add_rows: !this.fields.some(field => field.fieldname === "subject" && !field.read_only),
-				}],
-				primary_action_label: __("Apply"),
-			}, values => {
-				const rows = (values.rows || []).map(row => {
-					const { name, idx, docstatus, __islocal, ...result } = row;
-					if (names.get(name)) result.name = names.get(name);
-					return { ...result, checklist_key: list.checklist_key };
-				});
-				const state = this.data.items.filter(row => row.checklist_key !== list.checklist_key);
-				this.data.items = [...state, ...rows];
-				this.update();
+		renderProgress() {
+			const summary = progress(this.data.items);
+			this.progressControl.attr({
+				max: summary.total || 1, value: summary.done, "data-status": summary.status,
+				"aria-valuetext": countLabel(summary),
 			});
-			dialog.get_field("rows").grid.refresh();
+			this.progressCount.text(countLabel(summary));
+			this.status?.text(statusLabel(summary.status));
+		}
+
+		renderItems(section, list, count) {
+			const items = () => this.data.items.filter(item => item.checklist_key === list.checklist_key);
+			const identities = new WeakMap();
+			// Standalone Grid row names must be distinct from the saved child rows.
+			// Frappe uses them to cache per-row field metadata.
+			const gridId = frappe.model.get_new_name(itemType);
+			const data = items().map((item, index) => {
+				const row = { ...item, doctype: itemType, idx: index + 1, name: `${gridId}-${index}` };
+				identities.set(row, item);
+				return row;
+			});
+			const editableFields = this.fields.filter(field => !field.read_only && !layoutFields.has(field.fieldtype));
+			let grid;
+
+			const refreshRows = () => {
+				if (!grid) return;
+				for (const row of grid.grid_rows) {
+					row.wrapper.toggleClass("dinext-checklist-completed", Boolean(Number(row.doc.completed)));
+				}
+				if (!this.canEdit || !this.parent[0].contains(grid.wrapper[0])) return;
+				const current = items();
+				const values = grid.get_data();
+				let changed = current.length !== values.length;
+				const updated = values.map((row, index) => {
+					const item = identities.get(row) || { checklist_key: list.checklist_key };
+					if (item !== current[index]) changed = true;
+					for (const { fieldname } of editableFields) {
+						if (row[fieldname] !== undefined && item[fieldname] !== row[fieldname]) {
+							item[fieldname] = row[fieldname];
+							changed = true;
+						}
+					}
+					identities.set(row, item);
+					return item;
+				});
+				if (!changed) return;
+				this.data.items = this.data.items.filter(item => item.checklist_key !== list.checklist_key).concat(updated);
+				count.text(countLabel(progress(updated)));
+				this.renderProgress();
+				this.onChange(this.data);
+			};
+
+			const table = frappe.ui.form.make_control({
+				parent: $("<div>").appendTo(section),
+				df: {
+					fieldtype: "Table", fieldname: gridId,
+					label: __("Checklist Items"), options: itemType, data,
+					fields: safeGridFields(this.fields, !this.canEdit, refreshRows),
+					read_only: Number(!this.canEdit), cannot_delete_rows: Number(!this.canEdit),
+					cannot_add_rows: Number(!this.canEdit || !editableFields.some(field => field.fieldname === "subject")),
+					on_add_row(index) {
+						const row = this.data[index - 1];
+						row.name = frappe.model.get_new_name(itemType);
+						row.doctype = itemType;
+					},
+				},
+				render_input: true,
+			});
+			grid = table.grid;
+			table.refresh();
+			useGridIcons(grid.wrapper);
+			grid.wrapper[0].addEventListener("click", event => {
+				if (event.target.closest?.(".btn-open-row, .row-actions")) {
+					queueMicrotask(() => useGridIcons(grid.wrapper));
+				}
+			}, true);
+			grid.delete_all_rows = () => frappe.confirm(__("Are you sure you want to delete all rows?"), () => {
+				grid.df.data = [];
+				grid.refresh();
+			});
+			grid.wrapper.on("change.dinextChecklist", refreshRows);
+			refreshRows();
 		}
 
 		rename(list) {
@@ -212,13 +295,19 @@
 		}
 
 		render() {
+			const active = frappe.ui.form.editable_row;
+			if (active?.wrapper?.[0] && this.parent[0].contains(active.wrapper[0])) {
+				active.toggle_editable_row(false);
+			}
 			this.parent.empty().addClass("dinext-checklist-editor");
-			const head = $("<div>", { class: "dinext-checklist-actions" }).appendTo(this.parent);
-			const summary = progress(this.data.items);
-			$("<span>", { class: "indicator-pill" }).text(
-				`${statusLabel(summary.status)} · ${countLabel(summary)}`
-			).appendTo(head);
-			if (this.canAdd) action(head, __("Add Checklist"), () => this.add());
+			const head = $("<div>", { class: "dinext-checklist-actions dinext-checklist-summary" }).appendTo(this.parent);
+			this.status = this.showStatus ? $("<span>", { class: "indicator-pill" }).appendTo(head) : null;
+			this.progressControl = $("<progress>", {
+				class: "dinext-checklist-progress", "aria-label": __("Checklist Progress"),
+			}).appendTo(head);
+			this.progressCount = $("<span>", { class: "dinext-checklist-count" }).appendTo(head);
+			this.renderProgress();
+			if (this.canAdd && this.showAdd) iconAction(head, __("Add Checklist"), "add", () => this.add());
 			if (!this.data.lists.length) {
 				$("<p>", { class: "text-muted" }).text(__("No checklists yet.")).appendTo(this.parent);
 				return;
@@ -229,36 +318,25 @@
 				const section = $("<details>", { class: "dinext-checklist-section" })
 					.prop("open", this.folded.get(list.checklist_key) ?? index === 0).appendTo(this.parent);
 				section.on("toggle", () => this.folded.set(list.checklist_key, section.prop("open")));
-				$("<summary>").text(`${list.title} · ${countLabel(progress(rows))}`).appendTo(section);
+				const heading = $("<summary>").text(`${list.title} · `).appendTo(section);
+				const count = $("<span>").text(countLabel(progress(rows))).appendTo(heading);
 				const actions = $("<div>", { class: "dinext-checklist-actions" }).appendTo(section);
 				if (this.canEdit) {
-					action(actions, __("Edit Checklist Items"), () => this.editItems(list, rows));
-					action(actions, __("Rename Checklist"), () => this.rename(list));
-					if (index) action(actions, __("Move Up"), () => this.move(index, -1));
-					if (index < this.data.lists.length - 1) action(actions, __("Move Down"), () => this.move(index, 1));
-					action(actions, __("Delete Checklist"), () => this.remove(list));
+					iconAction(actions, __("Rename Checklist"), "edit", () => this.rename(list));
+					if (index) iconAction(actions, __("Move Up"), "up-arrow", () => this.move(index, -1));
+					if (index < this.data.lists.length - 1) {
+						iconAction(actions, __("Move Down"), "down-arrow", () => this.move(index, 1));
+					}
+					iconAction(actions, __("Delete Checklist"), "delete", () => this.remove(list));
 				}
-
-				const grid = frappe.ui.form.make_control({
-					parent: $("<div>").appendTo(section),
-					df: {
-						fieldtype: "Table", fieldname: "checklist_items_preview", label: __("Checklist Items"),
-						options: itemType, read_only: 1, cannot_add_rows: 1, cannot_delete_rows: 1,
-						data: rows.map((row, i) => ({
-							...row, doctype: itemType, idx: i + 1, name: `${this.previewId}-${index}-${i}`,
-						})),
-						fields: safeGridFields(this.fields, true),
-					},
-					render_input: true,
-				});
-				grid.refresh();
+				this.renderItems(section, list, count);
 			});
 		}
 	}
 
 	async function openEditor(target, detail, onSaved) {
 		const current = detail || await get("detail", target);
-		await frappe.model.with_doctype(itemType);
+		await loadItemMeta();
 		let editor;
 		const options = {
 			title: __("Checklists"), size: "large",
@@ -316,6 +394,7 @@
 
 	frappe.provide("dinext.checklists");
 	Object.assign(window.dinext.checklists, {
-		get, save, progress, statusLabel, countLabel, Editor, openEditor, addDialog, itemDialog, showHistory, showError,
+		get, save, progress, statusLabel, countLabel, loadItemMeta, Editor, openEditor, addDialog, itemDialog,
+		iconAction, showHistory, showError,
 	});
 })();

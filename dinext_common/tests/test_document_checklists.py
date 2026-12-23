@@ -2,6 +2,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import frappe
+from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.share import add_docshare
 from frappe.tests.utils import FrappeTestCase
 
@@ -66,6 +67,64 @@ class TestDocumentChecklists(FrappeTestCase):
 		order = [field.fieldname for field in frappe.get_meta(self.doctype).fields]
 		self.assertGreater(order.index(schema.TAB), order.index("stage"))
 		self.assertTrue(self.detail()["summary"]["can_add"])
+
+	def test_first_install_enables_task_once(self):
+		settings = frappe.get_single(schema.SETTINGS)
+		settings.set("enabled_doctypes", [])
+		with patch.object(schema.frappe, "get_single", return_value=settings), patch.object(settings, "save") as save:
+			schema.install_defaults()
+			schema.install_defaults()
+
+		self.assertEqual([row.reference_doctype for row in settings.enabled_doctypes], ["Task"])
+		save.assert_called_once_with(ignore_permissions=True)
+
+	def test_first_install_defaults_preserve_a_configured_selection(self):
+		settings = frappe.get_single(schema.SETTINGS)
+		settings.set("enabled_doctypes", [])
+		settings.append("enabled_doctypes", {"reference_doctype": self.doctype})
+		with patch.object(schema.frappe, "get_single", return_value=settings), patch.object(settings, "save") as save:
+			schema.install_defaults()
+
+		self.assertEqual([row.reference_doctype for row in settings.enabled_doctypes], [self.doctype])
+		save.assert_not_called()
+
+	def test_migrate_restores_layout_and_keeps_existing_lists_on_a_disabled_host(self):
+		self.add_list(marks=(1, 0))
+		settings = frappe.get_single(schema.SETTINGS)
+		settings.set("enabled_doctypes", [row for row in settings.enabled_doctypes if row.reference_doctype != self.doctype])
+		settings.save()
+		tab = frappe.db.get_value("Custom Field", {"dt": self.doctype, "fieldname": schema.TAB}, "name")
+		frappe.db.set_value("Custom Field", tab, "insert_after", None)
+		make_property_setter(
+			self.doctype, None, "field_order",
+			frappe.as_json(["details_tab", schema.TAB, "subject", "workflow_tab", "reference_user", "stage"]),
+			"Data", for_doctype=True, validate_fields_for_doctype=False,
+		)
+		business = [
+			field.fieldname for field in frappe.get_meta(self.doctype, cached=False).fields
+			if field.fieldname not in schema.FIELD_NAMES
+		]
+		saved = self.detail()
+		history = api.history(self.doctype, self.doc.name)
+		for _iteration in range(2):
+			schema.after_migrate()
+			fields = [field.fieldname for field in frappe.get_meta(self.doctype).fields]
+			self.assertEqual(fields, [*business, *schema.FIELD_NAMES])
+			self.assertEqual(frappe.db.get_value("Custom Field", tab, "insert_after"), business[-1])
+			self.assertEqual(self.detail(), saved)
+			self.assertEqual(api.history(self.doctype, self.doc.name), history)
+			self.assertNotIn(self.doctype, schema.enabled_types())
+
+	def test_configure_finishes_a_partial_checklist_layout(self):
+		frappe.db.delete("Custom Field", {"dt": self.doctype, "fieldname": schema.EDITOR})
+		frappe.clear_cache(doctype=self.doctype)
+		settings = frappe.get_single(schema.SETTINGS)
+		# Recreating an HTML control needs no column or implicit DDL commit.
+		with patch.object(frappe.db, "updatedb"):
+			schema.configure(settings)
+
+		fields = [field.fieldname for field in frappe.get_meta(self.doctype).fields]
+		self.assertEqual(fields[-len(schema.FIELD_NAMES):], list(schema.FIELD_NAMES))
 
 	def test_checklist_only_save_preserves_a_missing_parent_link(self):
 		missing_user = f"{uuid4().hex}@example.invalid"

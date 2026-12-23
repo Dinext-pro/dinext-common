@@ -20,7 +20,9 @@ def seed():
 		"is_submittable": 1,
 		"allow_rename": 1,
 		"fields": [
+			{"fieldname": "details_tab", "label": "Details", "fieldtype": "Tab Break"},
 			{"fieldname": "subject", "label": "Subject", "fieldtype": "Data", "reqd": 1},
+			{"fieldname": "workflow_tab", "label": "Workflow", "fieldtype": "Tab Break"},
 			{"fieldname": "stage", "label": "Stage", "fieldtype": "Select", "options": "Open\nWorking", "default": "Open"},
 			{"fieldname": "reference_user", "label": "Reference User", "fieldtype": "Link", "options": "User"},
 		],
@@ -31,6 +33,16 @@ def seed():
 	settings.save()
 	frappe.clear_cache(doctype=doctype)
 
+	layout = frappe.get_doc({
+		"doctype": "DocType Layout",
+		"name": doctype + " Plain",
+		"route": doctype.lower().replace(" ", "-") + "-plain",
+		"document_type": doctype,
+		"fields": [
+			{"fieldname": "subject", "label": "Subject"},
+			{"fieldname": "stage", "label": "Stage"},
+		],
+	}).insert()
 	template = frappe.get_doc({
 		"doctype": TEMPLATE,
 		"template_name": "Checklist QA " + tag,
@@ -41,13 +53,21 @@ def seed():
 	first = frappe.get_doc({"doctype": doctype, "subject": "Checklist QA first"}).insert()
 	second = frappe.get_doc({"doctype": doctype, "subject": "Checklist QA second"}).insert()
 	sample = frappe.get_doc({"doctype": doctype, "subject": "Checklist QA sample"}).insert()
-	return {"doctype": doctype, "first": first.name, "second": second.name, "sample": sample.name, "template": template.name}
+	cancelled = frappe.get_doc({"doctype": doctype, "subject": "Checklist QA cancelled"}).insert()
+	add_sample(doctype, cancelled.name)
+	cancelled.reload().submit().cancel()
+	return {
+		"doctype": doctype, "first": first.name, "second": second.name, "sample": sample.name,
+		"template": template.name, "layout": layout.route, "cancelled": cancelled.name,
+	}
 
 
 def cleanup(doctype):
 	frappe.set_user("Administrator")
 	if not re.fullmatch(r"Checklist QA [a-zA-Z0-9]{12}", doctype):
 		frappe.throw("Invalid synthetic DocType")
+	if frappe.db.exists("DocType Layout", doctype + " Plain"):
+		frappe.delete_doc("DocType Layout", doctype + " Plain", ignore_permissions=True, delete_permanently=True)
 	for template in frappe.get_all(TEMPLATE, filters={"template_name": doctype}, pluck="name"):
 		frappe.delete_doc(TEMPLATE, template, force=True, ignore_permissions=True)
 	settings = frappe.get_single(SETTINGS)
