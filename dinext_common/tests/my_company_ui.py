@@ -218,7 +218,7 @@ def seed():
 			"hidden": today - timedelta(days=1),
 		}.items():
 			frappe.db.set_value("Employee", data[key], "date_of_joining", date)
-		layouts.write(
+		fixture_layout = layouts.write(
 			company_workspace.WORKSPACE,
 			layouts.PUBLIC,
 			{
@@ -232,6 +232,7 @@ def seed():
 				}
 			},
 		)
+		backup["fixture_layout"] = fixture_layout.definition
 
 		topic = add(news.CATEGORY, f"Company News {run}", category_title=f"Company News {run}")
 		data["topic"] = topic
@@ -313,6 +314,18 @@ def reset_personal_layout(run):
 		workspace = company_workspace.WORKSPACE
 		revision = api.get_dashboard(workspace)["revision"]
 		api.save_layout(workspace, revision, {}, reset=1)
+	frappe.db.commit()
+	return True
+
+
+def reset_shared_layout(run):
+	organization_chart_ui.check_site()
+	stage = snapshot_path(run)
+	if not stage.is_file():
+		raise frappe.PermissionError
+	snapshot = json.loads(stage.read_text(encoding="utf-8"))
+	layout = layouts.get_layout(company_workspace.WORKSPACE, layouts.PUBLIC)
+	layout.db_set({"definition": snapshot["fixture_layout"], "enabled": 1})
 	frappe.db.commit()
 	return True
 
