@@ -94,7 +94,8 @@ describe("My Company in Desk", () => {
 				expect(right).to.be.at.most($menu[0].ownerDocument.documentElement.clientWidth);
 			});
 			cy.get(`${control} .dropdown-input-wrapper input`).type(title);
-			cy.contains(`${control} .selectable-item`, title).click().should("have.class", "selected");
+			cy.contains(`${control} .selectable-item`, title).click();
+			cy.contains(`${control} .selectable-item.selected`, title).should("be.visible");
 			cy.get(".modal.show .modal-title").click();
 		}
 		cy.viewport(Cypress.config("viewportWidth"), Cypress.config("viewportHeight"));

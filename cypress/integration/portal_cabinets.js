@@ -351,7 +351,8 @@ describe("Dinext Portal cabinets", () => {
 				expect($toggle.find(".status-text").text()).to.eq("Select");
 			}).click();
 			cy.get(`${control} .dropdown-input-wrapper input`).type(text);
-			cy.contains(`${control} .selectable-item`, text).click().should("have.class", "selected");
+			cy.contains(`${control} .selectable-item`, text).click();
+			cy.contains(`${control} .selectable-item.selected`, text).should("be.visible");
 			cy.get(".modal.show .modal-title").click();
 		}
 		cy.window().then((win) => win.cur_dialog.set_values({
