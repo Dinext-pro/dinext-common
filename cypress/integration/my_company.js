@@ -78,13 +78,26 @@ describe("My Company in Desk", () => {
 		const card = defaultWidget("company-news");
 		const edit = () => cy.get(`${card} .dx-controls [aria-label="Edit"]`).click();
 		edit();
+		cy.viewport(390, 844);
+		cy.window().then((win) => win.frappe.ui.set_theme("dark"));
+		cy.get("html").should("have.attr", "data-theme", "dark");
 		for (const [field, title] of [["categories", fixture.topic], ["publication_kinds", fixture.bulletin_kind]]) {
 			const control = `.modal.show .multiselect-list[data-fieldname="provider_${field}"]`;
-			cy.get(`${control} > [data-toggle="dropdown"]`).click();
+			cy.get(`${control} > [data-toggle="dropdown"]`).should(($toggle) => {
+				const column = $toggle.closest(".control-input")[0];
+				expect($toggle[0].getBoundingClientRect().width).to.be.closeTo(column.clientWidth, 1);
+				expect($toggle.find(".status-text").text()).to.eq("Select");
+			}).click();
+			cy.get(`${control} > .dropdown-menu`).should("be.visible").and(($menu) => {
+				const { left, right } = $menu[0].getBoundingClientRect();
+				expect(left).to.be.at.least(0);
+				expect(right).to.be.at.most($menu[0].ownerDocument.documentElement.clientWidth);
+			});
 			cy.get(`${control} .dropdown-input-wrapper input`).type(title);
-			cy.contains(`${control} .selectable-item`, title).should("be.visible");
+			cy.contains(`${control} .selectable-item`, title).click().should("have.class", "selected");
 			cy.get(".modal.show .modal-title").click();
 		}
+		cy.viewport(Cypress.config("viewportWidth"), Cypress.config("viewportHeight"));
 		cy.window().then((win) => win.cur_dialog.set_values({
 			provider_categories: [fixture.topic, fixture.second_topic],
 			provider_publication_kinds: [fixture.bulletin_kind],

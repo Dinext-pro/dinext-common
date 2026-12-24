@@ -340,12 +340,18 @@ describe("Dinext Portal cabinets", () => {
 			);
 		};
 		edit();
+		cy.window().then((win) => win.frappe.ui.set_theme("light"));
+		cy.get("html").should("have.attr", "data-theme", "light");
 		for (const field of ["statuses", "priorities"]) {
 			const control = `.modal.show .multiselect-list[data-fieldname="provider_${field}"]`;
 			const text = fixture.tickets[0][field === "statuses" ? "status" : "priority"];
-			cy.get(`${control} > [data-toggle="dropdown"]`).click();
+			cy.get(`${control} > [data-toggle="dropdown"]`).should(($toggle) => {
+				const column = $toggle.closest(".control-input")[0];
+				expect($toggle[0].getBoundingClientRect().width).to.be.closeTo(column.clientWidth, 1);
+				expect($toggle.find(".status-text").text()).to.eq("Select");
+			}).click();
 			cy.get(`${control} .dropdown-input-wrapper input`).type(text);
-			cy.contains(`${control} .selectable-item`, text).should("be.visible");
+			cy.contains(`${control} .selectable-item`, text).click().should("have.class", "selected");
 			cy.get(".modal.show .modal-title").click();
 		}
 		cy.window().then((win) => win.cur_dialog.set_values({

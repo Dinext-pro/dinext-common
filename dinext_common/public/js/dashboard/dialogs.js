@@ -29,6 +29,7 @@ function captureScroll() {
 export function transientDialog(options) {
 	const dialog = new frappe.ui.Dialog(options);
 	dialog.$wrapper
+		.addClass("dx-dashboard-dialog")
 		.one("show.bs.modal", () => {
 			if (!dialogStack) {
 				dialogStack = { count: 0, restorePage: captureScroll() };
@@ -75,7 +76,6 @@ const field = (fieldname, label, fieldtype = "Data", props = {}) => ({
 });
 const roleField = (props = {}) =>
 	field("roles", "Roles", "MultiSelectList", {
-		input_class: "dx-role-select",
 		get_data: (txt) => frappe.db.get_link_options("Role", txt),
 		...props,
 	});
@@ -363,14 +363,17 @@ export function configure(
 			const key = "provider_" + df.fieldname;
 			const control = { ...df, fieldname: key };
 			let value = options[df.fieldname] ?? df.default;
-			if (df.fieldtype === "MultiSelectList" && typeof df.options === "string") {
-				const legacy = df.legacy_option && options[df.legacy_option];
-				if (value == null && typeof legacy === "string") value = [legacy];
-				// Link names cannot contain markup. Saved options can also come from an import.
-				value = Array.isArray(value)
-					? value.filter((name) => typeof name === "string" && !/[<>]/.test(name))
-					: [];
-				control.get_data = linkedChoices(df, value);
+			if (df.fieldtype === "MultiSelectList") {
+				control.placeholder ??= __("Select");
+				if (typeof df.options === "string") {
+					const legacy = df.legacy_option && options[df.legacy_option];
+					if (value == null && typeof legacy === "string") value = [legacy];
+					// Link names cannot contain markup. Saved options can also come from an import.
+					value = Array.isArray(value)
+						? value.filter((name) => typeof name === "string" && !/[<>]/.test(name))
+						: [];
+					control.get_data = linkedChoices(df, value);
+				}
 			}
 			fields.push(control);
 			initial[key] = value;
