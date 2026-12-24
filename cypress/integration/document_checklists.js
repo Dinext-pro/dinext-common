@@ -290,7 +290,13 @@ describe('Document checklists', () => {
     const serverChange = { applied_server: ['dinext_checklist_items'] }
 
     cy.window().then(win => win.frappe.require('form-conflict-merge.bundle.js'))
-    cy.window().then(win => {
+    cy.window().should(win => {
+      const form = win.cur_frm
+      expect(form?.docname).to.equal(fixture.sample)
+      const wrapper = win.$(form.wrapper)
+      expect(wrapper.is(':visible')).to.equal(true)
+      expect(wrapper.closest('.page-container')[0]).to.equal(win.frappe.container.page)
+    }).then(win => {
       frm = win.cur_frm
       feedback = win.dinext_common.formConflictMerge.__internals.UiFeedback
       showAlert = cy.stub(win.frappe, 'show_alert')
