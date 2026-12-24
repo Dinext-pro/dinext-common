@@ -94,12 +94,20 @@ def earnings(workspace, options):
 	}
 
 
-def calendar_link(label, doctype, calendar_view=None, filters=None):
+def calendar_link(label, doctype, calendar_view=None, filters=None, *, fallback_view=None):
 	if not frappe.db.exists("DocType", doctype) or not frappe.has_permission(doctype, "read"):
 		return None
-	if calendar_view and frappe.db.get_value("Calendar View", calendar_view, "reference_doctype") == doctype:
-		return route(label, ["List", doctype, "Calendar", calendar_view], filters)
-	return route(label, ["List", doctype, "Calendar"], filters)
+	parts = ["List", doctype, "Calendar"]
+	if (
+		calendar_view
+		and calendar_view != "default"
+		and frappe.db.get_value("Calendar View", calendar_view, "reference_doctype") == doctype
+		and frappe.has_permission("Calendar View", "read", doc=calendar_view)
+	):
+		parts.append(calendar_view)
+	elif fallback_view:
+		parts.append(fallback_view)
+	return route(label, parts, filters)
 
 
 def leave_balance(workspace, options):
@@ -266,6 +274,13 @@ def team_leave(workspace, options):
 		"last": last.isoformat(),
 		"rows": data.leave_rows(members, first, last, plan_source) if members else [],
 		"calendar_employees": list(members) if event_calendar else [],
+		"schedule_link": calendar_link(
+			"Annual Leave Schedule",
+			"Leave Application",
+			options.get("calendar_view"),
+			filters,
+			fallback_view="default",
+		) if event_calendar and members else None,
 		"links": [
 			calendar_link("Planned Leave Calendar", plan.name, options.get("calendar_view"), filters),
 			route("Annual Leave Schedule", ["List", plan.name, "Gantt"], filters)

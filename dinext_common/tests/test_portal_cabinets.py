@@ -10,12 +10,48 @@ from frappe.tests.utils import FrappeTestCase
 
 from dinext_common.dinext_dashboard.composition import overlay
 from dinext_common.dinext_dashboard.registry import Registry
+from dinext_common.portal import staff_records
 from dinext_common.portal.cabinets import data, widgets
 from dinext_common.portal.cabinets.migration import stock
 from dinext_common.portal.cabinets.registry import CABINET, TEAM, provider
 
 
 class TestPortalCabinets(FrappeTestCase):
+	def test_team_leave_calendar_uses_a_readable_leave_application_view(self):
+		cases = (
+			(None, None, False, "default"),
+			("default", None, False, "default"),
+			("Saved View", "Leave Application", True, "Saved View"),
+			("Saved View", "Leave Application", False, "default"),
+			("Saved View", "Event", True, "default"),
+			("Deleted View", None, False, "default"),
+		)
+		with (
+			patch.object(widgets, "actor", return_value=frappe._dict(name="EMP-LEAD")),
+			patch.object(widgets, "team", return_value={"EMP-REPORT": {}}) as members,
+			patch.object(data, "leave_rows", return_value=[]),
+			patch.object(staff_records, "enabled", return_value=True),
+			patch.object(frappe.db, "exists", return_value=True),
+			patch.object(frappe.db, "get_value") as reference,
+			patch.object(frappe, "has_permission") as permission,
+		):
+			for name, doctype, readable, expected in cases:
+				with self.subTest(name=name, doctype=doctype, readable=readable):
+					reference.return_value = doctype
+					permission.side_effect = (
+						lambda dt, *_args, allowed=readable, **_kwargs: dt == "Leave Application" or allowed
+					)
+					link = widgets.team_leave(TEAM, {"year": 2027, "calendar_view": name})["schedule_link"]
+					self.assertEqual(link["parts"], ["List", "Leave Application", "Calendar", expected])
+					self.assertEqual(link["filters"], {"employee": ["in", ["EMP-REPORT"]]})
+
+			permission.side_effect = None
+			permission.return_value = False
+			self.assertIsNone(widgets.team_leave(TEAM, {"year": 2027})["schedule_link"])
+			permission.return_value = True
+			members.return_value = {}
+			self.assertIsNone(widgets.team_leave(TEAM, {"year": 2027})["schedule_link"])
+
 	def test_configuration_has_stable_independent_widgets(self):
 		config = provider()
 		pages = config["pages"]

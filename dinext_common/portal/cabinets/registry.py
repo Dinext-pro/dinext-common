@@ -168,7 +168,7 @@ def provider():
 				year,
 				select("range", "Period", (("year", "Year"), ("weeks", "Four Weeks"))),
 				field("plan_source", "Leave Plan DocType", "Link", options="DocType"),
-				calendar,
+				{**calendar, "description": _("Leave blank to open the default calendar.")},
 			),
 			"portal_approvals": insight(
 				"Awaiting Decision",
