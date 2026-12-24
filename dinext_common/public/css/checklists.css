@@ -21,6 +21,27 @@
 	--icon-stroke: currentColor;
 }
 
+.dinext-checklist-editor .btn-open-row[role="button"]:focus-visible {
+	outline: 2px solid var(--primary);
+	outline-offset: 2px;
+}
+
+.dinext-checklist-inline-rows .form-grid-container .form-grid {
+	min-width: 0;
+}
+
+.dinext-checklist-row-form {
+	padding: var(--padding-sm);
+	border-top: 1px solid var(--border-color);
+	background: var(--card-bg);
+}
+
+.dinext-checklist-row-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--margin-xs);
+}
+
 /* These row commands require a parent Frappe form. */
 .dinext-checklist-editor .row-actions button:not(.grid-collapse-row, .grid-delete-row) {
 	display: none !important;

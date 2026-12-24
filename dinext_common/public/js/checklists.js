@@ -156,8 +156,152 @@
 		});
 	}
 
+	const missingLink = Symbol("missing Link target");
+
+	function trackField(field) {
+		const state = { field };
+		const isLink = ["Link", "Dynamic Link"].includes(field.df.fieldtype);
+		field.$wrapper.on("input.dinextChecklist", () => {
+			state.inputChanged = true;
+			if (isLink && state.pending) state.newInput = field.get_label_value();
+		});
+		if (isLink) {
+			const validate = field.validate.bind(field);
+			field.validate = async value => {
+				const valid = await validate(value);
+				// Native Link validation returns no name for an absent target.
+				// Keep the input and the previously accepted value on this row.
+				if (value && valid == null) throw missingLink;
+				return valid;
+			};
+		}
+		const change = field.validate_and_set_in_model.bind(field);
+		field.validate_and_set_in_model = (value, ...args) => {
+			if (field.inside_change_event) return state.pending || Promise.resolve();
+			state.attempted = value;
+			state.failure = null;
+			if (value == null || value === "") field.df.invalid = false;
+			const pending = (async () => {
+				try {
+					await change(value, ...args);
+				} catch (error) {
+					field.inside_change_event = false;
+					state.failure = { error, value };
+				}
+				if (state.newInput !== undefined) {
+					field.set_input_value(state.newInput);
+					delete state.newInput;
+				}
+				field.$input?.attr("aria-invalid", Boolean(state.failure || field.df.invalid));
+			})();
+			state.pending = pending;
+			void pending.then(() => {
+				if (state.pending === pending) state.pending = null;
+			});
+			return pending;
+		};
+		return state;
+	}
+
+	function sameValue(left, right) {
+		return (left ?? "") === (right ?? "");
+	}
+
+	async function flushField(state) {
+		const { field, pending, attempted } = state;
+		const writable = () => field.get_status() === "Write";
+		// Capture the live input before a pending control can format its value.
+		const input = writable() && state.inputChanged ? field.get_value() : undefined;
+		await pending;
+		if (input !== undefined && writable() && (!pending || !sameValue(input, attempted)) &&
+			(state.failure || !sameValue(input, field.get_model_value()))) {
+			await field.set_value(input);
+		}
+		return !writable() || !(state.failure || field.df.invalid);
+	}
+
+	function showFieldError({ field, failure }) {
+		const label = __(field.df.label);
+		if (failure?.error === missingLink) {
+			frappe.msgprint(__("Could not find {0}", [frappe.utils.escape_html(`${label}: ${failure.value}`)]));
+		} else if (failure) {
+			showError(failure.error);
+		} else {
+			frappe.msgprint(__("Invalid value for {0}", [frappe.utils.escape_html(label)]));
+		}
+	}
+
+	class ChecklistRowForm {
+		constructor(row, fields, refreshRows, onClose) {
+			this.row = row;
+			const id = row.doc.name + "-form";
+			const label = __("Edit Checklist Item");
+			this.panel = $("<div>", {
+				id, class: "dinext-checklist-row-form", role: "group", "aria-label": label,
+			});
+			const actions = $("<div>", { class: "dinext-checklist-row-actions" }).appendTo(this.panel);
+			this.close = iconAction(actions, __("Close"), "up-arrow", onClose);
+			iconAction(actions, __("Delete"), "delete", () => this.row.remove());
+			this.panel.on("keydown", event => {
+				if (event.key === "Escape" && event.target.getAttribute("aria-expanded") !== "true") {
+					event.stopPropagation();
+					event.preventDefault();
+					onClose();
+				}
+			});
+			this.attach(row);
+
+			// A document identity would let Layout replace the projected definitions
+			// with unfiltered metadata and bind the controls to a document in locals.
+			const values = fields.filter(field => !layoutFields.has(field.fieldtype));
+			const editable = new Set(values.filter(field => !field.read_only).map(field => field.fieldname));
+			const draft = Object.fromEntries(values.map(({ fieldname }) => [fieldname, row.doc[fieldname]]));
+			this.group = new frappe.ui.FieldGroup({
+				parent: this.panel, doc: draft, is_dialog: true, no_submit_on_enter: true,
+				fields: fields.map(field => {
+					const definition = { ...field, default: undefined };
+					if (field.read_only) delete definition.read_only_depends_on;
+					if (editable.has(field.fieldname)) {
+						definition.onchange = () => {
+							if (this.disposed) return;
+							const { fieldname } = definition;
+							this.row.doc[fieldname] = draft[fieldname] ?? null;
+							this.row.refresh_field(fieldname);
+							this.group.refresh_dependency();
+							refreshRows();
+						};
+					}
+					return definition;
+				}),
+			});
+			this.group.make();
+			this.fields = this.group.fields_list.filter(field => editable.has(field.df.fieldname)).map(trackField);
+			const first = this.fields.find(({ field }) => field.get_status() === "Write" && field.$input?.length);
+			if (first) first.field.set_focus();
+			else this.close.trigger("focus");
+		}
+
+		attach(row) {
+			this.row = row;
+			this.panel.appendTo(row.wrapper);
+			row.open_form_button.attr({ "aria-expanded": "true", "aria-controls": this.panel.attr("id") });
+			row.row.find(".grid-static-col").prop("inert", true);
+		}
+
+		destroy(restoreFocus) {
+			this.disposed = true;
+			this.panel.remove();
+			for (const control of this.group.fields_list) control.datepicker?.destroy?.();
+			this.row.row.find(".grid-static-col").prop("inert", false);
+			const button = this.row.open_form_button.attr("aria-expanded", "false").removeAttr("aria-controls");
+			if (restoreFocus) button[0]?.focus({ preventScroll: true });
+		}
+	}
+
 	class Editor {
-		constructor(parent, target, detail, onChange, { showStatus = true, showAdd = true } = {}) {
+		constructor(parent, target, detail, onChange, {
+			showStatus = true, showAdd = true, inlineRowForm = false,
+		} = {}) {
 			this.parent = $(parent);
 			this.target = target;
 			this.fields = detail.fields;
@@ -167,6 +311,9 @@
 			this.canAdd = detail.summary.can_add;
 			this.showStatus = showStatus;
 			this.showAdd = showAdd;
+			this.inlineRowForm = inlineRowForm && this.canEdit;
+			this.inlineRows = new WeakSet();
+			this.cellFields = new Map();
 			this.data = {
 				lists: detail.lists.map(row => ({ ...row })),
 				items: detail.items.map(row => ({ ...row })),
@@ -177,11 +324,13 @@
 		}
 
 		update() {
+			if (this.disposed) return;
 			this.onChange(this.data);
 			this.render();
 		}
 
-		add() {
+		async add() {
+			if (this.inlineRowForm && !await this.finishEditing()) return;
 			return addDialog(this.target, this.data.lists.map(list => list.title), ({ list, items }) => {
 				this.data.lists.push(list);
 				this.data.items.push(...items);
@@ -203,6 +352,106 @@
 			return !this.completionVisible && saved.done !== undefined ? saved : progress(items);
 		}
 
+		bindInlineRow(row, refreshRows) {
+			if (this.inlineRows.has(row)) return;
+			this.inlineRows.add(row);
+			// Pencil, row number and Grid's automatic add action all use this row method.
+			row.toggle_view = (show, callback) => {
+				const open = this.rowForm?.row === row;
+				const changed = (show ?? !open) ? this.openRowForm(row, refreshRows)
+					: open && this.closeRowForm(true);
+				void Promise.resolve(changed).then(() => callback?.());
+				return row;
+			};
+			const label = __("Edit Checklist Item");
+			row.open_form_button.attr({
+				role: "button", tabindex: 0, "aria-expanded": "false", "aria-label": label,
+				"data-original-title": label,
+			}).on("keydown", event => {
+				if (event.key !== " ") return;
+				event.preventDefault();
+				row.toggle_view();
+			});
+			const makeControl = row.make_control.bind(row);
+			row.make_control = column => {
+				makeControl(column);
+				const field = column.field;
+				if (field && !field.df.read_only && !this.cellFields.has(field)) {
+					this.cellFields.set(field, trackField(field));
+				}
+			};
+		}
+
+		async flushFields(fields) {
+			const results = await Promise.all(fields.map(flushField));
+			const index = results.indexOf(false);
+			if (index < 0) return true;
+			if (!this.disposed) showFieldError(fields[index]);
+			return false;
+		}
+
+		async openRowForm(row, refreshRows) {
+			if (this.rowForm?.row === row) return;
+			this.blurInput();
+			if (!await this.closeRowForm()) return;
+			const cellFields = this.getCellFields().filter(({ field }) => field.grid_row === row);
+			if (cellFields.length && !await this.flushFields(cellFields)) return;
+			if (this.disposed || this.rowForm || !this.parent[0].contains(row.wrapper[0])) return;
+			if (frappe.ui.form.editable_row === row) row.toggle_editable_row(false);
+			this.rowForm = new ChecklistRowForm(row, this.fields, refreshRows, () => this.closeRowForm(true));
+		}
+
+		async closeRowForm(restoreFocus = false) {
+			const form = this.rowForm;
+			if (!form) return true;
+			if (!await this.flushFields(form.fields)) return false;
+			if (this.rowForm === form) this.discardRowForm(restoreFocus);
+			return !this.disposed;
+		}
+
+		discardRowForm(restoreFocus) {
+			this.rowForm?.destroy(restoreFocus);
+			this.rowForm = null;
+		}
+
+		getCellFields() {
+			for (const field of this.cellFields.keys()) {
+				if (!this.parent[0].contains(field.$wrapper[0])) this.cellFields.delete(field);
+			}
+			return Array.from(this.cellFields.values());
+		}
+
+		blurInput() {
+			const input = document.activeElement;
+			if (input && this.parent[0].contains(input)) input.blur();
+		}
+
+		async prepareSave() {
+			if (!this.inlineRowForm) return true;
+			// Read current values even if Save was activated without a control blur.
+			const fields = [...this.getCellFields(), ...(this.rowForm?.fields || [])];
+			return this.flushFields(fields);
+		}
+
+		async finishEditing() {
+			if (!await this.prepareSave() || this.disposed) return false;
+			this.discardRowForm();
+			return true;
+		}
+
+		hasPendingChanges() {
+			const fields = [...this.getCellFields(), ...(this.rowForm?.fields || [])];
+			return fields.some(({ field, pending, failure, inputChanged }) => pending || failure ||
+				(inputChanged && field.get_status() === "Write" &&
+					!sameValue(field.get_value(), field.get_model_value())));
+		}
+
+		destroy() {
+			this.disposed = true;
+			this.discardRowForm();
+			this.cellFields.clear();
+		}
+
 		renderItems(section, list, count) {
 			const items = () => this.data.items.filter(item => item.checklist_key === list.checklist_key);
 			const identities = new WeakMap();
@@ -218,9 +467,16 @@
 			let grid;
 
 			const refreshRows = () => {
-				if (!grid) return;
+				if (!grid || this.disposed) return;
+				const form = this.rowForm;
+				if (form?.row.grid === grid && !grid.get_data().includes(form.row.doc)) this.discardRowForm();
 				for (const row of grid.grid_rows) {
+					if (!row) continue;
 					row.wrapper.toggleClass("dinext-checklist-completed", Boolean(Number(row.doc.completed)));
+					if (this.inlineRowForm) {
+						this.bindInlineRow(row, refreshRows);
+						if (this.rowForm?.row.doc === row.doc && this.rowForm.row !== row) this.rowForm.attach(row);
+					}
 				}
 				if (!this.canEdit) {
 					grid.toggle_checkboxes(false);
@@ -282,7 +538,8 @@
 			refreshRows();
 		}
 
-		rename(list) {
+		async rename(list) {
+			if (this.inlineRowForm && !await this.finishEditing()) return;
 			actionDialog({
 				title: __("Rename Checklist"), primary_action_label: __("Apply"),
 				fields: [{ fieldname: "title", fieldtype: "Data", label: __("Checklist Name"), default: list.title, reqd: 1 }],
@@ -292,7 +549,8 @@
 			});
 		}
 
-		remove(list) {
+		async remove(list) {
+			if (this.inlineRowForm && !await this.finishEditing()) return;
 			frappe.confirm(__("Delete this checklist and its items?"), () => {
 				this.data.lists = this.data.lists.filter(row => row !== list);
 				this.data.items = this.data.items.filter(row => row.checklist_key !== list.checklist_key);
@@ -300,18 +558,21 @@
 			});
 		}
 
-		move(index, step) {
+		async move(index, step) {
+			if (this.inlineRowForm && !await this.finishEditing()) return;
 			const lists = this.data.lists;
 			[lists[index], lists[index + step]] = [lists[index + step], lists[index]];
 			this.update();
 		}
 
 		render() {
+			this.cellFields.clear();
 			const active = frappe.ui.form.editable_row;
 			if (active?.wrapper?.[0] && this.parent[0].contains(active.wrapper[0])) {
 				active.toggle_editable_row(false);
 			}
-			this.parent.empty().addClass("dinext-checklist-editor");
+			this.parent.empty().addClass("dinext-checklist-editor")
+				.toggleClass("dinext-checklist-inline-rows", this.inlineRowForm);
 			const head = $("<div>", { class: "dinext-checklist-actions dinext-checklist-summary" }).appendTo(this.parent);
 			this.status = this.showStatus ? $("<span>", { class: "indicator-pill" }).appendTo(head) : null;
 			this.progressControl = $("<progress>", {
@@ -329,7 +590,11 @@
 				const rows = this.data.items.filter(item => item.checklist_key === list.checklist_key);
 				const section = $("<details>", { class: "dinext-checklist-section" })
 					.prop("open", this.folded.get(list.checklist_key) ?? index === 0).appendTo(this.parent);
-				section.on("toggle", () => this.folded.set(list.checklist_key, section.prop("open")));
+				section.on("toggle", () => {
+					const open = section.prop("open");
+					this.folded.set(list.checklist_key, open);
+					if (!open && this.rowForm?.panel.closest("details")[0] === section[0]) void this.closeRowForm();
+				});
 				const heading = $("<summary>").text(`${list.title} · `).appendTo(section);
 				const count = $("<span>").text(countLabel(this.itemProgress(rows, list))).appendTo(heading);
 				const actions = $("<div>", { class: "dinext-checklist-actions" }).appendTo(section);

@@ -1828,6 +1828,7 @@ No Checklist Items,В чек-листе пока нет пунктов
 Checklists could not be loaded.,Не удалось загрузить чек-листы.
 Loading Checklists…,Загрузка чек-листов…
 Checklist changes could not be saved. Try again.,Не удалось сохранить изменения чек-листа. Повторите попытку.
+Invalid value for {0},Недопустимое значение поля «{0}»
 Checklist history can only be recorded by the server.,События истории чек-листов записывает сервер.
 Document type {0} is listed more than once.,Тип документа «{0}» указан несколько раз.
 Checklists are unavailable for document type {0}.,Чек-листы недоступны для типа документа «{0}».
