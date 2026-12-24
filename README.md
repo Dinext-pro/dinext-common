@@ -1217,10 +1217,14 @@ GNU GPL v3. See [license.txt](license.txt) for the license text.
 
 ## Document checklists
 
-A new installation enables **Task** in **Checklist Settings**. A System Manager can change the selection. Disable a type to prevent new checklists while retaining existing lists and their history.
+A fresh installation enables **Task** in **Checklist Settings**. A System Manager can enable other document types. Upgrades preserve the existing selection. Disabling a type prevents new checklists while retaining existing lists and their history, subject to document permissions.
 
-On a saved document, open the form menu and choose **Add Checklist**. Enter a unique name for this document or copy an active **Checklist Template**. The **Checklists** tab shows the overall progress and a section for each list. Edit cells directly in the checklist table, then save the document. Completed items are struck through. To see who checked or unchecked an item and when, choose **Checklist History** from the form menu.
+On a saved document, open the form menu and choose **Add Checklist**. Name the list and enter its items or copy them from an active **Checklist Template**. A document can have several lists with distinct names. The **Checklists** tab appears on records with lists and shows one overall status and progress bar, with items grouped by list.
 
-A template with no applicable document types can be used on any enabled type. System Managers and users with **Checklist Template Manager** maintain templates. Use **Customize Form** on **Document Checklist Item** to define additional fields. Keep permissions and required defaults consistent across forms and allow post-submit updates for fields that users need to edit on submitted documents.
+Edit items and mark them complete in the table, then save the document. Completed items are struck through. **Checklist History** in the form menu shows who checked or unchecked an item and when. Deleting a list keeps its recorded completion events.
 
-Viewing requires Read on the document. Editing a submitted document also requires the standard Frappe Submit permission. Cancelled documents allow viewing. The progress count sums the items across all lists. An empty list has zero items, and deleting a list keeps its recorded completion events.
+Viewing requires **Read** permission on the document. Submitted documents require **Write** and **Submit** permissions, and edits are limited to fields that allow updates after submission. Cancelled documents are read-only. In read-only mode, the checkboxes are disabled and edit actions are hidden. Progress counts items across all lists.
+
+A template with no applicable document types can be used on any enabled type. System Managers and users with **Checklist Template Manager** maintain templates. Applying a template copies its items, so later template edits affect future lists. Use **Customize Form** on **Document Checklist Item** to define additional fields and their visibility, permissions and behavior after submission.
+
+[Dinext Kanban](https://github.com/Dinext-pro/dinext_kanban) and [Dinext DMS](https://github.com/Dinext-pro/dinext-dms) use the same checklist data and permission checks in their cards.
