@@ -381,6 +381,8 @@ def _fingerprint_exclusions(doctype: str, workflow: object | None = None) -> set
 
 
 def get_content_fingerprint(doc: object, workflow: object) -> ContentFingerprint:
+	from dinext_common.checklists.model import fingerprint_exclusions
+
 	state_field = _value(workflow, "workflow_state_field")
 	state = _value(doc, state_field) if state_field else None
 	update_field = next(
@@ -392,7 +394,7 @@ def get_content_fingerprint(doc: object, workflow: object) -> ContentFingerprint
 		None,
 	)
 	doctype = str(_value(doc, "doctype") or "")
-	excluded = _fingerprint_exclusions(doctype, workflow)
+	excluded = _fingerprint_exclusions(doctype, workflow) | fingerprint_exclusions(doc)
 	extra = domain_handler(doctype, "fingerprint_exclusions") if doctype else None
 	if extra:
 		excluded.update(extra(doc))

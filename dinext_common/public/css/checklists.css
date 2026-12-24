@@ -1,0 +1,91 @@
+.dinext-checklist-editor .dinext-checklist-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--margin-xs);
+	margin-block: var(--margin-sm);
+}
+
+.dinext-checklist-section {
+	padding-block: var(--padding-sm);
+	border-top: 1px solid var(--border-color);
+}
+
+.dinext-checklist-section > summary {
+	font-weight: var(--weight-semibold);
+	overflow-wrap: anywhere;
+}
+
+.dinext-checklist-icon .icon,
+.dinext-checklist-editor .btn-open-row .icon {
+	--icon-stroke: currentColor;
+}
+
+.dinext-checklist-editor .btn-open-row[role="button"]:focus-visible {
+	outline: 2px solid var(--primary);
+	outline-offset: 2px;
+}
+
+.dinext-checklist-inline-rows .form-grid-container .form-grid {
+	min-width: 0;
+}
+
+.dinext-checklist-row-form {
+	padding: var(--padding-sm);
+	border-top: 1px solid var(--border-color);
+	background: var(--card-bg);
+}
+
+.dinext-checklist-row-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--margin-xs);
+}
+
+/* These row commands require a parent Frappe form. */
+.dinext-checklist-editor .row-actions button:not(.grid-collapse-row, .grid-delete-row) {
+	display: none !important;
+}
+
+.dinext-checklist-count {
+	font-variant-numeric: tabular-nums;
+}
+
+.dinext-checklist-progress {
+	appearance: none;
+	inline-size: clamp(6rem, 20%, 14rem);
+	block-size: 0.375rem;
+	overflow: hidden;
+	border: 0;
+	border-radius: var(--border-radius);
+	background: var(--control-bg);
+	--checklist-progress-color: var(--blue-500);
+}
+
+.dinext-checklist-progress[data-status="Completed"] {
+	--checklist-progress-color: var(--green-500);
+}
+
+.dinext-checklist-progress::-webkit-progress-bar {
+	background: var(--control-bg);
+}
+
+.dinext-checklist-progress::-webkit-progress-value {
+	background: var(--checklist-progress-color);
+}
+
+.dinext-checklist-progress::-moz-progress-bar {
+	background: var(--checklist-progress-color);
+}
+
+.dinext-checklist-completed [data-fieldname="subject"] .static-area,
+.dinext-checklist-completed [data-fieldname="subject"] textarea,
+.dinext-checklist-completed [data-fieldname="subject"] input {
+	text-decoration: line-through;
+}
+
+.dinext-checklist-history li {
+	padding-block: var(--padding-sm);
+	border-bottom: 1px solid var(--border-color);
+	overflow-wrap: anywhere;
+}
