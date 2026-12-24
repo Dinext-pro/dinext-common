@@ -116,9 +116,10 @@ describe("Corporate News in Desk", () => {
 			cy.get(list).should("have.attr", "data-layout", "list");
 			cy.get(firstWidget).find(".dx-news-subtitle, .dx-news-image").should("not.exist");
 			editWidget();
-			cy.get(dialog + " [data-fieldname=provider_card_size]").should("not.be.visible");
+			const sizeField = dialog + ' .frappe-control[data-fieldname="provider_card_size"]';
+			cy.get(sizeField).should("not.be.visible");
 			cy.window().its("cur_dialog").then(async (form) => {
-				expect(form.get_value("provider_category")).to.eq(feed.category);
+				expect(form.get_value("provider_categories")).to.deep.eq([feed.category]);
 				await form.set_values({
 					provider_display_mode: "cards",
 					provider_card_size: "L",
@@ -126,7 +127,7 @@ describe("Corporate News in Desk", () => {
 					provider_show_subtitle: 0,
 				});
 			});
-			cy.get(dialog + " [data-fieldname=provider_card_size]").should("be.visible");
+			cy.get(sizeField).should("not.have.class", "hide-control").scrollIntoView().should("be.visible");
 			cy.contains(dialog + " button.btn-primary", "Apply").click();
 			cy.contains(".dx-toolbar button", "Save").click();
 			cy.get(".dx-toolbar:visible").should("not.exist");
@@ -163,7 +164,7 @@ describe("Corporate News in Desk", () => {
 			cy.get(list + " > li").should("have.length", 10);
 			cy.get(firstWidget + " .dx-news-more").scrollIntoView();
 			cy.wait("@nextPublications").then(({ request, response }) => {
-				expect(new URL(request.url).searchParams.get("category")).to.eq(feed.category);
+				expect(JSON.parse(new URL(request.url).searchParams.get("categories"))).to.deep.eq([feed.category]);
 				expect(response.statusCode).to.eq(200);
 				expect(response.body.message.next_cursor).to.be.null;
 			});
@@ -181,7 +182,7 @@ describe("Corporate News in Desk", () => {
 			cy.get(firstWidget + " .dx-news-ratings").should("not.exist");
 			editWidget();
 			cy.window().its("cur_dialog").then((form) => form.set_values({
-				provider_category: feed.category,
+				provider_categories: [feed.category],
 				provider_items: 7,
 				provider_display_mode: "cards",
 				provider_card_size: "S",

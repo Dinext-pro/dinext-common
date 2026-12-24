@@ -12,7 +12,8 @@ from frappe.utils.caching import request_cache
 from dinext_common.dinext_dashboard.providers.access import HubAccess
 from dinext_common.portal import news, news_cover, news_ratings, publication_catalog
 from dinext_common.portal import news_reports as reports
-from dinext_common.portal.cabinets.registry import field, select, tile
+from dinext_common.portal.access import selection
+from dinext_common.portal.cabinets.registry import field, link_multiselect, select, tile
 
 WORKSPACE = "News and Articles"
 MARKER = "dinext_editorial_workspace"
@@ -117,7 +118,7 @@ def provider():
 			"asset": asset,
 			"roles": roles,
 			"load": f"dinext_common.portal.editorial.{loader}",
-			"fields": list(fields),
+			"fields": [df for df in fields if df],
 		}
 
 	def choices(key, title, values):
@@ -128,7 +129,8 @@ def provider():
 		"news_published": widget(
 			"Published Articles",
 			"published_articles",
-			field("category", "News Category", "Link", options=news.CATEGORY),
+			link_multiselect("categories", "News Categories", news.ARTICLE, "topic", legacy_option="category"),
+			link_multiselect("publication_kinds", "Publication Kinds", news.ARTICLE, "publication_kind"),
 			limit | {"description": _("Leave blank to load publications as you scroll.")},
 			field("show_all", "Show All News Link", "Check"),
 			field("show_image", "Show Cover Image", "Check", default=0),
@@ -247,17 +249,17 @@ def defaults():
 
 def published_articles(workspace, options):
 	"""The reader widget always uses the public window, including in editor previews."""
-	category = options.get("category")
-	if not _can_load_publications(category):
+	scope = _publication_scope(**{
+		key: options.get(key) for key in (
+			"category", "categories", "publication_kinds", "show_image", "show_subtitle", "show_ratings",
+		)
+	})
+	if scope is None:
 		return
 	limit = cint(options.get("items"))
 	limit = min(max(limit, 1), 50) if limit else 0
 	mode = options.get("display_mode")
 	size = options.get("card_size")
-	scope = {
-		"category": category or None,
-		**{key: int(bool(cint(options.get(key)))) for key in ("show_image", "show_subtitle", "show_ratings")},
-	}
 	page = _publication_page(limit=limit, **scope)
 	return {
 		"items": page["items"],
@@ -269,12 +271,29 @@ def published_articles(workspace, options):
 	}
 
 
-def _can_load_publications(category):
-	return (
-		(category is None or isinstance(category, str))
-		and frappe.has_permission(news.ARTICLE, "read")
-		and (not category or frappe.db.exists(news.CATEGORY, {"name": category, "disabled": 0}))
-	)
+def _publication_scope(category, categories, publication_kinds, show_image, show_subtitle, show_ratings):
+	if not frappe.has_permission(news.ARTICLE, "read"):
+		return None
+	if categories is None and category is not None:
+		if not isinstance(category, str) or (
+			category and not frappe.db.exists(news.CATEGORY, {"name": category, "disabled": 0})
+		):
+			return None
+		categories = [category] if category else []
+	try:
+		categories = selection(frappe.parse_json(categories))
+		publication_kinds = selection(frappe.parse_json(publication_kinds))
+	except ValueError:
+		return None
+	if categories is None or publication_kinds is None:
+		return None
+	return {
+		"categories": categories,
+		"publication_kinds": publication_kinds,
+		"show_image": int(bool(cint(show_image))),
+		"show_subtitle": int(bool(cint(show_subtitle))),
+		"show_ratings": int(bool(cint(show_ratings))),
+	}
 
 
 def _publication_cursor(cursor):
@@ -296,17 +315,13 @@ def _publication_cursor(cursor):
 
 @frappe.whitelist(methods=["GET"])
 def get_published_articles_page(
-	cursor, category: str | None = None, show_image=0, show_subtitle=0, show_ratings=0
+	cursor, category: str | None = None, show_image=0, show_subtitle=0, show_ratings=0,
+	categories=None, publication_kinds=None,
 ):
-	if not _can_load_publications(category):
+	scope = _publication_scope(category, categories, publication_kinds, show_image, show_subtitle, show_ratings)
+	if scope is None:
 		raise frappe.PermissionError
-	return _publication_page(
-		category,
-		cint(show_image),
-		cint(show_subtitle),
-		cint(show_ratings),
-		cursor=_publication_cursor(cursor),
-	)
+	return _publication_page(**scope, cursor=_publication_cursor(cursor))
 
 
 def _publication_ranges(cursor):
@@ -320,7 +335,7 @@ def _publication_ranges(cursor):
 		yield [["pinned", "=", 0]]
 
 
-def _publication_page(category, show_image, show_subtitle, show_ratings, *, limit=0, cursor=None):
+def _publication_page(categories, publication_kinds, show_image, show_subtitle, show_ratings, *, limit=0, cursor=None):
 	fields = [
 		"name",
 		"headline",
@@ -338,8 +353,17 @@ def _publication_page(category, show_image, show_subtitle, show_ratings, *, limi
 		fields.append("cover_image")
 	now = news.now_datetime()
 	filters = [["docstatus", "=", 1], ["published_on", "<=", now]]
-	if category:
-		filters.append(["topic", "=", category])
+	for values, column, doctype in (
+		(categories, "topic", news.CATEGORY),
+		(publication_kinds, "publication_kind", publication_catalog.KIND),
+	):
+		if not values:
+			continue
+		# Restrict the publication query to active names already selected by the editor.
+		active = frappe.get_all(doctype, filters={"name": ["in", values], "disabled": 0}, pluck="name")
+		if not active:
+			return {"items": [], "next_cursor": None}
+		filters.append([column, "in", active])
 	page_size = limit or NEWS_PAGE_SIZE
 	fetch_size = page_size if limit else page_size + 1
 	items = []

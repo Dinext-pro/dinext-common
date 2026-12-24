@@ -10,6 +10,18 @@ FILTER_FIELDS = {"Data", "Select", "Link", "Check", "Int"}
 DATE_FIELDS = {"Date", "Datetime"}
 
 
+def selection(value):
+	"""Validate saved or requested document names without translating them."""
+	if value is None:
+		return []
+	if not isinstance(value, list) or any(
+		not isinstance(name, str) or not name or len(name) > 140 or "<" in name or ">" in name
+		for name in value
+	):
+		return None
+	return list(dict.fromkeys(value))
+
+
 def validate_source(doctype):
 	meta = frappe.get_meta(doctype)
 	if meta.issingle or meta.istable or meta.get('is_virtual'):

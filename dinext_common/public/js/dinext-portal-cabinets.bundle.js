@@ -24,10 +24,11 @@ const ticketStatusColors = new Set([
 	"black", "gray", "blue", "green", "red", "pink", "orange", "amber", "yellow", "cyan", "teal", "violet", "purple",
 ]);
 
-function ticketStatus(parent, label, color) {
+function ticketStatus(parent, label, color, action) {
 	const shade = color?.toLowerCase();
 	const indicator = ticketStatusColors.has(shade) ? shade : "gray";
-	return element(parent, "span", label, "indicator-pill portal-ticket-status " + indicator);
+	const classes = "indicator-pill portal-ticket-status " + indicator;
+	return action ? button(parent, label, action, classes) : element(parent, "span", label, classes);
 }
 
 function formatDate(value) {
@@ -351,12 +352,24 @@ const handlers = {
 			button(actions, __("Training Certificates"), () => openCertificates(data.certificate_employee));
 		}
 	},
-	portal_requests(parent, data) {
+	portal_requests(parent, data, change) {
 		const statuses = data.status_groups || Object.entries(data.statuses || {}).map(([label, count]) => ({ label, count }));
 		if (statuses.length) {
 			const group = element(parent, "div", "", "dx-entry flex-wrap");
-			for (const { label, count, color } of statuses) {
-				ticketStatus(group, label + " · " + count, color);
+			for (const { value, label, count, color } of statuses) {
+				const pressed = data.active_status === value;
+				const pill = ticketStatus(group, label + " · " + count, color, value && (async () => {
+					const restoreFocus = document.activeElement === pill;
+					await change({ active_status: pressed ? null : value });
+					if (restoreFocus && !pill.isConnected && document.activeElement === document.body) {
+						Array.from(parent.querySelectorAll("[data-ticket-status]"))
+							.find((node) => node.dataset.ticketStatus === value)?.focus();
+					}
+				}));
+				if (value) {
+					pill.dataset.ticketStatus = value;
+					pill.setAttribute("aria-pressed", String(pressed));
+				}
 			}
 		}
 		list(parent, data.items, __("No requests yet"), (row, item) => {

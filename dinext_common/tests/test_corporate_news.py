@@ -250,6 +250,41 @@ class TestCorporateNews(FrappeTestCase):
 			page = editorial.get_published_articles_page(**widget["pagination"])
 			self.assertFalse(page["items"])
 
+	def test_publication_widget_applies_both_selections_to_every_page(self):
+		from dinext_common.portal import editorial
+
+		first, second, excluded = [self._category() for _ in range(3)]
+		kind, another_kind = [
+			frappe.get_doc(doctype="Publication Kind", kind_name=f"{label} {self.token}").insert().name
+			for label in ("Bulletin", "Briefing")
+		]
+		pinned = self._article(topic=second, publication_kind=kind, pinned=1)
+		regular = self._article(topic=first, publication_kind=kind)
+		other_kind = self._article(topic=first, publication_kind=another_kind)
+		other_category = self._article(topic=excluded, publication_kind=kind)
+		for name in (pinned, regular, other_kind, other_category):
+			self._approve(name)
+		with (
+			workflow_source_user(self.reader),
+			self._at(self.stamp),
+			patch.object(editorial, "NEWS_PAGE_SIZE", 1),
+		):
+			page = editorial.published_articles("Dinext", {
+				"categories": [first, second],
+				"publication_kinds": [kind],
+			})
+			self.assertEqual([row.name for row in page["items"]], [pinned])
+			next_page = editorial.get_published_articles_page(**{
+				key: frappe.as_json(value) if isinstance(value, list) else value
+				for key, value in page["pagination"].items()
+			})
+			self.assertEqual([row.name for row in next_page["items"]], [regular])
+			self.assertIsNone(next_page["next_cursor"])
+			reset = editorial.published_articles("Dinext", {
+				"category": first, "categories": [], "publication_kinds": [kind], "items": 10,
+			})
+			self.assertCountEqual([row.name for row in reset["items"]], [pinned, regular, other_category])
+
 	def test_widget_rating_summary_respects_feedback_visibility(self):
 		from dinext_common.portal import editorial
 

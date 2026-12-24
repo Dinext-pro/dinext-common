@@ -1,6 +1,8 @@
 """Desk contracts for approved widget settings and the Single upgrade."""
 
 import json
+from datetime import date
+from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -8,7 +10,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from dinext_common.dinext_dashboard import api, layouts, shared_settings
-from dinext_common.portal import employee_events, retire_employee_event_settings as migration
+from dinext_common.portal import employee_appointments, employee_events, retire_employee_event_settings as migration
 
 
 def options(days):
@@ -74,6 +76,55 @@ class TestEmployeeEventWidgetSettings(FrappeTestCase):
 		edited = layouts.changes(layouts.get_layout(self.workspace, layouts.PUBLIC))["user-event"]
 		self.assertEqual(edited["x"], 2)
 		self.assertTrue(edited[shared_settings.KEY]["disabled"])
+
+	def test_appointments_are_loaded_only_from_approved_shared_settings(self):
+		values = {"sources": ["Employee Transfer"], "change_fields": ["department"], "items": 2, "days": 14}
+		widget = {"kind": employee_appointments.KIND, "options": json.dumps(values), "disabled": False}
+		self.save({"user-appointments": widget})
+		with patch.object(employee_appointments, "load", return_value={"items": []}) as load:
+			api.preview_widget(self.workspace, definition=widget)
+			load.assert_not_called()
+			api.get_dashboard(self.workspace)
+			load.assert_called_once_with(workspace=self.workspace, options=values)
+
+	def test_appointments_use_hr_changes_and_visible_organization_entries(self):
+		appointment = employee_appointments
+		today = date(2026, 12, 24)
+		person = frappe._dict(name="Alina", key="directory-key", image=None)
+		transfer = frappe._dict(
+			name="transfer", transfer_date=today, employee="old-employee", new_employee_id="current-employee",
+			transfer_details=[
+				frappe._dict(fieldname="department", current="Previous", new="New"),
+				frappe._dict(fieldname="ctc", current="100", new="200"),
+			],
+		)
+		def read(doctype, filters):
+			if doctype == "Employee Transfer":
+				self.assertEqual(filters, {"docstatus": 1, "transfer_date": ["between", (today, today)]})
+				return [transfer, frappe._dict(transfer, new_employee_id="hidden")]
+			self.assertEqual((doctype, filters), ("Department", {"name": ["in", ["New"]]}))
+			return [frappe._dict(name="New", department_name="Actual department")]
+
+		with (
+			patch.object(appointment, "installed_sources", return_value=appointment.SOURCES),
+			patch.object(employee_events, "period", return_value=1),
+			patch.object(appointment, "getdate", side_effect=lambda value=None: value or today),
+			patch.object(appointment, "Organization", return_value=SimpleNamespace(by_employee={"current-employee": person})),
+			patch.object(appointment, "readable_records", side_effect=read),
+			patch.object(appointment, "readable_fields", return_value={"transfer_date", "transfer_details", "employee", "new_employee_id"}),
+			patch.object(appointment, "get_permitted_fields", return_value=["fieldname", "current", "new"]),
+			patch.object(frappe, "get_meta", return_value=SimpleNamespace(
+				get_field=lambda _: SimpleNamespace(options="Employee Property History", permlevel=0),
+			)),
+		):
+			options = {"days": 1, "sources": ["Employee Transfer"], "change_fields": ["department"]}
+			self.assertEqual(appointment.load("My Company", options), {"items": [{
+				"name": "Alina", "key": "directory-key", "date": today.isoformat(), "department": "Actual department",
+			}]})
+			with patch.object(appointment, "_labels", return_value={"department": {}}):
+				self.assertEqual(appointment.load("My Company", options)["items"][0]["department"], "New")
+			with patch.object(appointment, "readable_fields", return_value={"transfer_date", "employee"}):
+				self.assertEqual(appointment.load("My Company", options), {"items": []})
 
 	def test_copies_and_export_exclude_publication_settings(self):
 		self.save({

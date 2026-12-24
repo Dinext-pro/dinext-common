@@ -229,7 +229,9 @@ Both default desktop layouts start with a full-width profile. **My Cabinet** the
 
 Workspace roles control who can open each cabinet. The team timeline shows approved HRMS leave for permitted reports. To include a site leave plan, select an optional **Leave Plan DocType** with an Employee link and From Date and To Date fields in the timeline widget. Use the widget editor to set periods, leave types or saved calendar views. To add a service catalog, choose its Workspace in a cabinet action widget or add a **Navigation Card**.
 
-**My Cabinet** shows leave balances and the next approved absence, quarterly earnings, training, calendar events and requests. When Energy Points are enabled, the balance comes from the Frappe profile. Monthly change, weekly activity and recent achievements use readable entries in `Energy Point Log`. Select any **My Calendar** row to open the event. Readers can view its details in a dialog if their Desk role lacks the Event form route. The widget respects Event permissions and recurrence rules. Set the category, period and record limit in the widget. **My Requests** uses the colors configured in `HD Ticket Status` for ticket rows and counts.
+**My Cabinet** shows leave balances and the next approved absence, quarterly earnings, training, calendar events and requests. When Energy Points are enabled, the balance comes from the Frappe profile. Monthly change, weekly activity and recent achievements use readable entries in `Energy Point Log`. Select any **My Calendar** row to open the event. Readers can view its details in a dialog if their Desk role lacks the Event form route. The widget respects Event permissions and recurrence rules. Set the category, period and record limit in the widget.
+
+**My Requests** uses the colors configured in `HD Ticket Status` for ticket rows and counts. Select one or more values in the **Statuses** and **Priorities** settings. A request must match at least one value in each field you fill in. Click a status count to narrow the list to that status. Click it again to restore the list based on your saved filters.
 
 In **My Team**, **Absence Approvals** combines pending leave decisions from Dinext Workflow and HRMS and counts each document once. Feedback has its own queue. **Team Today** shows team size, current absences and the busiest leave date. Each permitted team member appears once with a photo, available work details and approved leave. Return dates use the employee's holiday list when available. The record limit and leave window are configurable. The separate leave timeline starts at four weeks and switches to a year. Training and employee events use the viewer's team scope and existing permissions.
 
@@ -246,15 +248,16 @@ Use the Dashboard editor to change titles, descriptions, visibility, sources, pe
 
 Open **My Company** in the Desk sidebar for company news, the organization chart and employee events. **Company News** uses **Bento Grid** with size **S** and shows available covers, subtitles and ratings. Pinned articles appear first. **Fit Height to Content** lets the feed grow as you scroll. On a wide screen, the organization chart sits above employee occasions to the right of the feed. Enable **All News** in the widget settings to offer a link to Corporate News.
 
-1. A Workspace Manager can edit the shared dashboard. Add **Navigation Card** widgets for your document library, calendar and support channels. Select or enter a destination that readers can access. In the news widget, leave **Number of Records** blank to load more articles as you scroll. Set a limit to show a fixed number. You can also select a category or change the layout.
+1. A Workspace Manager can edit the shared dashboard. Add **Navigation Card** widgets for your document library, calendar and support channels. Select or enter a destination that readers can access. In the news widget, leave **Number of Records** blank to load more articles as you scroll. Set a limit to show a fixed number. Select one or more values in **News Categories** and **Publication Kinds** to filter the feed. You can also change the layout.
 2. Add **Birthdays**, **Work Anniversaries** or **New Colleagues** from the widget catalog. A System Manager with shared layout edit access can open each widget's settings to enable it, select audience roles and set **Days to Show** from 1 to 366. New instances start disabled with a 30-day period. For birthdays, select a published **Birthday Consent Policy**. A birthday appears when the employee has accepted that policy.
 3. Add **Upcoming Company Events** from the My Company catalog and select an Event category. The widget starts with up to six public occurrences within 30 days. Viewers need read access to `Event`. Links appear when they can open `Event` in Desk. Use the same category for a separate calendar shortcut.
+4. A System Manager with shared layout edit access can add **New Appointments** from the catalog when HRMS sources are available. Choose **Appointment Sources**, **Appointment Changes**, the period and the record limit. The widget shows effective promotions and transfers that the viewer can read in HRMS.
 
 ### Portal data sources
 
 | Workspace | Standard personnel records | Other sources |
 | --- | --- | --- |
-| My Company | ERPNext `Employee` supplies the reporting hierarchy and dates for birthdays, work anniversaries and new colleagues. `Company`, `Branch`, `Department` and `Designation` supply organization labels. | Dinext `Corporate News` and `Corporate News Category` supply publications. Frappe `Event` supplies calendar events. Dinext consent records govern birthday publication. An optional staff directory linked to `Employee` supplies display fields and directory access. |
+| My Company | ERPNext `Employee` supplies the reporting hierarchy and dates for birthdays, work anniversaries and new colleagues. `Company`, `Branch`, `Department` and `Designation` supply organization labels. HRMS `Employee Promotion` and `Employee Transfer` supply appointments. | Dinext `Corporate News` and `Corporate News Category` supply publications. Frappe `Event` supplies calendar events. Dinext consent records govern birthday publication. An optional staff directory linked to `Employee` supplies display fields and directory access. |
 | My Team | ERPNext `Employee` supplies the team hierarchy. HRMS uses `Leave Application` for approved leave and the decision queue, `Goal` and `Appraisal` for performance, and `Employee Performance Feedback` for the feedback queue. | A configured leave plan can supply planned absences. Frappe `Calendar View` supplies the selected saved calendar. **My Approvals** opens Dinext Workflow approvals. |
 | My Cabinet | ERPNext `Employee` supplies the profile. HRMS uses `Salary Slip`, `Leave Application`, `Leave Type`, `Leave Allocation` and `Leave Ledger Entry` for payroll and leave, and `Training Event` and `Training Event Employee` for training. | Frappe Helpdesk `HD Ticket` supplies requests when Helpdesk is installed. Optional service links point to the Workspace chosen in the widget. |
 
@@ -411,8 +414,9 @@ the audit journal export and archive.
 
 Open **News and Articles** in Desk to manage your own publications as an author,
 review your categories as a category owner or see all material as Administrator.
-Readers use the **Published Articles** widget on any dashboard. Select a category
-and optionally set **Number of Records**. Leave it blank to load available
+Readers use the **Published Articles** widget on any dashboard. Choose values
+in **News Categories** and **Publication Kinds**. Set **Number of Records** to
+limit the feed, or leave it blank to load available
 publications as the reader scrolls. Pinned items come first, followed by the
 most recent available publications. Changing this widget preserves the sidebar.
 

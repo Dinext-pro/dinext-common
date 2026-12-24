@@ -16,6 +16,7 @@ from dinext_common.tests.portal_portrait_ui import attach_portrait
 FIXTURE_DOCTYPES = (
 	"HD Ticket",
 	"HD Ticket Status",
+	"HD Ticket Priority",
 	"Event",
 	"Calendar View",
 	"Leave Application",
@@ -28,7 +29,7 @@ FIXTURE_DOCTYPES = (
 )
 READABLE = (
 	"Employee", "Salary Slip", "Leave Type", "Leave Application", "Dinext Goal",
-	"HD Ticket", "HD Ticket Status", "Event", "Calendar View", "Kanban Board",
+	"HD Ticket", "HD Ticket Status", "HD Ticket Priority", "Event", "Calendar View", "Kanban Board",
 )
 
 
@@ -231,15 +232,20 @@ def seed(portal_records=False):
 				category="Open",
 				enabled=1,
 			)
+			priority = add("HD Ticket Priority", f"Priority {color}", level="Low")
 			name = add(
 				"HD Ticket",
 				subject,
 				status=status,
+				priority=priority,
 				raised_by=employee_user,
 				subject=subject,
 				opening_date=now,
 			)
-			tickets.append({"name": name, "subject": subject, "status": label, "color": color})
+			tickets.append({
+				"name": name, "subject": subject, "status": label, "value": status,
+				"color": color, "priority": priority,
+			})
 		add(
 			"HD Ticket",
 			"Печать корреспонденции",

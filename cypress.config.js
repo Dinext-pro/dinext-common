@@ -61,6 +61,7 @@ module.exports = {
 				myCompanySeed: () => runFixture("seed", "my_company_ui"),
 				myCompanyCleanup: (run) => runFixture("cleanup", "my_company_ui", 180000, [run]),
 				myCompanyResetPersonalLayout: (run) => runFixture("reset_personal_layout", "my_company_ui", 180000, [run]),
+				myCompanyResetSharedLayout: (run) => runFixture("reset_shared_layout", "my_company_ui", 180000, [run]),
 				myCompanyHideAnniversaries: (run) => runFixture("hide_anniversaries", "my_company_ui", 180000, [run]),
 				infosecAuditSeed: () => runFixture("seed", "infosec_audit_ui"),
 				infosecAuditCleanup: () => runFixture("cleanup", "infosec_audit_ui"),

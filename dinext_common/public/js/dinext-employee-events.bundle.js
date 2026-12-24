@@ -98,6 +98,26 @@ function mountColleagues(body, row) {
 	);
 }
 
+function mountAppointments(body, row) {
+	if (row.title === row.kind) row = { ...row, title: __("New Appointments") };
+	return mountList(
+		body,
+		row,
+		(li, item) => {
+			const open = action(item.name, () =>
+				frappe.set_route("dinext-org-chart", { filters: { employee: [item.key] } })
+			);
+			li.append(employeeLabel(item.name, item.photo, open));
+			const detail = muted([
+				item.designation, item.department, frappe.datetime.str_to_user(item.date),
+			].filter(Boolean).join(" · "));
+			detail.classList.add("d-block", "small");
+			li.append(detail);
+		},
+		__("No new appointments in this period")
+	);
+}
+
 async function openEventDetails(item, when) {
 	const event = await frappe.db.get_doc("Event", item.event).catch(() => null);
 	if (!event) return;
@@ -156,5 +176,6 @@ function mountUpcoming(body, row) {
 dashboard.register("portal_birthdays", { mount: mountOccasions });
 dashboard.register("portal_anniversaries", { mount: mountOccasions });
 dashboard.register("portal_new_colleagues", { mount: mountColleagues });
+dashboard.register("portal_new_appointments", { mount: mountAppointments });
 dashboard.register("portal_my_events", { mount: mountUpcoming });
 dashboard.register("portal_upcoming_events", { mount: mountUpcoming });

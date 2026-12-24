@@ -95,6 +95,7 @@ def add_feed_pages(add, data, topic, stamp, created):
 			headline=title,
 			subtitle=f"Bulletin details {index}",
 			topic=topic,
+			publication_kind=data["bulletin_kind"],
 			company=data["company"],
 			article="<p>Company update.</p>",
 			published_on=stamp - timedelta(minutes=index + 1),
@@ -121,6 +122,34 @@ def add_feed_pages(add, data, topic, stamp, created):
 			frappe.db.set_value(news.ARTICLE, title, "cover_image", cover.file_url)
 		frappe.db.set_value(news.ARTICLE, title, {"docstatus": 1, "workflow_state": "News Approved"})
 		data["last_article"] = title
+
+
+def add_appointments(add, data, today, created):
+	run = data["run"]
+	if not frappe.db.exists("DocType", "Employee Promotion"):
+		return
+	designation = f"Company appointment {run}"
+	add("Designation", designation, designation_name=designation)
+	data["appointment_title"] = designation
+	for key, employee, effective, docstatus in (
+		("current", data["alina"], today, 1),
+		("draft", data["vera"], today, 0),
+		("future", data["vera"], today + timedelta(days=1), 1),
+	):
+		name = add(
+			"Employee Promotion", f"Company appointment {run} {key}",
+			employee=employee, promotion_date=effective, company=data["company"], docstatus=docstatus,
+		)
+		add(
+			"Employee Property History", f"{name} property", parent=name, parenttype="Employee Promotion",
+			parentfield="promotion_details", idx=1, fieldname="designation", property="Designation",
+			current=data["analyst"], new=designation,
+		)
+	permission = frappe.get_doc(
+		doctype="User Permission", user=data["restricted"], allow="Employee",
+		for_value=data["vera"], apply_to_all_doctypes=0, applicable_for="Employee Promotion",
+	).insert(ignore_permissions=True)
+	created.append(("User Permission", permission.name))
 
 
 def seed():
@@ -164,6 +193,9 @@ def seed():
 					"Set DINEXT_MY_COMPANY_TEST_EVENT_ROLE to an existing test role that can read Event"
 				)
 		frappe.get_doc("User", data["viewer"]).add_roles("Workspace Manager", news.AUTHOR)
+		editor_roles = ["Workspace Manager", "System Manager", role]
+		if calendar_role:
+			editor_roles.append(calendar_role)
 		editor = frappe.get_doc(
 			doctype="User",
 			email=f"event-editor-{run}@example.invalid",
@@ -172,7 +204,7 @@ def seed():
 			language="en",
 			send_welcome_email=0,
 			new_password=data["password"],
-			roles=[{"role": name} for name in ("Workspace Manager", "System Manager", role)],
+			roles=[{"role": name} for name in editor_roles],
 		).insert(ignore_permissions=True)
 		created.append(("User", editor.name))
 		data["event_editor"] = editor.name
@@ -186,7 +218,7 @@ def seed():
 			"hidden": today - timedelta(days=1),
 		}.items():
 			frappe.db.set_value("Employee", data[key], "date_of_joining", date)
-		layouts.write(
+		fixture_layout = layouts.write(
 			company_workspace.WORKSPACE,
 			layouts.PUBLIC,
 			{
@@ -200,9 +232,13 @@ def seed():
 				}
 			},
 		)
+		backup["fixture_layout"] = fixture_layout.definition
 
 		topic = add(news.CATEGORY, f"Company News {run}", category_title=f"Company News {run}")
 		data["topic"] = topic
+		data["second_topic"] = add(news.CATEGORY, f"Company Briefings {run}", category_title=f"Company Briefings {run}")
+		data["bulletin_kind"] = add("Publication Kind", f"Company Bulletin {run}", kind_name=f"Company Bulletin {run}")
+		guide = add("Publication Kind", f"Company Guide {run}", kind_name=f"Company Guide {run}")
 		if search_row := _allow_articles_in_search():
 			created.append(("Global Search DocType", search_row))
 		stamp = now_datetime()
@@ -213,7 +249,8 @@ def seed():
 				news.ARTICLE,
 				title,
 				headline=title,
-				topic=topic,
+				topic=data["second_topic"] if key == "shared" else topic,
+				publication_kind=data["bulletin_kind"] if key == "shared" else guide,
 				company=employer,
 				docstatus=1,
 				workflow_state="News Approved",
@@ -227,6 +264,7 @@ def seed():
 			_sync_search(title)
 			data[key + "_article"] = title
 		add_feed_pages(add, data, topic, stamp, created)
+		add_appointments(add, data, today, created)
 		alert.update({key: None for key in SETTING_FIELDS})
 		alert.update(
 			{
@@ -276,6 +314,18 @@ def reset_personal_layout(run):
 		workspace = company_workspace.WORKSPACE
 		revision = api.get_dashboard(workspace)["revision"]
 		api.save_layout(workspace, revision, {}, reset=1)
+	frappe.db.commit()
+	return True
+
+
+def reset_shared_layout(run):
+	organization_chart_ui.check_site()
+	stage = snapshot_path(run)
+	if not stage.is_file():
+		raise frappe.PermissionError
+	snapshot = json.loads(stage.read_text(encoding="utf-8"))
+	layout = layouts.get_layout(company_workspace.WORKSPACE, layouts.PUBLIC)
+	layout.db_set({"definition": snapshot["fixture_layout"], "enabled": 1})
 	frappe.db.commit()
 	return True
 
