@@ -116,7 +116,8 @@ describe("Corporate News in Desk", () => {
 			cy.get(list).should("have.attr", "data-layout", "list");
 			cy.get(firstWidget).find(".dx-news-subtitle, .dx-news-image").should("not.exist");
 			editWidget();
-			cy.get(dialog + " [data-fieldname=provider_card_size]").should("not.be.visible");
+			const sizeField = dialog + ' .frappe-control[data-fieldname="provider_card_size"]';
+			cy.get(sizeField).should("not.be.visible");
 			cy.window().its("cur_dialog").then(async (form) => {
 				expect(form.get_value("provider_categories")).to.deep.eq([feed.category]);
 				await form.set_values({
@@ -126,7 +127,7 @@ describe("Corporate News in Desk", () => {
 					provider_show_subtitle: 0,
 				});
 			});
-			cy.get(dialog + " [data-fieldname=provider_card_size]").should("be.visible");
+			cy.get(sizeField).should("not.have.class", "hide-control").scrollIntoView().should("be.visible");
 			cy.contains(dialog + " button.btn-primary", "Apply").click();
 			cy.contains(".dx-toolbar button", "Save").click();
 			cy.get(".dx-toolbar:visible").should("not.exist");
