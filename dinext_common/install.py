@@ -14,8 +14,10 @@ def before_install() -> None:
 
 def after_install() -> None:
 	if frappe.flags.pop("dinext_common_first_install", False):
+		from dinext_common.checklists.schema import install_defaults
 		from dinext_common.portal import publication_catalog, welcome_article
 
+		install_defaults()
 		publication_catalog.install()
 		welcome_article.install()
 	from dinext_common.workflow_approval.scenarios.migration import execute as enable_workflow_scenarios

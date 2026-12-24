@@ -1780,3 +1780,80 @@ Training Event,Мероприятие по обучению
 Q{0},{0} кв.
 Absence Approvals,Согласование отсутствий
 Only Leave Applications,Только заявления на отпуск
+Checklists,Чек-листы
+Checklist,Чек-лист
+Checklist Settings,Настройки чек-листов
+Checklist Template,Шаблон чек-листа
+Checklist Templates,Шаблоны чек-листов
+Checklist Template Item,Пункт шаблона чек-листа
+Checklist Template Name,Название шаблона чек-листа
+Checklist Template Manager,Менеджер шаблонов чек-листов
+Checklist DocType,Тип документа для чек-листов
+Document Checklist,Чек-лист документа
+Document Checklists,Чек-листы документа
+Document Checklist Item,Пункт чек-листа документа
+Checklist Event,Событие чек-листа
+Checklist ID,Идентификатор чек-листа
+Checklist Item ID,Идентификатор пункта чек-листа
+Checklist Name,Название чек-листа
+Checklist Status,Статус чек-листов
+Checklist Progress,Прогресс чек-листов
+Checklist Count,Количество чек-листов
+Checklist Item,Пункт чек-листа
+Checklist Items,Пункты чек-листа
+Checklist Snapshot,Снимок чек-листов
+Completed Checklist Items,Выполненные пункты чек-листов
+Total Checklist Items,Всего пунктов чек-листов
+Enabled Document Types,Подключённые типы документов
+Applicable Document Types,Типы документов для шаблона
+Leave empty to use this template for all enabled document types.,Пустое поле позволяет использовать шаблон для всех подключённых типов документов.
+Document ID,Идентификатор документа
+Active,Активен
+Completed By,Кто выполнил
+Event Time,Время события
+Add Checklist,Добавить чек-лист
+Add Checklist Item,Добавить пункт
+Edit Checklist Item,Редактировать пункт
+Edit Checklist Items,Редактировать пункты
+Rename Checklist,Переименовать чек-лист
+Delete Checklist,Удалить чек-лист
+Delete Checklist Item,Удалить пункт
+Delete this checklist and its items?,Удалить чек-лист вместе с его пунктами?
+Delete this checklist item?,Удалить этот пункт?
+Checklist History,История чек-листов
+All Checklists,Все чек-листы
+No checklists yet.,Чек-листов пока нет.
+No checklist history yet.,Записей об изменениях пока нет.
+No Checklist Items,В чек-листе пока нет пунктов
+Checklists could not be loaded.,Не удалось загрузить чек-листы.
+Loading Checklists…,Загрузка чек-листов…
+Checklist changes could not be saved. Try again.,Не удалось сохранить изменения чек-листа. Повторите попытку.
+Invalid value for {0},Недопустимое значение поля «{0}»
+Checklist history can only be recorded by the server.,События истории чек-листов записывает сервер.
+Document type {0} is listed more than once.,Тип документа «{0}» указан несколько раз.
+Checklists are unavailable for document type {0}.,Чек-листы недоступны для типа документа «{0}».
+Checklist field {0} conflicts with existing metadata on {1}.,Поле чек-листов «{0}» конфликтует с существующим полем типа «{1}».
+You cannot change checklists on this document.,У вас нет прав на изменение чек-листов в этом документе.
+You cannot read checklists on this document.,У вас нет доступа к чек-листам этого документа.
+Invalid checklist identifier.,Недопустимый идентификатор чек-листа.
+Invalid checklist item identifier.,Недопустимый идентификатор пункта чек-листа.
+Invalid checklist history cursor.,Не удалось определить следующую страницу истории чек-листов.
+Invalid checklist data.,Некорректные данные чек-листа.
+Enter a checklist name.,Введите название чек-листа.
+Enter checklist item text.,Введите текст пункта чек-листа.
+A checklist name cannot exceed 140 characters.,Название чек-листа не может быть длиннее 140 символов.
+Checklist names must be unique in a document.,Названия чек-листов в документе должны быть уникальными.
+Save the document before adding a checklist.,"Сохраните документ, чтобы добавить чек-лист."
+This checklist template is unavailable.,Этот шаблон чек-листа недоступен.
+The document changed. Reload the checklists and try again.,Документ изменился. Обновите чек-листы и повторите попытку.
+Item Completed,Пункт выполнен
+Completion Removed,Отметка о выполнении снята
+Show More,Показать ещё
+Move Up,Вверх
+Move Down,Вниз
+Not Started,Не начат,Checklist
+In Progress,В работе,Checklist
+Completed,Выполнен,Checklist
+{0}/{1},{0}/{1},Checklist
+{0} · {1},{0} · {1},Checklist
+{0} · {1} · {2},{0} · {1} · {2},Checklist History

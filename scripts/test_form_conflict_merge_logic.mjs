@@ -293,5 +293,51 @@ globalThis.window.__dinext_fcm_debug = true;
 assert(is_fcm_debug_enabled({ cfg: { debug_log: false } }) === true, "window opt-in enables debug");
 delete globalThis.window.__dinext_fcm_debug;
 
+const { show_realtime_alert, show_applied_alert } = await import(pathToFileURL(path.join(root, "ui.js")).href);
+const form_page = {};
+const alerts = [];
+let form_is_visible = true;
+let wrapper_page = form_page;
+const notice_form = {
+	wrapper: {
+		on() {},
+		closest(selector) {
+			return selector === ".page-container" && wrapper_page ? [wrapper_page] : [];
+		},
+		is(selector) {
+			return selector === ":visible" && form_is_visible;
+		},
+	},
+};
+globalThis.__ = (text) => text;
+frappe.container = { page: form_page };
+frappe.show_alert = (alert) => alerts.push(alert);
+const server_apply = { applied_server: ["title"] };
+show_realtime_alert({}, notice_form);
+show_applied_alert(notice_form, server_apply);
+assert(alerts.length === 2 && alerts.every((alert) => alert.indicator === "orange"), "visible Desk form shows both notices");
+
+alerts.length = 0;
+frappe.container.page = {};
+show_realtime_alert({}, notice_form);
+show_applied_alert(notice_form, server_apply);
+assert(alerts.length === 0, "inactive Desk page suppresses routine notices");
+alerts.length = 0;
+show_applied_alert(notice_form, { applied_conflicts: ["title"] });
+assert(alerts.length === 1 && alerts[0].indicator === "red", "inactive Desk page still reports overwritten edits");
+
+alerts.length = 0;
+frappe.container.page = form_page;
+form_is_visible = false;
+show_realtime_alert({}, notice_form);
+show_applied_alert(notice_form, server_apply);
+assert(alerts.length === 0, "hidden wrapper on the active page suppresses routine notices");
+alerts.length = 0;
+
+wrapper_page = null;
+show_realtime_alert({}, notice_form);
+show_applied_alert(notice_form, server_apply);
+assert(alerts.length === 2, "forms outside Desk retain existing notice behavior");
+
 console.log(`\nFormConflictMerge logic tests: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

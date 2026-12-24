@@ -1214,3 +1214,17 @@ flowchart LR
 ## 📜 License
 
 GNU GPL v3. See [license.txt](license.txt) for the license text.
+
+## Document checklists
+
+A fresh installation enables **Task** in **Checklist Settings**. A System Manager can enable other document types. Upgrades preserve the existing selection. Disabling a type prevents new checklists while retaining existing lists and their history, subject to document permissions.
+
+On a saved document, open the form menu and choose **Add Checklist**. Name the list and enter its items or copy them from an active **Checklist Template**. A document can have several lists with distinct names. The **Checklists** tab appears on records with lists and shows one overall status and progress bar, with items grouped by list.
+
+Edit items and mark them complete in the table, then save the document. Completed items are struck through. **Checklist History** in the form menu shows who checked or unchecked an item and when. Deleting a list keeps its recorded completion events.
+
+Viewing requires **Read** permission on the document. Submitted documents require **Write** and **Submit** permissions, and edits are limited to fields that allow updates after submission. Cancelled documents are read-only. In read-only mode, the checkboxes are disabled and edit actions are hidden. Progress counts items across all lists.
+
+A template with no applicable document types can be used on any enabled type. System Managers and users with **Checklist Template Manager** maintain templates. Applying a template copies its items, so later template edits affect future lists. Use **Customize Form** on **Document Checklist Item** to define additional fields and their visibility, permissions and behavior after submission.
+
+[Dinext Kanban](https://github.com/Dinext-pro/dinext_kanban) and [Dinext DMS](https://github.com/Dinext-pro/dinext-dms) use the same checklist data and permission checks in their cards.

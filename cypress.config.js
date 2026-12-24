@@ -38,6 +38,9 @@ module.exports = {
 			const scenarioFixture = (method, args) => runFixture(method, "workflow_scenario_ui", 300000, args);
 			const actionDeskFixture = (method) => runFixture(method, "ui_test_helpers", 300000);
 			on("task", {
+				checklistSeed: () => runFixture("seed", "checklist_ui"),
+				checklistCleanup: (doctype) => runFixture("cleanup", "checklist_ui", 180000, [doctype]),
+				checklistSample: (args) => runFixture("add_sample", "checklist_ui", 180000, args),
 				dashboardSidebarSeed: () => runFixture("seed", "dashboard_sidebar_ui"),
 				dashboardSidebarCleanup: (tag) => runFixture("cleanup", "dashboard_sidebar_ui", 180000, [tag]),
 				portalCabinetSeed: () => runFixture("seed", "portal_cabinet_ui"),
