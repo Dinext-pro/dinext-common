@@ -1,9 +1,11 @@
 import tempfile
 import unittest
 from contextlib import ExitStack
+from functools import partial
 from importlib import import_module
 from pathlib import Path
-from subprocess import CompletedProcess
+from stat import S_IMODE
+from subprocess import CompletedProcess, run
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -79,6 +81,14 @@ class TestWebsiteThemeCompilation(unittest.TestCase):
 		self.assertIn('frappe/public/css/fonts/inter/inter.css"; Ё', css)
 		self.assertEqual(theme.theme_scss, scss)
 		self.assertEqual(theme.theme_url, "/files/website_theme/example_theme_style.css")
+
+	def test_publishes_web_readable_css_under_a_restrictive_umask(self):
+		with patch("dinext_common.overrides.website_theme.run", partial(run, umask=0o077)):
+			for custom in (False, True):
+				with self.subTest(custom=custom):
+					theme = self.make_theme(custom=custom)
+					self.compile(theme, ".example { color: red; }")
+					self.assertEqual(S_IMODE(self.published_css(theme).stat().st_mode), 0o644)
 
 	def test_replaces_a_standard_theme_at_the_same_url_after_commit(self):
 		theme = self.make_theme()

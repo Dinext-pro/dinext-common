@@ -57,6 +57,8 @@ class DinextWebsiteTheme(website_theme.WebsiteTheme):
 			corrected = _fix_inter_import(css)
 			if corrected != css:
 				staged.write_bytes(corrected)
+			# The public stylesheet must be readable by the web server.
+			staged.chmod(0o644)
 			if self.custom:
 				staged.replace(output)
 				frappe.db.after_rollback.add(partial(output.unlink, missing_ok=True))
