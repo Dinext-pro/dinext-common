@@ -199,7 +199,7 @@ async function timeline(parent, data, change) {
 		button(actions, __("Planned Leave Calendar"), () => openLeaveCalendar(
 			data.calendar_employees, anchor, () => change({ range: data.mode })
 		));
-		button(actions, __("Annual Leave Schedule"), () => change({ range: "year", year }));
+		link(actions, data.schedule_link, "btn btn-default btn-xs");
 	}
 	if (!data.rows.length) {
 		empty(parent, __("No team leave in this period"));

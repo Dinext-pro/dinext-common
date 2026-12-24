@@ -17,16 +17,18 @@ FIXTURE_DOCTYPES = (
 	"HD Ticket",
 	"HD Ticket Status",
 	"Event",
+	"Calendar View",
 	"Leave Application",
 	"Leave Type",
 	"Salary Slip",
 	"Employee",
 	"User Permission",
 	"Company",
+	"Holiday List",
 )
 READABLE = (
 	"Employee", "Salary Slip", "Leave Type", "Leave Application", "Dinext Goal",
-	"HD Ticket", "HD Ticket Status", "Event",
+	"HD Ticket", "HD Ticket Status", "Event", "Calendar View", "Kanban Board",
 )
 
 
@@ -94,8 +96,33 @@ def seed(portal_records=False):
 	lead_user = user("Антон", "Волков", "lead", TEAM, "en" if portal_records else "ru")
 	employee_user = user("Елена", "Морозова", "employee", CABINET, "en")
 	peer_user = user("Юлия", "Ковалева", "peer", CABINET, "en")
+	now = getdate()
+	holidays = None
+	calendar_view = None
+	if portal_records:
+		holidays = add(
+			"Holiday List",
+			"Праздничные дни",
+			holiday_list_name=f"Северная Линия {key} Праздничные дни",
+			from_date=date(now.year, 1, 1),
+			to_date=date(now.year, 12, 31),
+		)
+		calendar_view = add(
+			"Calendar View",
+			"Календарь отпусков",
+			reference_doctype="Leave Application",
+			subject_field="employee_name",
+			start_date_field="from_date",
+			end_date_field="to_date",
+			all_day=1,
+		)
 	company = add(
-		"Company", "Компания", company_name=f"Северная Линия {key}", abbr=key[:5], default_currency="RUB"
+		"Company",
+		"Компания",
+		company_name=f"Северная Линия {key}",
+		abbr=key[:5],
+		default_currency="RUB",
+		default_holiday_list=holidays,
 	)
 
 	for index, account in enumerate((lead_user, employee_user, peer_user), 1):
@@ -130,7 +157,6 @@ def seed(portal_records=False):
 	inactive = employee("Иван", "Лебедев", reports=lead, status="Left")
 	for person in (lead, own):
 		attach_portrait(person, key)
-	now = getdate()
 	day1 = date(now.year, now.month, 2)
 	for person, amount in ((own, 120000), (peer, 177000)):
 		add(
@@ -155,6 +181,7 @@ def seed(portal_records=False):
 			f"Отпуск {index}",
 			company=company,
 			employee=person,
+			employee_name=frappe.db.get_value("Employee", person, "employee_name"),
 			status="Approved",
 			docstatus=1,
 			leave_type=leave_type,
@@ -239,6 +266,7 @@ def seed(portal_records=False):
 		"lead": lead_user,
 		"employee": employee_user,
 		"employee_doc": own,
+		"calendar_view": calendar_view,
 		"company": company,
 		"password": password,
 		"tickets": tickets,
