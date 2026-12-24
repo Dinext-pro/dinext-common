@@ -1038,6 +1038,20 @@
 
 // Helpdesk offers additional shades beyond the Desk indicator classes.
 .indicator-pill.portal-ticket-status {
+	&[aria-pressed] {
+		cursor: pointer;
+		border: 1px solid transparent;
+	}
+
+	&[aria-pressed="true"] {
+		border-color: currentColor;
+	}
+
+	&:focus-visible {
+		outline: 2px solid currentColor;
+		outline-offset: 2px;
+	}
+
 	&.black {
 		background-color: var(--bg-gray);
 		color: var(--heading-color);

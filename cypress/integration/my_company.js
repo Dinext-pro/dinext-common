@@ -72,6 +72,91 @@ describe("My Company in Desk", () => {
 		cy.get(".dx-toolbar").should("not.exist");
 	}
 
+	it("saves the publication scope and applies it on subsequent pages", () => {
+		open("viewer");
+		editShared();
+		const card = defaultWidget("company-news");
+		const edit = () => cy.get(`${card} .dx-controls [aria-label="Edit"]`).click();
+		edit();
+		for (const [field, title] of [["categories", fixture.topic], ["publication_kinds", fixture.bulletin_kind]]) {
+			const control = `.modal.show .multiselect-list[data-fieldname="provider_${field}"]`;
+			cy.get(`${control} > [data-toggle="dropdown"]`).click();
+			cy.get(`${control} .dropdown-input-wrapper input`).type(title);
+			cy.contains(`${control} .selectable-item`, title).should("be.visible");
+			cy.get(".modal.show .modal-title").click();
+		}
+		cy.window().then((win) => win.cur_dialog.set_values({
+			provider_categories: [fixture.topic, fixture.second_topic],
+			provider_publication_kinds: [fixture.bulletin_kind],
+		}));
+		cy.get(".modal.show .modal-footer .btn-primary").click();
+		cy.contains(".dx-toolbar button", "Save").click();
+		cy.get(".dx-toolbar").should("not.exist");
+		cy.intercept("GET", "**/api/method/dinext_common.portal.editorial.get_published_articles_page*").as("filteredPage");
+		cy.reload();
+		cy.get(card).should("contain.text", fixture.shared_article).and("not.contain.text", fixture.addressed_article);
+		cy.get(card).then(($card) => {
+			$card.find(".dx-news-more").get(0)?.click();
+		});
+		cy.wait("@filteredPage").then(({ request }) => {
+			const query = new URL(request.url).searchParams;
+			expect(JSON.parse(query.get("categories"))).to.have.members([fixture.topic, fixture.second_topic]);
+			expect(JSON.parse(query.get("publication_kinds"))).to.deep.eq([fixture.bulletin_kind]);
+		});
+		cy.get(card).should("contain.text", fixture.last_article);
+		editShared();
+		edit();
+		cy.window().its("cur_dialog").should((dialog) => {
+			expect(dialog?.has_field("provider_categories")).to.eq(true);
+		}).then((dialog) => {
+			expect(dialog.get_value("provider_categories")).to.have.members([fixture.topic, fixture.second_topic]);
+			expect(dialog.get_value("provider_publication_kinds")).to.deep.eq([fixture.bulletin_kind]);
+			return dialog.set_values({ provider_categories: [], provider_publication_kinds: [] });
+		});
+		cy.get(".modal.show .modal-footer .btn-primary").click();
+		cy.contains(".dx-toolbar button", "Save").click();
+		cy.get(".dx-toolbar").should("not.exist");
+		cy.get(card).should("contain.text", fixture.addressed_article);
+	});
+
+	it("publishes recent appointments only to readers with access to the HR document", () => {
+		expect(fixture.appointment_title).to.be.a("string");
+		open("event_editor");
+		editShared();
+		openSettings("portal_new_appointments", "New Appointments");
+		cy.window().its("cur_dialog").should((dialog) => {
+			expect(dialog?.has_field("provider_sources")).to.eq(true);
+		}).then((dialog) => {
+			expect(dialog.get_field("provider_sources").df.options.map(({ value }) => value))
+				.to.include("Employee Promotion");
+			return dialog.set_values({
+				provider_sources: ["Employee Promotion"], provider_change_fields: ["designation"],
+				provider_items: 2, provider_days: 7, disabled: 0, roles: [fixture.event_role],
+			});
+		});
+		cy.contains(".modal.show:has([data-fieldname=title]) button.btn-primary:visible", "Add Widget").click();
+		cy.get(".dx-catalog").should("not.exist");
+		cy.contains(".dx-toolbar button", "Save").click();
+		cy.get(".dx-toolbar").should("not.exist");
+		const card = widget("portal_new_appointments");
+		open("viewer");
+		cy.get(card).should("contain.text", "Алина Сафронова")
+			.and("contain.text", fixture.appointment_title)
+			.and("not.contain.text", "Вера Третьякова");
+		for (const theme of ["dark", "light"]) {
+			cy.window().then((win) => win.frappe.ui.set_theme(theme));
+			cy.get("html").should("have.attr", "data-theme", theme);
+			cy.get(card).should("contain.text", fixture.appointment_title);
+		}
+		open("restricted");
+		cy.get(card).should("contain.text", "За выбранный период новых назначений нет")
+			.and("not.contain.text", "Алина Сафронова");
+		cy.request({
+			url: "/api/method/dinext_common.portal.organization_chart.get_employee_context",
+			qs: { employee: fixture.alina },
+		}).its("body.message.person.name").should("eq", "Алина Сафронова");
+	});
+
 	it("A reader opens My Company", () => {
 		cy.viewport(1440, 900);
 		open("restricted");

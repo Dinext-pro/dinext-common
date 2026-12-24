@@ -20,8 +20,16 @@ def select(name, label, values):
 	return field(name, label, "Select", options=[{"value": key, "label": _(label)} for key, label in values])
 
 
+def link_multiselect(name, label, source, source_field, **values):
+	if not frappe.db.exists("DocType", source, cache=True):
+		return None
+	df = frappe.get_meta(source).get_field(source_field)
+	if df and df.fieldtype == "Link" and df.options:
+		return field(name, label, "MultiSelectList", options=df.options, **values)
+
+
 def widget_type(label, loader, *fields):
-	return {"label": _(label), "load": LOADERS + loader, "asset": ASSET, "fields": list(fields)}
+	return {"label": _(label), "load": LOADERS + loader, "asset": ASSET, "fields": [df for df in fields if df]}
 
 
 def tile(key, kind, x, y, width, height, **settings):
@@ -74,6 +82,14 @@ def provider():
 
 	year = field("year", "Year", "Int")
 	items = field("items", "Number of Records", "Int")
+	ticket_filters = []
+	if "helpdesk" in frappe.get_installed_apps() and frappe.db.exists("DocType", "HD Ticket"):
+		ticket_filters = [
+			link_multiselect(
+				"statuses", "Statuses", "HD Ticket", "status", translation_context="Portal support ticket"
+			),
+			link_multiselect("priorities", "Priorities", "HD Ticket", "priority"),
+		]
 	calendar = field("calendar_view", "Saved Calendar", "Link", options="Calendar View")
 	energy_options = json.dumps({"weeks": 4})
 	leave_options = json.dumps({"range": "weeks"})
@@ -161,7 +177,7 @@ def provider():
 				"training",
 				field("show_certificates", "Show Training Certificates", "Check", default=1),
 			),
-			"portal_requests": widget_type("My Requests", "helpdesk_tickets", items),
+			"portal_requests": widget_type("My Requests", "helpdesk_tickets", items, *ticket_filters),
 			"portal_team_leave": widget_type(
 				"Team Leave",
 				"team_leave",

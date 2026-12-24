@@ -320,6 +320,70 @@ describe("Dinext Portal cabinets", () => {
 		}
 	});
 
+	it("saves request filters and toggles a status across the record limit", () => {
+		as("employee", "/app/my-cabinet");
+		const card = widget("cabinet-requests");
+		if (!fixture.tickets.length) {
+			cy.window().then((win) =>
+				cy.get(card).should("contain.text", win.__("Helpdesk is unavailable on this site"))
+			);
+			return;
+		}
+		cy.get(card).find(".portal-ticket-row").should("have.length", fixture.tickets.length);
+		const edit = () => {
+			cy.get("#page-Workspaces .dx-dashboard-menu:visible").click();
+			cy.window().then((win) =>
+				cy.contains("#page-Workspaces .dropdown-item:visible", win.__("Customize for Me")).click()
+			);
+			cy.window().then((win) =>
+				cy.get(`[data-widget-id="cabinet-requests"] .dx-controls [aria-label="${win.__("Edit")}"]`).click()
+			);
+		};
+		edit();
+		for (const field of ["statuses", "priorities"]) {
+			const control = `.modal.show .multiselect-list[data-fieldname="provider_${field}"]`;
+			const text = fixture.tickets[0][field === "statuses" ? "status" : "priority"];
+			cy.get(`${control} > [data-toggle="dropdown"]`).click();
+			cy.get(`${control} .dropdown-input-wrapper input`).type(text);
+			cy.contains(`${control} .selectable-item`, text).should("be.visible");
+			cy.get(".modal.show .modal-title").click();
+		}
+		cy.window().then((win) => win.cur_dialog.set_values({
+			provider_items: 1,
+			provider_statuses: fixture.tickets.map((ticket) => ticket.value),
+			provider_priorities: fixture.tickets.map((ticket) => ticket.priority),
+		}));
+		cy.get(".modal.show .modal-footer .btn-primary").click();
+		cy.window().then((win) => cy.contains(".dx-toolbar button", win.__("Save")).click());
+		cy.get(".dx-toolbar").should("not.exist");
+		dashboard("My Cabinet").then(({ widgets }) => {
+			const requests = widgets.find(({ id }) => id === "cabinet-requests");
+			expect(JSON.parse(requests.options)).to.deep.include({
+				items: 1, statuses: fixture.tickets.map(({ value }) => value),
+				priorities: fixture.tickets.map(({ priority }) => priority),
+			});
+		});
+		cy.get(card).find("li").should("have.length", 1);
+		cy.get(card).find("[data-ticket-status]").should("have.length", 2);
+		cy.get(card).find("li").then(($row) => {
+			const older = fixture.tickets.find((ticket) => !$row.text().includes(ticket.subject));
+			cy.contains(`${card} button[data-ticket-status]`, older.status).click();
+			cy.get(card).find("li").should("contain.text", older.subject);
+			cy.contains(`${card} button[data-ticket-status]`, older.status)
+				.should("have.attr", "aria-pressed", "true").focus().type("{enter}");
+			cy.get(card).find("li").should("not.contain.text", older.subject);
+		});
+		cy.reload();
+		cy.get(card).find("li").should("have.length", 1);
+		edit();
+		cy.window().its("cur_dialog").should((dialog) => {
+			expect(dialog?.has_field("provider_statuses")).to.eq(true);
+		}).then((dialog) => {
+			expect(dialog.get_value("provider_statuses")).to.have.members(fixture.tickets.map((ticket) => ticket.value));
+			expect(dialog.get_value("provider_priorities")).to.have.members(fixture.tickets.map((ticket) => ticket.priority));
+		});
+	});
+
 	it("shows authorized descendants and excludes other and inactive employees", () => {
 		as("lead", "/app/my-team");
 		dashboard("My Team").then(({ widgets }) => {

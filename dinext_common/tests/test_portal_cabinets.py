@@ -301,12 +301,39 @@ class TestPortalCabinets(FrappeTestCase):
 		self.assertEqual(
 			result["status_groups"],
 			[
-				{"label": "Custom", "count": 2, "color": "Teal"},
-				{"label": "No color", "count": 1, "color": None},
+				{"value": "Custom", "label": "Custom", "count": 2, "color": "Teal"},
+				{"value": "No color", "label": "No color", "count": 1, "color": None},
 			],
 		)
 		self.assertEqual(result["statuses"], {"Custom": 2, "No color": 1})
 		self.assertEqual([ticket["color"] for ticket in result["items"]], ["Teal", "Teal"])
+
+	def test_saved_ticket_filters_and_temporary_status_apply_before_the_limit(self):
+		helpdesk_utils = ModuleType("helpdesk.utils")
+		helpdesk_utils.is_agent = Mock(return_value=False)
+		tickets = [
+			frappe._dict(name="new", subject="New", status="Custom A"),
+			frappe._dict(name="old", subject="Old", status="Custom B"),
+		]
+		with (
+			patch.object(widgets, "actor", return_value=frappe._dict(name="E-Own")),
+			patch.object(frappe, "get_installed_apps", return_value=["helpdesk"]),
+			patch.dict(sys.modules, {helpdesk_utils.__name__: helpdesk_utils}),
+			patch.object(frappe.db, "exists", return_value=True),
+			patch.object(data, "read", side_effect=[tickets, []]) as read,
+		):
+			result = widgets.helpdesk_tickets(CABINET, {
+				"statuses": ["Custom A", "Custom B"], "priorities": ["Custom priority"],
+				"active_status": "Custom B", "items": 1,
+			})
+		self.assertEqual(read.call_args_list[0].args[2], {
+			"raised_by": frappe.session.user,
+			"status": ["in", ["Custom A", "Custom B"]],
+			"priority": ["in", ["Custom priority"]],
+		})
+		self.assertEqual(result["active_status"], "Custom B")
+		self.assertEqual([(g["value"], g["count"]) for g in result["status_groups"]], [("Custom A", 1), ("Custom B", 1)])
+		self.assertEqual([row["name"] for row in result["items"]], ["old"])
 
 
 class TestOptionalCatalog(FrappeTestCase):

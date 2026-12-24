@@ -80,6 +80,31 @@ const roleField = (props = {}) =>
 		...props,
 	});
 
+function linkedChoices(df, selected) {
+	const search = (txt, filters, page_length) =>
+		frappe.call({
+			method: "frappe.desk.search.search_link",
+			type: "GET",
+			args: { doctype: df.options, txt, filters, page_length },
+			silent: true,
+		}).then(({ message }) => message || [], () => []);
+	const filters = df.filters || {};
+	let selectedOptions;
+	return async (txt) => {
+		selectedOptions ??= selected.length
+			? search("", { ...filters, name: ["in", selected] }, selected.length)
+			: [];
+		const [saved, found] = await Promise.all([selectedOptions, search(txt, filters, 20)]);
+		const entries = new Map(selected.map((value) => [value, { value }]));
+		for (const item of [...saved, ...found]) entries.set(item.value, item);
+		return Array.from(entries.values(), ({ value, label, description }) => ({
+			value,
+			label: frappe.utils.escape_html(label || __(value, null, df.translation_context)),
+			description: frappe.utils.escape_html(description || ""),
+		}));
+	};
+}
+
 // Each source owns its FilterGroup so changing one DocType never reuses another's filters.
 function listSources(host, initial) {
 	const rows = new Set();
@@ -335,8 +360,20 @@ export function configure(
 	if (custom.length) {
 		const options = JSON.parse(row.options || "{}");
 		for (const df of custom) {
-			fields.push({ ...df, fieldname: "provider_" + df.fieldname });
-			initial["provider_" + df.fieldname] = options[df.fieldname] ?? df.default;
+			const key = "provider_" + df.fieldname;
+			const control = { ...df, fieldname: key };
+			let value = options[df.fieldname] ?? df.default;
+			if (df.fieldtype === "MultiSelectList" && typeof df.options === "string") {
+				const legacy = df.legacy_option && options[df.legacy_option];
+				if (value == null && typeof legacy === "string") value = [legacy];
+				// Link names cannot contain markup. Saved options can also come from an import.
+				value = Array.isArray(value)
+					? value.filter((name) => typeof name === "string" && !/[<>]/.test(name))
+					: [];
+				control.get_data = linkedChoices(df, value);
+			}
+			fields.push(control);
+			initial[key] = value;
 		}
 	}
 	if (!preset && !layoutLocked) {
@@ -426,7 +463,9 @@ export function configure(
 				const options = {};
 				for (const df of custom) {
 					const key = "provider_" + df.fieldname;
-					options[df.fieldname] = values[key];
+					options[df.fieldname] = df.fieldtype === "MultiSelectList"
+						? dialog.get_value(key)
+						: values[key];
 					delete values[key];
 				}
 				values.options = JSON.stringify(options);
@@ -473,6 +512,11 @@ export function configure(
 	if (row.source_settings)
 		showSourceSettings(dialog.get_field("current_source"), row.source_settings);
 	dialog.show();
+	for (const df of custom) {
+		if (df.fieldtype !== "MultiSelectList" || typeof df.options !== "string") continue;
+		const control = dialog.get_field("provider_" + df.fieldname);
+		if (control.get_value().length) control.set_options().then(() => control.update_status());
+	}
 	filters();
 }
 

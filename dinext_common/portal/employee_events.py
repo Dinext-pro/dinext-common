@@ -21,12 +21,14 @@ KINDS = {
 
 
 def widget_types():
+	from dinext_common.portal.employee_appointments import KIND, widget_type
+
 	labels = {
 		"portal_birthdays": _("Birthdays"),
 		"portal_anniversaries": _("Work Anniversaries"),
 		"portal_new_colleagues": _("New Colleagues"),
 	}
-	return {
+	types = {
 		kind: {
 			"label": labels[kind],
 			"load": f"{__name__}.{loader}",
@@ -48,6 +50,8 @@ def widget_types():
 		}
 		for kind, (_prefix, loader) in KINDS.items()
 	}
+	types[KIND] = widget_type()
+	return types
 
 
 def valid_period(days):

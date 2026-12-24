@@ -8,6 +8,7 @@ from frappe import _
 from frappe.utils import cint, getdate, now_datetime
 
 from dinext_common.dinext_dashboard.providers.access import HubAccess
+from dinext_common.portal.access import selection
 from dinext_common.portal.cabinets import data
 
 
@@ -211,11 +212,18 @@ def helpdesk_tickets(workspace, options):
 		return {"unavailable": "profile"}
 	if "helpdesk" not in frappe.get_installed_apps() or not frappe.db.exists("DocType", "HD Ticket"):
 		return {"unavailable": "helpdesk"}
+	filters = {"raised_by": frappe.session.user}
+	for key, column in (("statuses", "status"), ("priorities", "priority")):
+		values = selection(options.get(key))
+		if values is None:
+			return {"unavailable": "source"}
+		if values:
+			filters[column] = ["in", values]
 	rows = data.read(
 		"HD Ticket",
 		["name", "subject", "status", "creation"],
-		{"raised_by": frappe.session.user},
-		order_by="creation desc",
+		filters,
+		order_by="creation desc, name desc",
 		limit=0,
 	)
 	links = [url_link("All Requests", "/helpdesk/my-tickets")]
@@ -231,14 +239,25 @@ def helpdesk_tickets(workspace, options):
 			for row in data.read("HD Ticket Status", ["name", "color"], {"name": ["in", list(counts)]})
 		}
 	groups = [
-		{"label": _(status), "count": count, "color": colors.get(status)}
+		{
+			"value": status,
+			"label": _(status, context="Portal support ticket"),
+			"count": count,
+			"color": colors.get(status),
+		}
 		for status, count in counts.items()
 	]
 	# Keep the count map available to Desk sessions with the previous bundle.
 	localized_counts = Counter()
 	for group in groups:
 		localized_counts[group["label"]] += group["count"]
+	active = options.get("active_status")
+	if not isinstance(active, str) or active not in counts:
+		active = None
+	visible = [row for row in rows if row.status == active] if active else rows
 	return {
+		"workspace": workspace,
+		"active_status": active,
 		"statuses": dict(localized_counts),
 		"status_groups": groups,
 		"items": [
@@ -249,7 +268,7 @@ def helpdesk_tickets(workspace, options):
 				"creation": row.creation,
 				"name": row.name,
 			}
-			for row in rows[:data.item_limit(options, 3)]
+			for row in visible[:data.item_limit(options, 3)]
 		],
 		"links": links,
 	}
