@@ -1242,6 +1242,9 @@ Display Name Field,Поле имени сотрудника
 Designation Field,Поле должности
 Photo Field,Поле фотографии
 Chart Levels,Уровни оргсхемы
+All Levels,Все уровни
+Companies,Компании,Organization Chart
+Opening a person by name always includes employees.,При переходе по имени всегда отображаются сотрудники.
 Copy Chart Link,Копировать ссылку на оргсхему
 Select at least one chart level,Выберите хотя бы один уровень оргсхемы
 Unable to load the organization chart.,Не удалось загрузить оргсхему.

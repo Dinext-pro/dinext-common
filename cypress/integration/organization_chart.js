@@ -74,6 +74,81 @@ const toolbox = (icon) => cy.window().then((win) => {
 	cy.get(".dinext-org-chart__canvas").click(x, y);
 });
 
+describe("Specialist widget chart levels and directory access", () => {
+	let seed;
+	const team = '.dinext-dashboard:visible [data-widget-id="user-team"]';
+	const workspace = () => "/app/" + seed.workspace.toLowerCase().replaceAll(" ", "-");
+	const levels = (expected) => cy.window().should((win) => {
+		const page = win.document.querySelector("#page-dinext-org-chart");
+		expect(page?.organizationChart?.levels.get_value()).to.deep.eq(expected);
+	});
+
+	before(() => cy.task("organizationChartWidgetSeed", null, { log: false, timeout: 180000 })
+		.then((result) => { seed = result; }));
+	after(() => { if (seed) cy.task("organizationChartCleanup", seed.run, { timeout: 180000 }); });
+
+	it("excludes inaccessible groups from the tree, filters, employee path and hidden counts", () => {
+		cy.login(seed.restricted, seed.password);
+		openChart({ filters: { employee: [seed.vera] } });
+		cy.window().should((win) => {
+			expect(people(win)).to.deep.eq([seed.vera]);
+			expect(JSON.stringify(data(win))).not.to.include(seed.south).and.not.to.include(seed.division);
+		});
+		for (const [field, value] of [["branch", seed.south], ["department", seed.division], ["designation", seed.analyst]]) {
+			cy.request({ url: API + "get_filter_options", qs: { field, filters: JSON.stringify({ [field]: [value] }) } })
+				.its("body.message").should((items) => expect(items.map((item) => item.value)).not.to.include(value));
+		}
+		cy.request({ url: API + "get_employee_context", qs: { employee: seed.vera } })
+			.its("body.message.path").should((path) => {
+				expect(path).not.to.include("Южный филиал " + seed.run);
+				expect(path).not.to.include("Управление " + seed.run);
+			});
+		cy.request({ url: API + "get_chart", qs: { node_types: '["company"]' } })
+			.its("body.message.roots.0.counts").should((counts) => {
+				expect(counts.employees).to.eq(3);
+				expect(counts.branches).to.eq(1);
+				expect(counts.departments).to.be.at.most(1);
+			});
+	});
+
+	it("saves Team Today levels, leaves other instances alone and restores all on clear", () => {
+		cy.login(seed.viewer, seed.password);
+		const configure = (choice, previous) => {
+			cy.openDesk(workspace());
+			cy.get(team).should("exist");
+			cy.get("#page-Workspaces .dx-dashboard-menu:visible").click();
+			cy.contains("#page-Workspaces .dropdown-item:visible", "Customize for Me").click();
+			cy.get(team + ' .dx-controls [aria-label="Edit"]').click();
+			cy.window().its("cur_dialog").should((dialog) => {
+				expect(dialog?.has_field("provider_node_types")).to.eq(true);
+				expect(dialog.get_value("provider_node_types")).to.deep.eq(previous);
+			}).then((dialog) => dialog.set_value("provider_node_types", choice));
+			cy.get(".modal.show .modal-footer .btn-primary").click();
+			cy.contains(".dx-toolbar button", "Save").click();
+			cy.get(".dx-toolbar").should("not.exist");
+			cy.reload();
+			cy.get(team + ' a[href*="dinext-org-chart"]').click();
+			cy.location("pathname").should("eq", "/app/dinext-org-chart");
+		};
+		const all = ["company", "branch", "department", "employee"];
+		configure(["employee"], all);
+		levels(["employee"]);
+		configure([], ["employee"]);
+		levels(all);
+	});
+
+	it("adds employees on name clicks without losing the selected person or other levels", () => {
+		cy.login(seed.viewer, seed.password);
+		for (const kind of ["branch", "department"]) {
+			cy.openDesk(workspace());
+			cy.contains(`[data-widget-id="user-${kind}"] button`, "Алина Сафронова").click();
+			cy.location("pathname").should("eq", "/app/dinext-org-chart");
+			levels([kind, "employee"]);
+			cy.window().should((win) => expect(people(win)).to.deep.eq([seed.alina]));
+		}
+	});
+});
+
 describe("Dinext Organization Chart", () => {
 	before(() => cy.task("organizationChartSeed", null, { log: false }).then((seed) => { fixture = seed; }));
 	after(() => { if (fixture) cy.task("organizationChartCleanup", fixture.run); });

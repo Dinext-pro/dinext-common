@@ -78,7 +78,7 @@ def page(icon, role, widgets, *, catalog_defaults):
 
 
 def provider():
-	from dinext_common.portal import leave
+	from dinext_common.portal import chart_levels, leave
 	from dinext_common.portal.cabinets.data import current_employee
 	from dinext_common.portal.employee_events import widget_types
 
@@ -208,7 +208,8 @@ def provider():
 			),
 			"portal_achievements": insight("My Achievements", "achievements", items),
 			"portal_team_directory": insight(
-				"Team Today", "team_overview", items, field("days", "Days to Show", "Int", default=28)
+				"Team Today", "team_overview", items, field("days", "Days to Show", "Int", default=28),
+				chart_levels.field(),
 			),
 			"portal_team_training": insight("Team Training", "team_training", items),
 			"portal_goals": widget_type("Team Goals", "team_goals", items),
