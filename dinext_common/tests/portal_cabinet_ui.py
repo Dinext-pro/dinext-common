@@ -306,6 +306,16 @@ def _cleanup_planning(key):
 	config = profiles.pop(company, None)
 	if not config:
 		return
+	# A scoped fixture on a provisioned site temporarily excludes its company
+	# from the site notification. Keep all other conditions intact.
+	if default := profiles.get(leave.SITE):
+		from dinext_common.portal.leave_setup import company_exclusion
+
+		rule = frappe.get_doc("Notification", default["reminder"], for_update=True)
+		prefix = company_exclusion(company) + "("
+		if rule.condition and rule.condition.startswith(prefix) and rule.condition.endswith(")"):
+			rule.condition = rule.condition[len(prefix):-1]
+			rule.save()
 	frappe.db.set_global(leave.CONFIG, frappe.as_json(profiles))
 	names = frappe.get_all(leave.DOCTYPE, filters={"company": company}, pluck="name")
 	if names:

@@ -6,6 +6,8 @@ from frappe.utils import add_days, cint, get_datetime, getdate
 
 DOCTYPE = "Leave Application"
 CONFIG = "dinext_leave_planning"
+# Company names are non-empty. Store the optional site default alongside explicit profiles.
+SITE = ""
 APPLICANT = "Leave Applicant"
 
 
@@ -18,8 +20,18 @@ def profiles(*, for_update=False):
 	return frappe.parse_json(value or "{}")
 
 
+def profile_for(company, configured):
+	"""Resolve the same scope for forms, queues, the legacy archive and scheduled work."""
+	if not company:
+		return None
+	return configured.get(company) or configured.get(SITE)
+
+
 def policy(company):
-	config = profiles().get(company)
+	return _policy(profile_for(company, profiles()))
+
+
+def _policy(config):
 	if not config:
 		return None
 	workflow = frappe.get_cached_doc("Workflow", config["workflow"])
@@ -66,8 +78,10 @@ def validate(doc, method=None):
 
 	old = doc.get_doc_before_save()
 	company = old.company if old else doc.company
-	if old and company != doc.company and (company in profiles() or doc.company in profiles()):
-		frappe.throw(_("The employee or company cannot change after saving."))
+	if old and company != doc.company:
+		configured = profiles()
+		if profile_for(company, configured) or profile_for(doc.company, configured):
+			frappe.throw(_("The employee or company cannot change after saving."))
 	config = policy(company)
 	if not config or (old and get_datetime(old.creation) < config.start):
 		return
@@ -116,17 +130,56 @@ def validate(doc, method=None):
 			doc.set(key, value)
 
 
+def refresh_approver(doc, method=None):
+	"""Reconcile outstanding manager decisions when HR changes the assigned approver."""
+	if not doc.get_doc_before_save() or not doc.has_value_changed("leave_approver"):
+		return
+	config = policy(doc.company)
+	if not config or not config.decisions:
+		return
+	from frappe.share import remove as remove_share
+	from hrms.hr.utils import share_doc_with_approver
+
+	from dinext_common.workflow_approval.engine import reconcile_source
+	from dinext_common.workflow_approval.lifecycle import is_engine_enabled
+
+	if not is_engine_enabled():
+		return
+	approver = doc.leave_approver
+	if approver and (approver == doc.user_id or not frappe.db.get_value("User", approver, "enabled")):
+		approver = None
+	filters = {
+		"employee": doc.name, "company": doc.company, "status": "Open", "docstatus": 0,
+		"creation": [">=", config.start], config.field: ["in", config.decisions],
+	}
+	for name in frappe.get_all(DOCTYPE, filters=filters, pluck="name", order_by="name"):
+		request = frappe.get_doc(DOCTYPE, name, for_update=True)
+		if request.docstatus or request.status != "Open" or request.get(config.field) not in config.decisions:
+			continue
+		previous = request.leave_approver
+		if previous == approver:
+			continue
+		request.db_set("leave_approver", approver)
+		if approver:
+			share_doc_with_approver(request, approver)
+		elif previous:
+			remove_share(DOCTYPE, request.name, previous)
+		reconcile_source(request, apply_automatic=False)
+
+
 def reconcile_pending():
 	"""Offer the newly eligible decision even when nobody has edited the saved plan."""
 	from dinext_common.workflow_approval.lifecycle import is_engine_enabled
 
 	if not is_engine_enabled():
 		return
-	for company in profiles():
-		reconcile_company(company, policy(company))
+	configured = profiles()
+	for company, profile in configured.items():
+		excluded = [key for key in configured if key] if company == SITE else []
+		reconcile_company(company, _policy(profile), exclude=excluded)
 
 
-def reconcile_company(company, config):
+def reconcile_company(company, config, *, exclude=()):
 	from dinext_common.workflow_approval.engine import reconcile_source
 
 	if not config.pending:
@@ -136,9 +189,13 @@ def reconcile_company(company, config):
 		return
 
 	filters = {
-		"company": company, "docstatus": 0, "status": "Open", config.field: config.pending,
+		"docstatus": 0, "status": "Open", config.field: config.pending,
 		"from_date": ["<", add_days(getdate(), days)], "creation": [">=", config.start],
 	}
+	if company != SITE:
+		filters["company"] = company
+	elif exclude:
+		filters["company"] = ["not in", exclude]
 	for name in frappe.get_all(DOCTYPE, filters=filters, pluck="name", order_by="name"):
 		doc = frappe.get_doc(DOCTYPE, name, for_update=True)
 		if doc.get(config.field) == config.pending and doc.status == "Open":

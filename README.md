@@ -262,17 +262,31 @@ Employees can withdraw unposted requests to release the dates and keep the histo
 - **Planned Leave Calendar** opens the native calendar for your own applications or your permitted team. An empty, deleted, inaccessible or incompatible saved calendar opens `default`. Switch the timeline between a year and four weeks. Select a period to open the application.
 - **Leave Balances** opens the standard `Employee Leave Balance Summary` report for the company. Personal navigation also sets the employee and balance date. Report and row permissions still apply.
 
-**Administrator setup.** Check HRMS, Dinext Workflow, the scheduler, employee and approver roles, and each employee's Leave Approver. Review existing workflow priorities, server scripts and draft notifications. Back up overlapping rules and restrict them to earlier applications. Run once per company with the site's actual company and leave type names.
+In **Team Leave**, each visible state has its own legend label. Set **Style** on the **Workflow State** record and refresh the widget. Intervals and legend entries use the current theme’s Workflow palette. Periods without a style use a neutral colour.
+
+**Administrator setup**
+
+Check HRMS, Dinext Workflow, the scheduler, employee and approver roles, and each employee's Leave Approver. Review existing workflow priorities, server scripts and draft notifications. Back up overlapping rules and restrict them to earlier applications. Substitute your site's own names in these examples.
+
+To cover all current and future companies, run once
+
+```sh
+bench --site localhost execute dinext_common.portal.leave_setup.configure_site --kwargs '{"planned_types":["Annual Leave"],"notice_days":14}'
+```
+
+To configure a single company, use
 
 ```sh
 bench --site localhost execute dinext_common.portal.leave_setup.configure --kwargs '{"company":"Example","planned_types":["Annual Leave"],"notice_days":14}'
 ```
 
-Open `Leave Planning - <company>` in **Workflow**. Edit conditions on the draft and revision transitions to select planned types. Optional setup arguments include `state_field`, `employee_role`, `approver_role` and an available `order`. Edit the generated transitions and state rows in Desk. Keep state row identities because the portal references them. When renaming the agreed state, update the reminder condition and saved filters.
+An explicit company profile takes precedence. The site workflow and reminder are named `Leave Planning` and `Confirm Leave`. Company-specific names have a company suffix. Before adding an exception, complete open requests under the site workflow for that company and choose an available order ahead of the site workflow. Setup excludes the company from the site reminder. Changing the employee’s Leave Approver refreshes outstanding manager assignments.
 
-Set **Days in Advance** in the `Confirm Leave - <company>` system notification. This controls the route threshold and the reminder sent to the author of an agreed plan. The title and message use the applicant’s language when the notification is sent. The hourly `dinext_common.portal.leave.reconcile_pending` job refreshes eligible actions without submitting anything. Run `bench --site localhost migrate` to register scheduled jobs and `bench build --app dinext_common` to build the assets.
+Open the generated record in **Workflow**. Edit conditions on the draft and revision transitions to select planned types. Optional setup arguments include `state_field`, `employee_role`, `approver_role` and an available `order`. Edit the generated transitions and state rows in Desk. Keep state row identities because the portal references them. When renaming the agreed state, update the reminder condition and saved filters.
 
-Repeated setup preserves customer settings. Only new applications in the selected company enter the process. Earlier Event plans remain archived without conversion or new mirrors. Other companies can retain their legacy plan source.
+Set **Days in Advance** in the generated system notification. This controls the route threshold and the reminder sent to the author of an agreed plan. The title and message use the applicant’s language when the notification is sent. The hourly `dinext_common.portal.leave.reconcile_pending` job refreshes eligible actions without submitting anything. Run `bench --site localhost migrate` to register scheduled jobs and `bench build --app dinext_common` to build the assets.
+
+Repeated setup preserves customer settings. Only new applications in configured companies enter the process. Earlier Event plans remain archived without conversion or new mirrors. Other companies can retain their legacy plan source.
 
 ### My Company
 

@@ -146,8 +146,8 @@ def decisions(workspace, options):
 	profiles = leave.profiles()
 	assigned = {t.reference_name for t in tasks if t.reference_doctype == leave.DOCTYPE}
 	leaves = [
-		row for row in leaves if row.name in assigned or row.company not in profiles
-		or get_datetime(row.creation) < get_datetime(profiles[row.company]["start"])
+		row for row in leaves if row.name in assigned or not (profile := leave.profile_for(row.company, profiles))
+		or get_datetime(row.creation) < get_datetime(profile["start"])
 	]
 	rows = unique_decisions(tasks, leaves, now_datetime(), get_system_timezone())
 	items = rows[: data.item_limit(options, 3)]

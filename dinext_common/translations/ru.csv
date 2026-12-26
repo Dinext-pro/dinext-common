@@ -1916,3 +1916,7 @@ The employee or company cannot change after saving.,После сохранен�
 Select valid workflow roles.,Выберите существующие роли процесса согласования.
 Use Leave Application to plan leave for this company.,Для планирования отпуска в этой компании используйте заявку на отпуск.
 Leave planning is unavailable for this company.,Планирование отпусков для этой компании недоступно.
+Choose a selection order before the site leave workflow.,Укажите приоритет выше общего процесса согласования отпусков.
+Complete open leave requests before changing their workflow.,Завершите открытые заявки на отпуск перед изменением процесса согласования.
+Leave Planning,Планирование отпусков
+Confirm Leave,Подтверждение отпуска
