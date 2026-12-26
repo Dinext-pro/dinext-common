@@ -285,10 +285,50 @@ class Organization:
 			"photo": safe_photo(person.image), "route": person.route,
 		}
 
+	def reporting_links(self):
+		"""Keep visible direct links, breaking every edge in a reporting cycle."""
+		links = {p.employee: p.manager for p in self.people if p.manager in self.by_employee}
+		visited = set()
+		for person in self.people:
+			current = person.employee
+			path = set()
+			while current in links and current not in visited:
+				if current in path:
+					# Starting at the repeated employee preserves reports leading into the cycle.
+					while current in links:
+						current = links.pop(current)
+					break
+				path.add(current)
+				current = links[current]
+			visited.update(path)
+		return links
+
+	def department_heads(self, links):
+		"""Resolve heads before filtering so narrowing the chart cannot promote a deputy."""
+		departments = self.dimensions["department"]
+		candidates = defaultdict(set)
+		for employee, manager in links.items():
+			member = self.by_employee[employee]
+			head = self.by_employee[manager]
+			if head.company != member.company or head.department not in parents(member.department, departments):
+				continue
+			if head.manager:
+				superior = self.by_employee.get(links.get(manager))
+				if not superior or head.department in parents(superior.department, departments):
+					continue
+			candidates[head.department].add(manager)
+		return {dept: next(iter(ids)) for dept, ids in candidates.items() if len(ids) == 1}
+
 	def tree(self, filters, selected_types, focus):
 		nodes = {}
 		roots = []
 		focus_paths = []
+		employees = {}
+		branches = defaultdict(set)
+		departments = defaultdict(set)
+		show_people = "employee" in selected_types
+		links = self.reporting_links() if show_people else {}
+		heads = self.department_heads(links) if "department" in selected_types else {}
 		for person in self.matching(filters):
 			path = []
 			children = roots
@@ -297,21 +337,52 @@ class Organization:
 			for kind, name, label in self.structural_path(person):
 				path.append(name)
 				focused |= kind == "department" and name in focus
+				# Count real descendants even when their chart level is hidden.
+				if kind in ("branch", "department"):
+					descendants = branches if kind == "branch" else departments
+					for ancestor in visible_keys:
+						descendants[ancestor].add(name)
 				if kind not in selected_types:
 					continue
 				key = frappe.as_json([kind, *path], indent=None)
 				node = nodes.get(key)
 				if node is None:
-					node = {"id": key, "type": kind, "name": label, "children": []}
+					node = {"id": key, "type": kind, "name": label, "children": [], "counts": {"employees": 0}}
 					nodes[key] = node
 					children.append(node)
+				node["counts"]["employees"] += 1
+				if kind == "department" and heads.get(name) == person.employee:
+					node["head_key"] = person.key
 				children = node["children"]
 				visible_keys.append(key)
-			if "employee" in selected_types:
-				children.append({"id": f"employee:{person.key}", "type": "employee", **self.card(person)})
+			if show_people:
+				card = {"id": f"employee:{person.key}", "type": "employee", **self.card(person)}
+				employees[person.employee] = (card, children)
 			if focused and visible_keys and visible_keys not in focus_paths:
 				focus_paths.append(visible_keys)
+		for key, node in nodes.items():
+			node["counts"]["departments"] = len(departments[key])
+			if node["type"] == "company":
+				node["counts"]["branches"] = len(branches[key])
+		self.attach_employees(employees, links, group_by_manager="department" not in selected_types)
 		return {"roots": roots, "focus_paths": focus_paths}
+
+	@staticmethod
+	def attach_employees(employees, links, group_by_manager):
+		reports = defaultdict(int)
+		for employee, (card, group) in employees.items():
+			manager = links.get(employee)
+			# Only nest people sharing the same visible structural parent.
+			if group_by_manager and manager in employees and employees[manager][1] is group:
+				employees[manager][0].setdefault("children", []).append(card)
+			else:
+				group.append(card)
+			while manager:
+				reports[manager] += 1
+				manager = links.get(manager)
+		for employee, (card, _) in employees.items():
+			if employee in reports:
+				card["counts"] = {"reports": reports[employee]}
 
 	def options(self, field, filters, selected, query):
 		facets = {}
