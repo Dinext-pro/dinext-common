@@ -153,6 +153,22 @@ class TestLeaveWidgets(FrappeTestCase):
 			leave.validate(doc)
 			self.assertEqual(doc.status, "Cancelled")
 
+	def test_reminder_uses_applicant_language_at_delivery(self):
+		doc = frappe._dict(owner="applicant")
+
+		def lookup(doctype, name, field):
+			self.assertEqual((doctype, name, field), ("User", doc.owner, "language"))
+			return language
+
+		context = {"doc": doc, "frappe": {"db": {"get_value": lookup}}}
+		for language in ("en", "ru"):
+			for template, source in (
+				(leave_setup.REMINDER_TITLE, "Confirm leave dates"),
+				(leave_setup.REMINDER_BODY, "Confirm your planned leave dates in the application."),
+			):
+				expected = frappe._(source, lang=language)
+				self.assertEqual(frappe.render_template(template, context), expected)
+
 	def test_conditions_use_the_site_date_and_notice_setting(self):
 		from frappe.model.workflow import is_transition_condition_satisfied
 

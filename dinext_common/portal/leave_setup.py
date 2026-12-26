@@ -17,6 +17,14 @@ DIRECT = "Unplanned Leave Pending Approval"
 POSTED = "Leave Approved"
 WITHDRAWN = "Leave Withdrawn"
 
+# Evaluate the translations as part of the native notification. Both the
+# installer and the scheduled job can use a language other than the owner's.
+REMINDER_TITLE = '{{ _("Confirm leave dates", lang=frappe.db.get_value("User", doc.owner, "language")) }}'
+REMINDER_BODY = (
+	'{{ _("Confirm your planned leave dates in the application.", '
+	'lang=frappe.db.get_value("User", doc.owner, "language")) }}'
+)
+
 
 def _state(name, role, status=None):
 	row = dict(state=name, allow_edit=role, doc_status="1" if status == "Approved" else "0")
@@ -128,7 +136,8 @@ def configure(
 		document_type=leave.DOCTYPE, event="Days Before", date_changed="from_date",
 		days_in_advance=cint(notice_days), recipients=[dict(receiver_by_document_field="owner")],
 		condition=f"doc.company == {company!r} and doc.{state_field} == {AGREED!r} and doc.status == 'Open'",
-		subject=_("Confirm leave dates"), message=_("Confirm your planned leave dates in the application."),
+		subject=REMINDER_TITLE, notification_title=REMINDER_TITLE,
+		message=REMINDER_BODY, notification_message=REMINDER_BODY,
 	)).insert()
 	if notification.name != reminder:
 		frappe.throw(_("The leave reminder name must be unique."))

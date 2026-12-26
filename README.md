@@ -270,7 +270,7 @@ bench --site localhost execute dinext_common.portal.leave_setup.configure --kwar
 
 Open `Leave Planning - <company>` in **Workflow**. Edit conditions on the draft and revision transitions to select planned types. Optional setup arguments include `state_field`, `employee_role`, `approver_role` and an available `order`. Edit the generated transitions and state rows in Desk. Keep state row identities because the portal references them. When renaming the agreed state, update the reminder condition and saved filters.
 
-Set **Days in Advance** in the `Confirm Leave - <company>` system notification. This controls the route threshold and the reminder sent to the author of an agreed plan. The hourly `dinext_common.portal.leave.reconcile_pending` job refreshes eligible actions without submitting anything. Run `bench --site localhost migrate` to register scheduled jobs and `bench build --app dinext_common` to build the assets.
+Set **Days in Advance** in the `Confirm Leave - <company>` system notification. This controls the route threshold and the reminder sent to the author of an agreed plan. The title and message use the applicant’s language when the notification is sent. The hourly `dinext_common.portal.leave.reconcile_pending` job refreshes eligible actions without submitting anything. Run `bench --site localhost migrate` to register scheduled jobs and `bench build --app dinext_common` to build the assets.
 
 Repeated setup preserves customer settings. Only new applications in the selected company enter the process. Earlier Event plans remain archived without conversion or new mirrors. Other companies can retain their legacy plan source.
 
