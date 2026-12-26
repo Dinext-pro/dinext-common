@@ -70,3 +70,48 @@ Inherit Spacing,Inherit
 Use Theme Spacing,Use Theme Spacing
 Normal,Normal,Card Spacing
 Normal,Normal,Density
+Leave Applicant,Leave Applicant
+Leave Draft,Leave Draft
+Leave Plan Pending,Leave Plan Pending
+Leave Plan Agreed,Leave Plan Agreed
+Leave Revision Requested,Leave Revision Requested
+Planned Leave Pending Approval,Planned Leave Pending Approval
+Unplanned Leave Pending Approval,Unplanned Leave Pending Approval
+Leave Approved,Leave Approved
+Leave Withdrawn,Leave Withdrawn
+Request Leave Plan Approval,Request Leave Plan Approval
+Request Unplanned Leave,Request Unplanned Leave
+Request Final Approval,Request Final Approval
+Approve Leave Plan,Approve Leave Plan
+Approve and Submit Leave,Approve and Submit Leave
+Confirm Leave Dates,Confirm Leave Dates
+Return Leave for Revision,Return Leave for Revision
+Revise Leave Dates,Revise Leave Dates
+Withdraw Leave Request,Withdraw Leave Request
+Confirm leave dates,Confirm leave dates
+Confirm your planned leave dates in the application.,Confirm your planned leave dates in the application.
+Select an active employee in this company.,Select an active employee in this company.
+The applicant and leave type cannot change after saving.,The applicant and leave type cannot change after saving.
+Assign an active leave approver to this employee.,Assign an active leave approver to this employee.
+The leave approver must match the employee record.,The leave approver must match the employee record.
+Use the workflow to revise leave dates.,Use the workflow to revise leave dates.
+Check the leave planning workflow and its selection order.,Check the leave planning workflow and its selection order.
+Enable Dinext Workflow and HRMS before configuring leave planning.,Enable Dinext Workflow and HRMS before configuring leave planning.
+Select valid leave types.,Select valid leave types.
+Select a company and a positive notice period.,Select a company and a positive notice period.
+Select a workflow state field.,Select a workflow state field.
+The leave reminder name must be unique.,The leave reminder name must be unique.
+Select valid absence types and statuses.,Select valid absence types and statuses.
+Leave Balances,Leave Balances
+Absence Types,Absence Types
+Leave Application Statuses,Leave Application Statuses
+"Leave blank to show agreed plans, submitted requests and approved leave.","Leave blank to show agreed plans, submitted requests and approved leave."
+Awaiting Approval,Awaiting Approval
+Leave Stage,Leave Stage
+Leave History,Leave History
+Planned Leave Calendar,Planned Leave Calendar
+Employee Leave Balance Summary,Employee Leave Balance Summary
+The employee or company cannot change after saving.,The employee or company cannot change after saving.
+Select valid workflow roles.,Select valid workflow roles.
+Use Leave Application to plan leave for this company.,Use Leave Application to plan leave for this company.
+Leave planning is unavailable for this company.,Leave planning is unavailable for this company.

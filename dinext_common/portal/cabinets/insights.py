@@ -6,8 +6,9 @@ from itertools import islice
 
 import frappe
 from frappe import _
-from frappe.utils import add_days, cint, get_system_timezone, getdate, now_datetime
+from frappe.utils import add_days, cint, get_datetime, get_system_timezone, getdate, now_datetime
 
+from dinext_common.portal import leave
 from dinext_common.portal.cabinets import data
 from dinext_common.portal.cabinets.widgets import actor, list_link, route, team
 from dinext_common.workflow_approval.api import get_personal_queue
@@ -137,10 +138,17 @@ def decisions(workspace, options):
 	)
 	leaves = data.read(
 		"Leave Application",
-		["name", "employee", "employee_name", "from_date", "to_date", "total_leave_days", "creation"],
+		["name", "employee", "company", "employee_name", "from_date", "to_date", "total_leave_days", "creation"],
 		{"leave_approver": frappe.session.user, "status": "Open", "docstatus": 0},
 		order_by="creation asc",
 	)
+	# A planned absence awaiting the employee is not a decision for the manager.
+	profiles = leave.profiles()
+	assigned = {t.reference_name for t in tasks if t.reference_doctype == leave.DOCTYPE}
+	leaves = [
+		row for row in leaves if row.name in assigned or row.company not in profiles
+		or get_datetime(row.creation) < get_datetime(profiles[row.company]["start"])
+	]
 	rows = unique_decisions(tasks, leaves, now_datetime(), get_system_timezone())
 	items = rows[: data.item_limit(options, 3)]
 	photos = data.employee_photos(tuple(sorted({row["employee"] for row in items if row.get("employee")})))

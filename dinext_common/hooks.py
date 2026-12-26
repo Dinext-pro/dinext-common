@@ -161,7 +161,7 @@ doctype_list_js = {
 	"Workflow Action": "public/js/workflow_action_list.js",
 }
 # doctype_tree_js = {"Task" : "public/js/frappe-gantt.umd.js"}
-# doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
+doctype_calendar_js = {"Leave Application": "public/js/portal/leave_calendar.js"}
 
 # Svg Icons
 # ------------------
@@ -829,3 +829,16 @@ for _event, _handler in (
 		*([_handlers] if isinstance(_handlers, str) else _handlers),
 		"dinext_common.checklists." + _handler,
 	]
+
+# Opt-in absence planning. All decisions run through the existing Workflow Task engine.
+workflow_approval_candidate_sources["Leave Application"] = ["Leave Applicant"]
+workflow_approval_domain_handlers["Leave Application"] = {
+	"resolve_approvers": "dinext_common.portal.leave.resolve_applicant",
+}
+_leave_events["onload"] = "dinext_common.portal.leave.load_applicant_approver"
+_leave_events["before_validate"] = "dinext_common.portal.leave.validate"
+scheduler_events.setdefault("hourly", []).append("dinext_common.portal.leave.reconcile_pending")
+dinext_dashboard_target_access.append("dinext_common.portal.cabinets.absences.report_access")
+override_whitelisted_methods["hrms.hr.doctype.leave_application.leave_application.get_events"] = (
+	"dinext_common.portal.cabinets.absences.get_events"
+)

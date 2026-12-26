@@ -9,7 +9,7 @@ from frappe.utils import cint, getdate, now_datetime
 
 from dinext_common.dinext_dashboard.providers.access import HubAccess
 from dinext_common.portal.access import selection
-from dinext_common.portal.cabinets import data
+from dinext_common.portal.cabinets import absences, data
 
 
 def actor():
@@ -111,6 +111,22 @@ def calendar_link(label, doctype, calendar_view=None, filters=None, *, fallback_
 	return route(label, parts, filters)
 
 
+def leave_actions(employee, people, options, settings, as_of=None):
+	report = None
+	if employee.company and absences.authorized_report() and HubAccess().card_route("Report", absences.REPORT):
+		filters = {"company": employee.company}
+		if as_of:
+			filters.update(employee=employee.name, date=as_of.isoformat())
+		report = route("Leave Balances", ["query-report", absences.REPORT], filters)
+	return {
+		"schedule_link": calendar_link(
+			"Planned Leave Calendar", "Leave Application", options.get("calendar_view"),
+			{**settings.filters, "employee": people}, fallback_view="default",
+		) if people else None,
+		"balance_link": report,
+	}
+
+
 def leave_balance(workspace, options):
 	employee = actor()
 	if not employee:
@@ -123,24 +139,23 @@ def leave_balance(workspace, options):
 	today = getdate()
 	as_of = min(max(today, date(year, 1, 1)), date(year, 12, 31))
 	allocations = get_leave_details(employee.name, as_of)["leave_allocation"]
-	selected = options.get("leave_type")
+	settings = absences.settings(employee.company, options)
 	leave = (
 		data.read(
 			"Leave Application",
-			["name", "from_date", "to_date"],
+			absences.application_fields(settings.config),
 			{
+				**settings.filters,
 				"employee": employee.name,
-				"status": "Approved",
-				"docstatus": 1,
 				"from_date": ["between", [max(today, date(year, 1, 1)), date(year, 12, 31)]],
-				**({"leave_type": selected} if selected else {}),
 			},
-			order_by="from_date asc",
+			order_by="from_date asc, name asc",
 			limit=1,
 		)
-		if year >= today.year
-		else []
+		if year >= today.year else []
 	)
+	if leave:
+		leave[0]["stage"] = absences.stage(leave[0], settings.config)
 	return {
 		"year": year,
 		"workspace": workspace,
@@ -148,17 +163,10 @@ def leave_balance(workspace, options):
 		"balances": [
 			{"label": _(name), "days": row.get("remaining_leaves")}
 			for name, row in sorted(allocations.items())
-			if not selected or name == selected
+			if not settings.types or name in settings.types
 		],
-		"links": [
-			list_link("Leave History", "Leave Application", {"employee": employee.name}),
-			calendar_link(
-				"Leave Calendar",
-				"Leave Application",
-				options.get("calendar_view"),
-				{"employee": employee.name},
-			),
-		],
+		"links": [list_link("Leave History", "Leave Application", {"employee": employee.name})],
+		**leave_actions(employee, employee.name, options, settings, as_of),
 	}
 
 
@@ -282,29 +290,17 @@ def team_leave(workspace, options):
 		return {"unavailable": "profile"}
 	mode, first, last = data.timeline_window(options)
 	members = team(employee)
-	plan_source = options.get("plan_source")
-	plan = data.plan_type(plan_source)
-	filters = {"employee": ["in", list(members)]}
-	event_calendar = staff_records.enabled() and plan_source in (None, "", "Event")
+	settings = absences.settings(employee.company, options)
+	plan_source = None if settings.config else options.get("plan_source")
+	event_calendar = plan_source == "Event" and staff_records.enabled()
 	return {
 		"workspace": workspace,
 		"mode": mode,
 		"first": first.isoformat(),
 		"last": last.isoformat(),
-		"rows": data.leave_rows(members, first, last, plan_source) if members else [],
+		"rows": data.leave_rows(members, first, last, plan_source, settings=settings) if members else [],
 		"calendar_employees": list(members) if event_calendar else [],
-		"schedule_link": calendar_link(
-			"Annual Leave Schedule",
-			"Leave Application",
-			options.get("calendar_view"),
-			filters,
-			fallback_view="default",
-		) if event_calendar and members else None,
-		"links": [
-			calendar_link("Planned Leave Calendar", plan.name, options.get("calendar_view"), filters),
-			route("Annual Leave Schedule", ["List", plan.name, "Gantt"], filters)
-			if frappe.has_permission(plan.name, "read") else None,
-		] if plan and members and not event_calendar else [],
+		**leave_actions(employee, ["in", list(members)] if members else None, options, settings),
 	}
 
 
