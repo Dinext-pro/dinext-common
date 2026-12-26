@@ -96,7 +96,11 @@ describe("Specialist widget chart levels and directory access", () => {
 		});
 		for (const [field, value] of [["branch", seed.south], ["department", seed.division], ["designation", seed.analyst]]) {
 			cy.request({ url: API + "get_filter_options", qs: { field, filters: JSON.stringify({ [field]: [value] }) } })
-				.its("body.message").should((items) => expect(items.map((item) => item.value)).not.to.include(value));
+				.its("body.message").should((items) => {
+					const keys = items.map((item) => item.value);
+					expect(keys).not.to.include(value);
+					if (field === "designation") expect(keys).to.deep.equal([seed.manager]);
+				});
 		}
 		cy.request({ url: API + "get_employee_context", qs: { employee: seed.vera } })
 			.its("body.message.path").should((path) => {

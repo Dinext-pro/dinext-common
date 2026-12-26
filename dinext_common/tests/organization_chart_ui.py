@@ -57,12 +57,14 @@ def seed(widgets=False):
 	readers = {}
 	# Local Desk notifications can require a site-specific Event reader role at login.
 	calendar_role = os.environ.get("DINEXT_MY_COMPANY_TEST_EVENT_ROLE")
+	# Sales User grants the test readers access to Company names and Designation.
+	roles = ("HR Manager", "Sales User", calendar_role)
 	for label, employers in (("viewer", (company, other)), ("restricted", (company,))):
 		email = f"organization-chart-{run}-{label}@example.invalid"
 		frappe.get_doc({
 			"doctype": "User", "email": email, "first_name": "Сотрудник", "language": "ru" if label == "restricted" else "en",
 			"user_type": "System User", "send_welcome_email": 0, "new_password": password,
-			"roles": [{"role": role} for role in ("HR Manager", calendar_role) if role],
+			"roles": [{"role": role} for role in roles if role],
 		}).insert(ignore_permissions=True)
 		readers[label] = email
 		created.append(("User", email))
@@ -110,7 +112,7 @@ def seed(widgets=False):
 	frappe.db.commit()
 	return {
 		"run": run, "password": password, **readers, "company": company, "other": other,
-		"north": north, "south": south, "division": division, "team": team, "analyst": analyst,
+		"north": north, "south": south, "division": division, "team": team, "analyst": analyst, "manager": manager,
 		"lead": lead, "alina": alina, "vera": vera, "hidden": hidden,
 	}
 
