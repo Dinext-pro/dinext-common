@@ -162,8 +162,9 @@ def seed(portal_records=False, planning=False):
 	descendant = employee("Назар", "Анисимов", reports=own)
 	peer = employee("Юлия", "Ковалева", linked=peer_user)
 	inactive = employee("Иван", "Лебедев", reports=lead, status="Left")
-	for person in (lead, own):
-		attach_portrait(person, key)
+	if not planning:
+		for person in (lead, own):
+			attach_portrait(person, key)
 	day1 = date(now.year, now.month, 2)
 	for person, amount in ((own, 120000), (peer, 177000)):
 		add(
@@ -209,7 +210,7 @@ def seed(portal_records=False, planning=False):
 		to_date=day1,
 		total_leave_days=1,
 	)
-	event = add(
+	event = None if planning else add(
 		"Event",
 		"Встреча по кадровому порталу",
 		subject="Встреча по кадровому порталу",
@@ -224,7 +225,7 @@ def seed(portal_records=False, planning=False):
 	)
 
 	tickets = []
-	if frappe.db.exists("DocType", "HD Ticket"):
+	if not planning and frappe.db.exists("DocType", "HD Ticket"):
 		for subject, color in [
 			("Доступ в кадровый кабинет", "Teal"),
 			("Уведомления портала", "Green"),
@@ -261,7 +262,7 @@ def seed(portal_records=False, planning=False):
 			opening_date=now,
 		)
 
-	if portal_records:
+	if portal_records and not planning:
 		from dinext_common.portal import staff_records
 
 		previous = frappe.db.get_global(staff_records.DEFAULT_KEY)

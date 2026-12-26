@@ -161,7 +161,7 @@ doctype_list_js = {
 	"Workflow Action": "public/js/workflow_action_list.js",
 }
 # doctype_tree_js = {"Task" : "public/js/frappe-gantt.umd.js"}
-# doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
+doctype_calendar_js = {"Leave Application": "public/js/portal/leave_calendar.js"}
 
 # Svg Icons
 # ------------------
