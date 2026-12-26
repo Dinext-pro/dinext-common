@@ -302,7 +302,7 @@ def _cleanup_planning(key):
 	from dinext_common.tests.ui_test_helpers import _delete_tasks_for
 
 	company = f"Северная Линия {key} Компания"
-	profiles = leave.profiles()
+	profiles = leave.profiles(for_update=True)
 	config = profiles.pop(company, None)
 	if not config:
 		return

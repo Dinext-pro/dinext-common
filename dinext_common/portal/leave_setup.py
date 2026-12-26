@@ -76,7 +76,7 @@ def configure(
 	frappe.only_for("System Manager")
 	if not is_engine_enabled() or "hrms" not in frappe.get_installed_apps():
 		frappe.throw(_("Enable Dinext Workflow and HRMS before configuring leave planning."))
-	profiles = leave.profiles()
+	profiles = leave.profiles(for_update=True)
 	if company in profiles:
 		return profiles[company]["workflow"]
 	types = frappe.parse_json(planned_types) if isinstance(planned_types, str) else planned_types

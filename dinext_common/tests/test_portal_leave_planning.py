@@ -100,7 +100,8 @@ class TestLeaveWidgets(FrappeTestCase):
 			result = absences.get_events("2027-01-01", "2027-01-31", frappe.as_json(criteria))
 			self.assertEqual([item["name"] for item in result], ["L1", "Holiday"])
 			self.assertIn("Agreed", result[0]["title"])
-			self.assertEqual(read.call_args.kwargs["filters"][0], criteria[0][:4])
+			query = next(call for call in read.call_args_list if call.args and call.args[0] == leave.DOCTYPE)
+			self.assertEqual(query.kwargs["filters"][0], criteria[0][:4])
 
 	def test_two_widgets_share_selectors(self):
 		if "hrms" not in frappe.get_installed_apps():
@@ -120,6 +121,37 @@ class TestLeaveWidgets(FrappeTestCase):
 		doc = frappe._dict(company="C", get_doc_before_save=lambda: old)
 		with patch.object(leave, "policy", return_value=self.config):
 			leave.validate(doc)
+
+	def test_protected_status_only_comes_from_the_authorized_decision(self):
+		from dinext_common.workflow_approval.scenarios import compat
+
+		self.config.update(
+			workflow="Leave Workflow", start=frappe.utils.get_datetime("2026-01-01"),
+			status_updates={"Employee Withdrew": "Cancelled"}, editable=["Editing"],
+		)
+		old = frappe._dict(
+			company="C", employee="E", creation="2026-01-02", custom_stage="Sent",
+			owner="staff", status="Open", leave_type="Annual",
+		)
+		doc = frappe._dict(old)
+		doc.update(
+			get_doc_before_save=lambda: old, docstatus=0, custom_stage="Employee Withdrew",
+			meta=frappe._dict(has_field=lambda key: False),
+		)
+		staff = frappe._dict(company="C", user_id="staff", leave_approver="lead", status="Active")
+		with (
+			patch.dict(frappe.session, user="staff"),
+			patch.object(leave, "policy", return_value=self.config),
+			patch.object(frappe.db, "get_value", side_effect=lambda dt, *a, **kw: staff if dt == "Employee" else 1),
+			patch.object(compat, "is_authorized_finalization", return_value=False) as authorized,
+			patch.object(compat, "transition_execution", return_value=frappe._dict(workflow="Leave Workflow")),
+		):
+			with self.assertRaises(frappe.ValidationError):
+				leave.validate(doc)
+			self.assertEqual(doc.status, "Open")
+			authorized.return_value = True
+			leave.validate(doc)
+			self.assertEqual(doc.status, "Cancelled")
 
 	def test_conditions_use_the_site_date_and_notice_setting(self):
 		from frappe.model.workflow import is_transition_condition_satisfied

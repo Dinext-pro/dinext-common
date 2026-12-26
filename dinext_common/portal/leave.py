@@ -9,8 +9,13 @@ CONFIG = "dinext_leave_planning"
 APPLICANT = "Leave Applicant"
 
 
-def profiles():
-	return frappe.parse_json(frappe.db.get_global(CONFIG) or "{}")
+def profiles(*, for_update=False):
+	# A concurrent request can repopulate the global defaults cache before the
+	# setup transaction commits. Routing and write guards require the same snapshot.
+	value = frappe.db.get_value(
+		"DefaultValue", {"parent": "__global", "defkey": CONFIG}, "defvalue", for_update=for_update,
+	)
+	return frappe.parse_json(value or "{}")
 
 
 def policy(company):
@@ -22,7 +27,11 @@ def policy(company):
 	return frappe._dict(
 		workflow=workflow.name, field=workflow.workflow_state_field, start=get_datetime(config["start"]),
 		reminder=config["reminder"], pending=states.get(config["pending"]),
-		states=[row.state for row in workflow.states if row.update_field != "status" or row.update_value != "Cancelled"],
+		states=[
+			row.state for row in workflow.states
+			if row.update_field != "status" or row.update_value != "Cancelled"
+		],
+		status_updates={row.state: row.update_value for row in workflow.states if row.update_field == "status"},
 		**{key: [states[k] for k in config[key] if k in states] for key in ("editable", "decisions", "visible")},
 	)
 
@@ -35,7 +44,7 @@ def resolve_applicant(doc, transition, provider, *, for_update=False):
 
 def validate(doc, method=None):
 	"""Protect the requester and accounting fields, including direct form/API writes."""
-	from dinext_common.workflow_approval.scenarios.compat import is_authorized_finalization
+	from dinext_common.workflow_approval.scenarios.compat import is_authorized_finalization, transition_execution
 	from dinext_common.workflow_approval.scenarios.service import get_context
 
 	old = doc.get_doc_before_save()
@@ -62,7 +71,16 @@ def validate(doc, method=None):
 	):
 		frappe.throw(_("The leave approver must match the employee record."))
 	transition = is_authorized_finalization(doc)
-	if not transition:
+	if transition:
+		# HRMS status has permlevel 1. Frappe restores its old value before validation
+		# for employees, including during a legitimate withdrawal. Only replay the
+		# target state's configured update in the exact authorized Workflow vote.
+		execution = transition_execution(doc)
+		if execution and execution.workflow == config.workflow:
+			status = config.status_updates.get(doc.get(config.field))
+			if status:
+				doc.status = status
+	else:
 		if doc.status != "Open" or cint(doc.docstatus) or staff.user_id != frappe.session.user:
 			raise frappe.PermissionError
 		if old and (old.status != "Open" or old.get(config.field) not in config.editable):

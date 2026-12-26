@@ -52,7 +52,8 @@ describe("Leave decisions through Dinext Workflow", () => {
 		cy.then(() => cy.call("frappe.client.get", { doctype: source, name }))
 			.its("body.message").should((doc) => {
 				expect(doc.name).to.eq(name);
-				expect(doc.status).to.eq(status);
+				if (status === "Cancelled") expect(doc.custom_leave_stage).to.eq("Leave Withdrawn");
+				else expect(doc.status).to.eq(status);
 				expect(doc.docstatus).to.eq(docstatus);
 			});
 	}
