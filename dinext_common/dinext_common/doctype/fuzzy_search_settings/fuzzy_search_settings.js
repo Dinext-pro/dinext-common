@@ -10,7 +10,7 @@ frappe.ui.form.on("Fuzzy Search Settings", {
 	},
 	async rebuild(frm) {
 		if (frm.is_dirty()) return frappe.msgprint(__("Save your changes before rebuilding."));
-		await frappe.call({ method: "dinext_common.portal.search_settings.rebuild_index" });
+		await frappe.call({ method: "dinext_common.desk_search.search_settings.rebuild_index" });
 		frappe.show_alert(__("Text index rebuild queued"));
 	},
 });
@@ -24,7 +24,7 @@ frappe.ui.form.on("Search Language Profile", {
 		const row = locals[cdt][cdn];
 		const language = row.language;
 		const mode = language ? (await frappe.call({
-			method: "dinext_common.portal.search_settings.language_mode",
+			method: "dinext_common.desk_search.search_settings.language_mode",
 			type: "GET", args: { language },
 		})).message : "";
 		if (locals[cdt]?.[cdn] === row && row.language === language) {

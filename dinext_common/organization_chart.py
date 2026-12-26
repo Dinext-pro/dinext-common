@@ -1,5 +1,9 @@
-"""Compatibility entry points for organization chart links and integrations."""
+"""Compatibility for callers using the initial chart import path."""
 
-from dinext_common.portal.organization_chart import get_chart, get_employee_context, get_filter_options
+import frappe
 
-__all__ = ["get_chart", "get_employee_context", "get_filter_options"]
+
+def __getattr__(name):
+	if name in ("get_chart", "get_employee_context", "get_filter_options") and "dinext_portal" in frappe.get_installed_apps():
+		return frappe.get_attr(f"dinext_portal.portal.organization_chart.{name}")
+	raise AttributeError(name)

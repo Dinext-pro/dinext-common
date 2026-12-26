@@ -1,1 +1,1 @@
-"""Configurable portal features hosted in Desk."""
+"""Compatibility for saved administrative commands and queued jobs."""

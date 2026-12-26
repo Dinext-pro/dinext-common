@@ -337,7 +337,6 @@ def apply_workflow(
 	expected_transition_hash: str | None = None,
 ) -> engine.VoteResult:
 	"""Apply a personal vote or a producer-managed Workflow transition."""
-	from dinext_common.portal import news, news_setup
 	from dinext_common.workflow_approval.lifecycle import is_engine_enabled
 
 	try:
@@ -345,28 +344,16 @@ def apply_workflow(
 	except ValueError:
 		raise frappe.ValidationError(_("A persisted source document is required")) from None
 	doctype, name = _source_identity(identity)
-	if doctype == news.ARTICLE and action == news_setup.REQUEST and name:
-		from dinext_common.dinext_portal.doctype.corporate_news.corporate_news import request_guard
-
-		source = frappe.get_doc(doctype, name)
-		source.check_permission("read")
-		if source.owner == frappe.session.user:
-			request_guard(source)
+	if doctype and name:
+		before_apply = engine.domain_handler(doctype, "before_apply")
+		if before_apply:
+			before_apply(name, action)
 	if not is_engine_enabled():
 		from frappe.model.workflow import apply_workflow as core_apply_workflow
 
-		if doctype == news.ARTICLE:
-			if action == news_setup.RETURN:
-				comment = engine.normalize_comment(comment, required=True)
-			previous = frappe.flags.get("dinext_news_native_approval")
-			frappe.flags.dinext_news_native_approval = name
-			try:
-				result = core_apply_workflow(doc, action)
-				if action == news_setup.RETURN and result and comment:
-					result.add_comment("Workflow", comment)
-				return result
-			finally:
-				frappe.flags.dinext_news_native_approval = previous
+		apply_native = engine.domain_handler(doctype, "apply_native") if doctype else None
+		if apply_native:
+			return apply_native(doc, name, action, comment, core_apply_workflow)
 		return core_apply_workflow(doc, action)
 	_require_post()
 	doc = identity

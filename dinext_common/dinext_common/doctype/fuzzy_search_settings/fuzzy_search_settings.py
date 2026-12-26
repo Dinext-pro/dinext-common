@@ -1,7 +1,7 @@
 import frappe
 from frappe.model.document import Document
 
-from dinext_common.portal import search_settings
+from dinext_common.desk_search import search_settings
 
 
 class FuzzySearchSettings(Document):

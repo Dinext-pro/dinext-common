@@ -3,8 +3,8 @@ from unittest.mock import Mock, patch
 
 import frappe
 
-from dinext_common.portal import desk_search, native_search
-from dinext_common.portal.language import SearchQuery
+from dinext_common.desk_search import desk_search, native_search
+from dinext_common.desk_search.language import SearchQuery
 
 
 def hit(doctype, name):
@@ -63,7 +63,7 @@ class TestDeskGlobalSearch(TestCase):
 			native.assert_called_once_with("project", start=10, limit=5, doctype="Task")
 
 	def test_direct_rpc_cannot_bypass_the_outer_document_filter(self):
-		with patch.object(frappe, "form_dict", {"cmd": "dinext_common.portal.desk_search.search_global"}):
+		with patch.object(frappe, "form_dict", {"cmd": "dinext_common.desk_search.desk_search.search_global"}):
 			with self.assertRaises(frappe.PermissionError):
 				desk_search.search_global("договор")
 

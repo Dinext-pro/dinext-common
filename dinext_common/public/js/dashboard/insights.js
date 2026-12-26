@@ -1,4 +1,4 @@
-import { employeeAvatar } from "../portal/employee-avatar";
+import { employeeAvatar, employeeLabel } from "./employee-avatar";
 
 function element(parent, tag, text = "", classes = "") {
 	const node = document.createElement(tag);
@@ -129,4 +129,4 @@ function spark(parent, values) {
 	return graph;
 }
 
-export const insights = { empty, register, el: element, button, link, avatar, bar, spark };
+export const insights = { employeeLabel, empty, register, el: element, button, link, avatar, bar, spark };

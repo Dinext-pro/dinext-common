@@ -161,7 +161,6 @@ doctype_list_js = {
 	"Workflow Action": "public/js/workflow_action_list.js",
 }
 # doctype_tree_js = {"Task" : "public/js/frappe-gantt.umd.js"}
-doctype_calendar_js = {"Leave Application": "public/js/portal/leave_calendar.js"}
 
 # Svg Icons
 # ------------------
@@ -199,25 +198,21 @@ doctype_calendar_js = {"Leave Application": "public/js/portal/leave_calendar.js"
 
 before_install = "dinext_common.install.before_install"
 after_install = "dinext_common.install.after_install"
-setup_wizard_complete = "dinext_common.portal.welcome_article.complete_setup"
 after_sync = [
 	"dinext_common.infosec.privacy_export.install_request_fields",
 	"dinext_common.infosec.privacy_access.install_file_field",
 	"dinext_common.infosec.integration.provision",
-	"dinext_common.portal.company_workspace.prepare_workspace",
 	"dinext_common.dinext_dashboard.migration.install",
-	"dinext_common.portal.attendance.ensure_default_workspaces",
 	"dinext_common.workflow_approval.metadata.ensure_workflow_candidate_fields",
 	"dinext_common.workflow_approval.migration.retire_legacy_script_apis",
 	"dinext_common.workflow_approval.email_preferences.migrate_preferences",
 	"dinext_common.workflow_approval.request_receipts.register_log_settings",
 	"dinext_common.dinext_common.doctype.workflow_deadline_delivery.workflow_deadline_delivery.register_log_settings",
-	"dinext_common.portal.news_setup.ensure_defaults",
 ]
 before_migrate = [
+	"dinext_common.install.check_portal_upgrade",
 	"dinext_common.dinext_dashboard.upgrade.preflight",
 	"dinext_common.dinext_dashboard.migration.detach",
-	"dinext_common.portal.cabinets.migration.migrate_legacy_workspaces",
 	"dinext_common.workflow_approval.scenarios.compat.initialize",
 	"dinext_common.workflow_approval.scenarios.metadata.ensure_fields",
 	"dinext_common.workflow_approval.metadata.ensure_workflow_candidate_fields",
@@ -244,10 +239,7 @@ after_migrate = [
 	"dinext_common.infosec.privacy_export.install_request_fields",
 	"dinext_common.infosec.privacy_access.install_file_field",
 	"dinext_common.infosec.integration.provision",
-	"dinext_common.portal.news_setup.ensure_defaults",
-	"dinext_common.portal.company_workspace.prepare_workspace",
 	"dinext_common.dinext_dashboard.migration.install",
-	"dinext_common.portal.attendance.ensure_default_workspaces",
 ]
 
 # Uninstallation
@@ -332,7 +324,6 @@ doc_events = {
 	"Activity Log": {"after_insert": "dinext_common.infosec.auth_events.activity_log_inserted"},
 	"File": {
 		"after_insert": "dinext_common.infosec.output_events.capture_generated_file",
-		"before_validate": "dinext_common.portal.news_cover.validate_file",
 	},
 	"Personal Data Source": {
 		"validate": "dinext_common.infosec.privacy_access.validate_source",
@@ -450,7 +441,6 @@ scheduler_events = {
 	],
 	"cron": {
 		"* * * * *": [
-			"dinext_common.portal.delivery.dispatch_due",
 			"dinext_common.workflow_approval.deadlines.delivery.dispatch_due_deadlines",
 			"dinext_common.workflow_approval.notifications.dispatch_due_notifications",
 			"dinext_common.workflow_approval.finalization.repair_pending_finalizations",
@@ -471,18 +461,12 @@ get_changelog_feed = "dinext_common.changelog_feed.get_feed"
 # Overriding Methods
 # ------------------------------
 #
-dinext_settings_workspace_children = ["Corporate Portal"]
 
 dinext_dashboard_providers = [
-	"dinext_common.portal.settings_workspace.provider",
 	"dinext_common.dinext_dashboard.registry.standard_pages",
-	"dinext_common.portal.cabinets.registry.provider",
-	"dinext_common.portal.editorial.provider",
-	"dinext_common.portal.company_workspace.provider",
 ]
 dinext_dashboard_target_access = [
 	"dinext_common.infosec.workspace.dashboard_target_access",
-	"dinext_common.portal.news_reports.report_access",
 ]
 
 override_whitelisted_methods = {
@@ -674,7 +658,6 @@ final_has_permission = {
 	"Workflow Action": "dinext_common.workflow_approval.permissions.has_workflow_action_permission",
 	"File": [
 		"dinext_common.infosec.report_access.has_report_attachment_permission",
-		"dinext_common.portal.news_cover.file_permission",
 	],
 	"Prepared Report": "dinext_common.infosec.report_access.has_prepared_report_permission",
 	**{
@@ -686,10 +669,7 @@ final_permission_query_conditions = {
 	doctype: "dinext_common.infosec.report_access.deny_raw_query"
 	for doctype in _audit_storage_doctypes
 }
-final_permission_query_conditions["File"] = [
-	"dinext_common.infosec.privacy_export.file_query_conditions",
-	"dinext_common.portal.news_cover.file_query",
-]
+final_permission_query_conditions["File"] = ["dinext_common.infosec.privacy_export.file_query_conditions"]
 final_permission_query_conditions["Number Card"] = permission_query_conditions["Number Card"]
 permission_query_conditions.update(final_permission_query_conditions)
 for _doctype in _audit_storage_doctypes:
@@ -698,115 +678,11 @@ for _doctype in ("File", "Prepared Report"):
 	_final = final_has_permission[_doctype]
 	has_permission[_doctype] = [has_permission[_doctype], *(_final if isinstance(_final, list) else [_final])]
 
-# Optional Desk portal features.
-workflow_approval_candidate_sources = {"Corporate News": ["Corporate News Author"]}
-workflow_approval_domain_handlers = {
-	"Corporate News": {
-		"resolve_approvers": "dinext_common.portal.news.resolve_approvers",
-		"filter_native_transitions": "dinext_common.portal.news.filter_native_transitions",
-	},
-}
-
-for _doctype, _document_handler, _list_handler in (
-	("Corporate News", "news.article_permission", "news.article_query"),
-	("Publication Rating", "news.rating_permission", "news.rating_query"),
-	("Comment", "news_discussion.comment_permission", "news_discussion.comment_query"),
-):
-	_permission_handler = f"dinext_common.portal.{_document_handler}"
-	_query_handler = f"dinext_common.portal.{_list_handler}"
-	has_permission[_doctype] = _permission_handler
-	final_has_permission[_doctype] = _permission_handler
-	permission_query_conditions[_doctype] = _query_handler
-	final_permission_query_conditions[_doctype] = _query_handler
-
-final_has_permission["Workspace"] = "dinext_common.portal.editorial.workspace_permission"
-
-override_doctype_class["Comment"] = "dinext_common.portal.news_discussion.NewsDiscussionComment"
-override_whitelisted_methods.update({
-	"frappe.desk.search.get_link_title": "dinext_common.portal.publication_catalog.get_link_title",
-	"frappe.desk.desktop.get_workspace_sidebar_items": "dinext_common.portal.editorial.get_workspace_sidebar_items",
-	"frappe.desk.desktop.get_desktop_page": "dinext_common.portal.editorial.get_desktop_page",
-	"frappe.desk.form.load.getdoc": "dinext_common.portal.news_discussion.getdoc",
-	"frappe.desk.form.load.get_docinfo": "dinext_common.portal.news_discussion.get_docinfo",
-	"frappe_comment_xt.overrides.whitelist.comment.get_all_replies":
-		"dinext_common.portal.news_discussion.get_all_replies",
-})
-for _doctype, _event, _handler in (
-	("DocShare", "validate", "dinext_common.portal.news.prevent_feedback_sharing"),
-	("Notification Log", "before_insert", "dinext_common.portal.news_discussion.validate_mention_delivery"),
-):
-	_events = doc_events.setdefault(_doctype, {})
-	_handlers = _events.get(_event, [])
-	_events[_event] = [*([_handlers] if isinstance(_handlers, str) else _handlers), _handler]
-
-standard_queries = {"Publication Kind": "dinext_common.portal.publication_catalog.search_kinds"}
-
-awesomebar_search = ["dinext_common.portal.search.awesomebar"]
-override_whitelisted_methods["frappe.utils.global_search.search"] = "dinext_common.portal.desk_search.search_global"
+# Desk-wide language profiles are independent of installed search providers.
+awesomebar_search = ["dinext_common.desk_search.search.awesomebar"]
+override_whitelisted_methods["frappe.utils.global_search.search"] = "dinext_common.desk_search.desk_search.search_global"
 app_include_js.append("dinext-global-search.bundle.js")
-app_include_js.append("dinext-portal-announcement.bundle.js")
-if isinstance(extend_bootinfo, str):
-    extend_bootinfo = [extend_bootinfo]
-extend_bootinfo.append("dinext_common.portal.desk_search.add_to_boot")
-extend_bootinfo.append("dinext_common.portal.announcements.add_to_boot")
-dinext_dashboard_target_access.append("dinext_common.portal.attendance.report_access")
-extend_bootinfo.append("dinext_common.portal.attendance.add_to_boot")
-app_include_js.append("/assets/dinext_common/js/desk_attendance.js")
-
-_portal_document_events = doc_events.setdefault("*", {})
-for _event, _handler in (
-	("validate", "dinext_common.portal.announcements.validate_period"),
-	("validate_share", "dinext_common.portal.announcements.prevent_sharing"),
-):
-	_handlers = _portal_document_events.get(_event, [])
-	_portal_document_events[_event] = [*([_handlers] if isinstance(_handlers, str) else _handlers), _handler]
-for _event in ("on_update", "after_delete", "on_cancel", "after_rename"):
-    _handlers = _portal_document_events.get(_event, [])
-    if isinstance(_handlers, str):
-        _handlers = [_handlers]
-    _portal_document_events[_event] = [
-        *_handlers,
-        "dinext_common.portal.announcements.on_source_change",
-    ]
-
-_staff_records = "dinext_common.portal.staff_records."
-auth_hooks.append(_staff_records + "guard_certificate_download")
-_staff_search = _staff_records + "portal_search"
-portal_search_providers = [_staff_search]
-portal_search_provider_info = [{
-	"method": _staff_search,
-	"label": "Staff directory and portal materials",
-	"application": "dinext_common",
-	"mode": "Full Text",
-}]
-for _doctype in ("Contact", "Document", "Event"):
-	permission_query_conditions[_doctype] = _staff_records + _doctype.lower() + "_query_condition"
-	has_permission[_doctype] = _staff_records + "document_permission"
-	_events = doc_events.setdefault(_doctype, {})
-	for _event in ("validate", "on_trash"):
-		_events[_event] = _staff_records + "guard_storage"
-for _doctype, _handler in (("DocShare", "guard_share"), ("File", "guard_file")):
-	_events = doc_events.setdefault(_doctype, {})
-	for _event in ("validate", "on_trash"):
-		_handler_before = _events.get(_event, [])
-		_events[_event] = [
-			*([_handler_before] if isinstance(_handler_before, str) else _handler_before),
-			_staff_records + _handler,
-		]
-for _file_permissions in (has_permission, final_has_permission):
-	_file_permission = _file_permissions.get("File", [])
-	_file_permissions["File"] = [
-		*([_file_permission] if isinstance(_file_permission, str) else _file_permission),
-		_staff_records + "certificate_file_permission",
-	]
-_leave_events = doc_events.setdefault("Leave Application", {})
-for _event in ("on_submit", "before_cancel"):
-	_handler_before = _leave_events.get(_event, [])
-	_leave_events[_event] = [
-		*([_handler_before] if isinstance(_handler_before, str) else _handler_before),
-		_staff_records + "sync_leave_application",
-	]
-override_whitelisted_methods["frappe.desk.doctype.event.event.get_events"] = _staff_records + "calendar_events"
+extend_bootinfo.append("dinext_common.desk_search.desk_search.add_to_boot")
 
 # Checklists are opt-in per document type. The form adapter loads the editor as needed.
 app_include_js.append("/assets/dinext_common/js/checklist_form.js")
@@ -830,22 +706,11 @@ for _event, _handler in (
 		"dinext_common.checklists." + _handler,
 	]
 
-# Opt-in absence planning. All decisions run through the existing Workflow Task engine.
-workflow_approval_candidate_sources["Leave Application"] = ["Leave Applicant"]
-workflow_approval_domain_handlers["Leave Application"] = {
-	"resolve_approvers": "dinext_common.portal.leave.resolve_applicant",
-	"recheck_transition_candidates": "dinext_common.portal.leave.recheck_applicant",
-}
-doc_events.setdefault("Employee", {}).setdefault("on_update", []).append(
-	"dinext_common.portal.leave.refresh_approver"
-)
-doc_events.setdefault("Notification", {}).setdefault("on_update", []).append(
-	"dinext_common.portal.leave.refresh_notice_period"
-)
-_leave_events["onload"] = "dinext_common.portal.leave.load_applicant_approver"
-_leave_events["before_validate"] = "dinext_common.portal.leave.validate"
-scheduler_events.setdefault("hourly", []).append("dinext_common.portal.leave.reconcile_pending")
-dinext_dashboard_target_access.append("dinext_common.portal.cabinets.absences.report_access")
-override_whitelisted_methods["hrms.hr.doctype.leave_application.leave_application.get_events"] = (
-	"dinext_common.portal.cabinets.absences.get_events"
-)
+# Preserve old Desk links without exposing arbitrary dotted paths.
+for _method in (
+	"desk_search.search_global",
+	"desk_search.confirmed_results",
+	"search_settings.language_mode",
+	"search_settings.rebuild_index",
+):
+	override_whitelisted_methods["dinext_common.portal." + _method] = "dinext_common.desk_search." + _method
