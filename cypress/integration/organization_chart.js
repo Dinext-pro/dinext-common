@@ -107,6 +107,7 @@ describe("Dinext Organization Chart", () => {
 			expect(head.id).to.match(/^\["department",/);
 			expect(items.some((node) => node.id === "employee:" + fixture.lead)).to.equal(false);
 			expect(items.filter((node) => node.portraitFor === fixture.lead)).to.have.length(1);
+			expect(items.find((node) => node.icon === "department" && node.headFor === fixture.lead)).to.exist;
 			expect(head.y).to.be.lessThan(member.y);
 			expect(counters(win, head).map((metric) => metric.count)).to.deep.equal([0, 2]);
 		});
@@ -217,6 +218,18 @@ describe("Dinext Organization Chart", () => {
 			});
 			icons.forEach((icon) => expect(icon).to.match(/^data:image\/svg\+xml,/));
 			expect(new Set(icons).size).to.equal(3);
+		});
+		cy.viewport(390, 844);
+		cy.window().should((win) => expect(chart(win).getWidth()).to.be.lessThan(500));
+		toolbox("myFit");
+		cy.window().should((win) => {
+			const graph = chart(win);
+			const map = graph.getOption().thumbnail[0];
+			const mapTop = graph.getHeight() - map.bottom - map.height;
+			for (const card of data(win).filter((node) => node.name || node.countFor)) {
+				const [, bottom] = coordinate(win, { x: card.x, y: card.y + card.symbolSize[1] / 2 });
+				expect(bottom, "card or counter above the miniature").to.be.lessThan(mapTop);
+			}
 		});
 	});
 

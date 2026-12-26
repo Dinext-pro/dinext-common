@@ -564,7 +564,7 @@ class OrganizationChart {
 			if (!icons[node.type]) return null;
 			const image = "icon" + node.type;
 			return {
-				...visual, icon: node.type, image, symbol: "roundRect", symbolSize: size,
+				...visual, icon: node.type, headFor: node.head?.key, image, symbol: "roundRect", symbolSize: size,
 				itemStyle: { color: "transparent" }, label: { formatter: "{" + image + "| }", position: "inside" },
 			};
 		}
@@ -842,8 +842,12 @@ class OrganizationChart {
 		const { x0, y0, x1, y1 } = this.layout;
 		const graphWidth = x1 - x0, graphHeight = y1 - y0;
 		const width = this.chart.getWidth(), height = this.chart.getHeight();
+		const compact = width < 500;
+		const thumbnail = compact ? { width: 66, height: 44, bottom: 6 } : { width: 148, height: 102, bottom: 12 };
+		// On narrow screens the navigator needs its own space below the last row of cards.
+		const top = 44, bottom = compact ? thumbnail.height + thumbnail.bottom : 14;
 		const freeWidth = Math.max(64, width - 24);
-		const freeHeight = Math.max(64, height - 58);
+		const freeHeight = Math.max(64, height - top - bottom);
 		let zoom = camera?.zoom || 1;
 		let center = camera?.center || [(x0 + x1) / 2, (y0 + y1) / 2];
 		if (fit || !camera) {
@@ -852,7 +856,7 @@ class OrganizationChart {
 				fit === "height" ? zy : Math.min(zx, zy, 1)));
 			center = [
 				x0 + Math.min(graphWidth, freeWidth / zoom) / 2,
-				y0 + Math.min(graphHeight, freeHeight / zoom) / 2 - 15 / zoom,
+				y0 + Math.min(graphHeight, freeHeight / zoom) / 2 + (bottom - top) / (2 * zoom),
 			];
 			if (fit === "readable" && zoom < ORG_READABLE_ZOOM) {
 				const people = this.layout.entries.filter((entry) => entry.person);
@@ -885,8 +889,7 @@ class OrganizationChart {
 			},
 			toolbox: this.toolbox(colors),
 			thumbnail: {
-				show: true, seriesId: ORG_SERIES, bottom: width < 500 ? 56 : 12, right: 12,
-				width: width < 500 ? 84 : 148, height: width < 500 ? 58 : 102,
+				show: true, seriesId: ORG_SERIES, right: 12, ...thumbnail,
 				itemStyle: { color: colors.background, borderColor: colors.border, borderWidth: 1 },
 				windowStyle: { color: colors.muted, borderColor: colors.muted, opacity: 0.23 },
 			},
