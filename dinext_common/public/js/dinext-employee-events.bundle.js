@@ -24,7 +24,7 @@ function mountList(body, row, render, emptyText, renderFooter) {
 			for (const item of data.items) {
 				const li = document.createElement("li");
 				li.className = "py-2";
-				render(li, item);
+				render(li, item, data);
 				list.append(li);
 			}
 			if (!data.items.length) {
@@ -77,16 +77,21 @@ function mountOccasions(body, row) {
 	);
 }
 
+function chartAction(item, data) {
+	return action(item.name, () => {
+		const options = { filters: { employee: [item.key] } };
+		if (data.node_types) options.node_types = data.node_types;
+		frappe.set_route("dinext-org-chart", options);
+	});
+}
+
 function mountColleagues(body, row) {
 	if (row.title === row.kind) row = { ...row, title: __("New Colleagues") };
 	return mountList(
 		body,
 		row,
-		(li, item) => {
-			const open = action(item.name, () =>
-				frappe.set_route("dinext-org-chart", { filters: { employee: [item.key] } })
-			);
-			li.append(employeeLabel(item.name, item.photo, open));
+		(li, item, data) => {
+			li.append(employeeLabel(item.name, item.photo, chartAction(item, data)));
 			const details = [item.title, item.department].filter(Boolean).join(" · ");
 			if (details) {
 				const line = muted(details);
@@ -103,11 +108,8 @@ function mountAppointments(body, row) {
 	return mountList(
 		body,
 		row,
-		(li, item) => {
-			const open = action(item.name, () =>
-				frappe.set_route("dinext-org-chart", { filters: { employee: [item.key] } })
-			);
-			li.append(employeeLabel(item.name, item.photo, open));
+		(li, item, data) => {
+			li.append(employeeLabel(item.name, item.photo, chartAction(item, data)));
 			const detail = muted([
 				item.designation, item.department, frappe.datetime.str_to_user(item.date),
 			].filter(Boolean).join(" · "));

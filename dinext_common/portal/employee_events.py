@@ -9,6 +9,7 @@ from frappe.utils import getdate
 
 from dinext_common.dinext_dashboard.permissions import require
 from dinext_common.infosec import privacy_consent
+from dinext_common.portal import chart_levels
 from dinext_common.portal.organization_chart import Organization, organization_records, safe_photo
 
 ASSET = "dinext-employee-events.bundle.js"
@@ -39,6 +40,7 @@ def widget_types():
 			"validate_settings": f"{__name__}.validate_settings",
 			"fields": [
 				{"fieldname": "days", "fieldtype": "Int", "label": _("Days to Show"), "default": DEFAULT_DAYS},
+				*([chart_levels.field(person_link=True)] if kind == "portal_new_colleagues" else []),
 				*([{
 					"fieldname": "policy",
 					"fieldtype": "Link",
@@ -69,8 +71,15 @@ def validate_settings(previous, config, change):
 		options = json.loads(change.get("options") or "{}")
 	except (ValueError, TypeError):
 		frappe.throw(_("Invalid options in employee event settings."))
-	require(isinstance(options, dict) and options.keys() <= ({"days", "policy"} if birthday else {"days"}))
+	allowed = {"days"}
+	if birthday:
+		allowed.add("policy")
+	elif config["kind"] == "portal_new_colleagues":
+		allowed.add("node_types")
+	require(isinstance(options, dict) and options.keys() <= allowed)
 	options = {"days": DEFAULT_DAYS, **old, **options}
+	if "node_types" in options:
+		options["node_types"] = chart_levels.selected(options)
 	if not valid_period(options["days"]):
 		frappe.throw(_("Choose a period from 1 to 366 days."))
 	if birthday:
@@ -219,4 +228,4 @@ def new_colleagues(workspace, options):
 			"name": person.name, "title": person.title, "department": department, "key": person.key,
 			**person_photo(person),
 		})
-	return {"items": items}
+	return chart_levels.person_items(items, options)

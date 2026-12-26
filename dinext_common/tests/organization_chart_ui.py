@@ -1,4 +1,5 @@
 """Isolated records for the organization chart acceptance tests."""
+import json
 import os
 import re
 from secrets import token_urlsafe
@@ -18,7 +19,7 @@ def check_site():
 		frappe.throw("Use the local or CI development site for the organization chart fixture", frappe.PermissionError)
 
 
-def seed():
+def seed(widgets=False):
 	check_site()
 	run = frappe.generate_hash(length=9).lower()
 	created = []
@@ -56,12 +57,14 @@ def seed():
 	readers = {}
 	# Local Desk notifications can require a site-specific Event reader role at login.
 	calendar_role = os.environ.get("DINEXT_MY_COMPANY_TEST_EVENT_ROLE")
+	# Sales User grants the test readers access to Company names and Designation.
+	roles = ("HR Manager", "Sales User", calendar_role)
 	for label, employers in (("viewer", (company, other)), ("restricted", (company,))):
 		email = f"organization-chart-{run}-{label}@example.invalid"
 		frappe.get_doc({
 			"doctype": "User", "email": email, "first_name": "Сотрудник", "language": "ru" if label == "restricted" else "en",
 			"user_type": "System User", "send_welcome_email": 0, "new_password": password,
-			"roles": [{"role": role} for role in ("HR Manager", calendar_role) if role],
+			"roles": [{"role": role} for role in roles if role],
 		}).insert(ignore_permissions=True)
 		readers[label] = email
 		created.append(("User", email))
@@ -72,11 +75,44 @@ def seed():
 			}).insert(ignore_permissions=True)
 			created.append(("User Permission", permission.name))
 
+	if widgets:
+		from frappe.utils import getdate
+		from dinext_common.dinext_dashboard import layouts, shared_settings
+
+		# These permissions apply only to the dimensions, not to Employee.
+		for doctype, value in (("Branch", north), ("Department", team), ("Designation", manager)):
+			permission = frappe.get_doc(
+				doctype="User Permission", user=readers["restricted"], allow=doctype, for_value=value,
+				apply_to_all_doctypes=0, applicable_for=doctype, hide_descendants=1,
+			).insert(ignore_permissions=True)
+			created.append(("User Permission", permission.name))
+		frappe.db.set_value("Employee", lead, "user_id", readers["viewer"])
+		frappe.db.set_value("Employee", alina, "date_of_joining", getdate())
+		promotion = add("Employee Promotion", "Promotion", employee=alina, company=company,
+			promotion_date=getdate(), docstatus=1)
+		add("Employee Property History", "Property", parent=promotion, parenttype="Employee Promotion",
+			parentfield="promotion_details", idx=1, fieldname="designation", property="Designation",
+			current=analyst, new=manager)
+		title = f"Chart Widgets {run}"
+		page = frappe.get_doc(doctype="Workspace", title=title, label=title, public=1, content="[]",
+			roles=[{"role": "HR Manager"}]).insert(ignore_permissions=True)
+		created.append(("Workspace", page.name))
+		readers["workspace"] = page.name
+		rows = {"user-team": {"kind": "portal_team_directory", "w": 6, "h": 8}}
+		for kind, level in (("portal_new_colleagues", "branch"), ("portal_new_appointments", "department")):
+			rows["user-" + level] = {
+				"kind": kind, "w": 6, "h": 6,
+				shared_settings.KEY: {
+					"kind": kind, "disabled": False, "roles": ["HR Manager"],
+					"options": json.dumps({"days": 7, "node_types": [level]}),
+				},
+			}
+		layouts.write(page.name, layouts.PUBLIC, rows)
 	frappe.cache.set_value(CACHE_PREFIX + run, created, expires_in_sec=3600)
 	frappe.db.commit()
 	return {
 		"run": run, "password": password, **readers, "company": company, "other": other,
-		"north": north, "south": south, "division": division, "team": team, "analyst": analyst,
+		"north": north, "south": south, "division": division, "team": team, "analyst": analyst, "manager": manager,
 		"lead": lead, "alina": alina, "vera": vera, "hidden": hidden,
 	}
 
@@ -85,21 +121,25 @@ def fixture_records(run):
 	if not isinstance(run, str) or not re.fullmatch(r"[a-z0-9]{9}", run):
 		frappe.throw("Invalid organization chart fixture identifier")
 	prefix = f"Organization Chart {run} "
-	comp = [prefix + suffix for suffix in ("Company", "Subsidiary")]
 	records = []
+	workspace = f"Chart Widgets {run}"
+	if frappe.db.exists("Workspace", workspace):
+		records.append(("Workspace", workspace))
 	for dt, suffixes in (
 		("Company", ("Company", "Subsidiary")),
 		("Branch", ("North", "South")),
 		("Department", ("Division", "Team", "Office")),
 		("Designation", ("Analyst", "Manager")),
 		("Employee", ("Lead", "Alina", "Vera", "Nikolay")),
+		("Employee Promotion", ("Promotion",)),
+		("Employee Property History", ("Property",)),
 	):
 		records.extend((dt, prefix + name) for name in suffixes)
 	for label in ("viewer", "restricted"):
 		user = f"organization-chart-{run}-{label}@example.invalid"
 		records.append(("User", user))
 		for permission in frappe.get_all(
-			"User Permission", filters={"user": user, "allow": "Company", "for_value": ["in", comp]},
+			"User Permission", filters={"user": user, "for_value": ["like", prefix + "%"]},
 			pluck="name",
 		):
 			records.append(("User Permission", permission))
@@ -126,7 +166,7 @@ def cleanup(run):
 
 def delete_fixture_records(created):
 	for doctype, name in reversed(created):
-		if doctype in ("User", "User Permission"):
+		if doctype in ("User", "User Permission", "Workspace"):
 			if doctype == "User":
 				clear_sessions(name, force=True)
 			if frappe.db.exists(doctype, name):

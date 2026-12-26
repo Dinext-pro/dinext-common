@@ -50,6 +50,7 @@ module.exports = {
 				portalCabinetCleanup: (key) => runFixture("cleanup", "portal_cabinet_ui", 180000, [key]),
 				portalDeskSeed: () => runFixture("seed", "portal_desk_ui"),
 				organizationChartSeed: () => runFixture("seed", "organization_chart_ui"),
+				organizationChartWidgetSeed: () => runFixture("seed", "organization_chart_ui", 180000, [true]),
 				organizationChartCleanup: (run) => runFixture("cleanup", "organization_chart_ui", 180000, [run]),
 				portalDeskCleanup: () => runFixture("cleanup", "portal_desk_ui"),
 				portalDeskOrdinaryNotes: () => runFixture("ordinary_notes", "portal_desk_ui"),

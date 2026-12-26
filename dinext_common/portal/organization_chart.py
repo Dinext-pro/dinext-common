@@ -5,6 +5,7 @@ from urllib.parse import unquote, urlsplit
 
 import frappe
 from frappe import _
+from frappe.model import get_permitted_fields
 from frappe.permissions import get_allowed_docs_for_doctype, get_user_permissions
 
 from dinext_common.permission_checks import quiet_permission_checks
@@ -20,10 +21,6 @@ LABEL_SOURCES = {
 	"department": ("Department", "department_name", "parent_department"),
 	"designation": ("Designation", "designation_name", None),
 }
-EMPLOYEE_FIELDS = (
-	"name", "company", "branch", "department", "designation", "reports_to",
-	"employee_name", "image", "status",
-)
 
 
 def names(value):
@@ -57,9 +54,9 @@ def directory_source(settings):
 	return meta.name
 
 
-def readable_records(doctype, filters=None):
+def readable_records(doctype, filters=None, *, permission_type="read"):
 	"""Apply both list and document rights in the current session."""
-	if not frappe.has_permission(doctype, "read"):
+	if not frappe.has_permission(doctype, permission_type):
 		return
 	start = 0
 	while True:
@@ -76,7 +73,7 @@ def readable_records(doctype, filters=None):
 			except frappe.DoesNotExistError:
 				continue
 			with quiet_permission_checks():
-				if doc.has_permission("read"):
+				if doc.has_permission(permission_type):
 					yield doc
 		if len(result) < 200:
 			break
@@ -121,9 +118,12 @@ class Person:
 	route: str
 
 
-def profile(row, public_doc, settings, readable):
+def profile(row, public_doc, settings, readable, employee_fields):
 	def visible(field):
 		return public_doc.get(field) if field in readable else None
+
+	def linked(field):
+		return row.get(field) if field in employee_fields else None
 
 	is_employee = public_doc.doctype == "Employee"
 	title = text(visible("designation" if is_employee else settings.designation_field))
@@ -133,7 +133,7 @@ def profile(row, public_doc, settings, readable):
 	return Person(
 		public_doc.name, row.name, name, title,
 		visible("image" if is_employee else settings.photo_field),
-		row.company, row.branch, row.department, row.designation, row.reports_to,
+		linked("company"), linked("branch"), linked("department"), linked("designation"), linked("reports_to"),
 		form_route(public_doc.doctype, public_doc.name),
 	)
 
@@ -143,19 +143,21 @@ def allowed_dimension(user_permissions, doctype, source):
 	return set(get_allowed_docs_for_doctype(user_permissions.get(doctype, []), source))
 
 
-def organization_records():
+def organization_records(*, companies=None):
 	settings = frappe.get_single(SETTINGS)
 	source = directory_source(settings) or "Employee"
 	readable = readable_fields(source)
 	if source == "Employee":
 		for doc in readable_records("Employee", {"status": "Active"}):
-			person = profile(doc, doc, settings, readable)
+			if companies is not None and doc.company not in companies:
+				continue
+			person = profile(doc, doc, settings, readable, readable)
 			if person:
 				yield person
 		return
 
-	# A configured directory entry grants chart access to its own linked employee.
-	# Constrain the metadata lookup to those links. The chart does not expose Employee IDs.
+	# The directory grants access to its own public fields. Employee links and
+	# reporting relationships require independent access to the HR document.
 	directory = {}
 	for doc in readable_records(source, {"docstatus": ["<", 2]}):
 		employee = doc.get(settings.employee_link_field)
@@ -169,13 +171,19 @@ def organization_records():
 		field: allowed_dimension(permissions, LABEL_SOURCES[field][0], source)
 		for field in ("company", "branch", "department")
 	}
-	for row in frappe.get_all(
-		"Employee", filters={"name": ["in", list(directory)], "status": "Active"},
-		fields=EMPLOYEE_FIELDS,
-	):
+	active = {"name": ["in", list(directory)], "status": "Active"}
+	employees = {doc.name: doc for doc in readable_records("Employee", active)}
+	employee_fields = readable_fields("Employee")
+	# Use the linked employee only to enforce status and audience restrictions
+	# when the viewer has a public profile but cannot open its HR document.
+	scope_fields = {"name", "company", *(field for field, allowed in limits.items() if allowed)}
+	for row in frappe.get_all("Employee", filters=active, fields=sorted(scope_fields)):
+		if companies is not None and row.company not in companies:
+			continue
 		if any(allowed and row.get(field) not in allowed for field, allowed in limits.items()):
 			continue
-		person = profile(row, directory[row.name], settings, readable)
+		employee = employees.get(row.name)
+		person = profile(employee or row, directory[row.name], settings, readable, employee_fields if employee else set())
 		if person:
 			yield person
 
@@ -191,31 +199,32 @@ def parents(value, records):
 	return trail
 
 
-def linked_dimensions(field, lines, permitted=None, company_names=None, limits=None):
+def linked_dimensions(field, lines, company_names, limits):
 	"""Resolve labels only for values present on authorized cards and their ancestors."""
 	doctype, label, parent = LABEL_SOURCES[field]
-	seen = set()
+	permission_type = "select" if frappe.only_has_select_perm(doctype) else "read"
+	fields = set(get_permitted_fields(doctype, permission_type=permission_type, ignore_virtual=True))
 	nodes = {}
 	pending = set(lines).difference({None, ""})
-	if permitted is not None:
-		pending.intersection_update(permitted)
 	while pending:
-		seen.update(pending)
-		fields = ["name", f"{label} as label"] if label != "name" else ["name"]
-		if parent:
-			fields.append(f"{parent} as parent")
-		if field == "department":
-			fields.extend(["company", "disabled"])
-		rows = frappe.get_all(doctype, filters={"name": ["in", list(pending)]}, fields=fields)
-		for row in rows:
-			if field == "department" and (row.disabled or row.company and row.company not in company_names):
-				continue
-			nodes[row.name] = row
-		pending = {row.parent for row in rows if row.get("parent")}.difference(seen)
-		if permitted is not None:
-			pending.intersection_update(permitted)
 		if limits:
 			pending.intersection_update(limits)
+		if not pending:
+			break
+		filters = {"name": ["in", list(pending)]}
+		pending = set()
+		for doc in readable_records(doctype, filters, permission_type=permission_type):
+			if field == "department" and (doc.disabled or doc.company and doc.company not in company_names):
+				continue
+			ancestor = doc.get(parent) if parent in fields else None
+			nodes[doc.name] = frappe._dict(
+				label=doc.get(label) if label in fields else doc.name,
+				parent=ancestor,
+				company=doc.company if field == "department" else None,
+			)
+			if ancestor:
+				pending.add(ancestor)
+		pending.difference_update(nodes)
 	return nodes
 
 
@@ -227,7 +236,7 @@ class Organization:
 		except frappe.PermissionError:
 			companies = set()
 		self.people = sorted(
-			(person for person in organization_records() if person.company in companies),
+			organization_records(companies=companies),
 			key=lambda person: (person.name.casefold(), person.key),
 		)
 		self.by_key = {person.key: person for person in self.people}
@@ -238,7 +247,6 @@ class Organization:
 		for field in LABEL_SOURCES:
 			self.dimensions[field] = linked_dimensions(
 				field, {getattr(person, field) for person in self.people},
-				permitted=companies if field == "company" else None,
 				company_names=companies,
 				limits=allowed_dimension(permissions, LABEL_SOURCES[field][0], directory),
 			)
@@ -247,7 +255,10 @@ class Organization:
 		for person in self.people:
 			for field, allowed in filters.items():
 				val = person.key if field == "employee" else getattr(person, field)
-				candidates = parents(val, self.dimensions[field]) if field in ("company", "department") else [val]
+				if field == "employee":
+					candidates = [val]
+				else:
+					candidates = parents(val, self.dimensions[field])
 				if not allowed.intersection(candidates):
 					break
 			else:

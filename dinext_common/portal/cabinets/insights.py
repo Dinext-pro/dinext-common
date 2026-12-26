@@ -8,7 +8,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, cint, get_datetime, get_system_timezone, getdate, now_datetime
 
-from dinext_common.portal import leave
+from dinext_common.portal import chart_levels, leave
 from dinext_common.portal.cabinets import data
 from dinext_common.portal.cabinets.widgets import actor, list_link, route, team
 from dinext_common.workflow_approval.api import get_personal_queue
@@ -234,7 +234,7 @@ def team_overview(workspace, options):
 	eligible = (row for row in roster if frappe.has_permission("Employee", "read", doc=row.name))
 	people = list(islice(eligible, data.item_limit(options, 6)))
 	photos = data.employee_photos(tuple(row.name for row in people))
-	chart = HubAccess().card_route("Page", "dinext-org-chart")
+	chart = chart_levels.team_url(HubAccess().card_route("Page", "dinext-org-chart"), options)
 	return {
 		"count": len(members),
 		"today": len(absent_today) if frappe.has_permission("Leave Application", "read") else None,

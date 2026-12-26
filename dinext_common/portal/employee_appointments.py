@@ -9,7 +9,7 @@ from frappe.model import get_permitted_fields
 from frappe.utils import getdate
 
 from dinext_common.dinext_dashboard.permissions import require
-from dinext_common.portal import employee_events
+from dinext_common.portal import chart_levels, employee_events
 from dinext_common.portal.access import readable_fields, selection, text
 from dinext_common.portal.cabinets.data import item_limit
 from dinext_common.portal.organization_chart import LABEL_SOURCES, Organization, readable_records
@@ -56,6 +56,7 @@ def widget_type():
 			),
 			field("days", "Days to Show", "Int", default=employee_events.DEFAULT_DAYS),
 			field("items", "Number of Records", "Int", default=DEFAULT_ITEMS),
+			chart_levels.field(person_link=True),
 		],
 	}
 
@@ -65,13 +66,15 @@ def validate_settings(previous, _config, change):
 		values = json.loads(change.get("options") or "{}")
 	except (TypeError, ValueError):
 		values = None
-	require(isinstance(values, dict) and values.keys() <= {"days", "items", "sources", "change_fields"})
+	require(isinstance(values, dict) and values.keys() <= {"days", "items", "sources", "change_fields", "node_types"})
 	options = {
 		"days": employee_events.DEFAULT_DAYS,
 		"items": DEFAULT_ITEMS,
 		**json.loads(previous["options"]),
 		**values,
 	}
+	if "node_types" in options:
+		options["node_types"] = chart_levels.selected(options)
 	if not employee_events.valid_period(options["days"]):
 		frappe.throw(_("Choose a period from 1 to 366 days."))
 	if type(options["items"]) is not int or not 1 <= options["items"] <= 50:
@@ -163,4 +166,4 @@ def load(workspace, options):
 		})
 		if len(items) == limit:
 			break
-	return {"items": items}
+	return chart_levels.person_items(items, options)
