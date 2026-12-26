@@ -7,7 +7,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, getdate
 
-from dinext_common.portal import leave, leave_setup
+from dinext_common.portal import leave, leave_setup, leave_upgrade
 from dinext_common.portal.cabinets import absences, data, widgets
 from dinext_common.portal.cabinets.registry import provider
 
@@ -115,18 +115,23 @@ class TestLeaveWidgets(FrappeTestCase):
 			self.assertEqual(fields["calendar_view"]["options"], "Calendar View")
 			self.assertEqual(fields["leave_types"]["legacy_option"], "leave_type")
 
-	def test_site_cutover_and_preexisting_records(self):
-		old = frappe._dict(company="C", creation="2026-01-01")
-		self.config.start = frappe.utils.get_datetime("2026-01-02")
-		doc = frappe._dict(company="C", get_doc_before_save=lambda: old)
-		with patch.object(leave, "policy", return_value=self.config):
+	def test_existing_open_records_are_protected_and_closed_history_is_untouched(self):
+		old = frappe._dict(company="C", creation="2019-01-01", status="Approved")
+		doc = frappe._dict(company="C", status="Approved", get_doc_before_save=lambda: old)
+		with patch.object(leave, "policy", return_value=self.config), patch.object(
+			frappe.db, "get_value", return_value=None,
+		) as lookup:
 			leave.validate(doc)
+			lookup.assert_not_called()
+			old.status = "Open"
+			with self.assertRaises(frappe.ValidationError):
+				leave.validate(doc)
+			self.assertEqual(lookup.call_args.args[0], "Employee")
 
-	def test_desk_projects_approver_only_for_applicants_in_the_new_workflow(self):
-		self.config.start = frappe.utils.get_datetime("2026-01-02")
+	def test_desk_projects_approver_only_for_saved_applicant_forms(self):
 		doc = frappe._dict(
 			employee="E", company="C", owner="staff", status="Open", custom_stage="Editing",
-			creation="2026-01-03",
+			name="L", creation="2019-01-01",
 		)
 		with (
 			patch.object(leave, "policy", return_value=self.config),
@@ -134,7 +139,7 @@ class TestLeaveWidgets(FrappeTestCase):
 			patch.object(frappe, "get_cached_value", return_value="Manager"),
 			patch.dict(frappe.session, user="staff"),
 		):
-			for change in ({"owner": "peer"}, {"creation": "2026-01-01"}, {"custom_stage": "Legacy"},
+			for change in ({"owner": "peer"}, {"name": None}, {"custom_stage": "Legacy"},
 					{"status": "Cancelled"}, {"leave_approver": "existing"}):
 				leave.load_applicant_approver(frappe._dict({**doc, **change}))
 			lookup.assert_not_called()
@@ -148,7 +153,7 @@ class TestLeaveWidgets(FrappeTestCase):
 		from dinext_common.workflow_approval.scenarios import compat
 
 		self.config.update(
-			workflow="Leave Workflow", start=frappe.utils.get_datetime("2026-01-01"),
+			workflow="Leave Workflow",
 			status_updates={"Employee Withdrew": "Cancelled"}, editable=["Editing"],
 		)
 		old = frappe._dict(
@@ -219,6 +224,62 @@ class TestLeaveWidgets(FrappeTestCase):
 
 
 class TestSiteLeavePlanning(FrappeTestCase):
+	def test_planned_direct_and_revised_routes_have_one_final_decision(self):
+		rows = list(leave_setup._transitions(["Annual"], "Notice", "Employee", "Approver"))
+		final = "Leave Pending Approval"
+		self.assertEqual({row["action"] for row in rows if row["next_state"] == final}, {
+			"Confirm Leave Dates", "Request Unplanned Leave", "Request Final Approval",
+		})
+		self.assertCountEqual([row["action"] for row in rows if row["state"] == final], [
+			"Approve and Submit Leave", "Return Leave for Revision", "Revise Leave Dates", "Withdraw Leave Request",
+		])
+		for row in rows:
+			self.assertEqual(leave.recheck_applicant(row), row["allowed"] == "Employee")
+			self.assertEqual(bool(row["custom_comment_is_required"]), row["action"] == "Return Leave for Revision")
+
+	def test_upgrade_removes_only_generated_cutoffs(self):
+		start = "2026-06-01 12:34:56"
+		check = f"frappe.utils.get_datetime(doc.creation) >= frappe.utils.get_datetime({start!r})"
+		scope = "doc.company == 'Example' and "
+		status = "doc.status == 'Open'"
+		activation = f"{scope}(not doc.creation or {check}) and {status}"
+		reminder = f"{scope}(doc.stage == 'Agreed' and {status} and doc.creation and {check})"
+		self.assertEqual(leave_upgrade._remove_cutoff(activation, start), scope + status)
+		self.assertEqual(leave_upgrade._remove_cutoff(reminder, start), f"{scope}(doc.stage == 'Agreed' and {status})")
+		self.assertEqual(leave_upgrade._remove_cutoff(activation, "other"), activation)
+		self.assertEqual(leave_upgrade._remove_cutoff(status, start), status)
+
+	def test_upgrade_preserves_custom_rules_and_saved_widget_filters(self):
+		first, second = leave_upgrade._OLD_FINAL
+		workflow = frappe.get_doc({
+			"doctype": "Workflow", "states": [{"state": key} for key in (first, second)],
+			"transitions": [
+				{"state": "Draft", "next_state": second},
+				{"state": first, "action": "Approve", "next_state": "Done", "allowed": "Manager"},
+				{"state": second, "action": "Approve", "next_state": "Done", "allowed": "HR"},
+			],
+		})
+		for index, row in enumerate(workflow.states):
+			row.name = str(index)
+		profile = dict(visible=["0", "1", "2"], decisions=["0", "1"], editable=["3"])
+		self.assertFalse(leave_upgrade._combine_final(workflow, profile))
+		workflow.transitions[-1].allowed = "Manager"
+		with patch.object(frappe.db, "exists", return_value=True):
+			self.assertTrue(leave_upgrade._combine_final(workflow, profile))
+			self.assertFalse(leave_upgrade._combine_final(workflow, profile))
+		self.assertEqual(profile, dict(visible=["0", "2"], decisions=["0"], editable=["3"], final="0"))
+		self.assertEqual([(t.state, t.next_state) for t in workflow.transitions], [
+			("Draft", leave_setup.FINAL), (leave_setup.FINAL, "Done"),
+		])
+		options = {"leave_states": ["Custom", second, first], "leave_types": ["Annual"]}
+		for value in (frappe.as_json(options), options):
+			widget = {"options": value}
+			self.assertTrue(leave_upgrade._merge_filter(widget))
+			self.assertFalse(leave_upgrade._merge_filter(widget))
+			self.assertEqual(frappe.parse_json(widget["options"]), {
+				"leave_states": ["Custom", leave_setup.FINAL], "leave_types": ["Annual"],
+			})
+
 	def test_new_companies_inherit_the_site_profile_without_overriding_an_exception(self):
 		site = {"workflow": "Shared"}
 		local = {"workflow": "Local"}
@@ -248,12 +309,14 @@ class TestSiteLeavePlanning(FrappeTestCase):
 			patch("dinext_common.workflow_approval.lifecycle.is_engine_enabled", return_value=True),
 			patch.object(leave, "profiles", return_value=configured),
 			patch.object(leave, "_policy", side_effect=lambda row: frappe._dict(
-				**row, field="stage", pending="Manager", start="2026-06-01")),
+				**row, field="stage", pending="Manager")),
 			patch.object(frappe.db, "get_value", side_effect=[7, 14]),
 			patch.object(frappe, "get_all", return_value=[]) as read,
 		):
 			leave.reconcile_pending()
 		site, local = [call.kwargs["filters"] for call in read.call_args_list]
+		self.assertNotIn("creation", site)
+		self.assertNotIn("creation", local)
 		self.assertEqual(site["company"], ["not in", ["C"]])
 		self.assertEqual(local["company"], "C")
 		self.assertEqual(site["from_date"], ["<", add_days(getdate(), 7)])
@@ -287,7 +350,7 @@ class TestSiteLeavePlanning(FrappeTestCase):
 			self.skipTest("HRMS")
 		employee = frappe._dict(name="E", company="C", leave_approver="new",
 			get_doc_before_save=lambda: True, has_value_changed=lambda field: field == "leave_approver")
-		config = frappe._dict(decisions=["Review"], field="phase", start="2026-01-01")
+		config = frappe._dict(decisions=["Review"], field="phase")
 		saved = []
 		doc = frappe._dict(docstatus=0, status="Open", phase="Review", leave_approver="old",
 			db_set=lambda field, value: saved.append((field, value)))
@@ -302,6 +365,7 @@ class TestSiteLeavePlanning(FrappeTestCase):
 		):
 			leave.refresh_approver(employee)
 			self.assertEqual(read.call_args.kwargs["filters"]["phase"], ["in", ["Review"]])
+			self.assertNotIn("creation", read.call_args.kwargs["filters"])
 			self.assertEqual(saved, [("leave_approver", "new")])
 			share.assert_called_once_with(doc, "new")
 			reconcile.assert_called_once_with(doc, apply_automatic=False)
@@ -312,7 +376,7 @@ class TestSiteLeavePlanning(FrappeTestCase):
 	def test_notice_change_refreshes_only_affected_drafts_revisions_and_pending_plans(self):
 		doc = frappe._dict(name="Site notice", document_type=leave.DOCTYPE, days_in_advance=7,
 			get_doc_before_save=lambda: frappe._dict(days_in_advance=14))
-		config = frappe._dict(editable=["Draft", "Changes"], pending="Review", start="2026-01-01", field="phase")
+		config = frappe._dict(editable=["Draft", "Changes"], pending="Review", field="phase")
 		profiles = {leave.SITE: {"reminder": doc.name}, "Other company": {"reminder": "Other reminder"}}
 		with (
 			patch("dinext_common.workflow_approval.lifecycle.is_engine_enabled", return_value=True),

@@ -834,6 +834,7 @@ for _event, _handler in (
 workflow_approval_candidate_sources["Leave Application"] = ["Leave Applicant"]
 workflow_approval_domain_handlers["Leave Application"] = {
 	"resolve_approvers": "dinext_common.portal.leave.resolve_applicant",
+	"recheck_transition_candidates": "dinext_common.portal.leave.recheck_applicant",
 }
 doc_events.setdefault("Employee", {}).setdefault("on_update", []).append(
 	"dinext_common.portal.leave.refresh_approver"

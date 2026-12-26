@@ -79,6 +79,8 @@ describe("Leave decisions through Dinext Workflow", () => {
 		actions().should("be.empty");
 		login("employee");
 		employeeFormAction("Confirm Leave Dates");
+		cy.then(() => cy.call("frappe.client.get", { doctype: source, name }))
+			.its("body.message.custom_leave_stage").should("eq", "Leave Pending Approval");
 		login("lead");
 		vote(approve);
 		check("Approved", 1);
@@ -97,6 +99,8 @@ describe("Leave decisions through Dinext Workflow", () => {
 		}));
 		actions().should("not.include", request).and("include", "Request Final Approval");
 		vote("Request Final Approval");
+		cy.then(() => cy.call("frappe.client.get", { doctype: source, name }))
+			.its("body.message.custom_leave_stage").should("eq", "Leave Pending Approval");
 		login("lead");
 		vote(approve);
 		check("Approved", 1);
@@ -124,26 +128,35 @@ describe("Leave decisions through Dinext Workflow", () => {
 		vote(direct);
 		login("lead");
 		cy.get('[data-portal-chart="leave"] canvas').should("exist");
-		cy.window().should((win) => {
-			const host = win.document.querySelector('[data-portal-chart="leave"]');
-			const { series, legend } = win.echarts.getInstanceByDom(host).getOption();
-			const labels = [];
-			for (const state of ["Leave Plan Agreed", "Unplanned Leave Pending Approval"]) {
-				const entry = series.find((row) => row.data.some((item) => item.period.workflow_state === state));
-				expect(entry, state).to.exist;
-				const label = legend[0].formatter(entry.name);
-				expect(label).to.eq(win.__(state));
-				labels.push(label);
-				const sample = win.document.createElement("span");
-				sample.dataset.workflowStyle = (win.frappe.boot.workflow_state_styles[state] || "").toLowerCase();
-				host.parentNode.appendChild(sample);
-				const css = win.getComputedStyle(sample);
-				const color = css.getPropertyValue("--dinext-workflow-state-color").trim()
-					|| css.getPropertyValue("--text-muted").trim();
-				sample.remove();
-				expect(entry.itemStyle.color).to.eq(color);
+		cy.window().then((win) => {
+			const root = win.document.documentElement;
+			const previous = root.dataset.theme;
+			for (const theme of ["light", "dark"]) {
+				cy.then(() => { root.dataset.theme = theme; });
+				cy.window().should((win) => {
+					const host = win.document.querySelector('[data-portal-chart="leave"]');
+					const { series, legend } = win.echarts.getInstanceByDom(host).getOption();
+					const labels = [];
+					for (const state of ["Leave Plan Agreed", "Leave Pending Approval"]) {
+						const entry = series.find((row) => row.data.some((item) => item.period.workflow_state === state));
+						expect(entry, state).to.exist;
+						const label = legend[0].formatter(entry.name);
+						expect(label).to.eq(win.__(state));
+						labels.push(label);
+						const sample = win.document.createElement("span");
+						const style = win.frappe.boot.workflow_state_styles[state];
+						const shade = { Success: "green", Warning: "orange", Danger: "red",
+							Primary: "blue", Info: "light-blue", Inverse: "darkgrey" }[style] || "gray";
+						sample.style.backgroundColor = `var(--bg-${shade})`;
+						host.parentNode.appendChild(sample);
+						const color = win.getComputedStyle(sample).backgroundColor;
+						sample.remove();
+						expect(entry.itemStyle.color).to.eq(color);
+					}
+					expect(new Set(labels).size).to.eq(2);
+				});
 			}
-			expect(new Set(labels).size).to.eq(2);
+			cy.then(() => { root.dataset.theme = previous; });
 		});
 	});
 
