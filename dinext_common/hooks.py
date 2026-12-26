@@ -838,6 +838,9 @@ workflow_approval_domain_handlers["Leave Application"] = {
 doc_events.setdefault("Employee", {}).setdefault("on_update", []).append(
 	"dinext_common.portal.leave.refresh_approver"
 )
+doc_events.setdefault("Notification", {}).setdefault("on_update", []).append(
+	"dinext_common.portal.leave.refresh_notice_period"
+)
 _leave_events["onload"] = "dinext_common.portal.leave.load_applicant_approver"
 _leave_events["before_validate"] = "dinext_common.portal.leave.validate"
 scheduler_events.setdefault("hourly", []).append("dinext_common.portal.leave.reconcile_pending")

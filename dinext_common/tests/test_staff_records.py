@@ -157,6 +157,14 @@ class TestStandardStaffRecords(TestCase):
 			with patch.dict(app, leave_type="Different type"):
 				self.assertIsNone(staff._leave_employee(app, policy))
 
+	def test_site_workflow_does_not_mirror_posted_leave_in_legacy_events(self):
+		with (
+			patch.object(staff.leave, "profiles", return_value={staff.leave.SITE: {"workflow": "Shared"}}),
+			patch.object(staff, "settings") as legacy,
+		):
+			staff.sync_leave_application(frappe._dict(company="New company"), "on_submit")
+			legacy.assert_not_called()
+
 	def test_new_period_keeps_the_owner_and_shares_only_with_eligible_chain(self):
 		policy = self.leave_policy()
 		app = frappe._dict(
@@ -180,6 +188,7 @@ class TestStandardStaffRecords(TestCase):
 		database.exists.side_effect = lambda doctype, filters: filters["parent"] in {"manager", "upper-manager", "outside"}
 		fake = Mock(db=database)
 		with (patch.object(staff, "frappe", fake),
+			  patch.object(staff.leave, "profiles", return_value={}),
 			  patch.object(staff, "settings", return_value={"enabled": True, "leave_sync": True, "leave_policy": policy}),
 			  patch.object(staff, "records", return_value=[]),
 			  patch.object(staff, "persist", return_value=frappe._dict(name="EV1", owner="manager")) as persist):

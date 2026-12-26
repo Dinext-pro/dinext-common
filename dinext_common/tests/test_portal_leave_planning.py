@@ -308,3 +308,24 @@ class TestSiteLeavePlanning(FrappeTestCase):
 			doc.docstatus = 1
 			leave.refresh_approver(employee)
 			self.assertEqual(reconcile.call_count, 1)
+
+	def test_notice_change_refreshes_only_affected_drafts_revisions_and_pending_plans(self):
+		doc = frappe._dict(name="Site notice", document_type=leave.DOCTYPE, days_in_advance=7,
+			get_doc_before_save=lambda: frappe._dict(days_in_advance=14))
+		config = frappe._dict(editable=["Draft", "Changes"], pending="Review", start="2026-01-01", field="phase")
+		profiles = {leave.SITE: {"reminder": doc.name}, "Other company": {"reminder": "Other reminder"}}
+		with (
+			patch("dinext_common.workflow_approval.lifecycle.is_engine_enabled", return_value=True),
+			patch.object(leave, "profiles", return_value=profiles),
+			patch.object(leave, "_policy", return_value=config),
+			patch.object(frappe, "get_all", return_value=[]) as read,
+		):
+			leave.refresh_notice_period(doc)
+			self.assertEqual(read.call_count, 1)
+			filters = read.call_args.kwargs["filters"]
+			self.assertEqual(filters["company"], ["not in", ["Other company"]])
+			self.assertEqual(filters["phase"], ["in", ["Draft", "Changes", "Review"]])
+			self.assertEqual(filters["from_date"], ["between", [add_days(getdate(), 7), add_days(getdate(), 13)]])
+			doc.days_in_advance = 14
+			leave.refresh_notice_period(doc)
+			self.assertEqual(read.call_count, 1)

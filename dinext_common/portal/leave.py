@@ -179,18 +179,46 @@ def reconcile_pending():
 		reconcile_company(company, _policy(profile), exclude=excluded)
 
 
-def reconcile_company(company, config, *, exclude=()):
-	from dinext_common.workflow_approval.engine import reconcile_source
+def refresh_notice_period(doc, method=None):
+	"""An edited threshold can restore actions that were absent when a task was created."""
+	if doc.document_type != DOCTYPE or not (previous := doc.get_doc_before_save()):
+		return
+	first, last = sorted((cint(previous.days_in_advance), cint(doc.days_in_advance)))
+	if first == last:
+		return
+	from dinext_common.workflow_approval.lifecycle import is_engine_enabled
 
+	if not is_engine_enabled():
+		return
+	configured = profiles()
+	today = getdate()
+	for company, profile in configured.items():
+		if profile["reminder"] != doc.name:
+			continue
+		config = _policy(profile)
+		states = config.editable + ([config.pending] if config.pending else [])
+		exclude = [key for key in configured if key] if company == SITE else []
+		_reconcile_window(company, config, states, [
+			"between", [add_days(today, first), add_days(today, last - 1)],
+		], exclude)
+
+
+def reconcile_company(company, config, *, exclude=()):
 	if not config.pending:
 		return
 	days = cint(frappe.db.get_value("Notification", config.reminder, "days_in_advance"))
-	if days <= 0:
-		return
+	if days > 0:
+		_reconcile_window(company, config, [config.pending], ["<", add_days(getdate(), days)], exclude)
 
+
+def _reconcile_window(company, config, states, window, exclude):
+	from dinext_common.workflow_approval.engine import reconcile_source
+
+	if not states:
+		return
 	filters = {
-		"docstatus": 0, "status": "Open", config.field: config.pending,
-		"from_date": ["<", add_days(getdate(), days)], "creation": [">=", config.start],
+		"docstatus": 0, "status": "Open", config.field: ["in", states],
+		"from_date": window, "creation": [">=", config.start],
 	}
 	if company != SITE:
 		filters["company"] = company
@@ -198,5 +226,5 @@ def reconcile_company(company, config, *, exclude=()):
 		filters["company"] = ["not in", exclude]
 	for name in frappe.get_all(DOCTYPE, filters=filters, pluck="name", order_by="name"):
 		doc = frappe.get_doc(DOCTYPE, name, for_update=True)
-		if doc.get(config.field) == config.pending and doc.status == "Open":
+		if doc.get(config.field) in states and doc.status == "Open" and not doc.docstatus:
 			reconcile_source(doc, apply_automatic=False)

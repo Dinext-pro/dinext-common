@@ -289,7 +289,7 @@ async function timeline(parent, data, change) {
 		textStyle: palette.text,
 		grid: { left: 109, right: 18, bottom: 54, top: 12 },
 		legend: {
-			type: "scroll", itemWidth: 14, itemHeight: 9, bottom: 4, left: 0, textStyle: palette.axis,
+			type: "scroll", itemWidth: 14, itemHeight: 9, itemGap: 22, bottom: 4, left: 0, textStyle: palette.axis,
 			formatter: (key) => groups.get(key)?.label || key,
 		},
 		xAxis: { type: "time", min: epoch(data.first), max: epoch(data.last) + day, axisLabel: labels },
