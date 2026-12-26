@@ -48,6 +48,16 @@ describe("Leave decisions through Dinext Workflow", () => {
 		}, { failOnStatusCode: success }));
 	}
 
+	function employeeFormAction(action) {
+		cy.then(() => cy.openDesk("/app/leave-application/" + encodeURIComponent(name)));
+		cy.window().its("cur_frm.doc.leave_approver").should("eq", fixture.lead);
+		cy.intercept("POST", "**/api/method/frappe.model.workflow.apply_workflow").as("employeeVote");
+		cy.get(".page-container:visible .actions-btn-group > button").click();
+		cy.contains(".page-container:visible .dinext-workflow-transition", action).click();
+		cy.wait("@employeeVote").its("response.statusCode").should("equal", 200);
+		cy.get('.page-container:visible[aria-busy="true"], #freeze').should("not.exist");
+	}
+
 	function check(status, docstatus) {
 		cy.then(() => cy.call("frappe.client.get", { doctype: source, name }))
 			.its("body.message").should((doc) => {
@@ -62,13 +72,13 @@ describe("Leave decisions through Dinext Workflow", () => {
 		login("employee");
 		draft(30);
 		actions().should("include.members", [request, direct]);
-		vote(request);
+		employeeFormAction(request);
 		login("lead");
 		vote("Approve Leave Plan");
 		check("Open", 0);
 		actions().should("be.empty");
 		login("employee");
-		vote("Confirm Leave Dates");
+		employeeFormAction("Confirm Leave Dates");
 		login("lead");
 		vote(approve);
 		check("Approved", 1);

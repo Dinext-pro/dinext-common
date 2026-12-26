@@ -122,6 +122,28 @@ class TestLeaveWidgets(FrappeTestCase):
 		with patch.object(leave, "policy", return_value=self.config):
 			leave.validate(doc)
 
+	def test_desk_projects_approver_only_for_applicants_in_the_new_workflow(self):
+		self.config.start = frappe.utils.get_datetime("2026-01-02")
+		doc = frappe._dict(
+			employee="E", company="C", owner="staff", status="Open", custom_stage="Editing",
+			creation="2026-01-03",
+		)
+		with (
+			patch.object(leave, "policy", return_value=self.config),
+			patch.object(frappe.db, "get_value", return_value="lead") as lookup,
+			patch.object(frappe, "get_cached_value", return_value="Manager"),
+			patch.dict(frappe.session, user="staff"),
+		):
+			for change in ({"owner": "peer"}, {"creation": "2026-01-01"}, {"custom_stage": "Legacy"},
+					{"status": "Cancelled"}, {"leave_approver": "existing"}):
+				leave.load_applicant_approver(frappe._dict({**doc, **change}))
+			lookup.assert_not_called()
+			leave.load_applicant_approver(doc)
+			lookup.assert_called_once_with("Employee", {
+				"name": "E", "company": "C", "user_id": "staff", "status": "Active",
+			}, "leave_approver")
+			self.assertEqual((doc.leave_approver, doc.leave_approver_name), ("lead", "Manager"))
+
 	def test_protected_status_only_comes_from_the_authorized_decision(self):
 		from dinext_common.workflow_approval.scenarios import compat
 

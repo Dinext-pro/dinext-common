@@ -42,6 +42,23 @@ def resolve_applicant(doc, transition, provider, *, for_update=False):
 	return []
 
 
+def load_applicant_approver(doc, method=None):
+	"""Supply HRMS's required form link without assigning a draft to the manager."""
+	if doc.leave_approver or doc.status != "Open" or doc.owner != frappe.session.user or not doc.creation:
+		return
+	config = policy(doc.company)
+	if not config or get_datetime(doc.creation) < config.start or doc.get(config.field) not in config.states:
+		return
+	# Desk runs the mandatory-field check before calling Workflow, including after
+	# a save. Only project the assigned approver onto this applicant's form.
+	approver = frappe.db.get_value("Employee", {
+		"name": doc.employee, "company": doc.company, "user_id": doc.owner, "status": "Active",
+	}, "leave_approver")
+	if approver:
+		doc.leave_approver = approver
+		doc.leave_approver_name = frappe.get_cached_value("User", approver, "full_name")
+
+
 def validate(doc, method=None):
 	"""Protect the requester and accounting fields, including direct form/API writes."""
 	from dinext_common.workflow_approval.scenarios.compat import is_authorized_finalization, transition_execution
