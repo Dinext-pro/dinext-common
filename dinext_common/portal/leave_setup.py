@@ -25,11 +25,26 @@ REMINDER_BODY = (
 )
 
 
-def _state(name, role, status=None):
-	row = dict(state=name, allow_edit=role, doc_status="1" if status == "Approved" else "0")
+def _state(name, role, status=None, *, optional=False):
+	row = dict(
+		state=name, allow_edit=role, doc_status="1" if status == "Approved" else "0",
+		is_optional_state=int(optional),
+	)
 	if status:
 		row.update(update_field="status", update_value=status)
 	return row
+
+
+def _states(employee_role, approver_role):
+	return [
+		_state(DRAFT, employee_role),
+		_state(PENDING, approver_role),
+		_state(AGREED, employee_role),
+		_state(REVISION, employee_role, optional=True),
+		_state(FINAL, approver_role),
+		_state(POSTED, approver_role, "Approved"),
+		_state(WITHDRAWN, employee_role, "Cancelled", optional=True),
+	]
 
 
 def _transitions(planned_types, reminder, employee_role, approver_role):
@@ -143,11 +158,7 @@ def _configure(
 		rule = frappe.get_doc("Notification", default["reminder"], for_update=True)
 		rule.condition = f"{company_exclusion(company)}({rule.condition or 'True'})"
 		rule.save()
-	states = [
-		_state(DRAFT, employee_role), _state(PENDING, approver_role), _state(AGREED, employee_role),
-		_state(REVISION, employee_role), _state(FINAL, approver_role),
-		_state(POSTED, approver_role, "Approved"), _state(WITHDRAWN, employee_role, "Cancelled"),
-	]
+	states = _states(employee_role, approver_role)
 	transitions = list(_transitions(types, reminder, employee_role, approver_role))
 	for dt, field, names in (
 		("Workflow State", "workflow_state_name", {s["state"] for s in states}),
