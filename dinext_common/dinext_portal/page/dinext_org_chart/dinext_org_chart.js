@@ -14,13 +14,21 @@ frappe.pages["dinext-org-chart"].on_page_show = function (wrapper) {
 const ORG_CHART_API = "dinext_common.portal.organization_chart.";
 const ORG_SERIES = "organization";
 const ORG_NODE_TYPES = ["company", "branch", "department", "employee"];
-const ORG_CARD = { width: 216, groupHeight: 58, employeeHeight: 96, padding: 12 };
+const ORG_CARD = { width: 216, groupHeight: 58, employeeHeight: 96, headingHeight: 36, padding: 12 };
+const ORG_COUNTER = { icon: 14, font: 12, height: 16, top: 4, space: 3, gap: 10 };
+const ORG_FOOTER = ORG_COUNTER.height + ORG_COUNTER.top;
 const ORG_PORTRAIT_SIZE = 64;
 const ORG_ICON_SIZE = 24;
 const ORG_TOGGLE_SIZE = 18;
 const ORG_TOGGLE_OFFSET = 14;
 const ORG_READABLE_ZOOM = 32 / ORG_PORTRAIT_SIZE;
-const ORG_NODE_ICONS = { company: "organization", branch: "branch", department: "users" };
+const ORG_NODE_ICONS = { company: "icon-organization", branch: "icon-branch", department: "icon-users" };
+const ORG_METRICS = [
+	{ field: "branches", icon: "icon-branch", label: "Branches" },
+	{ field: "departments", icon: "icon-users", label: "Departments" },
+	{ field: "employees", icon: "es-solid-user", label: "Employees" },
+	{ field: "reports", icon: "es-solid-user", label: "Subordinates" },
+];
 const ORG_MIN_ZOOM = 0.03;
 const ORG_MAX_ZOOM = 2.5;
 const ORG_ICONS = {
@@ -58,7 +66,7 @@ function org_get(method, args) {
 }
 
 function org_icon_image(icon, color) {
-	const symbol = document.getElementById("icon-" + icon);
+	const symbol = document.getElementById(icon);
 	if (!symbol) return null;
 	const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
 	svg.setAttribute("viewBox", symbol.getAttribute("viewBox"));
@@ -264,7 +272,7 @@ class OrganizationChart {
 		});
 		this.resizeObserver.observe(this.canvas);
 		this.chart.on("click", ({ data }) => {
-			const employee = data?.key || data?.portraitFor;
+			const employee = data?.key || data?.portraitFor || data?.headFor;
 			if (data?.toggle) this.toggleBranch(data.toggle);
 			else if (employee) this.selectEmployee(employee);
 		});
@@ -304,9 +312,16 @@ class OrganizationChart {
 			if (request !== this.request) return;
 			this.roots = result.roots;
 			this.expanded.clear();
+			const expandTeams = nodeTypes.includes("employee") && !nodeTypes.includes("department");
+			const filtered = Object.values(filters).some((values) => values.length);
 			this.walk((node) => {
-				if (node.type === "company" || node.type === "branch" ||
-					Object.values(filters).some((values) => values.length)) this.expanded.add(node.id);
+				if (node.head_key) {
+					const index = node.children.findIndex((child) => child.key === node.head_key);
+					if (index >= 0) node.head = node.children.splice(index, 1)[0];
+				}
+				if (node.children?.length && (node.type === "company" || node.type === "branch" || expandTeams || filtered)) {
+					this.expanded.add(node.id);
+				}
 			});
 			for (const path of result.focus_paths) path.forEach((id) => this.expanded.add(id));
 			this.setMessage(nodeTypes.length ? (this.roots.length ? "" : __("No matching records"))
@@ -372,6 +387,7 @@ class OrganizationChart {
 			if (request !== this.detailRequest) return;
 			this.selected = result.person.key;
 			this.reporting = [result.person, ...result.managers].map((person) => "employee:" + person.key);
+			this.revealReportingChain();
 			this.showDetails(result);
 			this.render();
 		} catch {
@@ -379,6 +395,21 @@ class OrganizationChart {
 			this.clearDetails();
 			this.render();
 		}
+	}
+
+	revealReportingChain() {
+		const ids = new Set(this.reporting);
+		const reveal = (node) => {
+			let found = ids.has(node.id) || ids.has(node.head?.id);
+			for (const child of node.children || []) {
+				if (reveal(child)) {
+					this.expanded.add(node.id);
+					found = true;
+				}
+			}
+			return found;
+		};
+		this.roots.forEach(reveal);
 	}
 
 	showDetails({ person, path, managers, reports }) {
@@ -487,8 +518,7 @@ class OrganizationChart {
 		return [words.slice(0, count).join(" "), words.slice(count).join(" ")].filter(Boolean);
 	}
 
-	makeCard(entry, colors, active) {
-		const { node, x, y, height } = entry;
+	cardLabel(node) {
 		const { width, padding } = ORG_CARD;
 		const employee = node.type === "employee";
 		const visual = employee ? ORG_PORTRAIT_SIZE : ORG_ICON_SIZE;
@@ -500,17 +530,33 @@ class OrganizationChart {
 		if (employee && node.level != null) {
 			labels.push("{description|" + this.fitLabel(__("Level {0}", [node.level]), textWidth, 11) + "}");
 		}
-		return {
-			id: node.id, key: node.key, x, y, name: node.name, title: node.title,
-			level: node.level, symbol: "roundRect", symbolSize: [width, height],
-			label: { formatter: labels.join("\n"), position: "insideRight", align: "right" },
-			itemStyle: { color: colors.card, borderColor: active ? colors.highlight : colors.border,
-				borderWidth: active ? 2 : 1 },
-		};
+		return { formatter: labels.join("\n"), position: node.head ? "insideTopRight" : "insideRight", align: "right" };
 	}
 
-	makeVisual(entry, icons) {
-		const { node, x, y } = entry;
+	addCard(entry, items, colors, icons, active) {
+		const { node, person, x, y, height } = entry;
+		const { width, employeeHeight, headingHeight } = ORG_CARD;
+		items.push({
+			id: node.id, key: person?.key, x, y, name: node.name, headName: node.head?.name,
+			title: person?.title, level: person?.level, symbol: "roundRect", symbolSize: [width, height],
+			label: this.cardLabel(node),
+			itemStyle: { color: colors.card, borderColor: active ? colors.highlight : colors.border,
+				borderWidth: active ? 2 : 1 },
+		});
+		const visual = this.makeVisual(node, x, node.head ? y - employeeHeight / 2 : y, entry.index, icons);
+		if (visual) items.push(visual);
+		if (node.head) {
+			const bodyY = y + headingHeight / 2;
+			items.push({
+				id: "head:" + node.id, headFor: person.key, x, y: bodyY,
+				symbol: "rect", symbolSize: [width, employeeHeight], itemStyle: { color: "transparent" },
+				label: this.cardLabel(person),
+			});
+			items.push(this.makeVisual(person, x, bodyY, entry.index, icons));
+		}
+	}
+
+	makeVisual(node, x, y, index, icons) {
 		const employee = node.type === "employee";
 		const size = employee ? ORG_PORTRAIT_SIZE : ORG_ICON_SIZE;
 		const visual = { id: "visual:" + node.id, x: x - ORG_CARD.width / 2 + ORG_CARD.padding + size / 2, y };
@@ -519,23 +565,46 @@ class OrganizationChart {
 			const image = "icon" + node.type;
 			return {
 				...visual, icon: node.type, image, symbol: "roundRect", symbolSize: size,
-				itemStyle: { opacity: 0 }, label: { formatter: "{" + image + "| }", position: "inside" },
+				itemStyle: { color: "transparent" }, label: { formatter: "{" + image + "| }", position: "inside" },
 			};
 		}
 
 		const initials = this.labelText(node.name).trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("");
-		const token = node.photo ? "portrait" + entry.index : "initials";
+		const token = node.photo ? "portrait" + index : "initials";
 		return {
 			...visual, portraitFor: node.key, photo: node.photo, image: token, symbol: "circle", symbolSize: size,
-			itemStyle: { opacity: 0 }, label: { formatter: "{" + token + "|" + initials + "}", position: "inside" },
+			itemStyle: { color: "transparent" }, label: { formatter: "{" + token + "|" + initials + "}", position: "inside" },
 		};
+	}
+
+	addCounters({ node, x, y, height }, items) {
+		if (!node.counts) return;
+		const row = ORG_COUNTER;
+		this.textContext.font = row.font + "px " + this.fontFamily;
+		const metrics = ORG_METRICS.filter(({ field }) => node.counts[field] != null);
+		const widths = metrics.map(({ field }) =>
+			row.icon + row.space + this.textContext.measureText(String(node.counts[field])).width
+		);
+		const total = widths.reduce((sum, width) => sum + width, 0) + (metrics.length - 1) * row.gap;
+		let left = x - total / 2;
+		metrics.forEach(({ field, label }, index) => {
+			const count = node.counts[field];
+			items.push({
+				id: "count:" + field + ":" + node.id, countFor: node.id, metric: field, count,
+				x: left + widths[index] / 2, y: y + height / 2 + row.top + row.height / 2,
+				symbol: "rect", symbolSize: [widths[index], row.height], itemStyle: { color: "transparent" },
+				label: { formatter: "{countIcon" + field + "| }{countValue|" + count + "}", position: "inside" },
+				metricLabel: __(label, null, "Organization Chart"),
+			});
+			left += widths[index] + row.gap;
+		});
 	}
 
 	makeModel(colors) {
 		const vertical = this.orientation === "vertical";
-		const { width, employeeHeight, groupHeight } = ORG_CARD;
-		const gap = 60;
-		const pitch = vertical ? width + 22 : employeeHeight + 20;
+		const { width, employeeHeight, groupHeight, headingHeight } = ORG_CARD;
+		const gap = vertical ? 60 + ORG_FOOTER : 60;
+		let maxHeight = employeeHeight;
 		const point = (main, cross) => vertical ? [cross, main] : [main, cross];
 		const positions = Object.create(null);
 		const entries = [];
@@ -549,39 +618,48 @@ class OrganizationChart {
 		let slot = 0;
 		const place = (node, depth) => {
 			const children = this.expanded.has(node.id) ? node.children?.map((child) => place(child, depth + 1)) || [] : [];
-			const cross = children.length ? (children[0].cross + children[children.length - 1].cross) / 2 : slot++ * pitch;
-			const height = node.type === "employee" ? employeeHeight : groupHeight;
+			const cross = children.length ? (children[0].cross + children[children.length - 1].cross) / 2 : slot++;
+			const person = node.type === "employee" ? node : node.head;
+			const height = node.head ? employeeHeight + headingHeight : person ? employeeHeight : groupHeight;
+			const footer = node.counts ? ORG_FOOTER : 0;
+			maxHeight = Math.max(maxHeight, height + footer);
 			const mainSize = vertical ? height : width;
 			sizes[depth] = Math.max(sizes[depth] || 0, mainSize);
-			const entry = { node, depth, cross, height, mainSize, children, index: entries.length };
+			const entry = { node, person, depth, cross, height, footer, mainSize, children, index: entries.length };
 			entries.push(entry);
 			positions[node.id] = entry;
+			if (node.head) positions[node.head.id] = entry;
 			return entry;
 		};
 		this.roots.forEach((root) => { place(root, 0); slot += 0.4; });
 
+		const pitch = vertical ? width + 22 : maxHeight + 20;
 		const ranks = [];
 		sizes.forEach((size, depth) => {
 			ranks[depth] = depth ? ranks[depth - 1] + sizes[depth - 1] / 2 + gap + size / 2 : 0;
 		});
 		for (const entry of entries) {
+			entry.cross *= pitch;
 			entry.main = ranks[entry.depth];
 			[entry.x, entry.y] = point(entry.main, entry.cross);
 			entry.before = entry.main - entry.mainSize / 2;
 			entry.after = entry.main + entry.mainSize / 2;
-			items.push(this.makeCard(entry, colors, reporting.has(entry.node.id)));
-			const visual = this.makeVisual(entry, icons);
-			if (visual) items.push(visual);
+			this.addCard(entry, items, colors, icons, reporting.has(entry.person?.id));
+			this.addCounters(entry, items);
 			this.addBranch(entry, point, ranks, sizes, items, connections, colors);
 		}
 		this.addReportingLinks(positions, ranks, sizes, point, connections, colors.highlight, slot * pitch);
-		return { ...this.modelBounds(entries, items, connections), positions, entries, icons };
+		const metricIcons = Object.fromEntries(ORG_METRICS.map(({ field, icon }) =>
+			[field, org_icon_image(icon, colors.muted)]
+		));
+		return { ...this.modelBounds(entries, items, connections), positions, entries, icons, metricIcons };
 	}
 
 	addBranch(entry, point, ranks, sizes, items, connections, colors) {
 		const { node, depth, cross, after, children } = entry;
 		if (!node.children?.length) return;
-		const toggleCenter = after + ORG_TOGGLE_OFFSET;
+		const bottom = after + (this.orientation === "vertical" ? entry.footer : 0);
+		const toggleCenter = bottom + ORG_TOGGLE_OFFSET;
 		const [x, y] = point(toggleCenter, cross);
 		const halfToggle = ORG_TOGGLE_SIZE / 2;
 		items.push({
@@ -589,7 +667,7 @@ class OrganizationChart {
 			label: { formatter: this.expanded.has(node.id) ? "−" : "+" },
 			itemStyle: { color: colors.subtle, borderColor: colors.border, borderWidth: 1 },
 		});
-		connections.path([point(after, cross), point(toggleCenter - halfToggle, cross)]);
+		connections.path([point(bottom, cross), point(toggleCenter - halfToggle, cross)]);
 		if (!children.length) return;
 
 		const nextEdge = ranks[depth + 1] - sizes[depth + 1] / 2;
@@ -608,15 +686,17 @@ class OrganizationChart {
 
 	addReportingLinks(positions, ranks, sizes, point, connections, color, outsideCross) {
 		const style = { type: "dashed", color, width: 2, opacity: 1 };
-		const crossOffset = 22;
+		const vertical = this.orientation === "vertical";
+		const crossOffset = (entry) => vertical && entry.footer ? ORG_CARD.width / 2 - 12 : 22;
+		const laneOffset = 34 + (vertical ? ORG_FOOTER : 0);
 		for (let index = 1; index < (this.reporting || []).length; index += 1) {
 			const manager = positions[this.reporting[index]];
 			const employee = positions[this.reporting[index - 1]];
 			if (!manager || !employee) continue;
-			const startCross = manager.cross + crossOffset;
-			const endCross = employee.cross + crossOffset;
-			const startLane = ranks[manager.depth] + sizes[manager.depth] / 2 + 34;
-			const endLane = ranks[employee.depth] + sizes[employee.depth] / 2 + 34;
+			const startCross = manager.cross + crossOffset(manager);
+			const endCross = employee.cross + crossOffset(employee);
+			const startLane = ranks[manager.depth] + sizes[manager.depth] / 2 + laneOffset;
+			const endLane = ranks[employee.depth] + sizes[employee.depth] / 2 + laneOffset;
 			const vertices = [point(manager.after, startCross), point(startLane, startCross)];
 			if (startLane !== endLane) {
 				const outside = outsideCross + 12 * index;
@@ -640,7 +720,7 @@ class OrganizationChart {
 			const halfHeight = entry.height / 2;
 			const toggle = entry.node.children?.length ? ORG_TOGGLE_OFFSET + ORG_TOGGLE_SIZE / 2 : 0;
 			include(entry.x - halfWidth, entry.y - halfHeight, entry.x + halfWidth +
-				(this.orientation === "horizontal" ? toggle : 0), entry.y + halfHeight +
+				(this.orientation === "horizontal" ? toggle : 0), entry.y + halfHeight + entry.footer +
 				(this.orientation === "vertical" ? toggle : 0));
 		}
 		for (const point of connections.points.values()) include(point.x, point.y, point.x, point.y);
@@ -669,12 +749,20 @@ class OrganizationChart {
 		const contentWidth = ORG_CARD.width - ORG_CARD.padding * 2 - 10;
 		const employeeWidth = contentWidth - ORG_PORTRAIT_SIZE;
 		const rich = {
+			countValue: type(ORG_COUNTER.font, { color: colors.muted, padding: [0, 0, 0, ORG_COUNTER.space * zoom] }),
 			groupName: text(13, contentWidth - ORG_ICON_SIZE, { fontWeight: 600 }),
 			employeeName: text(13, employeeWidth, { fontWeight: 600 }),
 			description: text(11, employeeWidth, { color: colors.muted }),
 			initials: photo(colors.subtle),
 		};
 		// Keep the symbol a path for ECharts thumbnail. The icon is painted with its rich label.
+		for (const [field, icon] of Object.entries(this.layout.metricIcons)) {
+			const size = ORG_COUNTER.icon * zoom;
+			rich["countIcon" + field] = {
+				width: size, height: size, lineHeight: ORG_COUNTER.height * zoom,
+				color: "transparent", backgroundColor: { image: icon },
+			};
+		}
 		for (const [type, icon] of Object.entries(this.layout.icons)) {
 			if (!icon) continue;
 			const size = ORG_ICON_SIZE * zoom;
@@ -767,10 +855,10 @@ class OrganizationChart {
 				y0 + Math.min(graphHeight, freeHeight / zoom) / 2 - 15 / zoom,
 			];
 			if (fit === "readable" && zoom < ORG_READABLE_ZOOM) {
-				const people = this.layout.entries.filter((entry) => entry.node.type === "employee");
+				const people = this.layout.entries.filter((entry) => entry.person);
 				const selected = this.filters.employee.get_value();
-				const focus = people.find((entry) => entry.node.key === this.selected)
-					|| people.find((entry) => selected.includes(entry.node.key)) || people[0];
+				const focus = people.find((entry) => entry.person.key === this.selected)
+					|| people.find((entry) => selected.includes(entry.person.key)) || people[0];
 				if (focus) {
 					zoom = ORG_READABLE_ZOOM;
 					center = [focus.x, focus.y];
@@ -787,8 +875,13 @@ class OrganizationChart {
 			tooltip: {
 				trigger: "item", renderMode: "html", confine: true,
 				backgroundColor: colors.card, borderColor: colors.border, textStyle: { color: colors.text },
-				formatter: ({ data }) => [data?.name, data?.title, data?.level == null ? "" : __("Reporting Level: {0}", [data.level])]
-					.filter(Boolean).map((part) => frappe.utils.escape_html(part)).join("<br>"),
+				formatter: ({ data }) => {
+					if (data?.metric) return frappe.utils.escape_html(data.metricLabel + " · " + data.count);
+					const person = this.layout.positions["employee:" + (data?.headFor || data?.portraitFor)]?.person;
+					const card = person || data;
+					return [card?.name, card?.headName, card?.title, card?.level == null ? "" : __("Reporting Level: {0}", [card.level])]
+						.filter(Boolean).map((part) => frappe.utils.escape_html(part)).join("<br>");
+				},
 			},
 			toolbox: this.toolbox(colors),
 			thumbnail: {

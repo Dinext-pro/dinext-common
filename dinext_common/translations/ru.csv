@@ -1250,6 +1250,10 @@ Level {0},Уровень {0}
 Open Employee Card,Открыть карточку сотрудника
 Management Chain,Цепочка руководителей
 Direct Reports,Прямые подчинённые
+Branches,Филиалы,Organization Chart
+Departments,Подразделения,Organization Chart
+Employees,Сотрудники,Organization Chart
+Subordinates,Подчинённые,Organization Chart
 The directory field must link to Employee.,Выберите поле со ссылкой на карточку сотрудника.
 Expected a list of values.,Ожидается список значений.
 Invalid organization chart filter.,Некорректный фильтр оргсхемы.

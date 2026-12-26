@@ -29,6 +29,12 @@ const choose = (name, values, clear = false) => {
 };
 
 const coordinate = (win, item) => chart(win).convertToPixel({ seriesId: "organization" }, [item.x, item.y]);
+const clickItem = (matches) => cy.window().then((win) => {
+	const [x, y] = coordinate(win, data(win).find(matches));
+	cy.get(".dinext-org-chart__canvas").click(x, y);
+});
+const counters = (win, card) => data(win).filter((item) => item.countFor === card.id);
+
 const assertRoutes = (win, horizontal) => {
 	const instance = chart(win);
 	const model = instance.getModel().getSeriesByIndex(0);
@@ -87,6 +93,99 @@ describe("Dinext Organization Chart", () => {
 		cy.request({
 			url: "/api/method/frappe.desk.desk_page.getpage", qs: { name: "dinext-org-chart" },
 		}).its("body.docs.0.module").should("eq", "Dinext Portal");
+	});
+
+	it("opens the department head from one shared card above the staff", () => {
+		cy.login(fixture.restricted, fixture.password);
+		openChart({ filters: { branch: [fixture.north] } });
+		cy.window().should((win) => {
+			const items = data(win);
+			const head = items.find((node) => node.key === fixture.lead);
+			const member = items.find((node) => node.key === fixture.alina);
+			expect(head.name).to.include("Служба");
+			expect(head.headName).to.equal("Олег Антонов");
+			expect(head.id).to.match(/^\["department",/);
+			expect(items.some((node) => node.id === "employee:" + fixture.lead)).to.equal(false);
+			expect(items.filter((node) => node.portraitFor === fixture.lead)).to.have.length(1);
+			expect(head.y).to.be.lessThan(member.y);
+			expect(counters(win, head).map((metric) => metric.count)).to.deep.equal([0, 2]);
+		});
+		clickItem((node) => node.key === fixture.lead);
+		cy.get(".dinext-org-chart__person").should("have.text", "Олег Антонов");
+		cy.contains(".dinext-org-chart__relative", "Алина Сафронова").should("be.visible");
+	});
+
+	it("expands nested teams with empty filters and keeps the total on collapse", () => {
+		cy.login(fixture.viewer, fixture.password);
+		openChart({ node_types: ["employee"] });
+		cy.window().should((win) => {
+			const items = data(win);
+			const head = items.find((node) => node.key === fixture.lead);
+			const manager = items.find((node) => node.key === fixture.vera);
+			const member = items.find((node) => node.key === fixture.hidden);
+			expect(head.y).to.be.lessThan(manager.y);
+			expect(manager.y).to.be.lessThan(member.y);
+			expect(counters(win, head).map((metric) => metric.count)).to.deep.equal([3]);
+			expect(counters(win, manager).map((metric) => metric.count)).to.deep.equal([1]);
+		});
+		clickItem((node) => node.toggle === "employee:" + fixture.vera);
+		cy.window().should((win) => {
+			expect(people(win)).not.to.include(fixture.hidden);
+			const manager = data(win).find((node) => node.key === fixture.vera);
+			expect(counters(win, manager)[0].count).to.equal(1);
+		});
+		clickItem((node) => node.toggle === "employee:" + fixture.vera);
+		cy.window().should((win) => expect(people(win)).to.include(fixture.hidden));
+	});
+
+	it("keeps a report in its own branch and traces the manager in another", () => {
+		cy.login(fixture.restricted, fixture.password);
+		openChart({ node_types: ["branch", "employee"] });
+		cy.window().should((win) => {
+			const items = data(win);
+			const south = items.find((node) => node.name?.includes("Южный филиал"));
+			const member = items.find((node) => node.key === fixture.vera);
+			const head = items.find((node) => node.key === fixture.lead);
+			expect(member.x).to.equal(south.x);
+			expect(member.y).to.equal(head.y);
+			expect(counters(win, head)[0].count).to.equal(2);
+			expect(people(win)).not.to.include(fixture.hidden);
+		});
+		clickItem((node) => node.key === fixture.vera);
+		cy.get(".dinext-org-chart__person").should("have.text", "Вера Третьякова");
+		cy.window().should((win) => {
+			const links = chart(win).getOption().series[0].links;
+			expect(links.some((link) => link.lineStyle.type === "dashed" && link.symbol?.[1] === "arrow")).to.equal(true);
+		});
+	});
+
+	it("shows compact full-branch counts in either orientation and on the export canvas", () => {
+		cy.login(fixture.restricted, fixture.password);
+		openChart({ filters: { company: [fixture.company] }, node_types: ["company", "employee"] });
+		const assertCounts = (win) => {
+			const graph = chart(win);
+			const company = data(win).find((item) => item.name?.startsWith("Организация "));
+			const row = counters(win, company);
+			expect(row.map((metric) => metric.count)).to.deep.equal([2, 2, 3]);
+			expect(row.map((metric) => metric.metricLabel)).to.deep.equal(["Филиалы", "Подразделения", "Сотрудники"]);
+			expect(new Set(row.map((metric) => metric.y)).size).to.equal(1);
+			expect(row[0].y).to.be.greaterThan(company.y + company.symbolSize[1] / 2);
+			const rich = graph.getOption().series[0].label.rich;
+			for (const item of row) {
+				expect(rich["countIcon" + item.metric].backgroundColor.image).to.match(/^data:image\/svg\+xml,/);
+			}
+			const drawn = graph.getZr().storage.getDisplayList(true).filter((el) => el.type === "tspan");
+			expect(drawn.some((el) => el.style.text === "3")).to.equal(true);
+		};
+		cy.window().should(assertCounts);
+		toolbox("myHorizontal");
+		cy.window().should(assertCounts);
+		toolbox("myCollapseAll");
+		cy.window().should(assertCounts);
+		cy.window().then((win) => {
+			const png = chart(win).getDataURL({ type: "png", excludeComponents: ["toolbox", "thumbnail"] });
+			expect(png).to.match(/^data:image\/png;base64,iVBOR/);
+		});
 	});
 
 	it("navigates from a branch card to its manager", () => {

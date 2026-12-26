@@ -82,6 +82,68 @@ class TestOrganizationChart(FrappeTestCase):
 			[("North", "first"), ("South", "second")])
 		self.assertEqual(self.org.tree({}, set(), set())["roots"], [])
 
+	def test_head_uses_directory_key_and_is_scoped_to_its_own_branch(self):
+		self.org.by_employee["boss"].key = "public-profile"
+		roots = self.org.tree({}, {"branch", "department", "employee"}, set())["roots"]
+		self.assertEqual(roots[0]["head_key"], "public-profile")
+		self.assertEqual(roots[0]["children"][0]["key"], "public-profile")
+		for branch in roots[1:]:
+			self.assertNotIn("head_key", branch["children"][0])
+		teams = self.org.tree({"employee": {"first"}}, {"department", "employee"}, set())["roots"]
+		self.assertNotIn("head_key", teams[0])
+		self.assertEqual(teams[0]["counts"], {"employees": 1, "departments": 1})
+		self.assertNotIn("head_key", self.org.tree({}, {"department"}, set())["roots"][0])
+
+	def test_ambiguous_and_unreadable_leadership_stays_unassigned(self):
+		second = self.org.by_employee["second"]
+		second.manager = ""
+		third = self.org.by_employee["third"]
+		third.company, third.department, third.manager = "A", "D1", "second"
+		view = self.org.tree({"employee": {"boss", "first"}}, {"department", "employee"}, set())
+		self.assertNotIn("head_key", view["roots"][0])
+		self.org.by_employee["boss"].manager = "unavailable"
+		second.manager = "boss"
+		self.assertFalse(self.org.department_heads(self.org.reporting_links()))
+
+	def test_totals_include_hidden_levels_and_deduplicate_repeated_departments(self):
+		company = self.org.tree({}, {"company"}, set())["roots"][0]
+		self.assertEqual(company["counts"], {"branches": 3, "departments": 3, "employees": 4})
+		view = self.org.tree({"department": {"D"}}, {"company", "branch", "department"}, {"D1"})
+		group = view["roots"][0]
+		self.assertEqual(group["counts"], {"branches": 2, "departments": 2, "employees": 3})
+		north = next(child for child in group["children"] if child["name"] == "North")
+		self.assertEqual(north["counts"], {"departments": 2, "employees": 1})
+		self.assertEqual(north["children"][0]["counts"], {"departments": 1, "employees": 1})
+		self.assertEqual(view["focus_paths"][0][:2], [group["id"], north["id"]])
+
+	def test_nested_teams_limit_structure_to_the_visible_group(self):
+		self.org.by_employee["first"].manager = "second"
+		roots = self.org.tree({}, {"employee"}, set())["roots"]
+		self.assertEqual([root["key"] for root in roots], ["boss", "third"])
+		self.assertEqual(roots[0]["counts"], {"reports": 2})
+		team = roots[0]["children"][0]
+		self.assertEqual(team["key"], "second")
+		self.assertEqual(team["counts"], {"reports": 1})
+		self.assertEqual(team["children"][0]["key"], "first")
+		roots = self.org.tree({}, {"branch", "employee"}, set())["roots"]
+		boss = next(root for root in roots if root.get("key") == "boss")
+		self.assertEqual(boss["counts"], {"reports": 2})
+		self.assertNotIn("children", boss)
+		north = next(root for root in roots if root["name"] == "North")
+		self.assertEqual(north["children"][0]["key"], "first")
+		roots = self.org.tree({"employee": {"first", "boss"}}, {"employee"}, set())["roots"]
+		self.assertEqual([root["key"] for root in roots], ["boss", "first"])
+		self.assertEqual(roots[0]["counts"], {"reports": 1})
+
+	def test_reporting_cycles_preserve_people_and_valid_children(self):
+		self.org.by_employee["boss"].manager = "first"
+		self.org.by_employee["third"].manager = "third"
+		roots = self.org.tree({}, {"employee"}, set())["roots"]
+		self.assertEqual([root["key"] for root in roots], ["boss", "first", "third"])
+		self.assertEqual(roots[0]["counts"], {"reports": 1})
+		self.assertEqual(roots[0]["children"][0]["key"], "second")
+		self.assertNotIn("counts", roots[2])
+
 	def test_reporting_chain_and_level(self):
 		first = self.org.by_key["first"]
 		self.assertEqual(self.org.card(first)["level"], 2)
