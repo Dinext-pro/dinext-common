@@ -262,7 +262,7 @@ Employees can withdraw unposted requests to release the dates and keep the histo
 - **Planned Leave Calendar** opens the native calendar for your own applications or your permitted team. An empty, deleted, inaccessible or incompatible saved calendar opens `default`. Switch the timeline between a year and four weeks. Select a period to open the application.
 - **Leave Balances** opens the standard `Employee Leave Balance Summary` report for the company. Personal navigation also sets the employee and balance date. Report and row permissions still apply.
 
-In **Team Leave**, each visible state has its own legend label. Set **Style** on the **Workflow State** record and refresh the widget. Intervals and legend swatches use the background of the corresponding Desk status indicator. Switching between dark and light themes updates both immediately. Periods without a style use a neutral colour.
+In **Team Leave**, each visible state has its own legend label. Set **Style** on the **Workflow State** record and refresh the widget. Intervals and legend swatches use the background of the corresponding Desk status indicator. In light mode, each interval has a thin outline in the text colour of that indicator. The outline disappears when you switch to dark mode. Periods without a style use a neutral colour.
 
 **Administrator setup**
 

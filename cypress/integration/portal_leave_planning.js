@@ -131,7 +131,7 @@ describe("Leave decisions through Dinext Workflow", () => {
 		cy.window().then((win) => {
 			const root = win.document.documentElement;
 			const previous = root.dataset.theme;
-			for (const theme of ["light", "dark"]) {
+			for (const theme of ["light", "dark", "light"]) {
 				cy.then(() => { root.dataset.theme = theme; });
 				cy.window().should((win) => {
 					const host = win.document.querySelector('[data-portal-chart="leave"]');
@@ -148,10 +148,13 @@ describe("Leave decisions through Dinext Workflow", () => {
 						const shade = { Success: "green", Warning: "orange", Danger: "red",
 							Primary: "blue", Info: "light-blue", Inverse: "darkgrey" }[style] || "gray";
 						sample.style.backgroundColor = `var(--bg-${shade})`;
+						sample.style.color = `var(--text-on-${shade})`;
 						host.parentNode.appendChild(sample);
-						const color = win.getComputedStyle(sample).backgroundColor;
+						const { backgroundColor, color } = win.getComputedStyle(sample);
 						sample.remove();
-						expect(entry.itemStyle.color).to.eq(color);
+						expect(entry.itemStyle.color).to.eq(backgroundColor);
+						expect(entry.itemStyle.borderWidth).to.eq(theme === "light" ? 1 : 0);
+						if (theme === "light") expect(entry.itemStyle.borderColor).to.eq(color);
 					}
 					expect(new Set(labels).size).to.eq(2);
 				});

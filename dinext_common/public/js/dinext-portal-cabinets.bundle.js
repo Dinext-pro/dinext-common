@@ -137,29 +137,32 @@ const indicatorColors = new Map([
 	["Success", "green"], ["Warning", "orange"], ["Danger", "red"],
 	["Primary", "blue"], ["Info", "light-blue"], ["Inverse", "darkgrey"],
 ]);
-function timelineColors(parent, groups) {
+
+function timelineStyles(parent, groups) {
 	const sample = element(parent, "span");
 	sample.hidden = true;
-	const colors = new Map();
+	const styles = new Map();
+	const borderWidth = DinextCharts.getThemeName() === "dark" ? 0 : 1;
 	try {
 		for (const { style } of groups) {
-			if (colors.has(style)) continue;
+			if (styles.has(style)) continue;
 			sample.className = "indicator-pill " + (indicatorColors.get(style) || "gray");
-			colors.set(style, getComputedStyle(sample).backgroundColor);
+			const { backgroundColor, color } = getComputedStyle(sample);
+			styles.set(style, { color: backgroundColor, borderColor: color, borderWidth });
 		}
 	} finally {
 		sample.remove();
 	}
-	return colors;
+	return styles;
 }
 
-function timelineSeries({ name, points }, color) {
+function timelineSeries({ name, points }, itemStyle) {
 	return {
 		name,
 		type: "custom",
 		data: points,
 		encode: { x: [0, 1], y: 2 },
-		itemStyle: { color },
+		itemStyle,
 		renderItem(params, api) {
 			const first = api.coord([api.value(0), api.value(2)]);
 			const last = api.coord([api.value(1), api.value(2)]);
@@ -274,7 +277,7 @@ async function timeline(parent, data, change) {
 			axis: { color: color("--text-muted", "#687178") },
 			surface: color("--fg-color", "#fff"),
 			border: color("--border-color", "#dce1e6"),
-			states: timelineColors(region, series),
+			states: timelineStyles(region, series),
 		};
 	};
 	const palette = colors();
@@ -332,7 +335,7 @@ async function timeline(parent, data, change) {
 			xAxis: { axisLabel: palette.axis },
 			yAxis: { axisLabel: palette.axis },
 			tooltip: { backgroundColor: palette.surface, borderColor: palette.border, textStyle: palette.text },
-			series: series.map(({ name, style }) => ({ name, itemStyle: { color: palette.states.get(style) } })),
+			series: series.map(({ name, style }) => ({ name, itemStyle: palette.states.get(style) })),
 		});
 		portraits.refresh();
 	});
