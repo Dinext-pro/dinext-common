@@ -262,11 +262,11 @@ Employees can withdraw unposted requests to release the dates and keep the histo
 - **Planned Leave Calendar** opens the native calendar for your own applications or your permitted team. An empty, deleted, inaccessible or incompatible saved calendar opens `default`. Switch the timeline between a year and four weeks. Select a period to open the application.
 - **Leave Balances** opens the standard `Employee Leave Balance Summary` report for the company. Personal navigation also sets the employee and balance date. Report and row permissions still apply.
 
-In **Team Leave**, each visible state has its own legend label. Set **Style** on the **Workflow State** record and refresh the widget. Intervals and legend entries use the current theme’s Workflow palette. Periods without a style use a neutral colour.
+In **Team Leave**, each visible state has its own legend label. Set **Style** on the **Workflow State** record and refresh the widget. Intervals and legend swatches use the background of the corresponding Desk status indicator. Switching between dark and light themes updates both immediately. Periods without a style use a neutral colour.
 
 **Administrator setup**
 
-Check HRMS, Dinext Workflow, the scheduler, employee and approver roles, and each employee's Leave Approver. Review existing workflow priorities, server scripts and draft notifications. Back up overlapping rules and restrict them to earlier applications. Substitute your site's own names in these examples.
+Check HRMS, Dinext Workflow, the scheduler, employee and approver roles, and each employee's Leave Approver. Review existing workflow priorities, server scripts and draft notifications. Back up any overlapping rules and resolve conflicts before enabling the workflow. Substitute your site's own names in these examples.
 
 To cover all current and future companies, run once
 
@@ -286,7 +286,9 @@ Open the generated record in **Workflow**. Edit conditions on the draft and revi
 
 Set **Days in Advance** in the generated system notification. This controls the route threshold and the reminder sent to the author of an agreed plan. Saving a changed interval also refreshes affected open drafts, revisions and pending plans. The title and message use the applicant’s language when the notification is sent. The hourly `dinext_common.portal.leave.reconcile_pending` job refreshes eligible actions without submitting anything. Run `bench --site localhost migrate` to register scheduled jobs and `bench build --app dinext_common` to build the assets.
 
-Repeated setup preserves customer settings. Only new applications in configured companies enter the process. Earlier Event plans remain archived without conversion or new mirrors. Other companies can retain their legacy plan source.
+Setup and migration include all open applications in scope regardless of creation date. Existing HRMS requests sent to an approver, direct requests and confirmed plans share **Leave Pending Approval**. Unsent requests start as drafts. Check employee and approver assignments if a request has no eligible reviewer. Migration preserves closed applications and decision history. It combines equivalent final steps and updates saved widget filters. Review the two steps manually if you gave them different approval rules.
+
+Repeated setup preserves customer settings. Earlier Event plans remain archived without conversion or new mirrors. Other companies can retain their legacy plan source.
 
 ### My Company
 

@@ -25,3 +25,4 @@ dinext_common.patches.v1_0.show_approval_deadline_chart_markers
 dinext_common.patches.v1_0.align_approval_deadline_shortcut
 dinext_common.patches.v1_0.retire_portal_search_report
 dinext_common.portal.retire_employee_event_settings
+dinext_common.portal.leave_upgrade

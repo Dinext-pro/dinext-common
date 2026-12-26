@@ -2,7 +2,7 @@
 
 import frappe
 from frappe import _
-from frappe.utils import cint, now_datetime
+from frappe.utils import cint
 
 from dinext_common.portal import leave
 from dinext_common.workflow_approval.lifecycle import is_engine_enabled
@@ -12,8 +12,7 @@ DRAFT = "Leave Draft"
 PENDING = "Leave Plan Pending"
 AGREED = "Leave Plan Agreed"
 REVISION = "Leave Revision Requested"
-CONFIRM = "Planned Leave Pending Approval"
-DIRECT = "Unplanned Leave Pending Approval"
+FINAL = "Leave Pending Approval"
 POSTED = "Leave Approved"
 WITHDRAWN = "Leave Withdrawn"
 
@@ -62,17 +61,16 @@ def _transitions(planned_types, reminder, employee_role, approver_role):
 
 	for state in (DRAFT, REVISION):
 		yield transition(state, "Request Leave Plan Approval", PENDING, when=f"{annual} and {early}")
-		yield transition(state, "Request Unplanned Leave" if state == DRAFT else "Request Final Approval", DIRECT)
+		yield transition(state, "Request Unplanned Leave" if state == DRAFT else "Request Final Approval", FINAL)
 	yield transition(PENDING, "Approve Leave Plan", AGREED, manager=True, when=early)
 	yield transition(PENDING, "Approve and Submit Leave", POSTED, manager=True, when=f"not ({early})")
-	yield transition(AGREED, "Confirm Leave Dates", CONFIRM)
-	for state in (CONFIRM, DIRECT):
-		yield transition(state, "Approve and Submit Leave", POSTED, manager=True)
-	for state in (PENDING, CONFIRM, DIRECT):
+	yield transition(AGREED, "Confirm Leave Dates", FINAL)
+	yield transition(FINAL, "Approve and Submit Leave", POSTED, manager=True)
+	for state in (PENDING, FINAL):
 		yield transition(state, "Return Leave for Revision", REVISION, manager=True, comment=True)
-	for state in (AGREED, PENDING, CONFIRM, DIRECT):
+	for state in (AGREED, PENDING, FINAL):
 		yield transition(state, "Revise Leave Dates", REVISION)
-	for state in (DRAFT, REVISION, PENDING, AGREED, CONFIRM, DIRECT):
+	for state in (DRAFT, REVISION, PENDING, AGREED, FINAL):
 		yield transition(state, "Withdraw Leave Request", WITHDRAWN)
 
 
@@ -82,7 +80,7 @@ def company_exclusion(company):
 
 
 def configure_site(planned_types, **options):
-	"""Install the fallback for new applications in all companies, including future ones."""
+	"""Install the fallback for open applications in all companies, including future ones."""
 	return _configure(leave.SITE, planned_types, **options)
 
 
@@ -129,11 +127,9 @@ def _configure(
 		)
 	name = "Leave Planning" if site else f"Leave Planning - {company}"
 	reminder = "Confirm Leave" if site else f"Confirm Leave - {company}"
-	start = str(now_datetime())
 	scope = "" if site else f"doc.company == {company!r} and "
-	cutover = f"frappe.utils.get_datetime(doc.creation) >= frappe.utils.get_datetime({start!r})"
-	activation = f"{scope}(not doc.creation or {cutover}) and doc.status == 'Open'"
-	notice = f"{scope}doc.{state_field} == {AGREED!r} and doc.status == 'Open' and doc.creation and {cutover}"
+	activation = f"{scope}doc.status == 'Open'"
+	notice = f"{scope}doc.{state_field} == {AGREED!r} and doc.status == 'Open'"
 	if site and profiles:
 		notice = f"doc.company not in {sorted(profiles)!r} and {notice}"
 	if not site and leave.SITE in profiles:
@@ -141,7 +137,7 @@ def _configure(
 		if cint(order) >= frappe.db.get_value("Workflow", default["workflow"], "custom_selection_order"):
 			frappe.throw(_("Choose a selection order before the site leave workflow."))
 		if frappe.db.exists(leave.DOCTYPE, {
-			"company": company, "status": "Open", "creation": [">=", default["start"]],
+			"company": company, "status": "Open", "docstatus": 0,
 		}):
 			frappe.throw(_("Complete open leave requests before changing their workflow."))
 		rule = frappe.get_doc("Notification", default["reminder"], for_update=True)
@@ -149,7 +145,7 @@ def _configure(
 		rule.save()
 	states = [
 		_state(DRAFT, employee_role), _state(PENDING, approver_role), _state(AGREED, employee_role),
-		_state(REVISION, employee_role), _state(CONFIRM, approver_role), _state(DIRECT, approver_role),
+		_state(REVISION, employee_role), _state(FINAL, approver_role),
 		_state(POSTED, approver_role, "Approved"), _state(WITHDRAWN, employee_role, "Cancelled"),
 	]
 	transitions = list(_transitions(types, reminder, employee_role, approver_role))
@@ -178,12 +174,15 @@ def _configure(
 	# Store child identities so editing the workflow labels does not change the portal policy.
 	rows = {row.state: row.name for row in workflow.states}
 	profiles[company] = dict(
-		workflow=workflow.name, start=start, reminder=reminder,
-		visible=[rows[k] for k in (AGREED, CONFIRM, DIRECT, POSTED)],
+		workflow=workflow.name, reminder=reminder,
+		visible=[rows[k] for k in (AGREED, FINAL, POSTED)],
 		editable=[rows[k] for k in (DRAFT, REVISION)],
-		decisions=[rows[k] for k in (PENDING, CONFIRM, DIRECT)],
-		pending=rows[PENDING],
+		decisions=[rows[k] for k in (PENDING, FINAL)],
+		pending=rows[PENDING], final=rows[FINAL],
 	)
 	frappe.db.set_global(leave.CONFIG, frappe.as_json(profiles))
 	frappe.clear_cache(doctype=leave.DOCTYPE)
+	from dinext_common.portal.leave_upgrade import enroll_open
+
+	enroll_open(company, profiles)
 	return workflow.name

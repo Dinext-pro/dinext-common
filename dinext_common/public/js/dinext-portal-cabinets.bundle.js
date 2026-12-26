@@ -132,7 +132,11 @@ function timelineGroups(rows) {
 	return groups;
 }
 
-// Resolve the same themed CSS variable as Workflow actions, once per visible style.
+// Resolve each Workflow State style through the theme's Desk indicator once per redraw.
+const indicatorColors = new Map([
+	["Success", "green"], ["Warning", "orange"], ["Danger", "red"],
+	["Primary", "blue"], ["Info", "light-blue"], ["Inverse", "darkgrey"],
+]);
 function timelineColors(parent, groups) {
 	const sample = element(parent, "span");
 	sample.hidden = true;
@@ -140,10 +144,8 @@ function timelineColors(parent, groups) {
 	try {
 		for (const { style } of groups) {
 			if (colors.has(style)) continue;
-			sample.dataset.workflowStyle = style.toLowerCase();
-			const css = getComputedStyle(sample);
-			colors.set(style, css.getPropertyValue("--dinext-workflow-state-color").trim()
-				|| css.getPropertyValue("--text-muted").trim());
+			sample.className = "indicator-pill " + (indicatorColors.get(style) || "gray");
+			colors.set(style, getComputedStyle(sample).backgroundColor);
 		}
 	} finally {
 		sample.remove();
