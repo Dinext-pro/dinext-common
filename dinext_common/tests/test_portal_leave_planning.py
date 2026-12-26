@@ -224,6 +224,19 @@ class TestLeaveWidgets(FrappeTestCase):
 
 
 class TestSiteLeavePlanning(FrappeTestCase):
+	def test_only_revision_and_withdrawal_are_optional_destinations(self):
+		states = leave_setup._states("Employee", "Approver")
+		optional = {row["state"] for row in states if row["is_optional_state"]}
+		self.assertEqual(optional, {"Leave Revision Requested", "Leave Withdrawn"})
+
+		transitions = list(leave_setup._transitions(["Annual"], "Notice", "Employee", "Approver"))
+		for stage in (leave_setup.PENDING, leave_setup.FINAL):
+			required_roles = {
+				row["allowed"] for row in transitions
+				if row["state"] == stage and row["next_state"] not in optional
+			}
+			self.assertEqual(required_roles, {"Approver"})
+
 	def test_planned_direct_and_revised_routes_have_one_final_decision(self):
 		rows = list(leave_setup._transitions(["Annual"], "Notice", "Employee", "Approver"))
 		final = "Leave Pending Approval"
