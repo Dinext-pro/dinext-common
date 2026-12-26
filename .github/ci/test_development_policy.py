@@ -21,6 +21,16 @@ FORK = {'own': False, 'branches': ['dinext/main/v3'], 'legacy_branches': ['main/
 
 
 class PolicyTests(unittest.TestCase):
+    def test_portal_is_an_independent_first_party_frappe_application(self):
+        registry = json.loads(Path(__file__).with_name('development-repositories.json').read_text())
+        policy = registry['dinext-portal']
+        self.assertEqual(policy['mode'], 'frappe-app')
+        self.assertTrue(policy['own'])
+        self.assertIn('App unit tests', policy['executed_checks'])
+        validate_route(pr('feature/cabinets', 'develop'), policy, False)
+        with self.assertRaises(Rejected):
+            validate_route(pr('feature/cabinets', 'main'), policy, False)
+
     def test_document_management_uses_the_supported_v15_integration_line(self):
         registry = json.loads(Path(__file__).with_name('development-repositories.json').read_text())
         policy = registry['frappe-document-management']

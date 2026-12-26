@@ -434,5 +434,18 @@
     "mode": "repository",
     "frontend_tests": false,
     "executed_checks": []
+  },
+  "dinext-portal": {
+    "own": true,
+    "branches": [
+      "main",
+      "develop",
+      "release/*"
+    ],
+    "mode": "frappe-app",
+    "frontend_tests": false,
+    "executed_checks": [
+      "App unit tests"
+    ]
   }
 }
