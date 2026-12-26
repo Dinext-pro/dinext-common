@@ -107,17 +107,53 @@ function epoch(value) {
 	return new Date(value + "T00:00:00Z").getTime();
 }
 
-function timelineSeries(data, label, kind, color, offset) {
-	const points = data.rows.flatMap((row, index) =>
-		row.periods.filter((period) => period.kind === kind).map((period) => ({
-			value: [epoch(period.from_date), epoch(period.to_date) + day, index],
-			period,
-			name: row.label,
-			photo: row.photo,
-		}))
-	);
+function timelineGroups(rows) {
+	const groups = new Map();
+	rows.forEach((row, index) => {
+		for (const period of row.periods) {
+			const state = period.workflow_state;
+			const key = state ? "workflow:" + state : "legacy:" + period.kind;
+			if (!groups.has(key)) {
+				groups.set(key, {
+					name: key,
+					label: period.stage || (period.kind === "approved" ? __("Approved") : __("Planned")),
+					style: period.workflow_style || "",
+					points: [],
+				});
+			}
+			groups.get(key).points.push({
+				value: [epoch(period.from_date), epoch(period.to_date) + day, index],
+				period,
+				name: row.label,
+				photo: row.photo,
+			});
+		}
+	});
+	return groups;
+}
+
+// Resolve the same themed CSS variable as Workflow actions, once per visible style.
+function timelineColors(parent, groups) {
+	const sample = element(parent, "span");
+	sample.hidden = true;
+	const colors = new Map();
+	try {
+		for (const { style } of groups) {
+			if (colors.has(style)) continue;
+			sample.dataset.workflowStyle = style.toLowerCase();
+			const css = getComputedStyle(sample);
+			colors.set(style, css.getPropertyValue("--dinext-workflow-state-color").trim()
+				|| css.getPropertyValue("--text-muted").trim());
+		}
+	} finally {
+		sample.remove();
+	}
+	return colors;
+}
+
+function timelineSeries({ name, points }, color) {
 	return {
-		name: label,
+		name,
 		type: "custom",
 		data: points,
 		encode: { x: [0, 1], y: 2 },
@@ -126,6 +162,9 @@ function timelineSeries(data, label, kind, color, offset) {
 			const first = api.coord([api.value(0), api.value(2)]);
 			const last = api.coord([api.value(1), api.value(2)]);
 			const rowHeight = Math.abs(api.size([0, 1])[1]);
+			const period = points[params.dataIndex].period;
+			// Legacy plans can overlap posted absences on the same employee row.
+			const offset = period.workflow_state ? 0 : (period.kind === "approved" ? -0.17 : 0.17);
 			const shape = echarts.graphic.clipRectByRect({
 				x: first[0],
 				y: first[1] + (offset - 0.14) * rowHeight,
@@ -223,6 +262,8 @@ async function timeline(parent, data, change) {
 	await DinextCharts.load();
 	if (!host.isConnected) return;
 
+	const groups = timelineGroups(data.rows);
+	const series = [...groups.values()];
 	const colors = () => {
 		const css = getComputedStyle(document.documentElement);
 		const color = (token, fallback) => css.getPropertyValue(token).trim() || fallback;
@@ -231,9 +272,7 @@ async function timeline(parent, data, change) {
 			axis: { color: color("--text-muted", "#687178") },
 			surface: color("--fg-color", "#fff"),
 			border: color("--border-color", "#dce1e6"),
-			approved: color("--green-500", "#268779"),
-			planned: "#7864da",
-			pending: color("--orange-500", "#d37a16"),
+			states: timelineColors(region, series),
 		};
 	};
 	const palette = colors();
@@ -249,7 +288,10 @@ async function timeline(parent, data, change) {
 		backgroundColor: "transparent",
 		textStyle: palette.text,
 		grid: { left: 109, right: 18, bottom: 54, top: 12 },
-		legend: { type: "scroll", itemWidth: 14, itemHeight: 9, bottom: 4, left: 0, textStyle: palette.axis },
+		legend: {
+			type: "scroll", itemWidth: 14, itemHeight: 9, itemGap: 22, bottom: 4, left: 0, textStyle: palette.axis,
+			formatter: (key) => groups.get(key)?.label || key,
+		},
 		xAxis: { type: "time", min: epoch(data.first), max: epoch(data.last) + day, axisLabel: labels },
 		yAxis: {
 			type: "category", inverse: true, data: data.rows.map((_, index) => String(index)),
@@ -270,11 +312,7 @@ async function timeline(parent, data, change) {
 				return tooltip;
 			},
 		},
-		series: [
-			timelineSeries(data, __("Approved"), "approved", palette.approved, -0.17),
-			timelineSeries(data, __("Planned"), "planned", palette.planned, 0.17),
-			timelineSeries(data, __("Awaiting Approval"), "pending", palette.pending, 0),
-		],
+		series: series.map((group) => timelineSeries(group, palette.states.get(group.style))),
 	});
 	const portraits = timelinePortraits(chart, data.rows);
 	chart.on("click", ({ data: item }) => {
@@ -292,7 +330,7 @@ async function timeline(parent, data, change) {
 			xAxis: { axisLabel: palette.axis },
 			yAxis: { axisLabel: palette.axis },
 			tooltip: { backgroundColor: palette.surface, borderColor: palette.border, textStyle: palette.text },
-			series: [palette.approved, palette.planned, palette.pending].map((color) => ({ itemStyle: { color } })),
+			series: series.map(({ name, style }) => ({ name, itemStyle: { color: palette.states.get(style) } })),
 		});
 		portraits.refresh();
 	});

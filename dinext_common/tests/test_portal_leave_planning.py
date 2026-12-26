@@ -216,3 +216,116 @@ class TestLeaveWidgets(FrappeTestCase):
 				{action, "Return Leave for Revision"})
 		self.assertIn("Request Final Approval", transitions(30, 14, leave_setup.REVISION, "staff"))
 		self.assertIn("Confirm Leave Dates", transitions(4, 14, leave_setup.AGREED, "staff"))
+
+
+class TestSiteLeavePlanning(FrappeTestCase):
+	def test_new_companies_inherit_the_site_profile_without_overriding_an_exception(self):
+		site = {"workflow": "Shared"}
+		local = {"workflow": "Local"}
+		configured = {leave.SITE: site, "Existing": local}
+		self.assertIs(leave.profile_for("New company", configured), site)
+		self.assertIs(leave.profile_for("Existing", configured), local)
+		self.assertIsNone(leave.profile_for("Other", {"Existing": local}))
+		self.assertIsNone(leave.profile_for(None, configured))
+
+	def test_repeat_site_setup_keeps_edited_settings(self):
+		config = {leave.SITE: {"workflow": "Customer workflow"}}
+		with (
+			patch.object(frappe, "only_for"),
+			patch.object(leave_setup, "is_engine_enabled", return_value=True),
+			patch.object(frappe, "get_installed_apps", return_value=["hrms"]),
+			patch.object(leave, "profiles", return_value=config),
+			patch.object(frappe.db, "set_global") as write,
+		):
+			self.assertEqual(leave_setup.configure_site(["New type"], notice_days=7), "Customer workflow")
+			write.assert_not_called()
+			with self.assertRaises(frappe.ValidationError):
+				leave_setup.configure("", ["New type"])
+
+	def test_scope_queries_are_disjoint_and_use_each_notice(self):
+		configured = {leave.SITE: {"reminder": "Global"}, "C": {"reminder": "Local"}}
+		with (
+			patch("dinext_common.workflow_approval.lifecycle.is_engine_enabled", return_value=True),
+			patch.object(leave, "profiles", return_value=configured),
+			patch.object(leave, "_policy", side_effect=lambda row: frappe._dict(
+				**row, field="stage", pending="Manager", start="2026-06-01")),
+			patch.object(frappe.db, "get_value", side_effect=[7, 14]),
+			patch.object(frappe, "get_all", return_value=[]) as read,
+		):
+			leave.reconcile_pending()
+		site, local = [call.kwargs["filters"] for call in read.call_args_list]
+		self.assertEqual(site["company"], ["not in", ["C"]])
+		self.assertEqual(local["company"], "C")
+		self.assertEqual(site["from_date"], ["<", add_days(getdate(), 7)])
+		self.assertEqual(local["from_date"], ["<", add_days(getdate(), 14)])
+
+	def test_timeline_uses_actual_states_and_one_current_style_lookup(self):
+		options = frappe._dict(filters={}, config=frappe._dict(field="custom_phase", decisions=["Review"]))
+		now = getdate()
+		periods = [frappe._dict(name=f"L{i}", employee="E", from_date=now, to_date=now, status="Open",
+			custom_phase=state) for i, state in enumerate(["New label", "Review", "Extra"])]
+		with (
+			patch.object(data, "read", return_value=periods),
+			patch.object(data, "employee_photos", return_value={}),
+			patch("dinext_common.boot.workflow_state_styles", return_value={
+				"New label": "Success", "Review": "Success",
+			}) as styles,
+		):
+			row, = data.leave_rows({"E": frappe._dict(employee_name="Person")}, now, now, settings=options)
+			styles.assert_called_once_with()
+			self.assertEqual(
+				[(period["workflow_state"], period["workflow_style"]) for period in row["periods"]],
+				[("New label", "Success"), ("Review", "Success"), ("Extra", None)],
+			)
+			styles.return_value = {"Extra": "Info"}
+			row, = data.leave_rows({"E": frappe._dict(employee_name="Person")}, now, now, settings=options)
+			self.assertEqual(row["periods"][-1]["workflow_style"], "Info")
+			self.assertIsNone(row["periods"][0]["workflow_style"])
+
+	def test_approver_change_reconciles_only_open_decisions(self):
+		if "hrms" not in frappe.get_installed_apps():
+			self.skipTest("HRMS")
+		employee = frappe._dict(name="E", company="C", leave_approver="new",
+			get_doc_before_save=lambda: True, has_value_changed=lambda field: field == "leave_approver")
+		config = frappe._dict(decisions=["Review"], field="phase", start="2026-01-01")
+		saved = []
+		doc = frappe._dict(docstatus=0, status="Open", phase="Review", leave_approver="old",
+			db_set=lambda field, value: saved.append((field, value)))
+		with (
+			patch.object(leave, "policy", return_value=config),
+			patch("dinext_common.workflow_approval.lifecycle.is_engine_enabled", return_value=True),
+			patch.object(frappe.db, "get_value", return_value=1),
+			patch("hrms.hr.utils.share_doc_with_approver") as share,
+			patch.object(frappe, "get_all", return_value=["L"]) as read,
+			patch.object(frappe, "get_doc", return_value=doc),
+			patch("dinext_common.workflow_approval.engine.reconcile_source") as reconcile,
+		):
+			leave.refresh_approver(employee)
+			self.assertEqual(read.call_args.kwargs["filters"]["phase"], ["in", ["Review"]])
+			self.assertEqual(saved, [("leave_approver", "new")])
+			share.assert_called_once_with(doc, "new")
+			reconcile.assert_called_once_with(doc, apply_automatic=False)
+			doc.docstatus = 1
+			leave.refresh_approver(employee)
+			self.assertEqual(reconcile.call_count, 1)
+
+	def test_notice_change_refreshes_only_affected_drafts_revisions_and_pending_plans(self):
+		doc = frappe._dict(name="Site notice", document_type=leave.DOCTYPE, days_in_advance=7,
+			get_doc_before_save=lambda: frappe._dict(days_in_advance=14))
+		config = frappe._dict(editable=["Draft", "Changes"], pending="Review", start="2026-01-01", field="phase")
+		profiles = {leave.SITE: {"reminder": doc.name}, "Other company": {"reminder": "Other reminder"}}
+		with (
+			patch("dinext_common.workflow_approval.lifecycle.is_engine_enabled", return_value=True),
+			patch.object(leave, "profiles", return_value=profiles),
+			patch.object(leave, "_policy", return_value=config),
+			patch.object(frappe, "get_all", return_value=[]) as read,
+		):
+			leave.refresh_notice_period(doc)
+			self.assertEqual(read.call_count, 1)
+			filters = read.call_args.kwargs["filters"]
+			self.assertEqual(filters["company"], ["not in", ["Other company"]])
+			self.assertEqual(filters["phase"], ["in", ["Draft", "Changes", "Review"]])
+			self.assertEqual(filters["from_date"], ["between", [add_days(getdate(), 7), add_days(getdate(), 13)]])
+			doc.days_in_advance = 14
+			leave.refresh_notice_period(doc)
+			self.assertEqual(read.call_count, 1)

@@ -113,6 +113,40 @@ describe("Leave decisions through Dinext Workflow", () => {
 		vote("Withdraw Leave Request");
 	});
 
+	it("uses the visible Workflow State styles and labels for both the intervals and legend", () => {
+		login("employee");
+		draft(18);
+		vote(request);
+		login("lead");
+		vote("Approve Leave Plan");
+		login("employee");
+		draft(9);
+		vote(direct);
+		login("lead");
+		cy.get('[data-portal-chart="leave"] canvas').should("exist");
+		cy.window().should((win) => {
+			const host = win.document.querySelector('[data-portal-chart="leave"]');
+			const { series, legend } = win.echarts.getInstanceByDom(host).getOption();
+			const labels = [];
+			for (const state of ["Leave Plan Agreed", "Unplanned Leave Pending Approval"]) {
+				const entry = series.find((row) => row.data.some((item) => item.period.workflow_state === state));
+				expect(entry, state).to.exist;
+				const label = legend[0].formatter(entry.name);
+				expect(label).to.eq(win.__(state));
+				labels.push(label);
+				const sample = win.document.createElement("span");
+				sample.dataset.workflowStyle = (win.frappe.boot.workflow_state_styles[state] || "").toLowerCase();
+				host.parentNode.appendChild(sample);
+				const css = win.getComputedStyle(sample);
+				const color = css.getPropertyValue("--dinext-workflow-state-color").trim()
+					|| css.getPropertyValue("--text-muted").trim();
+				sample.remove();
+				expect(entry.itemStyle.color).to.eq(color);
+			}
+			expect(new Set(labels).size).to.eq(2);
+		});
+	});
+
 	it("Pending plan crosses the threshold", () => {
 		login("employee");
 		draft(14);

@@ -115,3 +115,7 @@ The employee or company cannot change after saving.,The employee or company cann
 Select valid workflow roles.,Select valid workflow roles.
 Use Leave Application to plan leave for this company.,Use Leave Application to plan leave for this company.
 Leave planning is unavailable for this company.,Leave planning is unavailable for this company.
+Choose a selection order before the site leave workflow.,Choose a selection order before the site leave workflow.
+Complete open leave requests before changing their workflow.,Complete open leave requests before changing their workflow.
+Leave Planning,Leave Planning
+Confirm Leave,Confirm Leave

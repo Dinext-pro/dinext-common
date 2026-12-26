@@ -196,20 +196,23 @@ def seed(portal_records=False, planning=False):
 			from_date=from_date,
 			to_date=add_days(from_date, 1),
 		)
-	add(
-		"Leave Application",
-		"Отпуск на согласовании",
-		company=company,
-		employee=own,
-		employee_name="Елена Морозова",
-		leave_approver=lead_user,
-		status="Open",
-		docstatus=0,
-		leave_type=leave_type,
-		from_date=day1,
-		to_date=day1,
-		total_leave_days=1,
-	)
+	# Only the legacy cabinet needs an unmanaged open request. A new company on a
+	# configured site must have no open requests before installing its override.
+	if not planning:
+		add(
+			"Leave Application",
+			"Отпуск на согласовании",
+			company=company,
+			employee=own,
+			employee_name="Елена Морозова",
+			leave_approver=lead_user,
+			status="Open",
+			docstatus=0,
+			leave_type=leave_type,
+			from_date=day1,
+			to_date=day1,
+			total_leave_days=1,
+		)
 	event = None if planning else add(
 		"Event",
 		"Встреча по кадровому порталу",
@@ -306,6 +309,16 @@ def _cleanup_planning(key):
 	config = profiles.pop(company, None)
 	if not config:
 		return
+	# A scoped fixture on a provisioned site temporarily excludes its company
+	# from the site notification. Keep all other conditions intact.
+	if default := profiles.get(leave.SITE):
+		from dinext_common.portal.leave_setup import company_exclusion
+
+		rule = frappe.get_doc("Notification", default["reminder"], for_update=True)
+		prefix = company_exclusion(company) + "("
+		if rule.condition and rule.condition.startswith(prefix) and rule.condition.endswith(")"):
+			rule.condition = rule.condition[len(prefix):-1]
+			rule.save()
 	frappe.db.set_global(leave.CONFIG, frappe.as_json(profiles))
 	names = frappe.get_all(leave.DOCTYPE, filters={"company": company}, pluck="name")
 	if names:
@@ -332,7 +345,9 @@ def advance_notice(key):
 
 	company = f"Северная Линия {key} Компания"
 	config = leave.policy(company)
-	frappe.db.set_value("Notification", config.reminder, "days_in_advance", 15)
+	notice = frappe.get_doc("Notification", config.reminder)
+	notice.days_in_advance = 15
+	notice.save()
 	leave.reconcile_company(company, config)
 	leave.reconcile_company(company, config)
 	frappe.db.commit()

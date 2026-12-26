@@ -125,6 +125,7 @@ def plan_type(name=None):
 
 
 def leave_rows(members, first, last, configured_plan=None, *, settings=None):
+	from dinext_common.boot import workflow_state_styles
 	from dinext_common.portal import staff_records
 	from dinext_common.portal.cabinets import absences
 
@@ -139,6 +140,8 @@ def leave_rows(members, first, last, configured_plan=None, *, settings=None):
 	applications = read("Leave Application", absences.application_fields(config), {**clauses, **filters})
 	leave_ids = {row.name for row in applications}
 	periods = {employee: [] for employee in members}
+	# Read the current styles in one batch, including changes made since Desk boot.
+	styles = workflow_state_styles() if config and applications else {}
 	for row in applications:
 		kind = "approved" if not row.status or row.status == "Approved" else "planned"
 		if config and kind == "planned" and row.get(config.field) in config.decisions:
@@ -146,6 +149,9 @@ def leave_rows(members, first, last, configured_plan=None, *, settings=None):
 		item = period(row, kind, "Leave Application")
 		if row.status:
 			item["stage"] = absences.stage(row, config)
+		if config and (state := row.get(config.field)):
+			item["workflow_state"] = state
+			item["workflow_style"] = styles.get(state)
 		periods[row.employee].append(item)
 	native = [] if config else staff_records.leave_periods(members, first, last, configured=configured_plan)
 	if native is not None:

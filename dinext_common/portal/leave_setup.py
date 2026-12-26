@@ -1,4 +1,4 @@
-"""Explicit, repeatable provisioning of editable Desk workflows for a company."""
+"""Explicit, repeatable provisioning of editable Desk workflows for an entire site or a company."""
 
 import frappe
 from frappe import _
@@ -76,7 +76,24 @@ def _transitions(planned_types, reminder, employee_role, approver_role):
 		yield transition(state, "Withdraw Leave Request", WITHDRAWN)
 
 
-def configure(
+def company_exclusion(company):
+	"""The notification evaluator has no Workflow selector."""
+	return f"doc.company != {company!r} and "
+
+
+def configure_site(planned_types, **options):
+	"""Install the fallback for new applications in all companies, including future ones."""
+	return _configure(leave.SITE, planned_types, **options)
+
+
+def configure(company, planned_types, **options):
+	"""Keep the existing explicit, company-scoped entry point."""
+	if not company:
+		frappe.throw(_("Select a company and a positive notice period."))
+	return _configure(company, planned_types, **options)
+
+
+def _configure(
 	company, planned_types, *, notice_days=14, state_field="custom_leave_stage",
 	employee_role="Employee", approver_role="Leave Approver", order=None,
 ):
@@ -92,7 +109,8 @@ def configure(
 		isinstance(item, str) and frappe.db.exists("Leave Type", item) for item in types
 	):
 		frappe.throw(_("Select valid leave types."))
-	if not frappe.db.exists("Company", company) or cint(notice_days) <= 0:
+	site = company == leave.SITE
+	if (not site and not frappe.db.exists("Company", company)) or cint(notice_days) <= 0:
 		frappe.throw(_("Select a company and a positive notice period."))
 	if not all(frappe.db.exists("Role", role) for role in (employee_role, approver_role)):
 		frappe.throw(_("Select valid workflow roles."))
@@ -105,14 +123,30 @@ def configure(
 		frappe.throw(_("Select a workflow state field."))
 	existing = frappe.get_all("Workflow", filters={"document_type": leave.DOCTYPE}, pluck="custom_selection_order")
 	if not order:
-		order = next(i for i in range(1, len(existing) + 2) if i not in existing)
-	name = f"Leave Planning - {company}"
-	reminder = f"Confirm Leave - {company}"
+		# Leave room before the fallback for later company-specific workflows.
+		order = max(map(cint, existing), default=0) + 100 if site else next(
+			i for i in range(1, len(existing) + 2) if i not in existing
+		)
+	name = "Leave Planning" if site else f"Leave Planning - {company}"
+	reminder = "Confirm Leave" if site else f"Confirm Leave - {company}"
 	start = str(now_datetime())
-	scope = (
-		f"doc.company == {company!r} and (not doc.creation or "
-		f"frappe.utils.get_datetime(doc.creation) >= frappe.utils.get_datetime({start!r}))"
-	)
+	scope = "" if site else f"doc.company == {company!r} and "
+	cutover = f"frappe.utils.get_datetime(doc.creation) >= frappe.utils.get_datetime({start!r})"
+	activation = f"{scope}(not doc.creation or {cutover}) and doc.status == 'Open'"
+	notice = f"{scope}doc.{state_field} == {AGREED!r} and doc.status == 'Open' and doc.creation and {cutover}"
+	if site and profiles:
+		notice = f"doc.company not in {sorted(profiles)!r} and {notice}"
+	if not site and leave.SITE in profiles:
+		default = profiles[leave.SITE]
+		if cint(order) >= frappe.db.get_value("Workflow", default["workflow"], "custom_selection_order"):
+			frappe.throw(_("Choose a selection order before the site leave workflow."))
+		if frappe.db.exists(leave.DOCTYPE, {
+			"company": company, "status": "Open", "creation": [">=", default["start"]],
+		}):
+			frappe.throw(_("Complete open leave requests before changing their workflow."))
+		rule = frappe.get_doc("Notification", default["reminder"], for_update=True)
+		rule.condition = f"{company_exclusion(company)}({rule.condition or 'True'})"
+		rule.save()
 	states = [
 		_state(DRAFT, employee_role), _state(PENDING, approver_role), _state(AGREED, employee_role),
 		_state(REVISION, employee_role), _state(CONFIRM, approver_role), _state(DIRECT, approver_role),
@@ -128,14 +162,14 @@ def configure(
 				frappe.get_doc({"doctype": dt, field: label}).insert()
 	workflow = frappe.get_doc(dict(
 		doctype="Workflow", workflow_name=name, document_type=leave.DOCTYPE, workflow_state_field=state_field,
-		is_active=1, custom_selection_order=order, custom_activation_condition=f"{scope} and doc.status == 'Open'",
+		is_active=1, custom_selection_order=order, custom_activation_condition=activation,
 		custom_recheck_approver_eligibility=1, states=states, transitions=transitions,
 	)).insert()
 	notification = frappe.get_doc(dict(
 		doctype="Notification", name=reminder, enabled=1, channel="System Notification",
 		document_type=leave.DOCTYPE, event="Days Before", date_changed="from_date",
 		days_in_advance=cint(notice_days), recipients=[dict(receiver_by_document_field="owner")],
-		condition=f"doc.company == {company!r} and doc.{state_field} == {AGREED!r} and doc.status == 'Open'",
+		condition=notice,
 		subject=REMINDER_TITLE, notification_title=REMINDER_TITLE,
 		message=REMINDER_BODY, notification_message=REMINDER_BODY,
 	)).insert()

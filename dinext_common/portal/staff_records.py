@@ -125,9 +125,9 @@ def allowed(kind, action, *, doc=None, values=None, user=None, config=None, shar
 	if kind == "leave" and action in ("write", "create", "submit", "cancel", "delete"):
 		profiles = leave.profiles()
 		if profiles and (
-			data.get("company") in profiles
-			or (doc and data_of(doc).get("company") in profiles)
-			or frappe.db.get_value("Employee", data.get("employee"), "company") in profiles
+			leave.profile_for(data.get("company"), profiles)
+			or (doc and leave.profile_for(data_of(doc).get("company"), profiles))
+			or leave.profile_for(frappe.db.get_value("Employee", data.get("employee"), "company"), profiles)
 		):
 			return False
 	if user == "Administrator":
@@ -602,7 +602,7 @@ def _leave_owner_and_readers(application, person, policy):
 
 
 def sync_leave_application(application, method=None):
-	if application.company in leave.profiles():
+	if leave.profile_for(application.company, leave.profiles()):
 		return
 	config = settings() or {}
 	if not config.get("enabled") or not config.get("leave_sync"):
