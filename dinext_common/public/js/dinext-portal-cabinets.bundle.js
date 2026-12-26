@@ -20,6 +20,17 @@ function links(parent, items) {
 	}
 }
 
+function leaveActions(parent, data, refresh) {
+	if (!data.schedule_link && !data.balance_link && !data.calendar_employees?.length) return;
+	const actions = element(parent, "div", "", "portal-cabinet-links");
+	if (data.calendar_employees?.length) {
+		button(actions, __("Planned Leave Calendar"), () => openLeaveCalendar(
+			data.calendar_employees, data.first, refresh
+		));
+	} else if (data.schedule_link) link(actions, data.schedule_link, "btn btn-default btn-xs");
+	if (data.balance_link) link(actions, data.balance_link, "btn btn-default btn-xs");
+}
+
 const ticketStatusColors = new Set([
 	"black", "gray", "blue", "green", "red", "pink", "orange", "amber", "yellow", "cyan", "teal", "violet", "purple",
 ]);
@@ -195,13 +206,7 @@ async function timeline(parent, data, change) {
 	periodArrow(arrows, -1, __("Previous Period"), () => go(-1));
 	periodArrow(arrows, 1, __("Next Period"), () => go(1));
 	element(bar, "div", [formatDate(data.first), formatDate(data.last)].join(" – "), "portal-cabinet-period-label");
-	if (data.calendar_employees?.length) {
-		const actions = element(parent, "div", "", "portal-cabinet-links");
-		button(actions, __("Planned Leave Calendar"), () => openLeaveCalendar(
-			data.calendar_employees, anchor, () => change({ range: data.mode })
-		));
-		link(actions, data.schedule_link, "btn btn-default btn-xs");
-	}
+	leaveActions(parent, data, () => change({ range: data.mode }));
 	if (!data.rows.length) {
 		empty(parent, __("No team leave in this period"));
 		links(parent, data.links);
@@ -228,6 +233,7 @@ async function timeline(parent, data, change) {
 			border: color("--border-color", "#dce1e6"),
 			approved: color("--green-500", "#268779"),
 			planned: "#7864da",
+			pending: color("--orange-500", "#d37a16"),
 		};
 	};
 	const palette = colors();
@@ -259,6 +265,7 @@ async function timeline(parent, data, change) {
 			formatter({ data: item }) {
 				const tooltip = document.createElement("div");
 				tooltip.append(employeeLabel(item.name, item.photo));
+				if (item.period.stage) element(tooltip, "div", item.period.stage);
 				element(tooltip, "div", formatDate(item.period.from_date) + " – " + formatDate(item.period.to_date));
 				return tooltip;
 			},
@@ -266,6 +273,7 @@ async function timeline(parent, data, change) {
 		series: [
 			timelineSeries(data, __("Approved"), "approved", palette.approved, -0.17),
 			timelineSeries(data, __("Planned"), "planned", palette.planned, 0.17),
+			timelineSeries(data, __("Awaiting Approval"), "pending", palette.pending, 0),
 		],
 	});
 	const portraits = timelinePortraits(chart, data.rows);
@@ -284,7 +292,7 @@ async function timeline(parent, data, change) {
 			xAxis: { axisLabel: palette.axis },
 			yAxis: { axisLabel: palette.axis },
 			tooltip: { backgroundColor: palette.surface, borderColor: palette.border, textStyle: palette.text },
-			series: [palette.approved, palette.planned].map((color) => ({ itemStyle: { color } })),
+			series: [palette.approved, palette.planned, palette.pending].map((color) => ({ itemStyle: { color } })),
 		});
 		portraits.refresh();
 	});
@@ -327,10 +335,11 @@ const handlers = {
 			style: "unit", unit: "day", unitDisplay: "short", maximumFractionDigits: 2,
 		});
 		periodControls(parent, data.year, change);
+		leaveActions(parent, data);
 		if (data.upcoming) {
 			const leave = data.upcoming;
 			link(parent, {
-				label: __("Next leave · {0} – {1}", [formatDate(leave.from_date), formatDate(leave.to_date)]),
+				label: __("Next leave · {0} – {1}", [formatDate(leave.from_date), formatDate(leave.to_date)]) + (leave.stage ? " · " + leave.stage : ""),
 				parts: ["Form", "Leave Application", leave.name],
 			});
 		}

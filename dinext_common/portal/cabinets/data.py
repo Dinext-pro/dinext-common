@@ -124,8 +124,9 @@ def plan_type(name=None):
 		return meta
 
 
-def leave_rows(members, first, last, configured_plan=None):
+def leave_rows(members, first, last, configured_plan=None, *, settings=None):
 	from dinext_common.portal import staff_records
+	from dinext_common.portal.cabinets import absences
 
 	clauses = {
 		"employee": ["in", list(members)],
@@ -133,12 +134,20 @@ def leave_rows(members, first, last, configured_plan=None):
 		"to_date": [">=", first],
 	}
 	fields = ["name", "employee", "from_date", "to_date"]
-	approved = read("Leave Application", fields, {**clauses, "status": "Approved", "docstatus": 1})
-	leave_ids = {row.name for row in approved}
+	config = settings.config if settings else None
+	filters = settings.filters if settings else {"status": "Approved", "docstatus": 1}
+	applications = read("Leave Application", absences.application_fields(config), {**clauses, **filters})
+	leave_ids = {row.name for row in applications}
 	periods = {employee: [] for employee in members}
-	for row in approved:
-		periods[row.employee].append(period(row, "approved", "Leave Application"))
-	native = staff_records.leave_periods(members, first, last, configured=configured_plan)
+	for row in applications:
+		kind = "approved" if not row.status or row.status == "Approved" else "planned"
+		if config and kind == "planned" and row.get(config.field) in config.decisions:
+			kind = "pending"
+		item = period(row, kind, "Leave Application")
+		if row.status:
+			item["stage"] = absences.stage(row, config)
+		periods[row.employee].append(item)
+	native = [] if config else staff_records.leave_periods(members, first, last, configured=configured_plan)
 	if native is not None:
 		for row in native:
 			if row.source_leave not in leave_ids:

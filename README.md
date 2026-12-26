@@ -227,9 +227,9 @@ Open **My Cabinet** or **My Team** from the Desk sidebar. The Dinext Portal Work
 
 Both default desktop layouts start with a full-width profile. **My Cabinet** then shows your main goal and task deadlines. **My Team** places **Team Today** beside absence approvals and 360° feedback. Both pages show utilization next to working hours when available. The utilization chart starts with the selected reporting month. On a phone, the cards stack. Add **My Approvals**, **Team Calendar**, or **Salary Slips** from the widget catalog.
 
-Workspace roles control who can open each cabinet. The team timeline shows approved HRMS leave for permitted reports. To include a site leave plan, select an optional **Leave Plan DocType** with an Employee link and From Date and To Date fields in the timeline widget. Use the widget editor to set periods, leave types or saved calendar views. To add a service catalog, choose its Workspace in a cabinet action widget or add a **Navigation Card**.
+Workspace roles control who can open each cabinet. The team timeline shows approved HRMS leave for permitted reports. For companies using legacy plans, select an optional **Leave Plan DocType** with an Employee link and From Date and To Date fields in the timeline widget. Use the widget editor to set periods, leave types or saved calendar views. To add a service catalog, choose its Workspace in a cabinet action widget or add a **Navigation Card**.
 
-**My Cabinet** shows leave balances and the next approved absence, quarterly earnings, training, calendar events and requests. When Energy Points are enabled, the balance comes from the Frappe profile. Monthly change, weekly activity and recent achievements use readable entries in `Energy Point Log`. Select any **My Calendar** row to open the event. Readers can view its details in a dialog if their Desk role lacks the Event form route. The widget respects Event permissions and recurrence rules. Set the category, period and record limit in the widget.
+**My Cabinet** shows leave balances and the next matching absence, quarterly earnings, training, calendar events and requests. When Energy Points are enabled, the balance comes from the Frappe profile. Monthly change, weekly activity and recent achievements use readable entries in `Energy Point Log`. Select any **My Calendar** row to open the event. Readers can view its details in a dialog if their Desk role lacks the Event form route. The widget respects Event permissions and recurrence rules. Set the category, period and record limit in the widget.
 
 **My Requests** uses the colors configured in `HD Ticket Status` for ticket rows and counts. Select one or more values in the **Statuses** and **Priorities** settings. A request must match at least one value in each field you fill in. Click a status count to narrow the list to that status. Click it again to restore the list based on your saved filters.
 
@@ -243,6 +243,36 @@ Use the Dashboard editor to change titles, descriptions, visibility, sources, pe
 | Dinext Timesheets | Working time and utilization from `Worker`, `Worker Utilization Table` and `User Timesheet`. Only approved timesheets contribute to actual utilization. |
 | Dinext Project Workload Assignment | Weekly capacity and forecast from Projects Workload Report |
 | Dinext Projects | Upcoming and overdue `Task` and `Issue` assignments from `ToDo` |
+
+#### Leave planning
+
+In **My Cabinet**, open **New Leave Application**, select a leave type and dates, then save the draft. Choose **Request Leave Plan Approval** or **Request Unplanned Leave** from the Dinext Workflow actions. **Leave History** lists all your requests, including drafts.
+
+| When | Action |
+| --- | --- |
+| Scheduled leave starts in 14 calendar days or more | The designated approver agrees to the plan. This keeps the balance intact. The employee can confirm the dates at any time to send the same application for final approval. |
+| Fewer than 14 days remain | Employees can request final approval directly. If a plan is already awaiting the approver, the next reconciliation offers **Approve and Submit Leave**. An already agreed plan still needs employee confirmation. |
+| Unplanned or other absence | The approver makes a final decision in one step. |
+| Dates need to change | The approver can **Return Leave for Revision** with a mandatory comment. The employee can also choose **Revise Leave Dates**. Save the new dates and request final approval directly or resubmit the plan if time permits. |
+
+Employees can withdraw unposted requests to release the dates and keep the history. Only the approver's final decision submits the application, updates attendance and creates the HRMS ledger entry. The manager's queue shows current assignments.
+
+**Remaining Leave** and **Team Leave** each have independent settings for multiple absence types, workflow statuses and a saved calendar. Defaults include agreed plans, plans awaiting final approval, submitted unplanned absences and posted leave. Status filters affect the next absence, timeline and calendar. HRMS calculates balances by type as of today, December 31 for past years or January 1 for future years.
+
+- **Planned Leave Calendar** opens the native calendar for your own applications or your permitted team. An empty, deleted, inaccessible or incompatible saved calendar opens `default`. Switch the timeline between a year and four weeks. Select a period to open the application.
+- **Leave Balances** opens the standard `Employee Leave Balance Summary` report for the company. Personal navigation also sets the employee and balance date. Report and row permissions still apply.
+
+**Administrator setup.** Check HRMS, Dinext Workflow, the scheduler, employee and approver roles, and each employee's Leave Approver. Review existing workflow priorities, server scripts and draft notifications. Back up overlapping rules and restrict them to earlier applications. Run once per company with the site's actual company and leave type names.
+
+```sh
+bench --site localhost execute dinext_common.portal.leave_setup.configure --kwargs '{"company":"Example","planned_types":["Annual Leave"],"notice_days":14}'
+```
+
+Open `Leave Planning - <company>` in **Workflow**. Edit conditions on the draft and revision transitions to select planned types. Optional setup arguments include `state_field`, `employee_role`, `approver_role` and an available `order`. Edit the generated transitions and state rows in Desk. Keep state row identities because the portal references them. When renaming the agreed state, update the reminder condition and saved filters.
+
+Set **Days in Advance** in the `Confirm Leave - <company>` system notification. This controls the route threshold and the reminder sent to the author of an agreed plan. The hourly `dinext_common.portal.leave.reconcile_pending` job refreshes eligible actions without submitting anything. Run `bench --site localhost migrate` to register scheduled jobs and `bench build --app dinext_common` to build the assets.
+
+Repeated setup preserves customer settings. Only new applications in the selected company enter the process. Earlier Event plans remain archived without conversion or new mirrors. Other companies can retain their legacy plan source.
 
 ### My Company
 

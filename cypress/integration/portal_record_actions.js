@@ -57,7 +57,8 @@ describe("Records in standard Desk workspaces", () => {
 	}
 
 	function openSchedule(name = "default") {
-		cy.contains(teamLeave + " button", "Annual Leave Schedule").click();
+		cy.get(teamLeave).should("not.contain.text", "Annual Leave Schedule");
+		cy.contains(teamLeave + " button", "Planned Leave Calendar").click();
 		cy.location("pathname").should("eq", calendarPath + encodeURIComponent(name));
 		cy.get(".fc-view").should("be.visible");
 		cy.noPermissionDialog();
@@ -98,36 +99,39 @@ describe("Records in standard Desk workspaces", () => {
 		cy.location("pathname").should("eq", "/app/my-cabinet");
 	});
 
-	it("opens and edits a planned period through the team calendar", () => {
-		open("lead", "my-team");
-		const record = {
-			name: "synthetic-planned-period",
-			plan_title: "Synthetic Planned Leave",
-			employee: fixture.employee_doc,
-			company: fixture.company,
-			from_date: fixture.today,
-			to_date: fixture.today,
-			actions: ["write"],
-		};
-		reply("list_records", { create: true, records: [record] }).as("periods");
-		reply("read_record", record).as("period");
-		reply("save_record", record).as("edit");
-		cy.contains(teamLeave + " button", "Planned Leave Calendar").click();
-		cy.wait("@periods").its("request.body").should("include", "kind=leave");
-		cy.contains(modal + " .fc-event", record.plan_title).click();
-		cy.wait("@period");
-		cy.get(modal).last().within(() => {
-			cy.get('input[data-fieldname="company"]').should("have.value", fixture.company);
-			cy.get('input[data-fieldname="plan_title"]').clear().type("Updated Synthetic Period");
-			cy.contains(".modal-footer button", "Save").click();
+	it("Personal balance and navigation", () => {
+		open("employee", "my-cabinet");
+		const personal = '[data-portal-widget="cabinet-balance"]';
+		cy.contains(personal + " button", "Leave History").should("exist");
+		editWidget("cabinet-balance");
+		cy.window().its("cur_dialog").then(async (dialog) => {
+			await dialog.set_value("provider_leave_types", [fixture.leave_type]);
+			await dialog.set_value("provider_leave_states", ["Approved"]);
+			await dialog.set_value("provider_year", fixture.year + 1);
 		});
-		cy.wait("@edit").its("request.body").should("include", "Updated");
-		cy.wait("@periods");
-		cy.get(modal + " .fc-view").should("be.visible");
-		cy.get(modal + " .btn-modal-close").click();
+		saveWidget();
+		cy.reload();
+		cy.intercept({ method: "GET", pathname: leaveEvents }).as("personalCalendar");
+		cy.contains(personal + " button", "Planned Leave Calendar").click();
+		cy.wait("@personalCalendar").then(({ request, response }) => {
+			expect(response.statusCode).to.eq(200);
+			const filters = JSON.parse(request.query.filters);
+			for (const [key, value] of [["employee", fixture.employee_doc], ["leave_type", fixture.leave_type], ["status", "Approved"]]) {
+				expect(filters.find((row) => row[1] === key)[3]).to.include(value);
+			}
+		});
+		cy.openDesk("/app/my-cabinet");
+		cy.contains(personal + " button", "Leave Balances").click();
+		cy.window().should((win) => {
+			expect(win.frappe.query_report.report_name).to.eq("Employee Leave Balance Summary");
+			expect(win.frappe.query_report.get_filter_values()).to.include({
+				company: fixture.company, employee: fixture.employee_doc, date: (fixture.year + 1) + "-01-01",
+			});
+		});
+		cy.noPermissionDialog();
 	});
 
-	it("opens the default leave application calendar from both timeline ranges", () => {
+	it("Open the default leave application calendar", () => {
 		cy.intercept({ method: "GET", pathname: leaveEvents }).as("leaveEvents");
 		open("lead", "my-team");
 		for (const [label, range] of [["Year", "year"], ["Four Weeks", "weeks"]]) {
@@ -144,9 +148,15 @@ describe("Records in standard Desk workspaces", () => {
 			cy.window().its("cur_frm.doc.employee").should("eq", fixture.employee_doc);
 			cy.openDesk("/app/my-team");
 		}
+		cy.contains(teamLeave + " button", "Leave Balances").click();
+		cy.window().should((win) => {
+			expect(win.frappe.query_report.report_name).to.eq("Employee Leave Balance Summary");
+			expect(win.frappe.query_report.get_filter_values().company).to.eq(fixture.company);
+		});
+		cy.noPermissionDialog();
 	});
 
-	it("uses the saved calendar after reload and opens the default when cleared", () => {
+	it("Apply and clear a saved calendar", () => {
 		open("lead", "my-team");
 		cy.then(() => calendarSetting(fixture.calendar_view));
 		cy.reload();
@@ -157,7 +167,7 @@ describe("Records in standard Desk workspaces", () => {
 		openSchedule();
 	});
 
-	it("opens the default calendar when the saved view is missing", () => {
+	it("Open the calendar when a saved view is unavailable", () => {
 		open("lead", "my-team");
 		const workspace = "My Team";
 		cy.call(dashboardApi + "get_dashboard", { workspace }).its("body.message").then(({ revision, widgets }) => {

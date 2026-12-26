@@ -9,6 +9,8 @@ from frappe import _, permissions
 from frappe.permissions import get_allowed_docs_for_doctype, get_user_permissions
 from frappe.utils import cint, getdate, strip_html
 
+from dinext_common.portal import leave
+
 KIND = "custom_staff_record_kind"
 DATA = "custom_staff_record_data"
 PDF = "custom_staff_certificate_file"
@@ -119,11 +121,19 @@ def allowed(kind, action, *, doc=None, values=None, user=None, config=None, shar
 	user = user or frappe.session.user
 	if user == "Guest" or not user:
 		return False
+	data = values if values is not None else (data_of(doc) if doc is not None else {})
+	if kind == "leave" and action in ("write", "create", "submit", "cancel", "delete"):
+		profiles = leave.profiles()
+		if profiles and (
+			data.get("company") in profiles
+			or (doc and data_of(doc).get("company") in profiles)
+			or frappe.db.get_value("Employee", data.get("employee"), "company") in profiles
+		):
+			return False
 	if user == "Administrator":
 		return True
 	roles = set(frappe.get_roles(user))
 	owner = doc.get("owner") if doc is not None else None
-	data = values if values is not None else (data_of(doc) if doc is not None else {})
 	if action == "write" and kind == "leave" and cint(data.get("docstatus")):
 		return False
 	right = "read" if action == "select" else action
@@ -592,6 +602,8 @@ def _leave_owner_and_readers(application, person, policy):
 
 
 def sync_leave_application(application, method=None):
+	if application.company in leave.profiles():
+		return
 	config = settings() or {}
 	if not config.get("enabled") or not config.get("leave_sync"):
 		return

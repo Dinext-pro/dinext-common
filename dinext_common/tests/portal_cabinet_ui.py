@@ -38,7 +38,7 @@ def guard():
 		frappe.throw("Use the local or CI site for cabinet fixtures.", frappe.PermissionError)
 
 
-def seed(portal_records=False):
+def seed(portal_records=False, planning=False):
 	guard()
 	frappe.set_user("Administrator")
 	key = frappe.generate_hash(length=9).lower()
@@ -66,13 +66,19 @@ def seed(portal_records=False):
 				permlevel=0,
 				read=1,
 				# Native Event routes and the cabinet's New Leave Application shortcut need create access.
-				create=int(doctype == "Event" or (doctype == "Leave Application" and not portal_records)),
+				create=int(doctype == "Event" or (doctype == "Leave Application" and (not portal_records or planning))),
+				write=int(doctype == "Leave Application" and planning),
+				report=int(doctype == "Employee" and portal_records),
 				if_owner=int(doctype == "Event"),
 			).db_insert()
 
 	def user(first, last, suffix, workspace, language):
 		email = f"cabinet-{key}-{suffix}@example.invalid"
 		roles = [role, *[row.role for row in frappe.get_doc("Workspace", workspace).roles]]
+		if portal_records and suffix in ("employee", "lead"):
+			roles.append("Employee")
+			if planning and suffix == "lead":
+				roles.append("Leave Approver")
 		doc = frappe.get_doc(
 			doctype="User",
 			name=email,
@@ -263,6 +269,12 @@ def seed(portal_records=False):
 		frappe.db.set_global(staff_records.DEFAULT_KEY, frappe.as_json({
 			**(staff_records.settings() or {}), "enabled": True,
 		}))
+	if planning:
+		from dinext_common.portal import leave_setup
+
+		frappe.db.set_value("Employee", own, "leave_approver", lead_user)
+		frappe.db.set_value("Leave Type", leave_type, {"is_lwp": 1, "include_holiday": 1})
+		leave_setup.configure(company, [leave_type])
 	frappe.db.commit()
 	for doctype in READABLE:
 		if frappe.db.exists("DocType", doctype):
@@ -272,6 +284,7 @@ def seed(portal_records=False):
 		"lead": lead_user,
 		"employee": employee_user,
 		"employee_doc": own,
+		"leave_type": leave_type,
 		"calendar_view": calendar_view,
 		"company": company,
 		"password": password,
@@ -283,11 +296,54 @@ def seed(portal_records=False):
 	}
 
 
+def _cleanup_planning(key):
+	from dinext_common.portal import leave
+	from dinext_common.tests.ui_test_helpers import _delete_tasks_for
+
+	company = f"Северная Линия {key} Компания"
+	profiles = leave.profiles()
+	config = profiles.pop(company, None)
+	if not config:
+		return
+	frappe.db.set_global(leave.CONFIG, frappe.as_json(profiles))
+	names = frappe.get_all(leave.DOCTYPE, filters={"company": company}, pluck="name")
+	if names:
+		_delete_tasks_for(leave.DOCTYPE, names)
+		for dt in ("Workflow Document Context", "Workflow Process", "Comment"):
+			frappe.db.delete(dt, {"reference_doctype": leave.DOCTYPE, "reference_name": ["in", names]})
+		frappe.db.delete("DocShare", {"share_doctype": leave.DOCTYPE, "share_name": ["in", names]})
+		frappe.db.delete("Attendance", {"company": company, "leave_application": ["in", names]})
+		frappe.db.delete("Leave Ledger Entry", {"company": company, "transaction_name": ["in", names]})
+		frappe.db.delete("PWA Notification", {
+			"reference_document_type": leave.DOCTYPE, "reference_document_name": ["in", names],
+		})
+		frappe.db.delete(leave.DOCTYPE, {"company": company})
+	frappe.delete_doc("Notification", config["reminder"], force=True)
+	frappe.delete_doc("Workflow", config["workflow"], force=True)
+
+
+def advance_notice(key):
+	"""Move the test threshold without changing the shared site clock."""
+	guard()
+	if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9]{9}", key):
+		raise frappe.PermissionError
+	from dinext_common.portal import leave
+
+	company = f"Северная Линия {key} Компания"
+	config = leave.policy(company)
+	frappe.db.set_value("Notification", config.reminder, "days_in_advance", 15)
+	leave.reconcile_company(company, config)
+	leave.reconcile_company(company, config)
+	frappe.db.commit()
+	return True
+
+
 def cleanup(key):
 	guard()
 	if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9]{9}", key):
 		frappe.throw("Invalid cabinet fixture.")
 	frappe.set_user("Administrator")
+	_cleanup_planning(key)
 	cache_key = f"cabinet_portal_fixture:{key}"
 	if (state := frappe.cache.get_value(cache_key)) is not None:
 		from dinext_common.portal import staff_records

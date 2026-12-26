@@ -71,7 +71,10 @@ def _clean_docinfo(name):
 def getdoc(doctype, name):
 	if doctype == "Report":
 		from dinext_common.portal import news_reports
+		from dinext_common.portal.cabinets import absences
 
+		if name == absences.REPORT and not frappe.has_permission("Report", "read", doc=name):
+			return absences.report_metadata()
 		if name in news_reports.REPORTS and not frappe.has_permission("Report", "read", doc=name):
 			return news_reports.report_metadata(name)
 	if doctype != news.ARTICLE:
