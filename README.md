@@ -205,6 +205,8 @@ table with pinned rows, based on `frappe-datatable.min.js` and `hyperlist.js`.
 
 [Dinext Portal](https://github.com/Dinext-pro/dinext-portal/tree/develop) owns the cabinets, publications, organization chart, attendance and leave planning. Common provides Dashboard, Workflow and Desk search. For existing sites with the Dinext Portal module, follow the coordinated upgrade instructions before running `bench migrate`. Common blocks migration if module ownership is inconsistent.
 
+Existing Python integrations can still import cabinet services, language helpers and search settings through `dinext_common.portal`. Cabinet services check whether Portal is installed on the current site. For new providers, use `dinext_portal.integrations` for widgets and `dinext_common.desk_search` for search.
+
 ### Workspace sidebar hover-expand
 
 The feature is **enabled** by default. Disable it through the site's `site_config.json`:
