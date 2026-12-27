@@ -3,11 +3,12 @@
 from contextlib import contextmanager
 
 import frappe
-from frappe import _
 from frappe.core.utils import html2text
 from frappe.desk.form import document_follow as core
 from frappe.model import default_fields
 from frappe.utils import get_url_to_form
+
+from dinext_common.email_localization import email_language
 
 
 @contextmanager
@@ -138,19 +139,14 @@ def _get_comments(doctype, name, frequency, user):
 	for comment in comments:
 		if not visibility.allows(comment.name):
 			continue
-		if comment.comment_type == "Like":
-			by = f" By : <b>{comment.modified_by}<b>"
-		elif comment.comment_type == "Comment":
-			by = f"Commented by : <b>{comment.modified_by}<b>"
-		else:
-			by = ""
 		timeline.append(
 			{
 				"time": comment.modified,
 				"data": {
 					"time": frappe.utils.format_datetime(comment.modified, "hh:mm a"),
 					"comment": html2text(str(comment.content)),
-					"by": by,
+					"author": comment.modified_by if comment.comment_type in ("Like", "Comment") else None,
+					"comment_type": comment.comment_type,
 				},
 				"doctype": doctype,
 				"doc_name": name,
@@ -227,12 +223,26 @@ def send_email_alert(receiver, frequency):
 	timeline, docinfo = get_message_for_user(frequency, receiver)
 	if not timeline:
 		return False
-	frappe.sendmail(
-		subject=_("Document Follow Notification"),
-		recipients=[receiver],
-		template="document_follow",
-		args={"docinfo": docinfo, "timeline": timeline},
-	)
+	with email_language(receiver) as translate:
+		subject = translate("Document Follow Notification")
+		labels = {
+			"field": translate("Field", context="Document Follow"),
+			"table_field": translate("Table Field", context="Document Follow"),
+			"row": translate("Row", context="Document Follow"),
+			"row_added": translate("Row Added to Table Field"),
+			"changed_from": translate("changed from", context="Document Follow"),
+			"changed_to": translate("to", context="Document Follow"),
+			"by": translate("By", context="Document Follow"),
+			"commented_by": translate("Commented by", context="Document Follow"),
+		}
+		for doc in docinfo:
+			doc["reference_label"] = translate(doc["reference_doctype"])
+		frappe.sendmail(
+			subject=subject,
+			recipients=[receiver],
+			template="dinext_document_follow",
+			args={"title": subject, "docinfo": docinfo, "timeline": timeline, "labels": labels},
+		)
 	return True
 
 

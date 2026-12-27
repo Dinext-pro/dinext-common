@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -110,6 +111,10 @@ def main():
     source = Path(sys.argv[1]).resolve()
     config = json.loads((source / ".github/dinext-ci.json").read_text())
     catalog = json.loads((SUPPORT / "public-apps.json").read_text())
+    for name, revision in config.get("dependency_revisions", {}).items():
+        if name not in catalog or not re.fullmatch(r"[0-9a-f]{40}", revision):
+            raise ValueError(f"Invalid pinned dependency revision for {name}")
+        catalog[name]["ci_sha"] = revision
     app = config["app"]
     work = Path(os.environ["RUNNER_TEMP"])
     bench = Bench(work / "dinext-test-bench", work / "dinext-ci-inputs")

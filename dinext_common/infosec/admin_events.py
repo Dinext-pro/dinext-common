@@ -458,6 +458,12 @@ def _session_context(mechanism, actor=None, *, transactional=True, initiator="ac
 
 
 class AuditUser(User):
+	def send_login_mail(self, subject, template, add_args, now=None, custom_template=None):
+		from dinext_common.email_localization import email_language
+
+		with email_language(self.name):
+			return super().send_login_mail(subject, template, add_args, now=now, custom_template=custom_template)
+
 	def insert(self, *args, **kwargs):
 		from dinext_common.infosec.role_conflicts import lock_membership
 

@@ -13,6 +13,7 @@ import frappe
 from frappe import _
 from frappe.utils import get_datetime, get_system_timezone, get_url_to_form, now_datetime
 
+from dinext_common.email_localization import dinext_email_translate, jinja_email_translator
 from dinext_common.workflow_approval.email_access import (
 	SCOPE_HEADER, authorized_source, delivery_scope, recipient_user, visible_document,
 )
@@ -246,7 +247,7 @@ def _message_context(task, source, transitions, *, workflow=None):
 		workflow = frappe.get_doc("Workflow", task.workflow)
 	manifest = json.loads(task.round_manifest or "{}")
 	doc = source.as_dict(no_private_properties=True)
-	context = {**doc, "doc": doc, "workflow_task": task_context(task, document_title(doc)),
+	context = {**doc, "doc": doc, "workflow_task": task_context(task, document_title(doc, task.approver)),
 		"entry_context": manifest.get("entry_context") or {},
 		"document_link": get_url_to_form(source.doctype, source.name),
 		"actions": _task_actions(task, transitions=transitions, workflow=workflow)}
@@ -275,12 +276,13 @@ def _template_message(
 	from dinext_common.workflow_approval.email_presentation import prepare_context
 
 	template = frappe.get_doc("Email Template", template_name)
-	with _language_context(user):
+	with _language_context(user) as translate:
 		prepared = prepare_context(template_name, context, user)
+		template_translate = jinja_email_translator(translate)
 		environment = get_jenv().overlay(cache_size=0)
 		# A saved template receives the projected mail context and formatting helpers.
 		environment.globals = {
-			**DEFAULT_NAMESPACE, "range": safe_range, "_": _,
+			**DEFAULT_NAMESPACE, "range": safe_range, "_": template_translate,
 			"frappe": {
 				"get_url": get_url,
 				"format": frappe.format_value,
@@ -298,13 +300,14 @@ def _template_message(
 		environment.filters = dict(DEFAULT_FILTERS)
 		set_filters(environment)
 		environment.filters.update(global_date_format=global_date_format, markdown=markdown, abs_url=abs_url)
+		prepared["_"] = template_translate
 		subject = environment.from_string(template.subject or "").render(prepared)
 		message = environment.from_string(template.response_ or "").render(prepared)
 		return subject, message
 
 
 def _sendmail_for_user(user: str, **kwargs):
-	with _language_context(user):
+	with _language_context(user) as translate:
 		if kwargs.get("template") == "workflow_action" and (kwargs.get("args") or {}).get("message"):
 			kwargs["message"] = kwargs.pop("args")["message"]
 			kwargs.pop("template", None)
@@ -320,8 +323,8 @@ def _sendmail_for_user(user: str, **kwargs):
 			from frappe.utils import get_url
 			body = kwargs.pop("message")
 			kwargs["template"] = "dinext_workflow_message"
-			kwargs["args"] = dict(message=body, text_message=plain_text(body), sent_label=_("Sent by"),
-				settings_label=_("Notification settings"),
+			kwargs["args"] = dict(message=body, text_message=plain_text(body), sent_label=translate("Sent by"),
+				settings_label=translate("Notification settings"),
 				settings_url=get_url("/api/method/dinext_common.workflow_approval.email_preferences.open_settings"))
 		return frappe.sendmail(**kwargs)
 
@@ -398,8 +401,6 @@ def send_immediate_notification(task_name: str) -> None:
 
 			common_args["attachments"].append(attach_workflow_print(source, task.approver))
 		common_args["recipients"] = [email]
-		common_args["sender"] = "Dinext <ikhmel@dinext.ru>"
-		common_args["reply_to"] = "ikhmel@dinext.ru"
 		common_args["args"] = {
 			"actions": message_context["actions"],
 			"message": common_args.pop("message", None),
@@ -517,7 +518,7 @@ def _digest_rows(tasks: list[object], *, permitted=None, workflow=None, sources=
 			"group_key": f"{task.reference_doctype}:{task.reference_name}",
 			"doctype": task.reference_doctype,
 			"name": task.reference_name,
-			"title": document_title(source.as_dict()) if source is not None else task.source_title,
+			"title": document_title(source.as_dict(), recipient) if source is not None else task.source_title,
 			"link": get_url_to_form(task.reference_doctype, task.reference_name),
 			"actions": _task_actions(task, transitions=permitted.get(task.name) if permitted is not None else None, workflow=workflow),
 			"count": 1,
@@ -533,7 +534,7 @@ def _digest_rows(tasks: list[object], *, permitted=None, workflow=None, sources=
 	return [grouped[key] for key in sorted(grouped)]
 
 
-def _default_digest_html(rows: list[dict[str, object]]) -> str:
+def _default_digest_html(rows: list[dict[str, object]], heading: str) -> str:
 	items = "".join(
 		"<li><a href='{link}'>{title}</a>{count}</li>".format(
 			link=html.escape(str(row["link"]), quote=True),
@@ -542,7 +543,7 @@ def _default_digest_html(rows: list[dict[str, object]]) -> str:
 		)
 		for row in rows
 	)
-	return f"<p>{html.escape(_('Pending workflow approvals'))}</p><ul>{items}</ul>"
+	return f"<p>{html.escape(heading)}</p><ul>{items}</ul>"
 
 
 def send_digest(
@@ -629,11 +630,11 @@ def send_digest(
 				recipient,
 			)
 		else:
-			subject = _("Pending workflow approvals")
-			message = _default_digest_html(rows)
+			subject = dinext_email_translate("Pending workflow approvals", recipient)
+			message = _default_digest_html(rows, subject)
 	if not subject and not message:
-		subject = _("Pending workflow approvals")
-		message = _default_digest_html(rows)
+		subject = dinext_email_translate("Pending workflow approvals", recipient)
+		message = _default_digest_html(rows, subject)
 	max_bytes = int(
 		frappe.conf.get(
 			"workflow_approval_max_digest_bytes",
@@ -658,8 +659,8 @@ def send_digest(
 	if not email:
 		return
 	if not _queued_delivery(delivery_key):
-		_sendmail_for_user(recipient, recipients=[email], sender="Dinext <ikhmel@dinext.ru>",
-			reply_to="ikhmel@dinext.ru", subject=subject, message=message, header="Workflow Action",
+		_sendmail_for_user(recipient, recipients=[email],
+			subject=subject, message=message, header="Workflow Action",
 			reference_doctype="Workflow", reference_name=workflow.name, message_id=delivery_key,
 			email_headers={SCOPE_HEADER: delivery_scope(recipient, sources)})
 	for action in active_actions:

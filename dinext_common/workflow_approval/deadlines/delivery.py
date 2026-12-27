@@ -195,7 +195,7 @@ def send_group(*, workflow, recipient, task_names, slot, now=None):
 			row = dict(
 				doctype=task.reference_doctype,
 				name=task.reference_name,
-				title=document_title(source.as_dict()),
+				title=document_title(source.as_dict(), recipient),
 				link=get_url_to_form(task.reference_doctype, task.reference_name),
 				due=task.deadline_due_at,
 				overdue_hours=max(
@@ -229,8 +229,6 @@ def send_group(*, workflow, recipient, task_names, slot, now=None):
 		mail._sendmail_for_user(
 			recipient,
 			recipients=[user.email],
-			sender="Dinext <ikhmel@dinext.ru>",
-			reply_to="ikhmel@dinext.ru",
 			subject=subject,
 			message=message,
 			message_id=key,
