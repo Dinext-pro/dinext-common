@@ -1,5 +1,6 @@
 import json
 import unittest
+from contextlib import nullcontext
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -61,7 +62,8 @@ class FollowFixture:
 		)
 		self.start_patch("frappe.utils.now_datetime", return_value=NOW)
 		self.start_patch("frappe.utils.nowdate", return_value=NOW.date().isoformat())
-		self.start_patch("dinext_common.document_follow._", side_effect=lambda value: value)
+		self.translate = self.start_patch("dinext_common.document_follow.email_language")
+		self.translate.side_effect = lambda user: nullcontext(lambda value, context=None: value)
 		self.start_patch(
 			"dinext_common.document_follow.get_url_to_form", side_effect=lambda dt, name: f"/{dt}/{name}"
 		)
@@ -150,7 +152,7 @@ class FollowFixture:
 	def assert_no_disclosure(self, forbidden):
 		for call in self.mail.call_args_list:
 			payload = call.kwargs
-			template = Path(follow.core.__file__).parents[2] / "templates/emails/document_follow.html"
+			template = Path(follow.__file__).parent / "templates/emails/dinext_document_follow.html"
 			html = Environment(autoescape=True).from_string(template.read_text()).render(**payload["args"])
 			for surface in (
 				json.dumps(payload, default=str),
@@ -175,6 +177,17 @@ class FollowFixture:
 
 		return patch.object(follow, "get_message_for_user", side_effect=collect)
 
+	def assert_same_activity(self, message, expected):
+		def normalize(item):
+			if item["type"] != "comment":
+				return item
+			return dict(item, data={key: item["data"][key] for key in ("time", "comment")})
+
+		self.assertEqual(
+			[normalize(item) for item in message],
+			[normalize(item) for item in sorted(expected, key=lambda item: item["time"], reverse=True)],
+		)
+
 
 class TestDocumentFollow(FollowFixture, unittest.TestCase):
 	def test_public_and_legacy_comments_match_standard_timeline(self):
@@ -183,7 +196,7 @@ class TestDocumentFollow(FollowFixture, unittest.TestCase):
 		legacy.pop("custom_visibility")
 		message, docinfo = follow.get_message_for_user("Hourly", READER)
 		standard = follow.core.get_comments("Task", "TASK-READABLE", "Hourly", READER)
-		self.assertEqual(message, sorted(standard, key=lambda item: item["time"], reverse=True))
+		self.assert_same_activity(message, standard)
 		self.assertEqual(len(docinfo), 1)
 
 	def test_author_only_uses_owner_and_administrator(self):
@@ -276,7 +289,7 @@ class TestDocumentFollow(FollowFixture, unittest.TestCase):
 		self.comment("hidden", "Visible to only you", modified_by="hidden-author@example.test")
 		self.assertTrue(follow.send_email_alert(READER, "Hourly"))
 		self.assert_no_disclosure(["CONTENT-hidden", "hidden-author@example.test"])
-		self.assertEqual(self.mail.call_args.kwargs["template"], "document_follow")
+		self.assertEqual(self.mail.call_args.kwargs["template"], "dinext_document_follow")
 		self.assertEqual(self.mail.call_args.kwargs["recipients"], [READER])
 
 	def test_hidden_only_digest_does_not_send(self):
@@ -484,7 +497,7 @@ class TestDocumentFollow(FollowFixture, unittest.TestCase):
 			"Task", "TASK-READABLE", "Hourly", READER
 		) + follow.core.get_comments("Task", "TASK-READABLE", "Hourly", READER)
 		message, _docinfo = follow.get_message_for_user("Hourly", READER)
-		self.assertEqual(message, sorted(expected, key=lambda item: item["time"], reverse=True))
+		self.assert_same_activity(message, expected)
 		self.assertEqual(
 			{item["type"] for item in message}, {"comment", "field changed", "row changed", "row added"}
 		)

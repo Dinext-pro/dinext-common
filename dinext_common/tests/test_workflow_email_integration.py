@@ -61,7 +61,8 @@ class TestWorkflowEmailIntegration(base.TestWorkflowApprovalIntegration):
             self._profile(creator=True)
             notifications.send_immediate_notification(task.name)
             self.assertEqual(send.call_count,1)
-            self.assertEqual(send.call_args.kwargs['reply_to'],'ikhmel@dinext.ru')
+            self.assertNotIn('sender', send.call_args.kwargs)
+            self.assertNotIn('reply_to', send.call_args.kwargs)
             notifications.send_immediate_notification(task.name)
             self.assertEqual(send.call_count,1)
 

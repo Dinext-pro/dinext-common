@@ -1,0 +1,33 @@
+<h3>{{ title|e }}</h3>
+{% for doc in docinfo %}
+<p class="text-medium text-muted">
+	<a href="{{ doc.reference_url|e }}">{{ doc.reference_label|e }}: {{ doc.reference_docname|e }}</a>
+</p>
+<ul class="list-unstyled" style="line-height:1.7">
+	{% for item in timeline if item.doctype == doc.reference_doctype and item.doc_name == doc.reference_docname %}
+		{% set data = item.data %}
+		<li>
+			<span style="color:#8d99a6">{{ data.time|default("")|e }}:</span>
+			{% if item.type == "comment" %}
+				<b>"{{ data.comment|e }}"</b>
+				{% if data.author %}
+					{{ (labels.commented_by if data.comment_type == "Comment" else labels.by)|e }}:
+					<b>{{ data.author|e }}</b>
+				{% endif %}
+			{% elif item.type == "row added" %}
+				{{ labels.row_added|e }} <b>{{ data.to|e }}</b>
+				{{ labels.by|e }}: <b>{{ item.by|e }}</b>
+			{% elif item.type in ("field changed", "row changed") %}
+				{% if item.type == "row changed" %}
+					{{ labels.table_field|e }}: <b>{{ data.table_field|e }}</b>
+					{{ labels.row|e }} {{ data.row|e }}.
+				{% endif %}
+				{{ labels.field|e }}: <b>"{{ data.field|e }}"</b>
+				{{ labels.changed_from|e }} <b>"{{ data.from|e }}"</b>
+				{{ labels.changed_to|e }} <b>"{{ data.to|e }}"</b>
+				{{ labels.by|e }}: <b>{{ item.by|e }}</b>
+			{% endif %}
+		</li>
+	{% endfor %}
+</ul>
+{% endfor %}

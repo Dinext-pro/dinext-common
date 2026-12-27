@@ -95,6 +95,10 @@ def legacy_email_templates():
 
 
 def is_known_default_template(name, existing):
+    from dinext_common.setup.login_email import is_known_login_template
+
+    if is_known_login_template(name, existing):
+        return True
     if not existing.get("use_html"):
         return False
     provided = _provided("workflow_approval_email_template_providers").get(name, {})

@@ -2,16 +2,18 @@
 
 import re
 from collections import defaultdict
-from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import frappe
+from babel import Locale, UnknownLocaleError
 from babel.dates import format_date, format_datetime
 from babel.numbers import format_decimal
 from frappe import _
-from frappe.translate import print_language
+
+from dinext_common.email_localization import email_language as language_context
+from dinext_common.email_localization import email_languages, email_translator
 
 COLORS = {
 	"primary": "#1769aa",
@@ -61,23 +63,17 @@ def plain_text(message):
 	return html_to_plain_text(str(soup))
 
 
-def recipient_language(user):
-	return (
-		(frappe.db.get_value("User", user, "language") if user else None)
-		or frappe.db.get_single_value("System Settings", "language")
-		or frappe.db.get_default("lang")
-		or "en"
-	)
+def _format_locale(user):
+	for language in email_languages(user):
+		try:
+			return Locale.parse(language.replace("-", "_"))
+		except (UnknownLocaleError, ValueError):
+			continue
+	return Locale.parse("en")
 
 
-@contextmanager
-def language_context(user):
-	with print_language(recipient_language(user)):
-		yield
-
-
-def full_name(user):
-	return (frappe.get_cached_value("User", user, "full_name") if user else None) or _("Former user")
+def full_name(user, *, translate=_):
+	return (frappe.get_cached_value("User", user, "full_name") if user else None) or translate("Former user")
 
 
 def date_label(value, user, *, date_only=False):
@@ -87,7 +83,7 @@ def date_label(value, user, *, date_only=False):
 
 	from dinext_common.workflow_approval.notifications import _aware_utc, _recipient_timezone, get_timezone
 
-	locale = recipient_language(user).replace("-", "_")
+	locale = _format_locale(user)
 	if date_only:
 		return format_date(getdate(value), format="medium", locale=locale)
 	local = _aware_utc(value).astimezone(get_timezone(_recipient_timezone(user)))
@@ -95,10 +91,10 @@ def date_label(value, user, *, date_only=False):
 
 
 def number_label(value, user):
-	return format_decimal(value or 0, format="#,##0.##", locale=recipient_language(user).replace("-", "_"))
+	return format_decimal(value or 0, format="#,##0.##", locale=_format_locale(user))
 
 
-def action_details(action):
+def action_details(action, translate):
 	result = dict(action)
 	name = result.get("action_name") or result.get("action") or ""
 	style = result.get("style")
@@ -107,7 +103,7 @@ def action_details(action):
 	icon = result.get("icon") or frappe.get_cached_value("Workflow Action Master", name, "custom_icon") or ""
 	if icon == "close":
 		icon = "close-alt"
-	result["action_label"] = _(name)
+	result["action_label"] = translate(name)
 	result["color"] = COLORS.get(str(style or "primary").lower(), COLORS["primary"])
 	result["icon_image"] = (
 		"assets/dinext_common/images/workflow-icons/" + icon + ".png"
@@ -129,34 +125,35 @@ def document_title(doc, user=None):
 		(doc.get(title_field) if title_field and title_field != "name" else None)
 		or doc.get("subject")
 		or doc.get("title")
-		or _(doctype or "Document")
+		or email_translator(user)(doctype or "Document")
 	)
 
 
-def _row(row, user):
+def _row(row, user, translate):
 	result = dict(row)
-	result["actions"] = [action_details(action) for action in row.get("actions") or []]
-	result["doctype_label"] = _(row.get("doctype") or "")
+	result["actions"] = [action_details(action, translate) for action in row.get("actions") or []]
+	result["doctype_label"] = translate(row.get("doctype") or "")
 	if not result.get("title") or result.get("title") == result.get("name"):
 		result["title"] = result["doctype_label"]
 	result["due_label"] = date_label(row.get("due"), user)
 	result["overdue_label"] = number_label(row.get("overdue_hours"), user)
 	if row.get("approver"):
-		result["approver_name"] = full_name(row["approver"])
+		result["approver_name"] = full_name(row["approver"], translate=translate)
 	return result
 
 
-def document_summary(rows, doc=None, workflow=None):
+def document_summary(rows, doc=None, workflow=None, *, translate=_):
 	by_type = defaultdict(set)
 	doc = doc or {}
 	for row in rows:
 		by_type[row.get("doctype") or doc.get("doctype") or "Document"].add(row.get("name"))
 	if not by_type:
 		by_type[doc.get("doctype") or (workflow or {}).get("document_type") or "Document"].add(doc.get("name"))
-	return " · ".join(_(doctype) + ": " + str(len(names)) for doctype, names in by_type.items())
+	return " · ".join(translate(doctype) + ": " + str(len(names)) for doctype, names in by_type.items())
 
 
 def prepare_context(template_name, context, user):
+	translate = email_translator(user)
 	result = deepcopy(context)
 	state = result.get("workflow_state") or (result.get("workflow_task") or {}).get("workflow_state")
 	kind = (
@@ -171,16 +168,16 @@ def prepare_context(template_name, context, user):
 	result.update(email_kind=kind, workflow_state=state)
 	doc = result.get("doc") or {}
 	result["document_title"] = result.get("document_title") or document_title(doc, user)
-	result["document_type_label"] = _(doc.get("doctype") or "")
+	result["document_type_label"] = translate(doc.get("doctype") or "")
 	result["author_name"] = full_name(
-		doc.get("owner") or (result.get("workflow_task") or {}).get("source_owner")
+		doc.get("owner") or (result.get("workflow_task") or {}).get("source_owner"), translate=translate
 	)
-	result["actions"] = [action_details(action) for action in result.get("actions") or []]
-	result["rows"] = [_row(row, user) for row in result.get("rows") or []]
+	result["actions"] = [action_details(action, translate) for action in result.get("actions") or []]
+	result["rows"] = [_row(row, user, translate) for row in result.get("rows") or []]
 	result["comments"] = [
 		dict(
 			comment,
-			author_name=full_name(comment.get("actor")),
+			author_name=full_name(comment.get("actor"), translate=translate),
 			at_label=date_label(comment.get("at"), user),
 			lines=(comment.get("text") or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"),
 		)
@@ -191,16 +188,16 @@ def prepare_context(template_name, context, user):
 		for row in result["rows"]:
 			row["actions"] = []
 	headers = {
-		"action": _("Approval required"),
-		"digest": _("Pending workflow approvals"),
-		"correction": _("Correction required"),
-		"deadline": _("Approval deadline exceeded"),
+		"action": "Approval required",
+		"digest": "Pending workflow approvals",
+		"correction": "Correction required",
+		"deadline": "Approval deadline exceeded",
 	}
-	result["header_title"] = headers[kind]
+	result["header_title"] = translate(headers[kind])
 	result["count"] = len({(row.get("doctype"), row.get("name")) for row in result["rows"]})
-	result["summary"] = document_summary(result["rows"], doc, result.get("workflow"))
+	result["summary"] = document_summary(result["rows"], doc, result.get("workflow"), translate=translate)
 	if state:
-		result["summary"] += " — " + _(state)
+		result["summary"] += " — " + translate(state)
 
 	# These layout controls may only be set by installed applications.
 	result.update(
@@ -221,8 +218,9 @@ def prepare_context(template_name, context, user):
 def render_standard(name, context, user):
 	from dinext_common.workflow_approval.email_templates import renderable_email_templates
 
-	with language_context(user):
+	with language_context(user) as translate:
 		context = prepare_context(name, context, user)
+		context["_"] = translate
 		template = renderable_email_templates()[name]
 		return (
 			frappe.render_template(template["subject"], context),

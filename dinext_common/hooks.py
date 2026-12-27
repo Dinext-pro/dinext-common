@@ -76,6 +76,8 @@ fixtures = [
                 "Dinext Workflow Correction",
                 "Dinext Workflow Digest",
                 "Dinext Workflow Deadline Digest",
+                "Dinext Welcome Email",
+                "Dinext Reset Password",
             ]]
         ]
     },
@@ -188,10 +190,7 @@ doctype_list_js = {
 # ----------
 
 # add methods and filters to jinja environment
-# jinja = {
-# 	"methods": "dinext_common.utils.jinja_methods",
-# 	"filters": "dinext_common.utils.jinja_filters"
-# }
+jinja = {"methods": ["dinext_common.email_localization.dinext_email_translate"]}
 
 # Installation
 # ------------
@@ -199,6 +198,7 @@ doctype_list_js = {
 before_install = "dinext_common.install.before_install"
 after_install = "dinext_common.install.after_install"
 after_sync = [
+	"dinext_common.setup.login_email.assign_default_templates",
 	"dinext_common.infosec.privacy_export.install_request_fields",
 	"dinext_common.infosec.privacy_access.install_file_field",
 	"dinext_common.infosec.integration.provision",
@@ -220,6 +220,7 @@ before_migrate = [
 	"dinext_common.workflow_approval.localization.guard_label_migration",
 ]
 after_migrate = [
+	"dinext_common.setup.login_email.assign_default_templates",
 	"dinext_common.workflow_approval.migration.retire_legacy_script_apis",
 	"dinext_common.workflow_approval.permissions.sanitize_restricted_task_titles",
 	"dinext_common.workflow_approval.request_receipts.register_log_settings",
