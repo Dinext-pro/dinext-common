@@ -522,6 +522,8 @@ The `cutover_parallel_workflow_approvals` patch runs when `site_config` contains
 
 Common installs `Dinext Welcome Email` and `Dinext Reset Password` and fills their empty assignments in **System Settings**. It switches assignments that still point to an unchanged standard `(RU)` or `(EN)` template. Older templates remain available in **Email Template**. Upgrades refresh known versions and preserve edited templates and custom assignments.
 
+The stock access emails use the embedded Dinext wordmark, a card that fits narrow screens, dark-mode styles and a button for classic Outlook. Each email also displays the account action link. To change the layout, edit the HTML in **Email Template**. Keep the `link` variable in the button and the visible URL so both use the current account action.
+
 Each shipped phrase in the subject and body uses the recipient's language, the site language, then English. The two access templates ship with English and Russian copy. To add a translation, use a **Translation** record with the source phrase, target language and the template's translation context. The two access templates use `Dinext Login Email`. In a regular Jinja template, use `{{ dinext_email_translate("Welcome to Dinext", recipient=user, context="Dinext Login Email") }}`. Workflow templates also support `_()` with the same fallback order.
 
 Frappe manages access links, delivery, retries and redaction. Set the outgoing account in the site's mail settings. Common also uses the recipient's language for approval emails and Document Follow digests.
