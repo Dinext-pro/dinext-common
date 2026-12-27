@@ -216,6 +216,8 @@ bench --site your-site.local clear-cache
 
 Кабинеты, публикации, оргструктура, учёт посещений и планирование отпусков перешли в отдельное приложение [Dinext Portal](https://github.com/Dinext-pro/dinext-portal/blob/develop/README.ru.md). Common предоставляет Dashboard, Workflow и поиск Desk. На действующем сайте с модулем Dinext Portal установите согласованную версию приложения по инструкции перехода до первого `bench migrate`. Common остановит миграцию при несовпадении владельца модуля.
 
+Существующие расширения могут по прежним путям из `dinext_common.portal` подключать сервисы кабинетов, функции обработки текста и настройки поиска. Сервисы кабинетов проверяют установку Portal на текущем сайте. Для новых виджетов используйте `dinext_portal.integrations`, для поиска — `dinext_common.desk_search`.
+
 ### Workspace sidebar hover-expand
 
 По умолчанию функция **включена**. Отключение — через `site_config.json` сайта:
