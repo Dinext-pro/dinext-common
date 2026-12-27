@@ -5,7 +5,7 @@
     "dependencies": [
       "erpnext"
     ],
-    "ci_sha": "def4f6d8052244b19566f0ad8c4acc34a13470a4",
+    "ci_sha": "2b583a705097a24a42c30544d7554c797eb45f13",
     "test_dependencies": [
       "hrms",
       "doctype_permission",
@@ -87,7 +87,7 @@
       "doctype_permission",
       "erpnext"
     ],
-    "ci_sha": "401ef162e0d7552f82735fd626b3ae3d9e7bc712"
+    "ci_sha": "395687fcdb97c115cf2db3d23f49fc9231741ac2"
   },
   "dinext_projects_pl": {
     "repository": "https://github.com/Dinext-pro/dinext-projects-pl.git",
@@ -122,7 +122,7 @@
       "dinext_timesheets",
       "doctype_permission"
     ],
-    "ci_sha": "63cdf48f1e413a3f8af81f3a17dfa4f8452f1399"
+    "ci_sha": "a557afe0e999ec020fb0e38a542b0aa56ac0bad9"
   },
   "wiki": {
     "repository": "https://github.com/Dinext-pro/dinext_wiki.git",
@@ -154,7 +154,7 @@
       "dinext_projects_pl",
       "doctype_permission"
     ],
-    "ci_sha": "6bef2c5437eb519b5a1ab7bd948d8e8e1365e525"
+    "ci_sha": "ff050b4d086ad8f4f368da8f478652d80d0f4555"
   },
   "erpnext": {
     "repository": "https://github.com/Dinext-pro/dinext_erp.git",
@@ -280,5 +280,13 @@
       "dinext_timesheets"
     ],
     "ci_sha": "05cc1881d308cddc42f0491c29d4ca55d5592d74"
+  },
+  "dinext_portal": {
+    "repository": "https://github.com/Dinext-pro/dinext-portal.git",
+    "branch": "develop",
+    "dependencies": [
+      "dinext_common"
+    ],
+    "ci_sha": "d25aa0eb0ff24a7df9b501cebacfa90cf82f90e6"
   }
 }
