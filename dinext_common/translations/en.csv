@@ -11,3 +11,11 @@ Inherit Spacing,Inherit
 Use Theme Spacing,Use Theme Spacing
 Normal,Normal,Card Spacing
 Normal,Normal,Density
+Черновик,Draft
+На согласовании,Pending Approval
+Отклонено,Rejected
+На доработке,Rework
+Согласован,Approved
+Согласовано,Approved
+Редактирование,Editing
+Не согласовано,Not Approved
