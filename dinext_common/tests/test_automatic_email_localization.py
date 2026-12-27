@@ -172,11 +172,21 @@ class TestEmailLocalization(FrappeTestCase):
 				for message, title in [(welcome_queue, welcome), (queue, reset)]:
 					mime = Parser(policy=policy.default).parsestr(message.message)
 					self.assertEqual(mime["Subject"], title)
-					self.assertTrue("Dinext &amp; Test" in mime.get_body(("html",)).get_content())
+					html = mime.get_body(("html",)).get_content()
+					self.assertIn("Dinext &amp; Test", html)
+					self.assertIn("prefers-color-scheme", html)
+					self.assertIn("<v:roundrect", html)
+					self.assertTrue(any(
+						part.get_filename() == "dinext.png" and part["Content-ID"]
+						and f"cid:{part['Content-ID'].strip('<>')}" in html
+						for part in mime.walk() if part.get_content_type() == "image/png"
+					))
 					self.assertTrue("Dinext & Test" in mime.get_body(("plain",)).get_content())
 					self.assertTrue(message.redact_message_after_send)
 					self.assertEqual(mime["Reply-To"].addresses[0].addr_spec, sender)
-				self.assertTrue(link in Parser(policy=policy.default).parsestr(queue.message).get_body(("html",)).get_content())
+				reset_mime = Parser(policy=policy.default).parsestr(queue.message)
+				self.assertGreaterEqual(reset_mime.get_body(("html",)).get_content().count(link), 3)
+				self.assertIn(link, reset_mime.get_body(("plain",)).get_content())
 				key = parse_qs(urlsplit(link).query)["key"][0]
 				self.assertEqual(_get_user_for_update_password(key, None).user, user.name)
 				self.assertFalse(_get_user_for_update_password(key, None).get("message"))
