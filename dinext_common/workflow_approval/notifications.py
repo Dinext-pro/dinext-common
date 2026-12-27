@@ -13,7 +13,7 @@ import frappe
 from frappe import _
 from frappe.utils import get_datetime, get_system_timezone, get_url_to_form, now_datetime
 
-from dinext_common.email_localization import dinext_email_translate
+from dinext_common.email_localization import dinext_email_translate, jinja_email_translator
 from dinext_common.workflow_approval.email_access import (
 	SCOPE_HEADER, authorized_source, delivery_scope, recipient_user, visible_document,
 )
@@ -278,10 +278,11 @@ def _template_message(
 	template = frappe.get_doc("Email Template", template_name)
 	with _language_context(user) as translate:
 		prepared = prepare_context(template_name, context, user)
+		template_translate = jinja_email_translator(translate)
 		environment = get_jenv().overlay(cache_size=0)
 		# A saved template receives the projected mail context and formatting helpers.
 		environment.globals = {
-			**DEFAULT_NAMESPACE, "range": safe_range, "_": translate,
+			**DEFAULT_NAMESPACE, "range": safe_range, "_": template_translate,
 			"frappe": {
 				"get_url": get_url,
 				"format": frappe.format_value,
@@ -299,7 +300,7 @@ def _template_message(
 		environment.filters = dict(DEFAULT_FILTERS)
 		set_filters(environment)
 		environment.filters.update(global_date_format=global_date_format, markdown=markdown, abs_url=abs_url)
-		prepared["_"] = translate
+		prepared["_"] = template_translate
 		subject = environment.from_string(template.subject or "").render(prepared)
 		message = environment.from_string(template.response_ or "").render(prepared)
 		return subject, message

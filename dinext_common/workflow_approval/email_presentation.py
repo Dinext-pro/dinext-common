@@ -13,7 +13,7 @@ from babel.numbers import format_decimal
 from frappe import _
 
 from dinext_common.email_localization import email_language as language_context
-from dinext_common.email_localization import email_languages, email_translator
+from dinext_common.email_localization import email_languages, email_translator, jinja_email_translator
 
 COLORS = {
 	"primary": "#1769aa",
@@ -220,7 +220,7 @@ def render_standard(name, context, user):
 
 	with language_context(user) as translate:
 		context = prepare_context(name, context, user)
-		context["_"] = translate
+		context["_"] = jinja_email_translator(translate)
 		template = renderable_email_templates()[name]
 		return (
 			frappe.render_template(template["subject"], context),

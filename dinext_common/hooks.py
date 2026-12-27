@@ -314,6 +314,7 @@ override_doctype_class = {
 	"Submission Queue": "dinext_common.workflow_approval.queued_submission.DinextSubmissionQueue",
 	"Workflow": "dinext_common.workflow_approval.scenarios.workflow.DinextWorkflow",
 	"Scheduled Job Type": "dinext_common.overrides.scheduled_job_type.DinextScheduledJobType",
+	"Notification": "dinext_common.overrides.notification.DinextNotification",
 	"Company": "dinext_common.setup.company.DinextCompany",
 }
 

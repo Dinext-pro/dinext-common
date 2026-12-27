@@ -14,7 +14,12 @@ from frappe.tests.utils import FrappeTestCase
 from frappe.translate import clear_cache
 from frappe.utils import add_to_date, now_datetime
 
-from dinext_common.email_localization import dinext_email_translate, email_language, email_languages
+from dinext_common.email_localization import (
+	dinext_email_translate,
+	email_language,
+	email_languages,
+	jinja_email_translator,
+)
 from dinext_common.infosec import admin_events, recorder, settings
 from dinext_common.setup import login_email
 
@@ -69,6 +74,11 @@ class TestEmailLocalization(FrappeTestCase):
 				self.assertEqual(translate("Keep English"), "Keep English")
 				self.assertEqual(translate("Next line"), "Следующая строка")
 				self.assertEqual(translate("English only"), "English only")
+				jinja_translate = jinja_email_translator(translate)
+				self.assertEqual(jinja_translate("Some text", context="Account"), "Texte")
+				with patch.object(frappe, "_", return_value="Explicit language") as native:
+					self.assertEqual(jinja_translate("Some text", "de", "Account"), "Explicit language")
+					native.assert_called_once_with("Some text", lang="de", context="Account")
 			frappe.db.set_value("User", user.name, "language", None)
 			self.assertEqual(dinext_email_translate("Next line", user.name), "Следующая строка")
 

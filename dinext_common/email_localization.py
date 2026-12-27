@@ -25,17 +25,17 @@ def email_languages(recipient):
 	return tuple(languages)
 
 
-def _translate(languages, source, context=None):
-	if not source:
-		return source
-	key = source.strip()
+def _translate(languages, msg, context=None):
+	key = frappe.as_unicode(msg).strip()
+	if not key:
+		return msg
 	for language in languages:
 		catalog = get_all_translations(language)
 		if context and (translated := catalog.get(f"{key}:{context}")):
 			return translated
 		if translated := catalog.get(key):
 			return translated
-	return source
+	return msg
 
 
 def email_translator(recipient=None):
@@ -49,6 +49,16 @@ def email_translator(recipient=None):
 def dinext_email_translate(source, recipient=None, context=None):
 	"""Translate a shipped string in a regular Jinja Email Template."""
 	return email_translator(recipient)(source, context=context)
+
+
+def jinja_email_translator(translate):
+	"""Keep the native Jinja translation signature for administrator templates."""
+	def translate_message(msg, lang=None, context=None):
+		if lang:
+			return frappe._(msg, lang=lang, context=context)
+		return translate(msg, context=context)
+
+	return translate_message
 
 
 @contextmanager
