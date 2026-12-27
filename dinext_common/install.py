@@ -15,11 +15,8 @@ def before_install() -> None:
 def after_install() -> None:
 	if frappe.flags.pop("dinext_common_first_install", False):
 		from dinext_common.checklists.schema import install_defaults
-		from dinext_common.portal import publication_catalog, welcome_article
 
 		install_defaults()
-		publication_catalog.install()
-		welcome_article.install()
 	from dinext_common.workflow_approval.scenarios.migration import execute as enable_workflow_scenarios
 	enable_workflow_scenarios()
 	from dinext_common.workflow_approval.deadlines.metadata import ensure_metadata
@@ -34,3 +31,13 @@ def after_install() -> None:
 	setup_dinext_news_feed()
 	configure_workspace_menu()
 	ensure_default_apps()
+
+
+def check_portal_upgrade() -> None:
+	"""Stop before Frappe searches for orphan DocTypes on an existing Portal site."""
+	owner = frappe.db.get_value("Module Def", "Dinext Portal", "app_name")
+	if not owner:
+		return
+	if owner == "dinext_portal" and "dinext_portal" in frappe.get_installed_apps(_ensure_on_bench=True):
+		return
+	frappe.throw(frappe._("Install the matching Dinext Portal app before migrating this site."))

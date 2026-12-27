@@ -1,3 +1,2 @@
 Dinext Common
-Dinext Portal
 Dinext Dashboard

@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 
 class TestWorkflowApprovalAPI(unittest.TestCase):
@@ -304,12 +304,34 @@ class TestWorkflowApprovalAPI(unittest.TestCase):
 			patch.object(api.engine, "domain_handler") as hook,
 			patch.object(api, "_vote_source_action") as vote,
 		):
-			handler = hook.return_value
-			handler.return_value = {"transitioned": True}
+			handler = Mock(return_value={"transitioned": True})
+			hook.side_effect = lambda _doctype, operation: {"apply_management_transition": handler}.get(operation)
 			self.assertEqual(api.apply_workflow(source, "Amend", **options), {"transitioned": True})
-			hook.assert_called_once_with("User Timesheet Position", "apply_management_transition")
+			self.assertEqual(hook.call_args_list, [
+				call("User Timesheet Position", "before_apply"),
+				call("User Timesheet Position", "apply_management_transition"),
+			])
 			handler.assert_called_once_with("UTP-1", "Amend", expected_modified="2026-11-01", **options)
 			vote.assert_not_called()
+
+	def test_domain_guard_blocks_native_and_parallel_actions_before_submission(self):
+		api = self.api()
+		source = {"doctype": "Example", "name": "EX-1"}
+		for enabled in (True, False):
+			guard = Mock(side_effect=api.frappe.PermissionError)
+			with (
+				self.subTest(enabled=enabled),
+				patch("dinext_common.workflow_approval.lifecycle.is_engine_enabled", return_value=enabled),
+				patch.object(api.engine, "domain_handler", return_value=guard) as hook,
+				patch.object(api, "_vote_source_action") as vote,
+				patch("frappe.model.workflow.apply_workflow") as native,
+			):
+				with self.assertRaises(api.frappe.PermissionError):
+					api.apply_workflow(source, "Approve")
+				hook.assert_called_once_with("Example", "before_apply")
+				guard.assert_called_once_with("EX-1", "Approve")
+				vote.assert_not_called()
+				native.assert_not_called()
 
 	def test_management_form_options_are_visible_without_a_personal_process(self):
 		api = self.api()

@@ -1178,97 +1178,20 @@ You no longer meet the requirements for this Workflow vote.,Ваши текущ�
 "The assigned user's current role, condition and source must still qualify when they vote.","Перед голосом система повторно проверяет роль согласующего, условие перехода и источник согласующих.",
 Strict keeps the configured minimum. An empty setting on an existing transition uses available approvers.,Строгий режим сохраняет заданный минимум. При пустом значении в существующем переходе учитывается число доступных согласующих.,
 Website theme compilation failed.,Не удалось скомпилировать тему сайта.,
-Dismiss announcement,Закрыть объявление
 Portal Search Settings,Настройки морфологии глобального поиска
-Desk Announcement Settings,Настройки срочных объявлений
-Enable Live Announcements,Обновлять срочные объявления
 Enable Portal Search,Учитывать словоформы в глобальном поиске
 Language Profile,Языковой профиль
 Indexed Fields,Индексируемые поля
 Enabled Search Providers,Подключённые источники поиска
 Related Terms,Связанные понятия
 Portal search index queued,Переиндексация глобального поиска поставлена в очередь
-Headline Field,Поле заголовка
-Urgency Field,Поле срочности
-Urgency Value,Значение срочности
-Publication Field,Поле публикации
-Publication Value,Значение публикации
-Publish From Field,Поле начала публикации
 Publish Until Field,Поле окончания публикации
-Required Reader Role,Обязательная роль читателя
-Audience Role Field,Поле роли аудитории
-Company Field,Поле компании
-Organization Chart,Оргструктура
 Dinext Portal,Портал Dinext
-Department,Подразделение,Organization Chart
-Designation,Должность,Organization Chart
-Fit to Screen,Вписать целиком,Organization Chart
-Expand All,Развернуть все ветви,Organization Chart
-Collapse All,Свернуть все ветви,Organization Chart
-Zoom In,Увеличить масштаб,Organization Chart
-Zoom Out,Уменьшить масштаб,Organization Chart
-Dinext Organization Chart Settings,Настройки оргсхемы Dinext
-Corporate Portal,Корп. портал
-Cabinets,Кабинеты
-Employees,Сотрудники
 Search,Поиск
 Global Search Settings,Настройки глобального поиска
 Analytics,Аналитика
 Reports,Отчёты
-"Manage cabinets, the employee directory, search and Desk analytics.","Управление кабинетами, справочником сотрудников, поиском и аналитикой Desk."
-"Your requests, approvals, earnings and training.","Ваши обращения, согласования, доход и обучение."
-"Team leave, requests and goals.","Отпуска, заявки и цели команды."
-"Company news, colleague events and the organization chart.","Новости компании, события коллег и оргструктура."
-"Configure the directory sources, visible fields and employee access.","Настройте источники справочника, видимые поля и доступ сотрудников."
-Browse teams and find employees in the organization directory.,Просматривайте команды и находите сотрудников в оргструктуре.
-"Choose tracked workspaces and the statistics time zone.","Выберите рабочие пространства и часовой пояс статистики."
-Choose which document types appear in Desk search.,Выберите типы документов для поиска в Desk.
-Configure language profiles and providers for fuzzy matching.,Настройте языковые профили и провайдеры нечёткого поиска.
-Shows whether visit collection is active for the selected workspaces.,Показывает состояние сбора посещений для выбранных рабочих мест.
-Unique users who visited a tracked workspace today.,Уникальные пользователи в отслеживаемых рабочих местах за сегодня.
-Unique users who visited a tracked workspace in the last seven days.,Уникальные пользователи в отслеживаемых рабочих местах за семь дней.
-Daily unique visitors in tracked workspaces over the last seven days.,Уникальные посетители рабочих мест по дням за последние семь дней.
-Visits and unique visitors by workspace over the last seven days.,Посещения и уникальные посетители по рабочим местам за последние семь дней.
-Desk report chart,График отчёта Desk
-Open report,Открыть отчёт
-Open report {0},Открыть отчёт «{0}»
-No workspace visits in this period.,За этот период посещений рабочих мест нет.
-Open the report to view this chart.,Откройте отчёт для просмотра графика.
-Organization Chart Settings,Настройки оргсхемы
-Directory Document Type,Тип документа справочника
-Leave empty to use the standard Employee access.,Оставьте поле пустым для использования штатных прав на карточки сотрудников.
-Employee Link Field,Поле связи с сотрудником
-Display Name Field,Поле имени сотрудника
-Designation Field,Поле должности
-Photo Field,Поле фотографии
-Chart Levels,Уровни оргсхемы
-All Levels,Все уровни
-Companies,Компании,Organization Chart
-Opening a person by name always includes employees.,При переходе по имени всегда отображаются сотрудники.
-Copy Chart Link,Копировать ссылку на оргсхему
-Select at least one chart level,Выберите хотя бы один уровень оргсхемы
-Unable to load the organization chart.,Не удалось загрузить оргсхему.
-Reporting Level: {0},Уровень подчинения {0}
-Level {0},Уровень {0}
-Open Employee Card,Открыть карточку сотрудника
-Management Chain,Цепочка руководителей
-Direct Reports,Прямые подчинённые
-Branches,Филиалы,Organization Chart
-Departments,Подразделения,Organization Chart
-Employees,Сотрудники,Organization Chart
-Subordinates,Подчинённые,Organization Chart
-The directory field must link to Employee.,Выберите поле со ссылкой на карточку сотрудника.
-Expected a list of values.,Ожидается список значений.
-Invalid organization chart filter.,Некорректный фильтр оргсхемы.
-Invalid organization chart level.,Некорректный уровень оргсхемы.
-No matching records,Нет совпадений
-Fit to Screen,Вписать в экран
-Fit to Width,Вписать по ширине
-Fit to Height,Вписать по высоте
-Top to Bottom,Сверху вниз
-Left to Right,Слева направо
 Save as Image,Сохранить как изображение
-Selection from Link,Значение из ссылки
 Fuzzy Search Settings,Настройки нечёткого поиска
 Enable Fuzzy Search,Включить нечёткий поиск
 "Extend Desk search with language profiles, related terms and enabled providers.","Использовать языковые профили, связанные выражения и включённые провайдеры в поиске Desk."
@@ -1301,83 +1224,18 @@ Indexing,Идёт индексация
 Not Configured,Не настроен
 Unavailable,Недоступен
 Disabled,Отключён
-Publication End Field,Поле окончания публикации
-Urgency End Field,Поле окончания срочности
-Optional end of access to the publication. Urgency can expire earlier.,Необязательное поле конца публикации. Срок срочности может закончиться раньше.
-Choose a Custom system alert. Delivery starts at publication and respects the reader audience.,Выберите системное оповещение с событием «Пользовательское». Доставка начинается при публикации с учётом прав читателей.
-Select a Custom system notification of type Alert for the configured document type.,Выберите системное уведомление типа «Оповещение» с событием «Пользовательское» для заданного типа документа.
-The publication end must be later than its start.,Окончание публикации должно быть позже её начала.
-Access to timed publications is managed through roles.,Доступ к публикациям с заданным сроком определяется ролями.
-Desk Announcement Delivery,Доставка объявлений Desk
-Due At,Время доставки
 Attempts,Попытки
 Portal Search Term,Связанное выражение
 Related Query,Связанный запрос
 Recipient,Получатель
-Delivered,Доставлено
-Document Name,Имя документа
-Corporate News,Корпоративные новости
-Corporate News Category,Рубрика новостей
-Publication Rating,Оценка публикации
-Corporate News Author,Автор корпоративных новостей
-Corporate News Category Owner,Владелец рубрики новостей
-Corporate News Reader,Читатель корпоративных новостей
-Corporate News Approval,Согласование корпоративных новостей
-Headline,Заголовок
-News Category,Рубрика
-Category Name,Название рубрики
-Category Owner,Владелец рубрики
-Publish From,Публиковать с
-Publish Until,Публиковать до
-Show Urgent Banner Until,Показывать срочную плашку до
-Urgent Announcement Audience,Аудитория срочного объявления
-Pin in Section,Закрепить в разделе
-Article,Текст публикации
-Rating Visibility,Видимость оценок
-Search Terms,Поисковые слова
-Urgent,Срочно
 Normal,Обычно,Corporate News
-Urgent,Срочно,Corporate News
 Private,Скрытые,Corporate News
 Public,Публичные,Corporate News
 Publication,Публикация
 Feedback,Отзыв
-A submitted article becomes visible at this time.,В это время проведённая статья станет доступна сотрудникам.
-Leave blank to keep the article available indefinitely.,Оставьте пустым для бессрочной публикации.
-Optional role for the urgent banner and alert.,Необязательная роль получателей плашки и оповещения.
-Choose who may read ratings and feedback for this article.,"Укажите, кто сможет читать оценки и отзывы по этой статье."
-Pending News Approval,На согласовании
-News Revision Requested,На доработке
-News Approved,Согласовано
-Request News Approval,Отправить на согласование
-Return News for Revision,Вернуть на доработку
-Approve News,Согласовать
-Rate publication,Оценить
-View Ratings,Посмотреть оценки
-Published {0},Опубликовано {0}
-Everyone who can read the article can see your rating and feedback.,Вашу оценку и отзыв видят все читатели статьи.
-"Your rating and feedback are visible to you, the article author and the category owner.","Вашу оценку и отзыв видите вы, автор статьи и владелец рубрики."
-You can rate an available published article only.,Можно оценить только доступную опубликованную статью.
-The publication and evaluator of a saved rating cannot be changed.,Публикацию и автора сохранённой оценки изменить нельзя.
-You already rated this article. Open your rating to change it.,"Вы уже оценили эту статью. Чтобы изменить оценку, откройте свою запись."
-Manage access to news and ratings through role permissions.,Доступ к новостям и оценкам настраивается через права ролей.
-Return the news for revision before changing it.,"Чтобы изменить новость, сначала верните её на доработку."
-Select an active news category with an available owner before requesting approval.,Перед отправкой на согласование выберите действующую рубрику с активным владельцем.
-Only the current category owner can approve this news.,Согласовать новость может только действующий владелец рубрики.
-Submit this news using its approval workflow.,Проведите новость через согласование.
-Only the current category owner can withdraw this news.,Снять новость может только действующий владелец рубрики.
-Change the news state using its workflow.,Изменяйте состояние новости через маршрут согласования.
-Choose an enabled Desk user with the Corporate News Category Owner role.,Выберите активного пользователя Desk с ролью владельца рубрики новостей.
-You can only reply to a visible comment on this article.,Ответить можно только на доступный комментарий к этой статье.
-Select a valid comment visibility.,Выберите допустимую видимость комментария.
-You were mentioned in a news discussion.,Вас упомянули в обсуждении новости.
 Visible to everyone,Всем читателям,Corporate News Comment
 Visible to mentioned,Упомянутым,Corporate News Comment
 Visible to only you,Только мне,Corporate News Comment
-Comment Visibility,Видимость комментария,Corporate News Comment
-Replying to {0},Ответ для {0},Corporate News Comment
-You commented,Вы оставили комментарий,Corporate News Comment
-{0} commented,{0} оставил комментарий,Corporate News Comment
 Dinext Dashboard,Дашборд Dinext
 Dinext Dashboard Layout,Раскладка дашборда Dinext
 Dinext Widget Preset,Вариант виджета Dinext
@@ -1495,307 +1353,38 @@ Dashboard migration incomplete for {0},Перенос дашборда {0} не 
 "Limit the catalog to these roles, for example Workspace Manager.","Доступ к каталогу только для выбранных ролей, например Workspace Manager.",""
 My Cabinet,Мой кабинет
 My Team,Моя команда
-My Company,Моя компания
-Company News,Новости компании
-Colleague Events,События коллег
-All News,Все новости
-Show All News Link,Показывать ссылку на все новости
-New Colleagues,Новые коллеги
-New Appointments,Новые назначения
-Appointment Sources,Источники назначений
-Appointment Changes,Учитываемые кадровые изменения
-No new appointments in this period,За выбранный период новых назначений нет
-Choose a record limit from 1 to 50.,Укажите количество записей от 1 до 50.
-Show New Colleagues,Показывать новых коллег
-Look back from today. Choose between 1 and 366 days.,Выберите от 1 до 366 дней до сегодняшнего дня включительно.
-No new colleagues in this period,В этом периоде нет новых коллег
-Upcoming Events,Ближайшие события
-Upcoming Company Events,События компании
 Event Category,Категория события
-Only public events in this category are shown.,Показываются общедоступные события выбранной категории.
-No upcoming events in this period,В этом периоде нет ближайших событий
-Open Calendar,Открыть календарь
-Leave Company blank to publish for eligible readers across companies.,Оставьте поле «Компания» пустым для публикации среди читателей с правами доступа из всех компаний.
-Portal Employee Event Settings,Настройки событий сотрудников
-Birthdays,Дни рождения
-Work Anniversaries,Годовщины работы
-Show Birthdays,Показывать дни рождения
-Show Work Anniversaries,Показывать годовщины работы
-Audience Roles,Роли зрителей
-Days to Show,Дней для показа
-Birthday Consent Policy,Политика согласия на публикацию дня рождения
-Only active employees in the permitted directory are considered.,Отображаются только действующие сотрудники из доступного справочника.
-Select the roles allowed to see these events. An empty audience hides the widget.,Выберите роли для просмотра событий. Без выбранных ролей виджет скрыт.
-Include today. Choose between 1 and 366 days.,Выберите от 1 до 366 дней с учётом сегодняшнего дня.
-Use a separate published policy for sharing birthdays. Employees can revoke consent in My Personal Data.,Укажите отдельную опубликованную политику. Сотрудники могут отозвать согласие на странице «Мои персональные данные».
-Choose a period from 1 to 366 days.,Выберите период от 1 до 366 дней.
 Previous Audience,Прежняя аудитория
 The viewer must also have one of these roles. Changing Roles replaces this restriction.,Зрителю нужна также одна из этих ролей. Изменение поля «Роли» заменяет это ограничение.
-Invalid options in employee event settings.,Некорректные параметры виджета событий сотрудников.
-Enable privacy controls before publishing birthdays.,Перед публикацией дней рождения включите управление согласиями.
-Select a published birthday consent policy.,Выберите опубликованную политику согласия на публикацию дня рождения.
-No employee events in this period,В этом периоде нет событий сотрудников
-Selecting a new birthday policy requires access to published consent policies.,Для выбора новой политики требуется доступ к опубликованным политикам согласия.
-Employee Profile,Профиль сотрудника
-Cabinet Shortcut,Действие в кабинете
-Quarterly Earnings,Доход по кварталам
-Upcoming Training,Ближайшее обучение
-My Requests,Мои обращения
-Team Leave,Отпуска команды
-Awaiting Decision,Ожидают решения
-Team Goals,Цели команды
-360° Feedback,Обратная связь 360°
-Salary Slips,Расчётные листки
-Service Catalog,Каталог услуг
-Service Catalog Workspace,Рабочее пространство каталога услуг
-Saved Calendar,Сохранённый календарь
-Leave blank to open the default calendar.,Пустое поле открывает стандартный календарь.
-Team Calendar,Календарь команды
-Request Leave,Взять отпуск
-New Leave Application,Новая заявка на отпуск
-Employee Appraisals,Оценки сотрудников
 Open,Открыто,Portal support ticket
-Replied,Получен ответ,Portal support ticket
 Resolved,Решено,Portal support ticket
 Closed,Закрыто,Portal support ticket
-Add Leave Plan,Добавить план
-Leave History,История отпусков
-Leave Calendar,График отпусков
-Training Schedule,Расписание обучения
-Completed Training,Пройденное обучение
-Training Certificates,Сертификаты
-Certificate,Сертификат
-Training Certificate,Сертификат обучения
-Show Training Certificates,Показывать сертификаты обучения
-No training certificates,Нет сертификатов обучения
-Could not upload the certificate.,Не удалось загрузить сертификат.
-Date of Issue,Дата выдачи
-Training Result,Результат обучения
-Download PDF,Скачать PDF
-Attach PDF,Прикрепить PDF
-All Requests,Все обращения
-Service Queue,Очередь службы
-Leave Plan DocType,Тип документа плана отпусков
-Planned Leave,План отпуска
-Planned Leave Calendar,Календарь планов
-Annual Leave Schedule,Годовой график отпусков
-Desk Attendance Workspace,Отслеживаемый раздел Desk
-Desk Attendance Settings,Настройки посещаемости Desk
-Desk Workspace Visit,Посещение раздела Desk
-Collect Workspace Visits,Собирать статистику посещаемости
-Record successful openings of the selected workspaces only.,Учитываются только успешные открытия выбранных разделов.
 Workspace,Рабочее пространство
-Tracked Workspaces,Отслеживаемые разделы
-Select the public Desk workspaces to count. An empty list disables collection.,Выберите общие разделы Desk. При пустом списке сбор отключён.
-Statistics Time Zone,Часовой пояс статистики
-Defaults to the site time zone. After the first visit this value is fixed.,По умолчанию используется часовой пояс сайта. После первого посещения его нельзя изменить.
-Visit Date,Дата посещения
-Visitor Reference,Идентификатор посетителя
-Choose a valid statistics time zone.,Выберите действующий часовой пояс статистики.
-The statistics time zone is fixed after the first visit.,После первого посещения часовой пояс статистики нельзя изменить.
-Select at least one public workspace.,Выберите хотя бы один общий раздел.
-Select a public workspace.,Выберите общий раздел.
-Invalid visit identifier.,Неверный идентификатор посещения.
-The end date must be on or after the start date.,Дата окончания не может быть раньше даты начала.
-Select up to 366 days for the attendance report.,Выберите не более 366 дней для отчёта о посещаемости.
-Collection is off. Only previously recorded visits are shown.,Сбор отключён. Показаны только ранее зарегистрированные посещения.
-Visits,Посещения
-Daily Active Users,Уникальные посетители за день
-Unique visitors in the seven days ending {0},Уникальные посетители за семь дней по {0} включительно
-Unique Visitors,Уникальные посетители
-Collection is on,Сбор включён
-Collection is off,Сбор отключён
-Desk Attendance,Посещаемость Desk
-Workspace Popularity,Популярность разделов
-Desk Collection Status,Состояние сбора статистики
-Desk Visitors Today,Посетители сегодня
-Desk Visitors Last Seven Days,Уникальные посетители за 7 дней
-All Goals,Все цели
-Open Feedback Queue,Открыть очередь отзывов
-Four Weeks,Четыре недели
-Previous Year,Предыдущий год
 Next Year,Следующий год
-Previous Period,Предыдущий период
-Next Period,Следующий период
-No submitted salary slips,Нет проведённых расчётных листков
-No team leave in this period,В этот период отпусков команды нет
-No leave allocation in this year,На этот год отпуск не начислен
-No upcoming sessions,Нет предстоящих занятий
-No requests yet,Обращений пока нет
 Statuses,Статусы
-Priorities,Приоритеты
-No leave requests await a decision,Все заявки на отпуск рассмотрены
-No team goals,Нет назначенных целей
-{0} reviews to complete,Отзывов к заполнению — {0}
 No active employee dossier is linked to this account,К аккаунту не привязана карточка активного сотрудника
 This data source is unavailable,Источник данных недоступен
 Helpdesk is unavailable on this site,Helpdesk недоступен на этом сайте
-This action is unavailable,Действие недоступно
 Q1,I квартал
 Q2,II квартал
 Q3,III квартал
 Q4,IV квартал
-Planned,План
-Remaining Leave,Остаток отпуска
-Type a reply,Введите ответ
-Type a comment,Введите комментарий
-Add a reply...,Добавьте ответ…
-Edit your reply...,Измените ответ…
-Add Comment,Добавить комментарий
-Reply,Ответить
-Create Publication,Создать публикацию
-News and Articles,Новости и статьи
-Publication Kind,Вид публикации
-Publication Kinds,Виды публикаций
-Kind Name,Название вида
-News,Новость,Publication Kind
-Article,Статья,Publication Kind
-Publication Settings,Настройки публикаций
-Expiry Warning (days),Предупреждать об окончании за (дней)
-Draft State,Состояние черновика
-Review State,Состояние согласования
-Revision State,Состояние доработки
-Record article openings,Регистрировать открытия статей
-Recording Since,Начало регистрации
-Store the signed-in reader and the publication in View Log on visible Desk visits.,При открытии статьи в Desk записывать пользователя и публикацию в журнал просмотров.
-Select an active publication kind.,Выберите действующий вид публикации.
-Select different workflow states for the editorial queues.,Выберите разные состояния маршрута для редакционных очередей.
-Published Articles,Опубликованные материалы
-Publication Count,Количество публикаций
-Publication Calendar,Календарь публикаций
-News Categories,Рубрики новостей
-My Publications,Мои публикации
-Editorial Queue,Редакционная очередь
-Editorial Links,Ссылки редакции
-Publication Trend,Динамика публикаций
-Reader Activity,Активность читателей
-Editorial Plan,Редакционный план
-Publication Analytics,Аналитика публикаций
-Categories Without Publications,Рубрики без публикаций
-Popular Articles,Популярные публикации
-Publications,Публикации
 Approvals,Согласования
 Analytics,Аналитика
 Settings,Настройки
-Drafts,Черновики
-For Revision,На доработке
-In Review,На согласовании
 Scheduled,Запланировано
-Expiring Soon,Истекает срок
 Published,Опубликовано
-Withdrawn,Снято с публикации
 Expired,Срок истёк
-Upcoming,Предстоящие события
-Show All,Показать все
-No matching publications,Подходящих публикаций нет
-No confirmed releases in this period,За этот период нет подтверждённых публикаций
-Ends {0},До {0}
 Pinned,Закреплено
-No publications,Нет публикаций
-Insufficient history,Недостаточно данных
-Last Publication,Последняя публикация
-Days Without Content,Дней без публикаций
-Openings,Открытия
-Unique Readers,Уникальные читатели
 Comments,Комментарии
-Ratings,Оценки
-Average Rating (1-5),Средняя оценка (1–5)
-Rank By,Упорядочить по
-Unspecified,Не указано
-Opening data is unavailable for this period.,Нет данных об открытиях за выбранный период.
-Opening data is available only since {0}.,Данные об открытиях доступны только с {0}.
-The end date must not precede the start date.,Дата окончания не может предшествовать дате начала.
-Select a period that has already started.,"Выберите период, который уже начался."
-Add a comment...,Добавьте комментарий…
-Type a reply...,Введите ответ…
-Type a comment...,Введите комментарий…
-Comment Visibility:,Видимость комментария
-Replying to {0},Ответ для {0}
-Add a reply,Добавьте ответ
-Number of Records,Количество записей
 Author,Автор
 Company,Организация
 Days,Дни
 Day,День
 Week,Неделя
 Month,Месяц
-Category Owner is required for an enabled category.,Для включённой рубрики укажите владельца.
-Company and Strategy,Компания и стратегия
-People and Culture,Команда и культура
-Policies and Processes,Правила и процессы
-Benefits and Support,Льготы и поддержка
-Learning and Development,Обучение и развитие
-Workplace and Services,Рабочая среда и сервисы
-Company Events,События
-Announcement,Объявление,Publication Kind
-Instruction,Инструкция,Publication Kind
-Select an active news category.,Выберите включённую рубрику новостей.
-Subtitle,Подзаголовок
-Cover Image,Обложка
-The cover is shared with readers who can open this article.,Обложку могут видеть пользователи с доступом к статье.
-Show Cover Image,Показывать обложку
-Show Subtitle,Показывать подзаголовок
-Publication Layout,Раскладка публикаций
-Card Size,Размер карточек
-Equal Cards,Одинаковые карточки
-Masonry,Кирпичная кладка
-Bento Grid,Сетка Bento
-Editorial Grid,Редакционная сетка
-A publication cover must remain a private attachment.,Обложка публикации должна оставаться приватным вложением.
-A publication cover must remain attached to its article.,Обложка должна оставаться прикреплённой к своей статье.
-Attach a valid image as the publication cover.,Для обложки прикрепите файл изображения.
-Attach a private cover image to this article.,Прикрепите приватное изображение обложки к этой статье.
-Background color for this publication in the news widget.,Цвет строки или карточки этой публикации в виджете новостей.
-Choose a background color in #RRGGBB format.,Выберите цвет фона в формате #RRGGBB.
-Invalid publication cursor.,Не удалось продолжить загрузку публикаций с указанной позиции.
-Show Ratings,Показывать оценки
-Leave blank to load publications as you scroll.,Оставьте поле пустым для подгрузки публикаций при прокрутке.
-Ratings and reviews,Оценки и отзывы
-Edit review,Изменить отзыв
 Rating,Оценка,Publication Rating
 Feedback,Отзыв,Publication Rating
-{0} out of 5,{0} из 5,Publication Rating
-{0} rating,{0} оценка
-{0} ratings,{0} оценки,few
-{0} ratings,{0} оценок
-No visible ratings yet,Доступных оценок пока нет
-More reviews,Ещё отзывы
-Select a rating.,Выберите оценку.
-Review saved.,Отзыв сохранён.
-Could not load reviews.,Не удалось загрузить отзывы.
-Unknown author,Автор неизвестен
-Invalid review position.,Не удалось определить следующую страницу отзывов.
-"Your rating and feedback are visible to you, the article author, the category owner and the Administrator.","Вашу оценку и отзыв видите вы, автор статьи, владелец рубрики и администратор."
-Getting Started with Dinext,Первые шаги
-Corporate Portal,Корпоративный портал
-Team Directory,Состав команды
-Team Training,Обучение команды
-Energy Points,Баллы активности
-Weeks to Show,Количество недель
-My Achievements,Мои достижения
-Team Today,Команда сегодня
-Points History,История баллов
-{0} this month,{0} за месяц
-Weekly change · {0} weeks,Изменение по неделям за {0} нед.
-No points recorded yet,Пока нет операций с баллами
-Pending decisions · {0},На согласовании · {0}
-Overdue · {0},Просрочено · {0}
-No decisions pending,Нет документов на согласование
-Due {0},Срок до {0}
-Team size · {0},В команде · {0}
-On leave · {0},В отпуске · {0}
-{0} people on leave on {1},Одновременно в отпуске {1} — {0} чел.
-No approved leave in this period,В этом периоде нет согласованных отпусков
-Through {0},По {0} включительно
-Half day · {0},Полдня · {0}
-{0} · Participants from the team: {1},{0} · Из команды участвуют {1} чел.
-Next leave · {0} – {1},Ближайший отпуск · {0} – {1}
-My Calendar,Мой календарь
-Back {0},Вернётся {0}
-Training Event,Мероприятие по обучению
-Q{0},{0} кв.
-Absence Approvals,Согласование отсутствий
-Only Leave Applications,Только заявления на отпуск
 Checklists,Чек-листы
 Checklist,Чек-лист
 Checklist Settings,Настройки чек-листов
@@ -1873,51 +1462,4 @@ Completed,Выполнен,Checklist
 {0}/{1},{0}/{1},Checklist
 {0} · {1},{0} · {1},Checklist
 {0} · {1} · {2},{0} · {1} · {2},Checklist History
-Leave Applicant,Заявитель
-Leave Draft,Черновик заявки
-Leave Plan Pending,План на согласовании
-Leave Plan Agreed,План согласован
-Leave Revision Requested,На доработке
-Leave Pending Approval,Отпуск на согласовании
-Planned Leave Pending Approval,Отпуск по плану на согласовании
-Unplanned Leave Pending Approval,Внеплановое отсутствие на согласовании
-Leave Approved,Отпуск проведён
-Leave Withdrawn,Заявка отозвана
-Request Leave Plan Approval,Согласовать план
-Request Unplanned Leave,Подать внеплановую заявку
-Request Final Approval,Отправить на финальное согласование
-Approve Leave Plan,Согласовать план отпуска
-Approve and Submit Leave,Согласовать и провести
-Confirm Leave Dates,Подтвердить даты отпуска
-Return Leave for Revision,Вернуть на доработку
-Revise Leave Dates,Изменить даты отпуска
-Withdraw Leave Request,Отозвать заявку
-Confirm leave dates,Подтвердите даты отпуска
-Confirm your planned leave dates in the application.,Откройте заявку и подтвердите даты запланированного отпуска.
-Select an active employee in this company.,Выберите действующего сотрудника этой компании.
-The applicant and leave type cannot change after saving.,После сохранения нельзя менять сотрудника и вид отсутствия.
-Assign an active leave approver to this employee.,Назначьте сотруднику согласующего с активной учётной записью.
-The leave approver must match the employee record.,Согласующий должен совпадать с указанным в карточке сотрудника.
-Use the workflow to revise leave dates.,"Чтобы изменить даты, верните заявку на доработку через процесс согласования."
-Check the leave planning workflow and its selection order.,Проверьте процесс планирования отпусков и порядок его выбора.
-Enable Dinext Workflow and HRMS before configuring leave planning.,Перед настройкой планирования отпусков включите Dinext Workflow и HRMS.
-Select valid leave types.,Выберите существующие виды отсутствий.
-Select a company and a positive notice period.,Выберите компанию и укажите положительное число дней до напоминания.
-Select a workflow state field.,Выберите поле состояния процесса согласования.
-The leave reminder name must be unique.,Укажите уникальное имя напоминания об отпуске.
-Select valid absence types and statuses.,Проверьте виды отсутствий и статусы заявок.
-Leave Balances,Остатки отпусков
-Absence Types,Виды отсутствий
-Leave Application Statuses,Отображаемые статусы заявок
-"Leave blank to show agreed plans, submitted requests and approved leave.","Оставьте поле пустым, чтобы видеть согласованные планы, поданные внеплановые заявки и проведённые отпуска."
-Awaiting Approval,Ожидает согласования
-Leave Stage,Этап согласования отпуска
-Employee Leave Balance Summary,Сводный отчёт об остатках отпусков сотрудников
-The employee or company cannot change after saving.,После сохранения нельзя менять сотрудника и компанию.
-Select valid workflow roles.,Выберите существующие роли процесса согласования.
-Use Leave Application to plan leave for this company.,Для планирования отпуска в этой компании используйте заявку на отпуск.
-Leave planning is unavailable for this company.,Планирование отпусков для этой компании недоступно.
-Choose a selection order before the site leave workflow.,Укажите приоритет выше общего процесса согласования отпусков.
-Complete open leave requests before changing their workflow.,Завершите открытые заявки на отпуск перед изменением процесса согласования.
-Leave Planning,Планирование отпусков
-Confirm Leave,Подтверждение отпуска
+Install the matching Dinext Portal app before migrating this site.,Перед миграцией сайта установите совместимую версию Dinext Portal.

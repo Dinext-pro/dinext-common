@@ -55,20 +55,11 @@ SPECS = {
         "infosec_personal_data.js",
         "workspace_sidebar_desk.js",
         "workspace_hub_access.js",
-        "desk_attendance.js",
         "dashboard_layout.js",
         "dinext_dashboard.js",
         "dashboard_layout_modes.js",
         "dashboard_workspace_menu.js",
-        "portal_cabinets.js",
-        "portal_record_actions.js",
-        "portal_leave_planning.js",
-        "portal_desk.js",
-        "organization_chart.js",
         "document_checklists.js",
-        "corporate_news.js",
-        "corporate_news_presentation.js",
-        "my_company.js",
     ),
     "dinext_timesheets": (
         "timesheet_team_lead.js", "worker_calendar_deadlines.js", "ut_form_workflow_position_failures.js",
@@ -95,24 +86,13 @@ SERVER_TESTS = {
         "test_infosec_deletion": (),
         "test_infosec_workspace": (),
         "test_workspace_hub_access": (),
-        "test_desk_attendance": (),
         "dinext_common.dinext_dashboard.tests.test_dashboard": (),
         "dinext_common.dinext_dashboard.tests.test_transfer": (),
         "dinext_common.dinext_dashboard.tests.test_sources": (),
         "test_portal_language": (),
-        "test_organization_chart": (),
         "test_document_checklists": (),
-        "test_portal_events": (),
-        "test_employee_event_widget_settings": (),
         "test_fuzzy_search": (),
-        "test_portal_cabinets": (),
-        "test_portal_leave_planning": (),
-        "test_staff_records": (),
-        "test_portal_employee_avatars": (),
         "test_portal_global_search": (),
-        "test_portal_settings_workspace": (),
-        "test_corporate_news": (),
-        "test_my_company": (),
         "test_infosec_privacy_core": (),
         "test_infosec_privacy_consent": (),
         "test_infosec_privacy_export": (),
@@ -266,7 +246,7 @@ def run_browser(bench, app, artifacts, *, native=False, selected=None):
     specs = selected if selected is not None else (NATIVE_SPECS[app] if native else SPECS[app])
     spec_paths = [f"cypress/integration/{spec}" for spec in specs]
     batches = [spec_paths]
-    if app == "dinext_common" and not native:
+    if app in {"dinext_common", "dinext_portal"} and not native:
         # Recycle Electron between groups while keeping the same site and scenario order.
         batch_size = 8
         batches = [spec_paths[i:i + batch_size] for i in range(0, len(spec_paths), batch_size)]
@@ -291,7 +271,7 @@ def run_browser(bench, app, artifacts, *, native=False, selected=None):
         )
         realtime = None
         try:
-            if app == "dinext_common" and not native:
+            if app in {"dinext_common", "dinext_portal"} and not native:
                 realtime = subprocess.Popen(
                     ["node", "apps/frappe/socketio.js"],
                     cwd=bench, env=env, stdout=realtime_output, stderr=subprocess.STDOUT, start_new_session=True,

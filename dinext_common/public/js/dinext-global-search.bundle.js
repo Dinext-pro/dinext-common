@@ -115,7 +115,7 @@
 
 		async function supplement(sets, keyword, sequence) {
 			const response = await frappe.call({
-				method: "dinext_common.portal.desk_search.confirmed_results",
+				method: "dinext_common.desk_search.desk_search.confirmed_results",
 				args: { text: keyword }, type: "POST", quiet: true,
 			});
 			if (sequence !== serial || keyword !== dialog.current_keyword ||

@@ -1,6 +1,6 @@
 from unittest import TestCase
 
-from dinext_common.portal.language import SearchQuery, excerpt
+from dinext_common.desk_search.language import SearchQuery, excerpt
 
 
 class TestPortalLanguage(TestCase):
