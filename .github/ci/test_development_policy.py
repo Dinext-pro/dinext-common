@@ -21,6 +21,17 @@ FORK = {'own': False, 'branches': ['dinext/main/v3'], 'legacy_branches': ['main/
 
 
 class PolicyTests(unittest.TestCase):
+    def test_edi_runs_frappe_tests_and_uses_the_own_app_route(self):
+        registry = json.loads(Path(__file__).with_name('development-repositories.json').read_text())
+        catalog = json.loads(Path(__file__).with_name('public-apps.json').read_text())
+        policy = registry['dinext-edi']
+        self.assertEqual(policy['mode'], 'frappe-app')
+        self.assertEqual(policy['executed_checks'], ['App unit tests'])
+        self.assertEqual(catalog['dinext_edi']['dependencies'], ['dinext_common'])
+        validate_route(pr('feature/diadoc-transport', 'develop'), policy, False)
+        with self.assertRaises(Rejected):
+            validate_route(pr('feature/diadoc-transport', 'main'), policy, False)
+
     def test_portal_is_an_independent_first_party_frappe_application(self):
         registry = json.loads(Path(__file__).with_name('development-repositories.json').read_text())
         policy = registry['dinext-portal']
