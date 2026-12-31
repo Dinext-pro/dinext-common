@@ -72,6 +72,11 @@
     ],
     "ci_sha": "43e3c59fd3f3baeb0251ec58b0cd2be57f9b34e3"
   },
+  "dinext_edi": {
+    "repository": "https://github.com/Dinext-pro/dinext-edi.git",
+    "branch": "main",
+    "dependencies": ["dinext_common"]
+  },
   "dinext_msproject": {
     "repository": "https://github.com/Dinext-pro/dinext-ms-project.git",
     "branch": "main",
